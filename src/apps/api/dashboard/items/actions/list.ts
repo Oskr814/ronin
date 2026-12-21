@@ -176,7 +176,7 @@ function withSpec(actions: ListedAction[], ref: ItemRef, gh: RepoGithub | undefi
         opens: 'spec' as const,
         help: delegated
           ? 'En vez de responder lo que ronin preguntó, ronin analiza el issue y el código y conversa contigo aquí mientras escribe el spec. El issue sigue bloqueado mientras tanto; al aprobar el spec, ronin lo implementa en partes en lugar del arreglo directo.'
-          : 'ronin analiza el issue y el código, y conversa contigo aquí mientras escribe el spec, que ves como borrador en Archivos. Abres el pull request cuando quieras; termina al mergearlo.',
+          : 'ronin analiza el issue y el código, y conversa contigo aquí mientras escribe el spec, que ves como borrador en Archivos. Lo apruebas cuando esté listo, y ronin arma sus partes.',
         text: {
           required: false,
           label: 'Por dónde empezar (opcional)',
@@ -203,6 +203,18 @@ function withSpec(actions: ListedAction[], ref: ItemRef, gh: RepoGithub | undefi
           },
         ]
       : [];
+  // One of the specs git (#1141) is approved here, once there's a draft
+  // and ronin isn't answering: its branch goes to the workspace's specs
+  // and its work starts.
+  if (open.local && open.drafted && !open.working)
+    pr.push({
+      id: 'approve-spec',
+      label: 'Aprobar el spec',
+      command: 'aprobar el spec',
+      opens: 'spec-approve',
+      help: 'El spec queda aprobado como está y ya no cambia: ronin arma sus partes y empieza la primera. Un ajuste después se hace sobre las partes.',
+      preview: '',
+    });
   const closing = kept.findIndex((a) => CLOSES_ITEM.has(a.id));
 
   return closing < 0 ? [...kept, ...pr] : [...kept.slice(0, closing), ...pr, ...kept.slice(closing)];

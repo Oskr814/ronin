@@ -101,6 +101,10 @@ export interface SpecSession {
   headSha: string | null;
   // The workspace's specs git it writes to (#1141); null: a branch of the product repo and its pull request, as before.
   specRepo: string | null;
+  // Approved in ronin (#1141), and how its work's start went.
+  approvedBy: string | null;
+  approvedAt: string | null;
+  planState: 'waiting' | 'started' | 'blocked' | null;
   agentMs: number;
   error: string | null;
   stoppedBy: string | null;

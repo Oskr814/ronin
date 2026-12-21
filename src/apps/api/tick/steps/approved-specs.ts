@@ -1,0 +1,93 @@
+// A spec approved in ronin (#1141): its work starts here, as a merged
+// spec's pull request's did (specs.ts), with the spec read from the
+// workspace's specs git, where it stays fixed.
+import type { Db } from '@platform/db/db.js';
+import { getDb } from '@platform/db/db.js';
+import { activeRepo } from '@platform/agents/repo-context.js';
+import { log } from '@platform/logger.js';
+import { notifyBlocker } from '@platform/notify/notifier.js';
+import { isQuotaWait, logQuotaWait, quotaWait } from '@platform/quotas/gate.js';
+import type { TrackingIssue } from '@domains/model/types.js';
+import { modelWrites } from '@domains/model/writes.js';
+import { adoptRepoIssue } from '@domains/model/tracker-work.js';
+import { readRepoIssue, setRepoIssueBody } from '@domains/model/repo-issues.js';
+import { branchIdOf } from '@domains/model/stack.js';
+import { githubTaskIssue } from '@domains/develop/slices/prompts.js';
+import type { TaskIssue } from '@domains/develop/slices/types.js';
+import { approvedFiles, approvedSpecText, approvedWaiting, setPlanState, type ApprovedFile } from '@domains/spec/approve.js';
+import { conversationUrl, workTargetOf } from '@domains/spec/milestones.js';
+import type { SpecSession } from '@domains/spec/store.js';
+import { claim, issueUrl, setState, taskIssueOf } from '../work.js';
+import { runPlan } from './specs.js';
+
+export async function startApprovedSpecs(): Promise<TrackingIssue[]> {
+  const db = getDb();
+  const waiting = await approvedWaiting(db, activeRepo().productRepo);
+  // Without quota they wait as they are, approved, and start once the plan can run.
+  if (!waiting.length || (await quotaWait())) return [];
+
+  const started: TrackingIssue[] = [];
+  for (const session of waiting) {
+    try {
+      const files = await approvedFiles(session);
+      if (!files.length) throw new Error('el spec aprobado no tiene archivos en el repositorio de specs');
+      const title = titleOf(files) ?? session.issueKey;
+      const task = await trackApproved(db, session);
+      // Before anything can start: a fix tried before the spec left its
+      // task, and the planner would take it for the whole work (#1138).
+      await modelWrites().awaitPlan(task.target);
+      await setState(task.target, 'in-progress');
+      await claim(task.target);
+      // A delegated issue that waited for an answer and became a spec: the spec answers it.
+      await modelWrites().unblock(task.target, null);
+      // From here a plan cut half-way runs again from the planner (plan-issue.ts), with the same spec.
+      await setPlanState(db, session.id, 'started');
+      await runPlan(task, [], files);
+      if (task.number !== null) started.push({ number: task.number, title: `[spec] ${title}`, url: issueUrl(task.number), direct: false, attempts: 0 });
+    } catch (error) {
+      if (isQuotaWait(error)) {
+        logQuotaWait(`spec ${session.issueKey}`, error);
+        continue;
+      }
+      log.error(`spec ${session.issueKey}: no se pudo empezar su trabajo`, error);
+      await notifyBlocker({
+        issueUrl: conversationUrl(session) ?? session.issueKey,
+        reason: `No se pudo empezar el trabajo del spec aprobado: ${(error as Error).message}`,
+        cause: 'exception',
+      });
+      await setPlanState(db, session.id, 'blocked').catch(() => {});
+    }
+  }
+
+  return started;
+}
+
+const titleOf = (files: ApprovedFile[]) => /^#\s+(.+)$/m.exec(files.find((f) => f.path === 'spec.md')?.content ?? '')?.[1]?.trim();
+
+// The issue the work goes on: the one the spec came from, with a link to
+// the spec at the end of its description, which stays as the person wrote it.
+async function trackApproved(db: Db, session: SpecSession): Promise<TaskIssue> {
+  const link = conversationUrl(session);
+  const links = link ? `- [El spec, aprobado en ronin](${link})` : '';
+  if (session.issueNumber !== null) {
+    const body = (await readRepoIssue(session.issueNumber)).body.trimEnd();
+    if (links && !body.includes(link!)) await setRepoIssueBody(session.issueNumber, `${body ? `${body}\n\n` : ''}## Spec\n\n${links}\n`);
+    await adoptRepoIssue(db, activeRepo().productRepo, session.issueNumber, { origin: 'spec', by: session.approvedBy });
+
+    return githubTaskIssue(session.issueNumber);
+  }
+
+  const target = await workTargetOf(db, session);
+  if (target === null || typeof target === 'number') throw new Error(`${session.issueKey} no está en el modelo: no se sabe dónde va su trabajo`);
+  if (links) await modelWrites().addSpecLinks(target, links);
+
+  return { number: null, target, branch: branchIdOf(session.issueKey), key: session.issueKey, ...(session.workId ? { workId: session.workId } : {}) };
+}
+
+// The spec.md of a work's spec approved in ronin, for its review (#1141):
+// nothing when its spec, if any, is in the repo.
+export async function approvedSpecOfIssue(issue: TrackingIssue): Promise<{ spec?: ApprovedFile[] }> {
+  const spec = await approvedSpecText(activeRepo().productRepo, String(taskIssueOf(issue).branch));
+
+  return spec.length ? { spec } : {};
+}

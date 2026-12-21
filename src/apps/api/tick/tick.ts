@@ -41,6 +41,7 @@ import { host } from '@platform/host/host.js';
 import { install } from '@platform/config/reach.js';
 import { branchOf } from './work.js';
 import { discoverAssignedSpecs, specPrNumbers } from './steps/specs.js';
+import { startApprovedSpecs } from './steps/approved-specs.js';
 import { discoverDelegatedIssues } from './steps/assign.js';
 import { externalReviewJobs, askedExternalJobs } from './steps/review.js';
 import { spikeJobs, explorationPrJobs, updateJobs } from './steps/issue-commands.js';
@@ -140,7 +141,12 @@ async function tickRepo(scope: Scope | undefined, measurement: Measurement): Pro
     scope,
     'assign',
     async () => {
-      justStarted = [...(personal ? [] : await discoverAssignedSpecs(await specPrNumbers())), ...(await discoverDelegatedIssues())];
+      justStarted = [
+        ...(personal ? [] : await discoverAssignedSpecs(await specPrNumbers())),
+        // Approved in ronin (#1141): asked for, in either mode.
+        ...(await startApprovedSpecs()),
+        ...(await discoverDelegatedIssues()),
+      ];
     },
     steps,
   );

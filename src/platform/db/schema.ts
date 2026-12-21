@@ -458,6 +458,9 @@ export interface SpecSessionsTable {
   pr_requested_by: string | null;
   head_sha: string | null;
   spec_repo: string | null;
+  approved_by: string | null;
+  approved_at: MaybeStamp;
+  plan_state: string | null;
   started_at: ColumnType<Date, string | undefined, string>;
   active_at: ColumnType<Date, string | undefined, string>;
   ended_at: MaybeStamp;

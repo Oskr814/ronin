@@ -36,6 +36,9 @@ type SessionRow = {
   pr_requested_by: string | null;
   head_sha: string | null;
   spec_repo?: string | null;
+  approved_by?: string | null;
+  approved_at?: Date | null;
+  plan_state?: string | null;
   started_at: Date;
   active_at: Date;
   ended_at: Date | null;
@@ -67,6 +70,9 @@ function toSession(row: SessionRow): SpecSession {
     prRequestedBy: row.pr_requested_by,
     headSha: row.head_sha,
     specRepo: row.spec_repo ?? null,
+    approvedBy: row.approved_by ?? null,
+    approvedAt: row.approved_at?.toISOString() ?? null,
+    planState: (row.plan_state ?? null) as SpecSession['planState'],
     agentMs: row.agent_ms,
     error: row.error,
     stoppedBy: row.stopped_by,

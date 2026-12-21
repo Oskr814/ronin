@@ -13,6 +13,7 @@ import { presentOwnPr } from '@domains/review/present/own.js';
 import { keepStagedPresentation, presentStaged } from '@domains/review/present/staged.js';
 import type { Presentation } from '@domains/review/present/types.js';
 import { keyOf, setState, targetOf } from '../work.js';
+import { approvedSpecOfIssue } from './approved-specs.js';
 
 // ronin publishes what a task's run staged (#1220): the branch, pushed
 // leased on what it had when the run started, and the pull request opened
@@ -33,7 +34,12 @@ export async function publishWork(issue: TrackingIssue): Promise<boolean> {
   for (const found of await stagedFor(getDb(), activeRepo().productRepo, targetOf(issue))) {
     let staged = found;
     if (reviewDue(staged)) {
-      const work = { number: issue.number, key: keyOf(issue), ...(issue.workId ? { workId: issue.workId } : {}) };
+      const work = {
+        number: issue.number,
+        key: keyOf(issue),
+        ...(issue.workId ? { workId: issue.workId } : {}),
+        ...(await approvedSpecOfIssue(issue)),
+      };
       try {
         if (staged.review?.sha !== staged.sha) await reviewStaged(work, staged);
         staged = (await stagedById(getDb(), staged.taskId)) ?? staged;

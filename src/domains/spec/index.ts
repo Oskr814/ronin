@@ -3,11 +3,13 @@
 // an index that loads the whole domain would tie the domains in cycles.
 // test/structure.test.ts fails on an import that this list doesn't have.
 
+export { ApproveRefused, approveLocalSpec, approvedFiles, approvedSpecOf, approvedSpecText, approvedWaiting, setPlanState } from './approve.js';
+export type { ApprovedFile } from './approve.js';
 export { AttachmentRefused, keepAttachments, refusalOf } from './attachments.js';
 export { launchPrototypeWorker } from './issue-prototype.js';
 export { interruptAnswer, start, stop, stopToClose, sweepSpecs, wake } from './lifecycle.js';
-export { localSpecDir, specRepoOf } from './local.js';
-export { announce, conversationUrl } from './milestones.js';
+export { freeSpecDir, localSpecDir, specRepoOf } from './local.js';
+export { announce, conversationUrl, workTargetOf } from './milestones.js';
 export { addAsk, isAskMark, listAsks } from './prototype-asks.js';
 export type { AskPick, PrototypeAsk } from './prototype-asks.js';
 export { getPrototype, listPrototypes, viewOf } from './prototypes.js';

@@ -23,6 +23,15 @@ Hacia dónde va la arquitectura del sistema (Postgres, cola de trabajos, Docker,
 
 ### 1. Descubrimiento de specs
 
+**Desde #1141, el spec que escribe ronin no pasa por el repo del producto.** Sus archivos (`spec.md`, `design.md`, `assets/`) van a un git local por workspace, bare y sin remoto, en `RONIN_DATA_DIR/specs/<id del workspace>/` (`platform/git/spec-repo.ts`), en la carpeta `<repo>/<fecha>-<tema>/` (`-2`, `-3`… si otro spec del workspace ya la tiene). La sesión lo dice en `spec_sessions.spec_repo` (0105).
+
+- **La conversación** (`domains/spec/local.ts`): el agente trabaja en un clon del repo del producto en su base, sin rama, donde lee el código; dentro, en `.ronin-spec/`, que el git del producto ignora (`info/exclude`), va un clon de la rama del spec (`spec/<sesión>`) hecho desde un bundle, del mismo usuario del agente. Cada respuesta que cambia el spec es un commit de esa rama, que vuelve en un bundle y mueve la rama solo si sigue donde ronin la dejó (`takeSpecHead`); `head_sha` es su cabeza. Un spec así no abre PR.
+- **Aprobarlo** (`approveLocalSpec`, `POST /api/spec/:id/approve` o la tarjeta `approve-spec` del chat; se ofrece con borrador y sin una respuesta en curso): mergea la rama en `main` sin checkout (`git merge-tree`, reintenta si `main` se movió), borra la rama, cierra la conversación (`outcome = merged`) y deja `plan_state = waiting` (0106, con `approved_by` y `approved_at`). Desde ahí el spec es fijo: un ajuste va sobre las partes (#1241).
+- **El arranque** (`startApprovedSpecs` en `apps/api/tick/steps/approved-specs.ts`, en los dos modos): sigue en el issue del spec, con un enlace a su página al final de la descripción, como `adoptSpecOrigin`; lo pone en curso, lo toma y corre el plan con los `.md` del spec leídos de `main`, enteros en el mensaje (`specFiles`). `plan_state` pasa a `started` antes del plan (uno cortado lo vuelve a correr el planner, con `specOfIssue`), o a `blocked` si no arrancó. Sin cuota, espera.
+- **Las partes y su review** reciben el `spec.md` en su mensaje (`approvedSpecText`, leído en `apps/`, que lo pasa a `develop` y `review`): no está en su checkout.
+
+Lo que sigue describe los specs de antes de #1141 y los de una persona.
+
 El spec es un **PR contra el repo del producto** (ej. `contoso`), con el archivo `.md` en `docs/ronin/specs/` — sin frontmatter, un doc markdown normal, igual que los specs ya existentes en el repo.
 
 Flujo:

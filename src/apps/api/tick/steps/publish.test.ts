@@ -40,7 +40,10 @@ vi.mock('../work.js', () => ({
   setState: (...args: unknown[]) => setState(...args),
   targetOf: (i: TrackingIssue) => i.number,
   keyOf: (i: TrackingIssue) => `northwind/shoppingcart#${i.number}`,
+  taskIssueOf: (i: TrackingIssue) => ({ number: i.number, branch: i.number }),
 }));
+// Its spec, if any, is in the repo: none approved in ronin (#1141).
+vi.mock('./approved-specs.js', () => ({ approvedSpecOfIssue: async () => ({}) }));
 
 const presentStaged = vi.fn(async (..._args: unknown[]) => {});
 const keepStagedPresentation = vi.fn(async (..._args: unknown[]) => {});

@@ -16,7 +16,7 @@ import { start } from '@domains/spec/lifecycle.js';
 import { announce } from '@domains/spec/milestones.js';
 import { createSession, getSession, SpecTaken, type SpecSession } from '@domains/spec/store.js';
 import { addMessage } from '@domains/spec/store-messages.js';
-import { localSpecDir, specRepoOf } from '@domains/spec/local.js';
+import { freeSpecDir, localSpecDir, specRepoOf } from '@domains/spec/local.js';
 import { issueOfItem } from '@apps/api/dashboard/items/service.js';
 import { forgetOpen, trackerIssue } from '@apps/api/dashboard/items/tracker.js';
 
@@ -65,6 +65,7 @@ export async function askSpec(db: Db, who: { login: string; access: Access }, as
     if (adopted) workId = await workIdOf(db, repo, issueNumber);
   }
 
+  const specRepo = await specRepoOf(db, repo);
   let session: SpecSession;
   try {
     session = await createSession(db, {
@@ -78,8 +79,8 @@ export async function askSpec(db: Db, who: { login: string; access: Access }, as
       requestedBy: login,
       branch: specBranch(issue),
       // In the workspace's specs git (#1141), with no branch nor pull request in the repo.
-      specDir: localSpecDir(repo, found.title),
-      specRepo: await specRepoOf(db, repo),
+      specDir: await freeSpecDir(db, specRepo, localSpecDir(repo, found.title)),
+      specRepo,
     });
   } catch (error) {
     if (error instanceof SpecTaken) throw new DomainError(error.message, { status: 409 });

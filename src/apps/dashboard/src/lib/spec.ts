@@ -85,6 +85,23 @@ export async function requestSpecPr(id: string): Promise<void> {
   await post(`/api/spec/${encodeURIComponent(id)}/pr`, '{}');
 }
 
+// Approves one of the specs git (#1141): it stays as it is, and its work starts.
+export async function approveSpec(id: string): Promise<void> {
+  await post(`/api/spec/${encodeURIComponent(id)}/approve`, '{}');
+}
+
+// What the head of a spec's issue asks for (#1086, #1141), and what's said once it's done.
+export async function askOfSpecHead(opens: 'spec-pr' | 'spec-approve', id: string, pr: string): Promise<string> {
+  if (opens === 'spec-approve') {
+    await approveSpec(id);
+
+    return 'Listo: el spec quedó aprobado. ronin arma sus partes y empieza la primera.';
+  }
+  await requestSpecPr(id);
+
+  return `Listo: ronin revisa el spec y abre el ${pr}. Si algo pide una decisión, te lo pregunta en el chat.`;
+}
+
 // Stops the answer under way (#931): what it wrote stays, and the spec goes on.
 export async function interruptSpec(id: string): Promise<void> {
   await post(`/api/spec/${encodeURIComponent(id)}/interrupt`, '{}');
