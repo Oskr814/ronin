@@ -29,6 +29,7 @@ vi.mock('@domains/runtime/manifest.js', () => ({
   parseAppManifest: () => ({ apps: { dashboard: { path: 'apps/dashboard' } } }),
   publicUrl: () => 'http://preview.localhost:20000',
 }));
+vi.mock('../preview/check.js', () => ({ checkPreview: vi.fn() }));
 vi.mock('../preview/checkout.js', () => ({ previewCheckout: async () => ({ dir: '/w/workshop-fix-x', sha: 'aaaaaaa', moved: false }) }));
 const seedOnlyData = vi.fn();
 const saveData = vi.fn(async () => {});

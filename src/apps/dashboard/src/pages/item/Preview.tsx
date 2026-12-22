@@ -13,6 +13,7 @@ import { PREVIEW_COMMANDS } from '@apps/dashboard/src/lib/item.js';
 import { leadIcon } from '@apps/dashboard/src/lib/lead-icon.js';
 import { short } from '@ui/time.js';
 import { Vars } from './components/Preview/Vars.js';
+import { Problems } from './components/Preview/Problems.js';
 import { Timings } from './components/Preview/Timings.js';
 import { runsOf, type Action } from './model.js';
 
@@ -179,6 +180,7 @@ export function Preview({ v, pick }: { v: ItemView; pick: (action: Action) => vo
           </div>
         )}
       </div>
+      {up && <Problems repo={item.repo} check={d?.preview?.check} crashed={d?.preview?.crashed} />}
       {up?.kept && <KeptChanges v={v} kept={up.kept} />}
       {(up || paused) && <ChangesPanel item={item.id} repo={item.repo} can={can} />}
       {(up || paused) && can && <Vars v={v} last={(commands ?? []).find((c) => c.kind === 'preview-vars')} />}

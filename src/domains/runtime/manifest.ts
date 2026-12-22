@@ -207,6 +207,19 @@ function parseViewport(raw: unknown, fallback: Viewport, where: string): Viewpor
   };
 }
 
+function parseComposeEnv(raw: unknown, where: string): Record<string, Record<string, string>> | undefined {
+  if (raw === undefined) return undefined;
+  if (!isObject(raw)) throw new Error(`${where} no es un objeto`);
+
+  return Object.fromEntries(
+    Object.entries(raw).map(([service, env]) => {
+      if (!SERVICE_RE.test(service)) throw new Error(`${where}: "${service}" no es un nombre de servicio de compose`);
+
+      return [service, optEnv(env, `${where}.${service}`) ?? {}];
+    }),
+  );
+}
+
 function parseApp(raw: unknown, where: string): AppDefinition {
   if (!isObject(raw)) throw new Error(`${where} no es un objeto`);
   let compose: AppDefinition['compose'];
@@ -214,7 +227,8 @@ function parseApp(raw: unknown, where: string): AppDefinition {
     if (!isObject(raw.compose) || !Array.isArray(raw.compose.files) || raw.compose.files.length === 0) {
       throw new Error(`${where}.compose.files debe ser una lista no vacía`);
     }
-    compose = { files: raw.compose.files.map((f, i) => str(f, `${where}.compose.files[${i}]`)) };
+    const env = parseComposeEnv(raw.compose.env, `${where}.compose.env`);
+    compose = { files: raw.compose.files.map((f, i) => str(f, `${where}.compose.files[${i}]`)), ...(env ? { env } : {}) };
   }
   if (!Array.isArray(raw.steps) || raw.steps.length === 0) throw new Error(`${where}.steps debe ser una lista no vacía`);
   const steps = raw.steps.map((s, i) => parseStep(s, `${where}.steps[${i}]`));
@@ -372,6 +386,18 @@ const LOOPBACK_URL_RE = /https?:\/\/(?:127\.0\.0\.1|localhost):\{\{\s*(ports?\.[
 // published.
 export function publicizeTemplate(template: string): string {
   return template.replace(LOOPBACK_URL_RE, (_, key: string) => `{{public.${key}}}`);
+}
+
+// The app's `compose.env`, as its templates are rendered: a loopback URL in
+// it is the browser's too. For a container, its own 127.0.0.1 has none of
+// the app's ports.
+export function composeEnvTemplates(app: Pick<AppDefinition, 'compose'>): Record<string, Record<string, string>> {
+  return Object.fromEntries(
+    Object.entries(app.compose?.env ?? {}).map(([service, env]) => [
+      service,
+      Object.fromEntries(Object.entries(env).map(([name, value]) => [name, publicizeTemplate(value)])),
+    ]),
+  );
 }
 
 export function renderTemplate(template: string, ctx: TemplateContext): string {

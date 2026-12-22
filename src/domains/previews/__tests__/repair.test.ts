@@ -165,3 +165,65 @@ describe('upWithRepair', () => {
     expect(up).not.toHaveBeenCalled();
   });
 });
+
+describe('upWithRepair with a check', () => {
+  const wrong = (repairable = true) => ({ lines: ['La página llama a `localhost:5001`.'], repairable, evidence: 'evidencia' });
+  const up = async (m: string) => m;
+
+  it('hands the agent what the check found, with the app up, and saves the manifest that passes it', async () => {
+    const ask = vi.fn(async () => ({ text: FIXED, reason: 'La URL de la API es la pública' }));
+    const save = vi.fn(async () => {});
+
+    const out = await upWithRepair({ prNumber: 7, manifest: BROKEN, up, check: async (m) => (m === BROKEN ? wrong() : null), ask, save });
+
+    expect(ask).toHaveBeenCalledWith({ current: BROKEN, running: true, failure: { error: 'evidencia', logs: '' }, tried: [] });
+    expect(out).toEqual({ value: FIXED, manifest: FIXED, learned: 'La URL de la API es la pública' });
+    expect(save).toHaveBeenCalledTimes(1);
+  });
+
+  it("hands it over as it is when the agent says it isn't the manifest's, or no manifest could fix it", async () => {
+    const bringUp = vi.fn(up);
+    const ask = vi.fn(async () => ({ diagnosis: 'El login falla por un cambio del código' }));
+
+    const told = await upWithRepair({ prNumber: 7, manifest: BROKEN, up: bringUp, check: async () => wrong(), ask });
+    const memory = await upWithRepair({ prNumber: 7, manifest: BROKEN, up: bringUp, check: async () => wrong(false), ask });
+
+    expect(told).toEqual({ value: BROKEN, manifest: BROKEN, problem: { problems: wrong().lines, diagnosis: 'El login falla por un cambio del código' } });
+    expect(memory).toEqual({ value: BROKEN, manifest: BROKEN, problem: { problems: wrong().lines } });
+    expect(ask).toHaveBeenCalledTimes(1);
+    expect(bringUp).toHaveBeenCalledTimes(2);
+  });
+
+  it('goes back to the manifest that came up when no repair works, saving none', async () => {
+    const bringUp = vi.fn(async (m: string) => {
+      if (m === FIXED) throw stepFailed('falló el build');
+      return m;
+    });
+    const ask = vi.fn(async ({ tried }: { tried: string[] }) => (tried.length ? { text: manifest('pnpm x'), reason: 'otro' } : { text: FIXED, reason: 'uno' }));
+    const save = vi.fn();
+
+    const out = await upWithRepair({ prNumber: 7, manifest: BROKEN, up: bringUp, check: async () => wrong(), ask, save });
+
+    expect(bringUp.mock.calls.map(([m]) => m)).toEqual([BROKEN, FIXED, manifest('pnpm x'), BROKEN]);
+    expect(out).toMatchObject({ value: BROKEN, manifest: BROKEN });
+    expect(out.problem?.tried).toEqual(['uno → siguió fallando: falló el build', 'otro → siguió fallando: La página llama a `localhost:5001`.']);
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it('keeps the repair of a step whose app then fails its check for something else', async () => {
+    const bringUp = async (m: string) => (m === BROKEN ? Promise.reject(stepFailed()) : m);
+    const save = vi.fn(async () => {});
+
+    const out = await upWithRepair({
+      prNumber: 7,
+      manifest: BROKEN,
+      up: bringUp,
+      check: async () => wrong(false),
+      ask: async () => ({ text: FIXED, reason: 'con pnpm' }),
+      save,
+    });
+
+    expect(out).toEqual({ value: FIXED, manifest: FIXED, learned: 'con pnpm', problem: { problems: wrong().lines } });
+    expect(save).toHaveBeenCalledWith(FIXED, 'con pnpm');
+  });
+});

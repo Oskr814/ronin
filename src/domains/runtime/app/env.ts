@@ -36,6 +36,21 @@ export function appProjectName(appName: string, instance?: string): string {
   return `ronin-app-${slug}`;
 }
 
+// The resolved config with the manifest's variables of each service
+// (`compose.env`, rendered) over its own. `$` is escaped: docker would
+// read it as a reference to its environment.
+export function withServiceEnv(config: any, env: Record<string, Record<string, string>>): any {
+  const services = { ...config.services };
+  for (const [name, values] of Object.entries(env)) {
+    if (!services[name]) throw new Error(`compose.env: el compose de la aplicación no tiene el servicio "${name}"; tiene: ${Object.keys(services).join(', ')}`);
+
+    const own = Object.fromEntries(Object.entries(values).map(([key, value]) => [key, value.replaceAll('$', '$$$$')]));
+    services[name] = { ...services[name], environment: { ...services[name].environment, ...own } };
+  }
+
+  return { ...config, services };
+}
+
 // Takes `docker compose config --format json` (every path already absolute,
 // every variable resolved) and makes it safe to run next to anything else on
 // this host: a published port becomes a free one, and a fixed container_name

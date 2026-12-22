@@ -1,7 +1,7 @@
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { chromium, type Browser, type BrowserContext } from 'playwright';
+import { chromium, type Browser, type BrowserContext, type Page } from 'playwright';
 import type { AppSession } from './app.js';
 import type { AppUser, LoginStep, Viewport } from './types.js';
 
@@ -16,8 +16,8 @@ export type ViewportName = 'desktop' | 'mobile';
 // The full Chromium, headless too (#311): without the channel, headless
 // Playwright takes its separate headless shell, which the image doesn't
 // carry. The browser MCP uses the same one (--browser chromium).
-function launch(): Promise<Browser> {
-  return chromium.launch({ channel: 'chromium' });
+export function launch(args: string[] = []): Promise<Browser> {
+  return chromium.launch({ channel: 'chromium', args });
 }
 
 export function authStatePath(session: AppSession, role: string): string {
@@ -41,14 +41,16 @@ export function contextOptions(viewport: Viewport) {
 
 export async function runLoginSteps(context: BrowserContext, baseUrl: string, steps: LoginStep[], user: AppUser): Promise<void> {
   const page = await context.newPage();
-  for (const step of steps) {
-    if ('goto' in step) await page.goto(absoluteUrl(baseUrl, step.goto));
-    else if ('click' in step) await page.click(step.click);
-    else if ('fill' in step) await page.fill(step.fill, fillCredentials(step.value, user));
-    else if ('waitForUrl' in step) await page.waitForURL(step.waitForUrl, { timeout: 30_000 });
-    else await page.waitForSelector(step.waitFor, { timeout: 30_000 });
-  }
+  for (const step of steps) await runLoginStep(page, baseUrl, step, user);
   await page.close();
+}
+
+export async function runLoginStep(page: Page, baseUrl: string, step: LoginStep, user: AppUser): Promise<void> {
+  if ('goto' in step) await page.goto(absoluteUrl(baseUrl, step.goto));
+  else if ('click' in step) await page.click(step.click);
+  else if ('fill' in step) await page.fill(step.fill, fillCredentials(step.value, user));
+  else if ('waitForUrl' in step) await page.waitForURL(step.waitForUrl, { timeout: 30_000 });
+  else await page.waitForSelector(step.waitFor, { timeout: 30_000 });
 }
 
 // Logs every manifest user in and writes one storage state per role.

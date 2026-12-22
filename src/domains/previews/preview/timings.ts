@@ -33,6 +33,7 @@ const KIND = { start: 'al levantarla', resume: 'al reanudarla', update: 'al actu
 export function timingsLine(t: PreviewTimings): string {
   const steps = t.steps.filter((s) => s.outcome !== 'skipped').map((s) => `${s.step} ${compactDuration(s.ms)}${s.outcome === 'failed' ? ' (falló)' : ''}`);
   const phases = [
+    t.checkMs !== undefined ? `comprobación ${compactDuration(t.checkMs)}` : null,
     t.urlMs !== undefined ? `URL a los ${compactDuration(t.urlMs)}` : null,
     t.seedCatalogMs !== undefined ? `catálogo de seeds ${compactDuration(t.seedCatalogMs)}` : null,
     t.dataScriptMs !== undefined ? `script de datos ${compactDuration(t.dataScriptMs)}` : null,

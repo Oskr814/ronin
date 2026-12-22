@@ -51,7 +51,11 @@ export interface AppDefinition {
   // The app's own directory in the repo — what exploration diffs to find
   // out which of its functions changed.
   path: string;
-  compose?: { files: string[] };
+  // `env`: variables of a service that replace the ones its compose file
+  // sets, with the manifest's templates: a compose that pins the API's URL
+  // for the browser (`http://localhost:5001`) can't know the port ronin
+  // gives it.
+  compose?: { files: string[]; env?: Record<string, Record<string, string>> };
   steps: AppStep[];
   baseUrl: string;
   // Where a logged-in user lands; exploration starts there.

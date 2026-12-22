@@ -28,6 +28,7 @@ vi.mock('@domains/runtime/app.js', () => ({
   appDown: (...args: unknown[]) => appDown(...args),
   appPause: (...args: unknown[]) => appPause(...args),
   appUp: vi.fn(),
+  crashedServices: async () => [],
   appStateDir: async (dir: string) => join(dir, '.ronin-app'),
   isAgentCheckout: async () => false,
   removeAppCheckout: (dir: string, label: string) => removeWorktreeDir(dir, label),

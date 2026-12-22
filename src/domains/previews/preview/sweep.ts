@@ -8,6 +8,7 @@ import { openChangeHeads } from './change.js';
 import { pauseAndTell } from './room.js';
 import { pausePreview, stopPreview } from './start.js';
 import { listPreviewStates, patchPreview, readPreviewOf } from './state.js';
+import { watchServices } from './watch.js';
 import { sweepPreviewVars } from '@domains/runtime/preview-vars.js';
 import type { PreviewState } from '../types.js';
 
@@ -74,13 +75,28 @@ export async function sweepPreviews(now: Date = new Date()): Promise<void> {
     }
   }
 
+  const up = (await listPreviewStates()).filter((s) => s.status === 'up' && heads.has(s.prNumber));
+  for (const { prNumber } of up) await watch(prNumber);
+
   // Every preview up has its chat (#898, part 6c).
   const db = getDb();
   if (!db) return;
-  const up = (await listPreviewStates())
-    .filter((s) => s.status === 'up' && heads.has(s.prNumber))
-    .map((s) => ({ pr: s.prNumber, ...(s.by ? { by: s.by } : {}) }));
-  await sweepPreviewChats(db, activeRepo().productRepo, up);
+  await sweepPreviewChats(
+    db,
+    activeRepo().productRepo,
+    up.map((s) => ({ pr: s.prNumber, ...(s.by ? { by: s.by } : {}) })),
+  );
+}
+
+// Its services, if no worker has it now: one that's updating it may have
+// them down on purpose.
+async function watch(prNumber: number): Promise<void> {
+  if (await previewWorkerBusy(prNumber)) return;
+
+  await withLock(prNumber, async () => {
+    const state = await readPreviewOf(prNumber);
+    if (state?.status === 'up') await watchServices(state);
+  }).catch((error) => log.error(`preview pull request #${prNumber}: no se pudo ver si sus servicios siguen arriba`, error));
 }
 
 // True when it paused the preview.
