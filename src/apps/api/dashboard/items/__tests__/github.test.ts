@@ -82,19 +82,21 @@ describe('repoGithub', () => {
     expect(fresh?.closed).toEqual({});
   });
 
-  it("keeps how the code's GitHub issues closed in a workspace on Linear", async () => {
+  it("doesn't read the code's GitHub issues in a workspace on Linear (#1294)", async () => {
     // Arrange
     const workspace = keyedWorkspace('acme/product', repo.code as Parameters<typeof keyedWorkspace>[1]);
     repo.issues = workspace.linear;
     registry.resolve = workspace.resolve;
+    issueNumbered(workspace.github, 871, { title: 'Abierto en GitHub' });
     workspace.github.world.close(issueNumbered(workspace.github, 870, { title: 'Exportar' }), 'not_planned');
 
     // Act
     const read = await repoGithub(ENTRY);
 
     // Assert
-    expect(read?.closed).toEqual({ 870: 'not_planned' });
-    expect(read?.closedTitles).toEqual({ 870: 'Exportar' });
+    expect(read?.openIssues).toEqual([]);
+    expect(read?.closed).toEqual({});
+    expect(read?.closedTitles).toEqual({});
   });
 
   it("lists ronin's works from the model, read again on every call while GitHub's read is fresh", async () => {

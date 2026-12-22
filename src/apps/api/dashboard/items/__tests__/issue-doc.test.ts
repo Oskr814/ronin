@@ -84,7 +84,7 @@ describe('itemKindOf', () => {
     expect(kinds).toEqual(['pr', 'issue', null]);
   });
 
-  it("opens a GitHub issue by its number in a workspace on Linear, from the code's GitHub", async () => {
+  it("doesn't take a number for a GitHub issue in a workspace on Linear (#1294)", async () => {
     // Arrange
     const workspace = keyedWorkspace(REPO, repos.code);
     repos.issues = workspace.linear;
@@ -95,7 +95,7 @@ describe('itemKindOf', () => {
     const kinds = await Promise.all([26, 900].map((n) => itemKindOf(REPO, n)));
 
     // Assert
-    expect(kinds).toEqual(['issue', null]);
+    expect(kinds).toEqual([null, null]);
   });
 });
 
