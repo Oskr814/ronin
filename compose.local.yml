@@ -27,6 +27,9 @@ x-ronin-env: &ronin-env
   LOCAL_STATE_PATH: /data/.ronin-state.json
   SETTINGS_DATA_DIR: /data/settings-data
   KNOWLEDGE_DATA_DIR: /data/knowledge
+  PORTAL_DATA_DIR: /data/portal-data
+  MEETINGS_DATA_DIR: /data/meetings-data
+  SEED_CATALOG_DATA_DIR: /data/seed-catalog-data
   CLAUDE_CONFIG_DIR: /claude/default
   # The default Codex account's login (#921), one folder per account in
   # /codex: `codex login --device-auth` with its CODEX_HOME.
