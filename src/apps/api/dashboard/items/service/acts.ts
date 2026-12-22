@@ -9,7 +9,7 @@ import type { Access, Session } from '@domains/access/types.js';
 import { settleCards } from '@domains/chat/actions/store.js';
 import { branchIdOf } from '@domains/model/stack.js';
 import { dropCloseNote, noteClosing } from '@domains/portal/close-note.js';
-import { ActionError, NOT_PLANNED, REASON_FOR_REQUEST, runAction, runComment } from '../actions.js';
+import { ActionError, MAX_TEXT, NOT_PLANNED, REASON_FOR_REQUEST, runAction, runComment } from '../actions.js';
 import { checkBase } from '../actions/branches.js';
 import { checkRun, type AskedRun } from '../actions/run-choice.js';
 import { isApproved, type DecideId } from '../actions/decide.js';
@@ -217,7 +217,9 @@ async function askPending(person: Person, ctx: Ctx, asked: AskedAction, wake: Wa
     throw new ActionError('Esa acción no está disponible para este ítem ahora.');
   const app = typeof asked.app === 'string' ? asked.app : '';
   if (action.apps && !action.apps.includes(app)) throw new ActionError(`Falta la aplicación: una de ${action.apps.join(', ')}.`);
-  const text = typeof asked.text === 'string' ? asked.text.trim().replace(/\s+/g, ' ').slice(0, 2000) : '';
+  const given = typeof asked.text === 'string' ? asked.text.trim() : '';
+  // The context of a delegation keeps its lines: it's what was agreed, as a list more often than not.
+  const text = action.id === 'assign' ? given.slice(0, MAX_TEXT) : given.replace(/\s+/g, ' ').slice(0, 2000);
   // The branch it starts from (#1040), one the repo has.
   const [base, run] = action.id === 'assign' ? await Promise.all([checkBase(entry, asked.base), checkRun(repo, asked.run)]) : [];
   const done = await runPendingAction(entry, ref, person.session.login, action, {

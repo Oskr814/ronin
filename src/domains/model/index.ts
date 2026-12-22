@@ -20,6 +20,7 @@ export {
 export { claudeAccounts, prepareInstallation } from './installation.js';
 export { linkPr, LinkError, linkedPrEnded, linkedPrMoved, openLinkedPrs, replacePr, unlinkPr } from './linked-changes.js';
 export { blockAnswers } from './block-detail.js';
+export { isContextComment, workContext } from './work-context.js';
 export { BLOCK_LABELED, GITHUB_KEY, REFLECTED_BLOCK_REASONS, refKey, refOfTarget, workItemId } from './keys.js';
 export { dispatchOutbox, hasDueWrites } from './outbox/outbox.js';
 export { autoMergeOf, autoMergePrs, importAutoMerge, setAutoMergeFlag } from './pr-flags.js';

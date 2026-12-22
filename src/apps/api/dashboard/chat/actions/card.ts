@@ -115,6 +115,9 @@ export async function cardOf(db: Db, row: Pick<ChatAction, 'action' | 'input'>, 
   const notes = [listed.help];
   // Delegated on another branch (#1040): which one it starts from.
   if (row.action === 'assign' && typeof row.input.base === 'string' && row.input.base) notes.push(`Parte de la rama ${row.input.base}.`);
+  // On another tracker the context is commented with the connection's account, not the person's.
+  if (row.action === 'assign' && ref.kind === 'work' && row.input.text)
+    notes.push('Al confirmar, el contexto queda también como comentario en el issue, con la cuenta de la conexión y a pedido tuyo.');
   // Closing a PR from the chat leaves its issue as it is (#1081, doubt 5).
   if (row.action === 'close-pr' && refIssue(ref) !== undefined)
     notes.push(sentence(`${named(words.issue, refIssue(ref))} sigue ${words.issue.article === 'la' ? 'abierta' : 'abierto'}.`));

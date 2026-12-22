@@ -61,7 +61,7 @@ export function saidText(action: Action, { me, tracker, repo, typed }: { me: str
       : `Como ${me}, lo reanudas: ronin lo retoma en el siguiente tick`;
   const done = (action.id === 'finish-work' ? 'lo marcas como hecho' : 'lo descartas') + ': ronin deja de trabajarlo';
   // Delegating and closing comment only when there's something to say; on a
-  // work of another tracker (no number), never.
+  // work of another tracker (no number), only delegating, as ronin.
   return action.opens === 'spec'
     ? `Conversas con ronin en el chat del issue, como ${me}, y el borrador crece en la pestaña Spec: no se escribe nada en ${tracker}`
     : action.opens === 'spec-approve'
@@ -76,7 +76,7 @@ export function saidText(action: Action, { me, tracker, repo, typed }: { me: str
               : action.id === 'unblock'
                 ? `Se lo pides a ronin como ${me}: retoma el trabajo, sin escribir nada en ${tracker}`
                 : action.id === 'assign'
-                  ? `Se lo delegas a ronin como ${me}${action.repos ? `, en ${repoShort(repo)}` : ''}: ${tracker} lo muestra delegado, sin comentario`
+                  ? `Se lo delegas a ronin como ${me}${action.repos ? `, en ${repoShort(repo)}` : ''}: ${tracker} lo muestra delegado${typed ? ', con el contexto como comentario, a pedido tuyo' : ', sin comentario'}`
                   : FROM_TRACKER.has(action.id)
                     ? `Se lo pides a ronin como ${me}: no se escribe nada en ${tracker}, la respuesta queda en el ítem`
                     : `Como ${me}, ${done} y ${tracker} lo muestra cerrado`

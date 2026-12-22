@@ -49,6 +49,7 @@ import {
 } from './writes-tracker.js';
 import { WORKING } from './constants.js';
 import { writeWorkBase } from './work-base.js';
+import { keepContext } from './work-context.js';
 import { writeWorkRun, type RunChoice } from './work-run.js';
 
 // What the tick and the dashboard write of a work (#501, plan B, B2c): the
@@ -298,13 +299,11 @@ export class ModelWrites {
     });
   }
 
-  // Delegated from the dashboard (B5c): ready, for the tick to start it
-  // (discoverDelegatedIssues), as `by`. When ronin acts in the tracker with
-  // an account of its own that can be assigned (a service account's token),
-  // the tracker also shows it assigned to that account; an app (#610)
-  // can't be, and the dev's own account in personal mode means nothing.
-  // With `base`, it starts from that branch instead of the main one (#1040).
-  async delegate(target: WorkTarget, by: string | null, opts: { base?: string; run?: RunChoice } = {}): Promise<void> {
+  // Delegated from the dashboard (B5c): ready, for the tick to start it (discoverDelegatedIssues), as `by`.
+  // When ronin acts in the tracker with an account of its own that can be assigned (a service account's token), the
+  // tracker also shows it assigned to it; an app (#610) can't be, and the dev's own in personal mode means nothing.
+  // With `base`, it starts from that branch (#1040); `context`, what was agreed.
+  async delegate(target: WorkTarget, by: string | null, opts: { base?: string; run?: RunChoice; context?: string } = {}): Promise<void> {
     const work = await this.work(target);
     if (!work) throw new Error(`${this.named(target)} no está en el modelo: no se pudo delegar`);
     const actor = this.deps.integrations
@@ -321,6 +320,7 @@ export class ModelWrites {
       const user = by ? await userOf(trx, by) : null;
       await moveWork(trx, { ...this.ctx, onBehalfOf: user }, work.id, 'ready', { payload: { by, ...(opts.base ? { base: opts.base } : {}) } });
       await writeWorkBase(trx, work.id, opts.base ? { branch: opts.base } : null).then(() => writeWorkRun(trx, work.id, opts.run));
+      if (opts.context) await keepContext(trx, work, { text: opts.context, by }, user);
       await enqueueDelegatedAssign(trx, work, actor, user);
     });
   }

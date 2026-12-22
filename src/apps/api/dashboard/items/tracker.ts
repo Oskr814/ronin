@@ -92,7 +92,7 @@ export async function runPendingAction(
   const { workspace } = ref.pending;
   const done =
     action.id === 'assign'
-      ? await delegateTrackerIssue(entry, workspace, ref.tracker.id, login, ask.base, ask.run)
+      ? await delegateTrackerIssue(entry, workspace, ref.tracker.id, login, { base: ask.base, run: ask.run, context: ask.text })
       : action.id === 'explore' && ask.app
         ? await exploreTrackerIssue(entry, workspace, ref.tracker.id, login, { app: ask.app, ...(ask.text ? { text: ask.text } : {}) })
         : null;
@@ -191,20 +191,19 @@ const issueOf = (w: ExternalWork): TrackerIssue => ({ id: w.ref.id, key: w.key, 
 
 // Delegates one of the workspace's tracker issues to ronin in `repo`: its
 // work is made in that repo's project, ready, as `login`, starting from
-// `base` when it's given (#1040). Returns its key.
+// `base` when it's given (#1040), with the `context` the person confirmed. Returns its key.
 export async function delegateTrackerIssue(
   entry: RepoEntry,
   workspace: string,
   issueId: string,
   login: string,
-  base?: string,
-  run?: RunChoice,
+  { base, run, context }: { base?: string; run?: RunChoice; context?: string } = {},
 ): Promise<{ key: string; workId: string }> {
   const db = getDb();
 
   const ext = await trackerIssue(entry, workspace, issueId);
   const { id } = await adoptTrackerWork(db, entry.productRepo, ext, login);
-  await withActiveRepo(entry, () => modelWrites('dashboard').delegate(ext.ref, login, { ...(base ? { base } : {}), ...(run ? { run } : {}) }));
+  await withActiveRepo(entry, () => modelWrites('dashboard').delegate(ext.ref, login, { base, run, context }));
   log.info(`tablero: ${login} le delegó ${ext.key} a ronin, en ${entry.productRepo}${base ? `, sobre ${base}` : ''}`);
 
   return { key: ext.key, workId: id };

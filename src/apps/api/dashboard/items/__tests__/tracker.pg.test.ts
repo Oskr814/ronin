@@ -13,6 +13,7 @@ vi.mock('@platform/integrations/registry/registry.js', () => ({
   connectionRegistry: () => ({ resolve: async () => linear.issues, forget: () => {} }),
 }));
 
+const { workContext } = await import('@domains/model/work-context.js');
 const { delegateTrackerIssue, exploreTrackerIssue, forgetOpen, pendingTrackerIssue, runPendingAction, trackerQueues } = await import('../tracker.js');
 const { findWorkExplores } = await import('@domains/develop/spike.js');
 const { adoptTrackerWork } = await import('@domains/model/tracker-work.js');
@@ -134,6 +135,24 @@ describe.skipIf(!TEST_DATABASE_URL)("a Linear team's issues in the dashboard", (
 
     expect(delegated.workId).toBe(id);
     expect(await db.selectFrom('works').select(['origin', 'state']).executeTakeFirstOrThrow()).toEqual({ origin: 'assigned', state: 'ready' });
+  });
+
+  it('keeps with the work what was agreed when delegating it, and comments it on its issue', async () => {
+    // Arrange
+    const total = sim.createIssue(team, { title: 'El total' });
+    const ext = await linear.issues!.get({ connectionId: conn, kind: 'work', id: total.id });
+    const ref = { kind: 'work' as const, id: 'default/ENG-1', key: 'ENG-1', tracker: ext.ref, pending: { workspace: 'default', repos: [REPO] } };
+    const text = 'Alcance: solo el carrito.\n\n- El IVA va aparte.';
+
+    // Act
+    const { workId } = await runPendingAction(entry, ref, 'ana', { id: 'assign' }, { text });
+
+    // Assert
+    expect(await workContext(db, workId)).toEqual({ text, by: 'ana' });
+    const comments = await db.selectFrom('outbox').select('payload').where('operation', '=', 'issues.comment').execute();
+    expect(comments.map((c) => (c.payload as { body: string }).body)).toEqual([
+      `**Contexto con el que se le delegó a ronin**\n\n${text}\n\n_A pedido de @ana._`,
+    ]);
   });
 
   it('refuses a repo of another workspace, and an issue closed in Linear', async () => {
