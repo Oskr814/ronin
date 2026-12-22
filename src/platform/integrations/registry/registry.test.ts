@@ -141,6 +141,23 @@ describe('a Linear connection (#501, B6c)', () => {
 });
 
 describe('the connection registry', () => {
+  it('forgets only the connections whose credential changed, was taken away or was disabled', async () => {
+    const rows = ['1', '2', '3', '4'].map((id) => rowOf({ id, credential_sealed: sealed('ghp_viejo'), config: { userId: '9', login: 'ronin-bot' } }));
+    const s = await setup(rows, { credentialSecret: SECRET });
+    const before = await Promise.all(rows.map((row) => s.registry.resolve(row.id, 'code')));
+    rows[1] = { ...rows[1], credential_sealed: sealed('ghp_nuevo') };
+    rows[2] = { ...rows[2], credential_sealed: null };
+    rows[3] = { ...rows[3], disabled_at: new Date() };
+
+    const changed = await s.registry.forgetChanged();
+
+    expect(changed).toEqual(['2', '3', '4']);
+    expect(await s.registry.resolve('1', 'code')).toBe(before[0]);
+    expect(await s.registry.resolve('2', 'code')).not.toBe(before[1]);
+    await expect(s.registry.resolve('3', 'code')).rejects.toThrow(/falta config.tokenEnv/);
+    await expect(s.registry.resolve('4', 'code')).rejects.toThrow(/está desactivada/);
+  });
+
   it("builds the issues role with the variable's token, the repos and the row's actor", async () => {
     const s = await setup([rowOf({ config: { tokenEnv: 'RONIN_GITHUB_TOKEN', login: 'ronin-bot', issues: { repos: [REPO], webhooks: false } } })]);
     s.gh.sim.createIssue(REPO, { title: 'El total no suma' });

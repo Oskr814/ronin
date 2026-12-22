@@ -1,6 +1,7 @@
 import { config, defaultGithubToken, resolveGithubIdentity } from '@platform/config/config.js';
 import { currentRepo } from '@platform/agents/repo-context.js';
 import { identityOf, loadIdentities } from './identities.js';
+import { forgetChangedConnections } from './registry.js';
 import { log } from '@platform/logger.js';
 import { setGitToken } from '@platform/host/host.js';
 import { CLAUDE_TOKEN_PURPOSE } from '@platform/claude/claude-tokens.js';
@@ -184,6 +185,8 @@ export function watchGithubToken(db: Querier, everyMs = 60_000): () => void {
   const timer = setInterval(() => {
     refreshGithubToken(db).catch((error) => log.error('integraciones: no se pudo leer el token de la conexión de código', error));
     applyLinearKeys(db).catch((error) => log.error('integraciones: no se pudieron leer las keys de Linear', error));
+    // The adapters keep the credential they were built with: the ones whose credential changed are built again.
+    forgetChangedConnections().catch((error) => log.error('integraciones: no se pudo ver si cambió la credencial de una conexión', error));
   }, everyMs);
   timer.unref();
   return () => clearInterval(timer);

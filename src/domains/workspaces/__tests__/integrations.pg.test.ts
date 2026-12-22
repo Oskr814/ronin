@@ -2,7 +2,9 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { config } from '@platform/config/config.js';
 import type { Db } from '@platform/db/db.js';
 import { TEST_DATABASE_URL, testDb } from '@platform/db/testing.js';
+import { watchGithubToken } from '@platform/integrations/registry/boot.js';
 import { codeCredential, openCredential, setConnectionCredential } from '@platform/integrations/registry/credentials.js';
+import { resolveIntegration } from '@platform/integrations/registry/registry.js';
 
 // The slug of the workspace these tests make (#662: none is special).
 const WORKSPACE_SLUG = 'default';
@@ -124,6 +126,54 @@ describe.skipIf(!TEST_DATABASE_URL)('Ajustes → Workspaces', () => {
     expect([mutable.githubToken, process.env.GH_TOKEN]).toEqual(['ghp_nuevo', 'ghp_nuevo']);
     expect(at.log).toEqual([{ what: 'Integraciones · código · token', from: 'guardado', to: 'otro, de ronin-bot' }]);
     expect(JSON.stringify(at.log)).not.toContain('ghp_');
+  });
+
+  // The registry keeps each connection's adapter, with its token, for the life of the process.
+  describe('with the code adapter already built', () => {
+    let sent: string[];
+
+    // The token the connection's adapter calls GitHub with now.
+    const tokenInUse = async () => {
+      const code = await resolveIntegration(github, 'code');
+      await code.getChange(code.changeRef({ repo: 'acme/tienda' }, 1)).catch(() => null);
+      return sent.at(-1);
+    };
+
+    beforeEach(() => {
+      sent = [];
+      vi.stubGlobal('fetch', async (_url: unknown, init?: RequestInit) => {
+        sent.push(new Headers(init?.headers).get('authorization') ?? '');
+        return Response.json({ id: 7, login: 'ronin-bot' });
+      });
+    });
+
+    afterEach(() => vi.unstubAllGlobals());
+
+    it('reads GitHub with the new token as soon as it is saved, and with none once it is removed', async () => {
+      const before = await tokenInUse();
+
+      await setCodeToken('ana-dev', { token: 'ghp_nuevo' });
+      const after = await tokenInUse();
+      await removeCodeCredential('ana-dev');
+
+      expect(before).toContain('ghp_viejo');
+      expect(after).toContain('ghp_nuevo');
+      await expect(resolveIntegration(github, 'code')).rejects.toMatchObject({ code: 'unauthorized' });
+    });
+
+    it('takes a token another process saved, when it looks again', async () => {
+      const before = await tokenInUse();
+      await setConnectionCredential(db, github, 'ghp_de_otro_proceso', KEY, 'test');
+
+      const stop = watchGithubToken(db, 20);
+
+      try {
+        await vi.waitFor(async () => expect(await tokenInUse()).toContain('ghp_de_otro_proceso'), { timeout: 5_000 });
+      } finally {
+        stop();
+      }
+      expect(before).toContain('ghp_viejo');
+    });
   });
 
   // #617: with more than one person, ronin's identity is its App or a service account, never a person's.

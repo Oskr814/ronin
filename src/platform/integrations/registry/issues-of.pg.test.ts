@@ -45,6 +45,7 @@ describe.skipIf(!TEST_DATABASE_URL)('issuesOf', () => {
       return new FakeIssues({ connectionId }) as never;
     },
     forget() {},
+    forgetChanged: async () => [],
   });
 
   const make = () => createIssuesOf({ db: () => db, registry, ttlMs: 60_000, now: () => clock });

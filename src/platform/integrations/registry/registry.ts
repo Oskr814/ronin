@@ -86,6 +86,10 @@ export interface ConnectionRegistry {
   // A connection's row changed (or any, without an id): the next resolve
   // builds it again.
   forget(connectionId?: string): void;
+  // Forgets the connections whose credential isn't the one they were built
+  // with (another in the row, taken away, or disabled), whichever process
+  // changed it. Says which.
+  forgetChanged(): Promise<string[]>;
 }
 
 export interface RegistryOptions {
@@ -401,7 +405,29 @@ export function createConnectionRegistry(opts: RegistryOptions): ConnectionRegis
       if (connectionId === undefined) connections.clear();
       else connections.delete(connectionId);
     },
+    async forgetChanged() {
+      const changed: string[] = [];
+
+      for (const [id, pending] of [...connections]) {
+        const built = await pending.catch(() => null);
+        if (!built) continue;
+
+        const row = await opts.store.connection(id);
+        if (row && sameCredential(row, built.row)) continue;
+
+        // Someone may have forgotten it and built it again meanwhile.
+        if (connections.get(id) !== pending) continue;
+        connections.delete(id);
+        changed.push(id);
+      }
+
+      return changed;
+    },
   };
+}
+
+function sameCredential(a: ConnectionRow, b: ConnectionRow): boolean {
+  return a.credential_sealed === b.credential_sealed && a.credential_kind === b.credential_kind && Boolean(a.disabled_at) === Boolean(b.disabled_at);
 }
 
 function siteOf(row: ConnectionRow): string {
@@ -456,6 +482,12 @@ export function connectionRegistry(): ConnectionRegistry {
   });
 
   return shared;
+}
+
+// The process's connections whose credential changed since they were built:
+// the next resolve builds them again. Nothing to do before the first one.
+export async function forgetChangedConnections(): Promise<string[]> {
+  return shared ? shared.forgetChanged() : [];
 }
 
 // That connection's adapter for that role, through the process's registry.
