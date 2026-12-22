@@ -320,7 +320,7 @@ export class ModelWrites {
       const user = by ? await userOf(trx, by) : null;
       await moveWork(trx, { ...this.ctx, onBehalfOf: user }, work.id, 'ready', { payload: { by, ...(opts.base ? { base: opts.base } : {}) } });
       await writeWorkBase(trx, work.id, opts.base ? { branch: opts.base } : null).then(() => writeWorkRun(trx, work.id, opts.run));
-      if (opts.context) await keepContext(trx, work, { text: opts.context, by }, user);
+      if (opts.context) await keepContext(trx, work, { text: opts.context, by });
       await enqueueDelegatedAssign(trx, work, actor, user);
     });
   }

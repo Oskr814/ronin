@@ -40,7 +40,7 @@ export const isContextComment = (body: string): boolean => body.replace(/^[\s*_#
 
 // In the work and in the queue of its tracker, in the delegation's own
 // transaction. The same text is commented once.
-export async function keepContext(trx: Querier, work: WorkRef, context: WorkContext, user: string | null): Promise<void> {
+export async function keepContext(trx: Querier, work: WorkRef, context: WorkContext): Promise<void> {
   await trx
     .updateTable('works')
     .set({ options: sql<string>`options || ${JSON.stringify({ context })}::jsonb` })
@@ -53,7 +53,8 @@ export async function keepContext(trx: Querier, work: WorkRef, context: WorkCont
     operation: 'issues.comment',
     payload: { ref: { connectionId: work.connectionId, kind: 'work', id: work.externalId }, body: `**${TITLE}**\n\n${context.text}${asked}` },
     key: `context:${work.id}:${createHash('sha256').update(context.text).digest('hex').slice(0, 16)}`,
-    onBehalfOf: user,
+    // Its text already says who asked: signed on their behalf, a personal connection's would say it twice.
+    onBehalfOf: null,
     concerns: { type: 'work', id: work.id },
   });
 }
