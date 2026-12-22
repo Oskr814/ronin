@@ -6,7 +6,8 @@ import type { Check, ReviewDecision } from '@platform/integrations/contract/code
 import type { ListedChange } from '@platform/integrations/contract/code-content.js';
 import { codeOf } from '@platform/integrations/registry/code-of.js';
 import { roninBranchOf } from '@platform/git/ronin-branch.js';
-import { numberedOf, workNumber } from './issue-doc.js';
+import { workNumber } from './issue-doc.js';
+import { trackerNumbered } from '@platform/integrations/registry/numbered-issues.js';
 import { approvedHere, getBlocks, getOwnApprovals } from '@platform/state/local-state.js';
 import { log } from '@platform/logger.js';
 import { withActiveRepo, type RepoEntry } from '@platform/agents/repo-context.js';
@@ -138,10 +139,11 @@ const RECENTLY_CLOSED = 100;
 const OPEN_ISSUES_LIMIT = 500;
 
 // The repo's open issues by number, by the issues contract (#970): its
-// tracker's, or its code's GitHub ones where the tracker doesn't number
-// them (numbered-issues.ts). None where neither does.
+// tracker's, where it numbers them (GitHub Issues). None with Linear or
+// JIRA: the dashboard doesn't read the GitHub issues of a workspace whose
+// tracker is another (#1294); the tracker's come by its queue and search.
 async function readOpenIssues(repo: string): Promise<OpenIssue[]> {
-  const numbered = await numberedOf(repo);
+  const numbered = await trackerNumbered(repo);
   if (!numbered) return [];
 
   const works = await numbered.issues.openWorks({ first: OPEN_ISSUES_LIMIT, project: numbered.project });
@@ -153,7 +155,7 @@ async function readOpenIssues(repo: string): Promise<OpenIssue[]> {
 }
 
 async function recentlyClosed(repo: string): Promise<RecentlyClosed> {
-  const [code, numbered] = await Promise.all([codeOf(repo), numberedOf(repo)]);
+  const [code, numbered] = await Promise.all([codeOf(repo), trackerNumbered(repo)]);
   const [closed, merged, works] = await Promise.all([
     code.code.listChanges(code.project, { state: 'closed', first: RECENTLY_CLOSED }),
     code.code.listChanges(code.project, { state: 'merged', first: RECENTLY_CLOSED }),
