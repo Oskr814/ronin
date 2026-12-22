@@ -84,7 +84,8 @@ export function changeHandlers(deps: ChangeDeps) {
         }
 
         const { text, subject } = changeReply(result.reply);
-        const body = `Pedido por @${c.askedBy} desde el tablero de ronin: ${c.request.split('\n')[0]!.slice(0, 200)}`;
+        // Without who asked or that it was ronin: a commit in the team's repository says neither.
+        const body = '';
         const made = await commitAsked(checkout, {
           edited,
           subject,

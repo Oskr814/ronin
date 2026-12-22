@@ -81,11 +81,11 @@ export function changeOps(at: ChangeAt): ChangeOps {
       await markChanges(checkout, { owner: login, pr: number });
       const id = await startChatChange(db, { repo, pr: number, headSha: await headSha(checkout), request, by: login, conversation: at.conversation, n });
 
-      return work(id, login, request);
+      return work(id, login);
     },
   };
 
-  function work(id: string, login: string, request: string): ChangeWork {
+  function work(id: string, login: string): ChangeWork {
     const edited = new Set<string>();
 
     return {
@@ -96,7 +96,8 @@ export function changeOps(at: ChangeAt): ChangeOps {
           const made = await commitAsked(checkout, {
             edited,
             subject,
-            body: `Pedido por @${login} desde el chat de ronin: ${request.split('\n')[0]!.slice(0, 200)}`,
+            // Without who asked or that it was ronin: a commit in the team's repository says neither.
+            body: '',
             branch,
             label: `${at.label}, cambio de ${login}`,
             fix: (output) => fix(hookText(output)),

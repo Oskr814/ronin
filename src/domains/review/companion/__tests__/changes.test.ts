@@ -101,7 +101,7 @@ describe("a PR companion's changes", () => {
     expect(commits.commitChange).toHaveBeenCalledWith(expect.anything(), {
       paths: ['app.css'],
       subject: 'Botón naranja',
-      body: expect.stringContaining('Pedido por @ana-dev'),
+      body: '',
       branch: 'feature',
     });
     expect(store.finishChange).toHaveBeenCalledWith(expect.anything(), '1', expect.objectContaining({ status: 'done', commitSha: 'c1', reply: 'Listo.' }));

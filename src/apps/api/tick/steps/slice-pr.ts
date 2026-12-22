@@ -10,7 +10,6 @@ import { reviewTask } from '@domains/review/prompts.js';
 import { ownPrGeneralComments } from '@domains/review/general.js';
 import { isQuotaWait, logQuotaWait, postQuotaWait, quotaWait } from '@platform/quotas/gate.js';
 import type { PullRequestStatus, StackedPr } from '@domains/model/types.js';
-import { config } from '@platform/config/config.js';
 import { withDashboardFooter } from '@platform/integrations/contract/change-body.js';
 import { modelWrites } from '@domains/model/writes.js';
 import { stagedOnPr } from '@domains/model/staged.js';
@@ -51,15 +50,12 @@ export async function recordSlice(issue: TrackingIssue, pr: StackedPr): Promise<
     headSha: pr.headRefOid,
   });
 
-  // The link to the tablero at the bottom of every PR ronin opens
-  // (pr-body.ts), and the line that links it to the issue's Linear issue, if
+  // ronin's hidden marker at the bottom of every PR it opens
+  // (change-body.ts), and the line that links it to the issue's Linear issue, if
   // it has one (linear.ts). Both idempotent, and best-effort: a failed edit
   // only means the PR goes without them until the next tick, never a blocked
   // slice.
-  const bodyWithHelp = withDashboardFooter(
-    await withLinearLinkFor(issue, pr),
-    config.dashboard?.url ? `${config.dashboard.url}/${activeRepo().productRepo}/pull/${pr.number}` : undefined,
-  );
+  const bodyWithHelp = withDashboardFooter(await withLinearLinkFor(issue, pr));
   if (bodyWithHelp !== pr.body) {
     try {
       await setPrBody(pr.number, bodyWithHelp);

@@ -81,7 +81,8 @@ export function acceptSubject(raw: string, prefix: string): string | undefined {
 // subject of a commit ronin makes (a change asked in the chat or of the PR's
 // companion): it can't run `git log`. ronin's own of those are left out, so a
 // subject that came out wrong isn't copied; past the branch's own, the log
-// goes on into its base. `origin/<branch>` when the clone has it.
+// goes on into its base. `origin/<branch>` when the clone has it. Those
+// bodies are the ones ronin wrote before its commits stopped saying so.
 const OWN_BODIES = ['desde el chat de ronin', 'desde el tablero de ronin'];
 const BRANCH_EXAMPLES = 10;
 
