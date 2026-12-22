@@ -3,7 +3,7 @@ import { crashText, type Crash, type PreviewDetail } from './model.js';
 
 // What doesn't work in a preview that's up: what its check found when it
 // came up, and the services that went down since.
-export function Problems({ repo, check, crashed }: { repo: string; check: PreviewDetail['check']; crashed: Crash[] | undefined }) {
+export function Problems({ repo, sha, check, crashed }: { repo: string; sha: string; check: PreviewDetail['check']; crashed: Crash[] | undefined }) {
   const markdown = useMarkdown();
   if (!check && !crashed?.length) return null;
 
@@ -17,6 +17,11 @@ export function Problems({ repo, check, crashed }: { repo: string; check: Previe
       <h2 className="pvt-h">Lo que no funciona</h2>
       <div className="pvt-card pvt-data">
         {list(lines)}
+        {check?.sha && check.sha !== sha && (
+          <p className="m">
+            Se comprobó en <code>{check.sha.slice(0, 7)}</code>, no en los commits que siguieron.
+          </p>
+        )}
         {check?.diagnosis && <p className="m">No es por cómo se levanta: {check.diagnosis}</p>}
         {check?.tried?.length ? (
           <>

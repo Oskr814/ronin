@@ -180,7 +180,7 @@ export function Preview({ v, pick }: { v: ItemView; pick: (action: Action) => vo
           </div>
         )}
       </div>
-      {up && <Problems repo={item.repo} check={d?.preview?.check} crashed={d?.preview?.crashed} />}
+      {up && <Problems repo={item.repo} sha={up.sha} check={d?.preview?.check} crashed={d?.preview?.crashed} />}
       {up?.kept && <KeptChanges v={v} kept={up.kept} />}
       {(up || paused) && <ChangesPanel item={item.id} repo={item.repo} can={can} />}
       {(up || paused) && can && <Vars v={v} last={(commands ?? []).find((c) => c.kind === 'preview-vars')} />}

@@ -207,7 +207,7 @@ export async function startPreview(
       ...(version ? { varsVersion: version } : {}),
       ...(config.previewPrepareData && !seeded ? { preparing: true } : {}),
       ...(seeded ? { data: seeded } : {}),
-      ...(problem ? { check: problem } : {}),
+      ...(problem ? { check: { ...problem, sha } } : {}),
       ...(opts.origin ? { origin: opts.origin } : {}),
       // Until the worker says who asked this time (worker.ts, handOver).
       ...(existing?.by ? { by: existing.by } : {}),

@@ -37,16 +37,19 @@ const ANSWER_MS = 8_000;
 const SETTLE_MS = 4_000;
 const MAX_EACH = 5;
 
-// This machine's names and the private networks: closed to the page, but
-// for the app's own public addresses, which go first.
-const CLOSED = ['localhost', '*.localhost', '127.*', '[::1]', '0.0.0.0', '10.*', '192.168.*', '169.254.*'];
+// This machine's names and the private networks, Docker's among them:
+// closed to the page, but for the app's own public addresses, which go first.
+const DOCKER_NETS = Array.from({ length: 16 }, (_, i) => `172.${16 + i}.*`);
+const CLOSED = ['localhost', '*.localhost', '127.*', '[::1]', '0.0.0.0', '10.*', ...DOCKER_NETS, '192.168.*', '169.254.*'];
+const PRIVATE_IP = /^(127|10|192\.168|169\.254|172\.(1[6-9]|2\d|3[01]))\.[\d.]+$/;
 
 export const resolverRules = (open: Array<{ from: string; to: number }>): string =>
   [...open.map(({ from, to }) => `MAP ${from} 127.0.0.1:${to}`), ...CLOSED.map((name) => `MAP ${name} ~NOTFOUND`)].join(', ');
 
-// A name only this machine, or a container next to the app's, resolves.
+// An address only this machine, its network, or a container next to the
+// app's, reaches.
 export function onlyHere(hostname: string): boolean {
-  return /^(127\.[\d.]+|0\.0\.0\.0|\[::1\])$/.test(hostname) || hostname.endsWith('.localhost') || !/[.:]/.test(hostname);
+  return PRIVATE_IP.test(hostname) || ['0.0.0.0', '[::1]'].includes(hostname) || hostname.endsWith('.localhost') || !/[.:]/.test(hostname);
 }
 
 // Without its query, which may carry a token.
@@ -72,6 +75,13 @@ export class Watcher {
 
   submitted(): void {
     this.waiting = true;
+  }
+
+  // The page showed what only a user logged in sees: whatever call failed
+  // after the form went out wasn't the login's.
+  loggedIn(): void {
+    this.waiting = false;
+    delete this.findings.login;
   }
 
   get answered(): boolean {
@@ -141,7 +151,10 @@ export async function logIn(page: Page, watcher: Watcher, url: string, steps: Lo
     }
   }
 
-  // A login whose steps end in the click says nothing of how it went.
+  // Steps that end in a wait say it went well. One that ends in the click
+  // says nothing: the call it made does.
+  const last = steps.at(-1)!;
+  if (filled && ('waitFor' in last || 'waitForUrl' in last)) watcher.loggedIn();
   await until(() => watcher.answered, ANSWER_MS);
   await page.waitForLoadState('networkidle', { timeout: SETTLE_MS }).catch(() => {});
 }

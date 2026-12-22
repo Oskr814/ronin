@@ -8,7 +8,7 @@ import { openChangeHeads } from './change.js';
 import { pauseAndTell } from './room.js';
 import { pausePreview, stopPreview } from './start.js';
 import { listPreviewStates, patchPreview, readPreviewOf } from './state.js';
-import { watchServices } from './watch.js';
+import { newlyDown, watchServices } from './watch.js';
 import { sweepPreviewVars } from '@domains/runtime/preview-vars.js';
 import type { PreviewState } from '../types.js';
 
@@ -60,6 +60,7 @@ export async function sweepPreviews(now: Date = new Date()): Promise<void> {
   if (previews.length === 0) return;
 
   const heads = await openChangeHeads(previews.map((s) => s.prNumber));
+  const updating = new Set<number>();
   for (const state of previews) {
     const pr = state.prNumber;
     if (await previewWorkerBusy(pr)) continue;
@@ -72,11 +73,12 @@ export async function sweepPreviews(now: Date = new Date()): Promise<void> {
       // One that couldn't follow this commit already said why: only a newer one is tried.
       log.info(`preview pull request #${pr}: quedó atrás de ${head.slice(0, 7)}, sigue al pull request`);
       launchUpdate(pr);
+      updating.add(pr);
     }
   }
 
   const up = (await listPreviewStates()).filter((s) => s.status === 'up' && heads.has(s.prNumber));
-  for (const { prNumber } of up) await watch(prNumber);
+  for (const state of up) if (!updating.has(state.prNumber)) await watch(state);
 
   // Every preview up has its chat (#898, part 6c).
   const db = getDb();
@@ -89,14 +91,20 @@ export async function sweepPreviews(now: Date = new Date()): Promise<void> {
 }
 
 // Its services, if no worker has it now: one that's updating it may have
-// them down on purpose.
-async function watch(prNumber: number): Promise<void> {
-  if (await previewWorkerBusy(prNumber)) return;
+// them down on purpose. The lock is only taken when one went down: whoever
+// asks for something of the preview while it's held is turned away.
+async function watch(state: PreviewState): Promise<void> {
+  const { prNumber } = state;
+  try {
+    if ((await previewWorkerBusy(prNumber)) || (await newlyDown(state)).length === 0) return;
 
-  await withLock(prNumber, async () => {
-    const state = await readPreviewOf(prNumber);
-    if (state?.status === 'up') await watchServices(state);
-  }).catch((error) => log.error(`preview pull request #${prNumber}: no se pudo ver si sus servicios siguen arriba`, error));
+    await withLock(prNumber, async () => {
+      const current = await readPreviewOf(prNumber);
+      if (current?.status === 'up') await watchServices(current);
+    });
+  } catch (error) {
+    log.error(`preview pull request #${prNumber}: no se pudo ver si sus servicios siguen arriba`, error);
+  }
 }
 
 // True when it paused the preview.

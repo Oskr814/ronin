@@ -92,6 +92,8 @@ export interface PreviewState {
 
 export interface PreviewCheck {
   problems: string[];
+  // The commit it was checked on: the ones the preview follows after aren't.
+  sha?: string;
   // What ronin changed of the manifest to fix it, and how each ended.
   tried?: string[];
   // Why its agent says it isn't the manifest's.

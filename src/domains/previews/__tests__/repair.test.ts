@@ -210,6 +210,21 @@ describe('upWithRepair with a check', () => {
     expect(save).not.toHaveBeenCalled();
   });
 
+  it('says what was wrong and what was tried when the first manifest no longer comes up', async () => {
+    let ups = 0;
+    const bringUp = async (m: string) => (++ups === 3 || m === FIXED ? Promise.reject(stepFailed('falló el build')) : m);
+    const ask = vi.fn(async ({ tried }: { tried: string[] }) => (tried.length ? Promise.reject(new Error('sin respuesta')) : { text: FIXED, reason: 'uno' }));
+
+    const failed = await upWithRepair({ prNumber: 7, manifest: BROKEN, up: bringUp, check: async () => wrong(), ask }).catch((error: unknown) => error);
+
+    expect(failed).toBeInstanceOf(ManifestRepairFailed);
+    expect((failed as InstanceType<typeof ManifestRepairFailed>).tried).toEqual([
+      ...wrong().lines,
+      'uno → siguió fallando: falló el build',
+      'No se pudo ajustar: sin respuesta',
+    ]);
+  });
+
   it('keeps the repair of a step whose app then fails its check for something else', async () => {
     const bringUp = async (m: string) => (m === BROKEN ? Promise.reject(stepFailed()) : m);
     const save = vi.fn(async () => {});

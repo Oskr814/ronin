@@ -143,7 +143,7 @@ export async function updatePreview(prNumber: number, pr: PreviewChange): Promis
   }
   await patchPreview(prNumber, { sha: plan.sha, updatedAt: new Date().toISOString(), timings: rerunTimings('update', began, session.steps) }, [
     'held',
-    'check',
+    'crashed',
   ]);
   log.info(`preview pull request #${prNumber}: sigue en el lugar a ${plan.sha.slice(0, 7)}`);
 
@@ -233,7 +233,7 @@ export async function reloadPreviewVars(prNumber: number): Promise<boolean | nul
   if (!app) throw new Error(`el ${APP_MANIFEST_FILE} ya no define la aplicación "${state.appName}"`);
 
   await appRerun(state.dir, app, stepsToResume(app, []), vars);
-  await patchPreview(prNumber, { varsVersion: version });
+  await patchPreview(prNumber, { varsVersion: version }, ['crashed']);
   log.info(`preview pull request #${prNumber}: reiniciada con sus variables nuevas`);
 
   return true;

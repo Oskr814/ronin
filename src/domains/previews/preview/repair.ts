@@ -208,10 +208,11 @@ async function attempt<T>(opts: UpWithRepair<T>, manifest: string): Promise<Atte
 // agent's, already saved. A failure that isn't a step's, or once the
 // preview was stopped, goes on as it came.
 //
-// An app that comes up is always handed over: with `problem` when it
+// An app that comes up is handed over: with `problem` when it
 // doesn't work and the agent couldn't fix it, or says it isn't the
 // manifest's. Then it's on the first manifest that came up, not on one the
-// agent tried in vain, which isn't saved.
+// agent tried in vain, which isn't saved. Only if that one doesn't come up
+// this time does it fail, saying what was wrong before too.
 export async function upWithRepair<T>(opts: UpWithRepair<T>): Promise<{ value: T; manifest: string; learned?: string; problem?: PreviewCheck }> {
   const save = opts.save ?? saveRepairedManifest;
   const tried: string[] = [];
@@ -254,10 +255,16 @@ export async function upWithRepair<T>(opts: UpWithRepair<T>): Promise<{ value: T
     const giveIn = async (diagnosis?: string) => {
       if (!served) throw giveUp(first!, tried);
 
-      const value = up && current === served.manifest ? out.value : await opts.up(served.manifest);
-      const since = tried.slice(served.before);
+      const { problem, before } = served;
+      const since = tried.slice(before);
+      const again = async () =>
+        opts.up(served!.manifest).catch((error: unknown) => {
+          throw error instanceof AppUpFailure ? giveUp(error, [...problem.lines, ...since]) : error;
+        });
+      const value = up && current === served.manifest ? out.value : await again();
+
       return handOver(value, served, {
-        problems: served.problem.lines,
+        problems: problem.lines,
         ...(since.length ? { tried: since } : {}),
         ...(diagnosis ? { diagnosis } : {}),
       });

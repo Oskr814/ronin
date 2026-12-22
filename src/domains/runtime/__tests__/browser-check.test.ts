@@ -4,7 +4,7 @@ vi.mock('@platform/host/host.js', () => ({ host: vi.fn() }));
 vi.mock('@platform/config/config.js', () => ({ config: {} }));
 vi.mock('@platform/agents/repo-context.js', () => ({ activeRepo: vi.fn() }));
 
-const { onlyHere, resolverRules, Watcher } = await import('../browser-check.js');
+const { logIn, onlyHere, resolverRules, Watcher } = await import('../browser-check.js');
 
 const WEB = 'http://preview.localhost:20000';
 const API = 'http://preview.localhost:20001';
@@ -19,17 +19,25 @@ describe('resolverRules', () => {
     const rules = resolverRules([{ from: 'preview.localhost:20000', to: 36295 }]).split(', ');
 
     expect(rules[0]).toBe('MAP preview.localhost:20000 127.0.0.1:36295');
-    expect(rules.slice(1)).toEqual(expect.arrayContaining(['MAP localhost ~NOTFOUND', 'MAP *.localhost ~NOTFOUND', 'MAP 127.* ~NOTFOUND']));
+    expect(rules.slice(1)).toEqual(
+      expect.arrayContaining([
+        'MAP localhost ~NOTFOUND',
+        'MAP 172.16.* ~NOTFOUND',
+        'MAP 172.31.* ~NOTFOUND',
+        'MAP *.localhost ~NOTFOUND',
+        'MAP 127.* ~NOTFOUND',
+      ]),
+    );
   });
 });
 
 describe('onlyHere', () => {
-  it('tells the names only this machine or its containers resolve', () => {
-    const here = ['localhost', '127.0.0.1', '[::1]', '0.0.0.0', 'api', 'x.localhost'].map(onlyHere);
-    const anywhere = ['cdn.example.com', '93.184.216.34'].map(onlyHere);
+  it('tells the addresses only this machine, its network or its containers reach', () => {
+    const here = ['localhost', '127.0.0.1', '[::1]', '0.0.0.0', 'api', 'x.localhost', '10.0.0.4', '172.18.0.1', '192.168.1.5'];
+    const anywhere = ['cdn.example.com', '93.184.216.34', '172.32.0.1', '10.example.com'];
 
-    expect(here).toEqual([true, true, true, true, true, true]);
-    expect(anywhere).toEqual([false, false]);
+    expect(here.filter((name) => !onlyHere(name))).toEqual([]);
+    expect(anywhere.filter(onlyHere)).toEqual([]);
   });
 });
 
@@ -78,5 +86,43 @@ describe('Watcher', () => {
     w.response(response('GET', `${API}/me`, 401));
 
     expect(w.findings).toEqual({ unreachable: [], failed: [], serverErrors: [], pageErrors: [] });
+  });
+});
+
+describe('logIn', () => {
+  const user = { role: 'admin', username: 'admin@example.com', password: 'seed-admin' };
+  const steps = [{ goto: '/' }, { fill: '#email', value: '{{username}}' }, { click: 'button' }];
+  // A page whose click makes a call that isn't the login's, and fails.
+  const pageOf = (w: InstanceType<typeof Watcher>, waitForSelector: () => Promise<void>) =>
+    ({
+      goto: async () => {},
+      fill: async () => {},
+      click: async () => w.response(response('POST', `${WEB}/telemetry`, 404)),
+      waitForSelector,
+      waitForLoadState: async () => {},
+    }) as never;
+
+  it('believes the wait the steps end in over a call that failed', async () => {
+    const w = watcher();
+
+    await logIn(
+      pageOf(w, async () => {}),
+      w,
+      WEB,
+      [...steps, { waitFor: 'nav' }],
+      user,
+    );
+
+    expect(w.findings.login).toBeUndefined();
+  });
+
+  it('goes by the call when the wait fails, or there is none', async () => {
+    const [waited, clicked] = [watcher(), watcher()];
+    const never = async () => Promise.reject(new Error('Timeout 30000ms exceeded.'));
+
+    await logIn(pageOf(waited, never), waited, WEB, [...steps, { waitFor: 'nav' }], user);
+    await logIn(pageOf(clicked, never), clicked, WEB, steps, user);
+
+    expect([waited.findings.login, clicked.findings.login]).toEqual(Array(2).fill(`POST ${WEB}/telemetry: respondió 404`));
   });
 });

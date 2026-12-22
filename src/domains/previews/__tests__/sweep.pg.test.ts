@@ -24,11 +24,14 @@ vi.mock('@platform/integrations/registry/code-of.js', async () => {
 });
 const appDown = vi.fn();
 const appPause = vi.fn();
+const crashedServices = vi.fn(async (): Promise<object[]> => []);
+const startService = vi.fn(async () => {});
 vi.mock('@domains/runtime/app.js', () => ({
   appDown: (...args: unknown[]) => appDown(...args),
   appPause: (...args: unknown[]) => appPause(...args),
   appUp: vi.fn(),
-  crashedServices: async () => [],
+  crashedServices: () => crashedServices(),
+  startService: (...args: unknown[]) => startService(...(args as [])),
   appStateDir: async (dir: string) => join(dir, '.ronin-app'),
   isAgentCheckout: async () => false,
   removeAppCheckout: (dir: string, label: string) => removeWorktreeDir(dir, label),
@@ -40,9 +43,13 @@ const removeWorktreeDir = vi.fn();
 vi.mock('@platform/git/worktree.js', () => ({ removeWorktreeDir: (...args: unknown[]) => removeWorktreeDir(...args) }));
 const busy = new Set<number>();
 const launchWorker = vi.fn();
+const locked = vi.fn();
 vi.mock('@platform/workers/worker-launch.js', () => ({
   lockHeld: async (path: string) => [...busy].some((pr) => path.endsWith(`.preview-pr-${pr}.lock`)),
-  acquireLock: async (path: string) => ![...busy].some((pr) => path.endsWith(`.preview-pr-${pr}.lock`)),
+  acquireLock: async (path: string) => {
+    locked();
+    return ![...busy].some((pr) => path.endsWith(`.preview-pr-${pr}.lock`));
+  },
   launchWorker: (...args: unknown[]) => launchWorker(...args),
 }));
 vi.mock('@platform/agents/agent-task.js', () => ({ runAgentTask: vi.fn() }));
@@ -102,6 +109,29 @@ describe.skipIf(!TEST_DATABASE_URL)('the preview sweep', () => {
       expect(launchWorker).toHaveBeenCalledWith('domains/previews/worker', { repo: 'acme/product', prNumber: 818, action: 'update' });
       expect(comments(818)).toEqual([]);
       expect(appDown).not.toHaveBeenCalled();
+    });
+
+    it('starts again a service that went down, and takes no lock while none has', async () => {
+      await put(818, { sha: await openFakeChange(code, REPO, 818) });
+
+      await sweepPreviews();
+      const quiet = locked.mock.calls.length;
+      crashedServices.mockResolvedValueOnce([{ service: 'api', exitCode: 1, oom: false }]).mockResolvedValueOnce([{ service: 'api', exitCode: 1, oom: false }]);
+      await sweepPreviews();
+
+      expect(quiet).toBe(0);
+      expect(startService).toHaveBeenCalledWith(workshop(), 'api');
+      expect((await readPreviewOf(818))?.crashed).toMatchObject([{ service: 'api', again: false }]);
+    });
+
+    it('leaves the services of a preview it just sent to update to its worker', async () => {
+      await put(818, {});
+      await openFakeChange(code, REPO, 818);
+
+      await sweepPreviews();
+
+      expect(launchWorker).toHaveBeenCalledWith('domains/previews/worker', expect.objectContaining({ prNumber: 818 }));
+      expect(crashedServices).not.toHaveBeenCalled();
     });
 
     it("doesn't try again a commit the preview couldn't follow, only a newer one", async () => {

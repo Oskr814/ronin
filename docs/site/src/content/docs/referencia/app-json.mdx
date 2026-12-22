@@ -54,7 +54,7 @@ El formato es el mismo para los dos:
 | `baseUrl` | Dónde responde la aplicación una vez arriba. |
 | `homePath` | Adónde llega un usuario logueado. La exploración empieza ahí. |
 | `users` | Un usuario de prueba por rol: `role`, `username`, `password` y, opcional, `notes` sobre quién usa ese rol y cómo. **Siempre de seed, nunca reales.** |
-| `login` | Los pasos del login en el navegador (Playwright): `goto`, `fill`, `click`, `waitForUrl`, `waitFor`. `{{username}}` y `{{password}}` se llenan por usuario. Conviene que termine en un `waitFor` o `waitForUrl` de algo que solo se ve adentro: con el primer usuario, ronin comprueba cada preview antes de entregarla. |
+| `login` | Los pasos del login en el navegador (Playwright): `goto`, `fill`, `click`, `waitForUrl`, `waitFor`. `{{username}}` y `{{password}}` se llenan por usuario. Conviene que termine en un `waitFor` o `waitForUrl` de algo que solo se ve adentro: con el primer usuario, ronin comprueba cada preview antes de entregarla, y si esa espera pasa, da el login por bueno. |
 | `viewports` | Opcional. `desktop` y `mobile`, con `width`, `height` e `isMobile`. Por defecto, 1440×900 y 390×844. |
 | `seedPaths` | Opcional. Los archivos y carpetas que definen los datos base, para el catálogo de seeds de las previews. Sin esto, ronin los busca por nombre. |
 | `snapshot` | Opcional. Qué servicios del compose guardan los datos y después de qué paso están listos, para que una preview arranque de una copia en vez de sembrar de nuevo ([abajo](#snapshot)). |
