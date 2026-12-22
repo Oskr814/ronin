@@ -76,8 +76,8 @@ function show(over: Record<string, unknown> = {}) {
   const spec = { session: { ...session, ...over }, messages: [], prototypes: [], asks: [], earlier: 0 };
   // Approved, its parts have their pull requests: Archivos is still the spec's.
   const slices = [
-    { index: 0, title: 'Modelo', prNumber: 211, status: 'merged' },
-    { index: 1, title: 'Endpoint', prNumber: 212, status: 'open' },
+    { index: 0, title: 'Modelo', prNumber: 211, status: 'merged' as const },
+    { index: 1, title: 'Endpoint', prNumber: 212, status: 'open' as const },
   ];
   const shown = itemRead({
     doc: 'files',
