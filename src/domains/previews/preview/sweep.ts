@@ -8,7 +8,7 @@ import { openChangeHeads } from './change.js';
 import { pauseAndTell } from './room.js';
 import { pausePreview, stopPreview } from './start.js';
 import { listPreviewStates, patchPreview, readPreviewOf } from './state.js';
-import { newlyDown, watchServices } from './watch.js';
+import { servicesChanged, watchServices } from './watch.js';
 import { sweepPreviewVars } from '@domains/runtime/preview-vars.js';
 import type { PreviewState } from '../types.js';
 
@@ -91,12 +91,12 @@ export async function sweepPreviews(now: Date = new Date()): Promise<void> {
 }
 
 // Its services, if no worker has it now: one that's updating it may have
-// them down on purpose. The lock is only taken when one went down: whoever
+// them down on purpose. The lock is only taken when one went down or came back: whoever
 // asks for something of the preview while it's held is turned away.
 async function watch(state: PreviewState): Promise<void> {
   const { prNumber } = state;
   try {
-    if ((await previewWorkerBusy(prNumber)) || (await newlyDown(state)).length === 0) return;
+    if ((await previewWorkerBusy(prNumber)) || !(await servicesChanged(state))) return;
 
     await withLock(prNumber, async () => {
       const current = await readPreviewOf(prNumber);
