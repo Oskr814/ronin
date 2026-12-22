@@ -2,34 +2,46 @@ import { join } from 'node:path';
 import { getFreePort } from '@platform/git/worktree.js';
 import { log } from '@platform/logger.js';
 import { host } from '@platform/host/host.js';
-import { loadAppDefinition, renderTemplate } from '@domains/runtime/manifest.js';
+import { composeEnvTemplates, loadAppDefinition, renderTemplate } from '@domains/runtime/manifest.js';
 import type { AppDefinition, AppStep, TemplateContext, AppSession, AppState, AppUpOptions } from '@domains/runtime/types.js';
 import { confineCompose } from '@domains/runtime/confine.js';
-import { appEnv, appProjectName, rewriteComposeConfig } from './env.js';
+import { appEnv, appProjectName, rewriteComposeConfig, withServiceEnv } from './env.js';
 import { APP_STATE_DIR, composeArgs, outsideStateDir, readState, stateDirOf, writeState } from './state.js';
 import { appSnapshot } from './snapshot.js';
 import { reservePorts, runStep, stepLabel, waitForUrl } from './steps.js';
 import { timeStep, timeSteps } from './timings.js';
-import { hasVars, markerEnv, passVars, type AppVars } from './vars.js';
+import { filledByRonin, hasVars, markerEnv, passVars, type AppVars } from './vars.js';
 
 // The app's compose files as the one file ronin runs (rewriteComposeConfig),
 // in its state directory, with the variables by name. Env files stay as
 // paths (--no-env-resolution), for confineCompose to see where they point;
-// `up` reads them.
-async function writeCompose(dir: string, app: AppDefinition, state: AppState, names: string[], kept?: Record<string, Record<string, number>>) {
+// `up` reads them. Leaves in `ctx` the ports it gave.
+async function writeCompose(dir: string, app: AppDefinition, state: AppState, names: string[], ctx: TemplateContext, options: AppUpOptions = {}) {
   const args = ['compose', ...app.compose!.files.flatMap((f) => ['-f', f]), 'config', '--format', 'json', '--no-env-resolution'];
   const { stdout } = await host().exec('docker', args, { cwd: dir, env: appEnv(markerEnv(names)), maxBuffer: 16 * 1024 * 1024 });
   const resolved = passVars(JSON.parse(stdout), names);
   if (state.as) confineCompose(resolved, dir);
-  const { config, ports } = await rewriteComposeConfig(resolved, getFreePort, kept);
+  const { config, ports } = await rewriteComposeConfig(resolved, getFreePort, ctx.ports);
+  ctx.ports = ports;
+  const env = await serviceEnv(app, names, ctx, options);
 
   state.composeFile = join(await stateDirOf(dir), 'compose.json');
   if (names.length) state.vars = names;
   else delete state.vars;
-  await host().fs.writeFile(state.composeFile, JSON.stringify(config, null, 2));
+  await host().fs.writeFile(state.composeFile, JSON.stringify(withServiceEnv(config, env), null, 2));
   await writeState(dir, state);
+}
 
-  return ports;
+// The manifest's `compose.env` on this app's ports. A person's variable
+// (`names`) replaces a fixed value, never one ronin fills in, as in a step.
+async function serviceEnv(app: AppDefinition, names: string[], ctx: TemplateContext, options: AppUpOptions) {
+  const templates = composeEnvTemplates(app);
+  await reservePorts(Object.values(templates).flatMap(Object.values), ctx, options);
+
+  const mine = ([name, template]: [string, string]) => !names.includes(name) || filledByRonin(template);
+  const render = ([name, template]: [string, string]) => [name, renderTemplate(template, ctx)] as const;
+
+  return Object.fromEntries(Object.entries(templates).map(([service, env]) => [service, Object.fromEntries(Object.entries(env).filter(mine).map(render))]));
 }
 
 const namesOf = (vars: AppVars = {}) => Object.keys(vars).sort();
@@ -68,7 +80,7 @@ export async function appUp(dir: string, appName: string, options: AppUpOptions 
   await writeState(dir, state);
 
   try {
-    if (app.compose) ctx.ports = await writeCompose(dir, app, state, namesOf(options.vars));
+    if (app.compose) await writeCompose(dir, app, state, namesOf(options.vars), ctx, options);
     ctx.compose = ['docker', ...composeArgs(state)].join(' ');
 
     // A preview's data, from the copy of an earlier one (snapshot.ts).
@@ -106,7 +118,7 @@ export async function appRerun(dir: string, app: AppDefinition, steps: AppStep[]
   const { ctx, baseUrl } = state;
   const logFile = join(await stateDirOf(dir), 'rerun.log');
   await host().fs.writeFile(logFile, '');
-  if (app.compose && namesOf(vars).join() !== (state.vars ?? []).join()) await writeCompose(dir, app, state, namesOf(vars), ctx.ports);
+  if (app.compose && namesOf(vars).join() !== (state.vars ?? []).join()) await writeCompose(dir, app, state, namesOf(vars), ctx);
   // The steps of the app it doesn't run again are told as skipped.
   const timings = await timeSteps(app.steps, steps, async (step) => {
     try {

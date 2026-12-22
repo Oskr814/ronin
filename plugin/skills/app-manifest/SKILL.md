@@ -1,6 +1,6 @@
 ---
 name: app-manifest
-description: El manifiesto de aplicaciones que ronin guarda para un repositorio — cómo levantar cada app (compose, instalar, construir, migrar, arrancar, esperar). Úsala cuando la corrida de ronin te pide escribir el primero, porque no hay ninguno, o arreglar el que hay, porque una preview no levantó con él.
+description: El manifiesto de aplicaciones que ronin guarda para un repositorio — cómo levantar cada app (compose, instalar, construir, migrar, arrancar, esperar). Úsala cuando la corrida de ronin te pide escribir el primero, porque no hay ninguno, o arreglar el que hay, porque una preview no levantó con él o levantó y no funciona.
 ---
 
 # El manifiesto de aplicaciones
@@ -13,7 +13,7 @@ La corrida te dice cuál de los dos trabajos te toca y te da sus datos: el manif
 
 - **Estás en el checkout de la preview,** la cabeza del PR, como un usuario sin Docker. Puedes correr lo que no necesita Docker para probar tu idea: instalar dependencias, construir, mirar qué hace un script. Lo que instales o construyas (como `node_modules`) puede quedar; ayuda al paso siguiente.
 - **El código no se toca:** nunca edites, commitees ni subas archivos del repo. El arreglo va en el manifiesto, no en el código. Si cambias un archivo para probar algo, vuélvelo a dejar como estaba. Nunca escribas en GitHub.
-- **Nada de Docker:** no corras `docker` ni `docker compose`; ronin levanta el stack. Lo que pasa adentro de un contenedor lo deduces de los compose y los Dockerfiles.
+- **Nada de Docker:** no corras `docker` ni `docker compose` (solo `app.exec`, y solo cuando la app está arriba); ronin levanta el stack. Lo que pasa adentro de un contenedor lo deduces de los compose y los Dockerfiles.
 - **Un cambio chico y con motivo.** Arregla lo que falló y lo que vas a ver que falla después, sin reescribir lo que funciona. Si el mismo arreglo ya se intentó (te lo dice la corrida), prueba otro camino.
 - **Los usuarios son de seed,** de los archivos de seed del repo, nunca reales.
 
@@ -35,6 +35,17 @@ Una app por cada cosa que una persona abre en el navegador (una web, un backoffi
 3. **Busca la causa en el repo,** no solo en el mensaje. Un ejemplo real: `pnpm turbo run build --filter=...` falló con «Exec format error» porque turbo ejecutaba un binario de pnpm que era un placeholder sin shebang. El arreglo fue construir con pnpm directo lo que la app necesita: `pnpm --filter '{./apps/dashboard}^...' --if-present run build`.
 4. **Prueba el arreglo** corriéndolo en el checkout, cuando no necesita Docker.
 
+## La app levantó, pero no funciona
+
+Todos los pasos pasaron, y después ronin entró a la app con un usuario del seed, en un navegador como el de quien la va a probar, y algo falló. La corrida te da lo que encontró, los puertos de la app y los que ve ese navegador. La app sigue arriba: mírala con `ronin-act app.exec --service <servicio> --command '<comando>'` (`printenv`, un `curl` a la API desde adentro), sin cambiar nada.
+
+1. **Una dirección a la que no llega quien abre la preview** (`http://localhost:5001/…`): el compose, un `.env` o el código le dan al navegador el puerto de desarrollo, y ronin usa otros. Busca la variable que la trae y dale la URL pública:
+   - si la pone un servicio del compose, con `compose.env`: `"compose": { "files": ["docker-compose.dev.yml"], "env": { "web": { "VITE_API_URL": "{{public.ports.api.5000}}/api" } } }`. No reescribas el servicio como un `start` solo por eso;
+   - si la pone un `start`, en su `env`.
+   Conserva la ruta que traía (`/api`). Si hay varias variables con esa dirección, van todas.
+2. **El login falla:** un usuario o una contraseña que no son los del seed, un selector que ya no existe, un seed que no corrió, una variable que la API necesita. Compáralo con el código del login y el seed.
+3. **Si no es del manifiesto,** no lo cambies: un error del código del PR, una falla de un servicio externo. Deja solo `diagnostico.txt` en tu carpeta de salida, con la causa en una línea, en español, para quien va a probar la preview. Ante la duda entre un cambio que no puedes justificar y el diagnóstico, el diagnóstico.
+
 Errores comunes: un puerto fijo donde va `{{port.<nombre>}}`; un dev server que escucha solo en `localhost` y no en `0.0.0.0`; una variable de entorno que falta (la dice el `.env.example`); un `build` de los paquetes internos que falta antes del `dev` de la app; un `wait` con poco `timeoutSeconds` para una API que migra al arrancar; un paso que usa el stack de una forma que no se permite en un checkout de agente (abajo).
 
 ## El formato
@@ -55,7 +66,7 @@ Errores comunes: un puerto fijo donde va `{{port.<nombre>}}`; un dev server que 
       "baseUrl": "http://127.0.0.1:{{port.web}}",
       "homePath": "/",
       "users": [{ "role": "admin", "username": "admin@example.com", "password": "seed-admin" }],
-      "login": [{ "goto": "/login" }, { "fill": "#email", "value": "{{username}}" }, { "fill": "#password", "value": "{{password}}" }, { "click": "button[type=submit]" }],
+      "login": [{ "goto": "/login" }, { "fill": "#email", "value": "{{username}}" }, { "fill": "#password", "value": "{{password}}" }, { "click": "button[type=submit]" }, { "waitFor": "nav" }],
       "seedPaths": ["apps/api/seeds"]
     }
   }
@@ -65,6 +76,8 @@ Errores comunes: un puerto fijo donde va `{{port.<nombre>}}`; un dev server que 
 - **Una app:** `path` (su carpeta), `steps`, `baseUrl` (con un puerto explícito), `users` (al menos uno: `role`, `username`, `password`, `notes` opcional) y `login` (al menos un paso: `goto`, `fill` + `value`, `click`, `waitForUrl`, `waitFor`). Opcionales: `compose.files` (obligatorio si hay un paso `compose`), `homePath`, `viewports`, `seedPaths`.
 - **Los pasos, en orden:** `{ "compose": "up" }` levanta el stack; `{ "run": "…" }` un comando que termina (acepta `name`, `cwd`, `env`, `timeoutSeconds`, 600 s por defecto); `{ "start": "…", "name": "…" }` un proceso que queda corriendo (acepta `cwd`, `env`; el `name` no se repite); `{ "wait": "<url>" }` espera a que la URL responda con menos de 500 (acepta `name`, `timeoutSeconds`, 300 s por defecto). Cualquiera acepta `rerunOn`, globs de rutas del repo que dicen cuándo volver a correrlo si el PR suma commits.
 - **Las variables:** `{{port.<nombre>}}` un puerto libre con ese nombre; `{{ports.<servicio>.<puerto>}}` el puerto libre al que ronin remapeó ese puerto publicado del compose; `{{public.port.…}}` / `{{public.ports.…}}` la URL con que lo ve el navegador de quien prueba; `{{local.…}}` la URL que queda en `127.0.0.1`; `{{publicHost}}`; `{{compose}}` el `docker compose` del stack; `{{dir}}` la carpeta del checkout. En el `env` de un `start`, una URL `http://127.0.0.1:{{port…}}` se vuelve sola la pública.
+- **`compose.env`:** variables por servicio del compose, `{ "<servicio>": { "<VARIABLE>": "<valor>" } }`, que reemplazan a las de su `environment`. Aceptan las mismas plantillas. Es para lo que el compose deja fijo y en la preview cambia, sobre todo la URL de la API que llama el navegador. Entre contenedores, el nombre del servicio (`http://api:5000`) ya funciona: esas no se tocan.
+- **El `login` termina en algo que solo se ve adentro:** un `waitForUrl` o un `waitFor` después del `click`. ronin entra con el primer usuario antes de entregar cada preview, y así sabe si entró.
 - **Los comandos corren con `sh -c`** en la carpeta del checkout (o su `cwd`), como el usuario del agente, sin Docker.
 
 ### El stack en un checkout de agente

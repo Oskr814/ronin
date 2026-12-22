@@ -8,6 +8,7 @@ import { log } from '@platform/logger.js';
 import { appDown, appPause, appStateDir, appUp, checkoutAgent, removeAppCheckout } from '@domains/runtime/app.js';
 import { appsTouched, parseAppManifest, publicUrl } from '@domains/runtime/manifest.js';
 import { parsePortRange } from '../reservations.js';
+import { checkPreview } from './check.js';
 import { previewCheckout } from './checkout.js';
 import { prepareData, saveData, seedOnlyData } from './data.js';
 import { legacyPreviewDirFor } from './dirs.js';
@@ -18,8 +19,10 @@ import { AppUpFailure, agentForManifest, failureLogs, upWithRepair } from './rep
 import { previewHost, servePort, unservePort } from './publish.js';
 import { untouchedAppNote } from './replies.js';
 import { deletePreview, markPrepared, patchPreview, previewManifestPath, readPreviewOf, recordTimings, reservations, writePreview } from './state.js';
+import { measure } from './timings.js';
 import { dropPreviewVars, readPreviewVars } from '@domains/runtime/preview-vars.js';
-import type { DataTimings, PreviewResult, PreviewState } from '../types.js';
+import type { AppSession } from '@domains/runtime/types.js';
+import type { DataTimings, PreviewCheck, PreviewResult, PreviewState } from '../types.js';
 
 // What the app printed, which may have the values of its variables (#1162):
 // it goes once nobody is to read it.
@@ -101,6 +104,8 @@ export async function startPreview(
   // Which app, from a manifest, and up with it. A failure on a step is the
   // manifest's to fix: its ports go back for the next try.
   const bringUp = async (manifest: string) => {
+    // The ones of a try before this one, whose app was up.
+    await reservations().releasePorts(dir);
     const { apps } = parseAppManifest(manifest);
     const touched = appsTouched(apps, files);
     const chosen = resolvePreviewArgs(args, Object.keys(apps), touched, await undeclaredAppFolders(dir, apps));
@@ -128,6 +133,24 @@ export async function startPreview(
     }
   };
 
+  // The ports it goes out on, the page's first.
+  const publish = async (session: AppSession) => {
+    const locals = previewPorts(session);
+    const publicPorts = (session.ctx.publicPorts ??= {});
+    for (const local of locals) publicPorts[String(local)] ??= await publicPort();
+
+    return { published: locals.map((local) => ({ public: publicPorts[String(local)], local })), url: publicUrl(locals[0], session.ctx) };
+  };
+  let checkMs: number | undefined;
+  const check = ({ session }: { session: AppSession }) =>
+    measure(
+      async () => {
+        const { url } = await publish(session);
+        return checkPreview(prNumber, session, url, vars);
+      },
+      (ms) => (checkMs = ms),
+    );
+
   // The app runs from the workshop from here on: the tick's sweep leaves it
   // alone while it builds, which takes minutes, not only once it's up. A PR
   // whose branch isn't ronin's has no open head in the sweep to keep it.
@@ -135,6 +158,7 @@ export async function startPreview(
   let up: Awaited<ReturnType<typeof bringUp>>;
   let manifest: string;
   let learned: string | undefined;
+  let problem: PreviewCheck | undefined;
   try {
     // Past the limits, the oldest up is paused: this one never waits for it.
     await makeRoom(prNumber);
@@ -143,15 +167,18 @@ export async function startPreview(
       value: up,
       manifest,
       learned,
+      problem,
     } = await upWithRepair({
       prNumber,
       manifest: initial,
       ...(missing ? { missing } : {}),
       up: bringUp,
+      check,
       ask: agentForManifest({ prNumber, dir, branch: pr.branch, confined: Boolean(as) }),
       stopped: async () => !(await host().fs.exists(dir)),
     }));
   } catch (error) {
+    await appDown(dir);
     await reservations().releasePorts(dir);
     await deletePreview(prNumber);
     await markWorkshopApp(dir, false);
@@ -163,11 +190,7 @@ export async function startPreview(
   const seeded = config.previewPrepareData ? seedOnlyData(at.body, instruction) : null;
   let result: PreviewResult;
   try {
-    const locals = previewPorts(session);
-    const publicPorts = (session.ctx.publicPorts ??= {});
-    for (const local of locals) publicPorts[String(local)] ??= await publicPort();
-    const published = locals.map((local) => ({ public: publicPorts[String(local)], local }));
-    const url = publicUrl(locals[0], session.ctx);
+    const { published, url } = await publish(session);
     // Written before publishing, so a failure halfway still knows which
     // ports to unpublish.
     const state: PreviewState = {
@@ -184,11 +207,18 @@ export async function startPreview(
       ...(version ? { varsVersion: version } : {}),
       ...(config.previewPrepareData && !seeded ? { preparing: true } : {}),
       ...(seeded ? { data: seeded } : {}),
+      ...(problem ? { check: { ...problem, sha } } : {}),
       ...(opts.origin ? { origin: opts.origin } : {}),
       // Until the worker says who asked this time (worker.ts, handOver).
       ...(existing?.by ? { by: existing.by } : {}),
       users: session.app.users.map(({ role, username, password }) => ({ role, username, password })),
-      timings: { kind: 'start', at: began.toISOString(), steps: session.steps ?? [], urlMs: Date.now() - began.getTime() },
+      timings: {
+        kind: 'start',
+        at: began.toISOString(),
+        steps: session.steps ?? [],
+        ...(checkMs !== undefined ? { checkMs } : {}),
+        urlMs: Date.now() - began.getTime(),
+      },
     };
     await writePreview(state);
     await host().fs.writeFile(await previewManifestPath(dir), manifest);
@@ -202,6 +232,7 @@ export async function startPreview(
       ...(note ? { note } : {}),
       ...(seeded ? { data: seeded } : {}),
       ...(learned ? { learned } : {}),
+      ...(problem ? { check: problem } : {}),
     };
   } catch (error) {
     await takeDown(dir, await readPreviewOf(prNumber));

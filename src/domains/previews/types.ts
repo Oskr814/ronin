@@ -83,6 +83,30 @@ export interface PreviewState {
   // How long its last bring-up, resume or update took, phase by phase:
   // where its time goes.
   timings?: PreviewTimings;
+  // What the check found when it came up and ronin couldn't fix
+  // (preview/check.ts): it was handed over all the same.
+  check?: PreviewCheck;
+  // The services that went down while it was up (preview/watch.ts).
+  crashed?: PreviewCrash[];
+}
+
+export interface PreviewCheck {
+  problems: string[];
+  // The commit it was checked on: the ones the preview follows after aren't.
+  sha?: string;
+  // What ronin changed of the manifest to fix it, and how each ended.
+  tried?: string[];
+  // Why its agent says it isn't the manifest's.
+  diagnosis?: string;
+}
+
+export interface PreviewCrash {
+  service: string;
+  exitCode: number;
+  oom: boolean;
+  at: string;
+  // It went down again after ronin started it once more: it stays down.
+  again: boolean;
 }
 
 // The phases of bringing a preview up (`start`), back from a pause
@@ -94,6 +118,8 @@ export interface PreviewTimings {
   at: string;
   // The manifest's steps (appUp, appRerun), and the wait for its baseUrl.
   steps: StepTiming[];
+  // Whether it works, before handing it over (check.ts): the last check's.
+  checkMs?: number;
   // Until the URL was handed over.
   urlMs?: number;
   // The agents and the PR's script that prepare its data (data.ts).
@@ -131,6 +157,8 @@ export interface PreviewResult {
   // What ronin's agent changed in the manifest for the app to come up
   // (preview/repair.ts), when it did: its one-line reason.
   learned?: string;
+  // What doesn't work in it, when ronin couldn't fix it (PreviewState.check).
+  check?: PreviewCheck;
   data?: PreviewData;
   // The data still to prepare, when the URL goes first (#898, part 5):
   // the caller awaits it after handing the URL over.

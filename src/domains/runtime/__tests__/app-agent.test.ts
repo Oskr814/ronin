@@ -97,6 +97,44 @@ beforeEach(async () => {
   };
 });
 
+describe("a compose service's variables from the manifest", () => {
+  const withEnv = (env: Record<string, string>) => {
+    const parsed = JSON.parse(manifest);
+    parsed.apps.tienda.compose.env = { web: env };
+    return JSON.stringify(parsed);
+  };
+  const written = async () => JSON.parse(await fsp.readFile(join(worktrees, '.ronin-app', 'agent-prototype-portal-p-3', 'compose.json'), 'utf8')).services.web;
+
+  beforeEach(() => {
+    const web = { build: { context: dir }, environment: { API_URL: 'http://localhost:5001/api', MODE: 'dev' }, ports: [{ target: 5000 }] };
+    exec.mockResolvedValue({ stdout: JSON.stringify({ services: { db: { image: 'postgres' }, web } }), stderr: '' });
+  });
+
+  it("replaces the compose's own with the public URL of the port ronin gave it", async () => {
+    const text = withEnv({ API_URL: 'http://127.0.0.1:{{ports.web.5000}}/api', PRICE: 'US$5' });
+
+    await appUp(dir, 'tienda', { manifest: text, as: agent, publicHost: 'preview.localhost', publicScheme: 'http', publicPort: async () => 20001 });
+
+    expect((await written()).environment).toEqual({ API_URL: 'http://preview.localhost:20001/api', MODE: 'dev', PRICE: 'US$$5' });
+  });
+
+  it("gives way to a person's variable when it's fixed, not when ronin fills it in", async () => {
+    const text = withEnv({ API_URL: '{{public.ports.web.5000}}/api', MODE: 'preview' });
+
+    await appUp(dir, 'tienda', { manifest: text, as: agent, vars: { API_URL: 'http://otra', MODE: 'prueba' } });
+
+    const { environment } = await written();
+    expect(environment.API_URL).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/api$/);
+    expect(environment.MODE).toBe('${RONIN_APP_VAR_MODE-}');
+  });
+
+  it('refuses a service the compose does not have', async () => {
+    const text = withEnv({}).replace('"web":{}', '"otro":{"A":"b"}');
+
+    await expect(appUp(dir, 'tienda', { manifest: text, as: agent })).rejects.toThrow(/no tiene el servicio "otro"/);
+  });
+});
+
 describe("an app on the agent's checkout", () => {
   it('keeps its state out of the checkout, where the agent cannot write it', async () => {
     const session = await appUp(dir, 'tienda', { manifest, as: agent });
