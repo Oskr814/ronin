@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { hasMention } from '../mention.js';
-import { app, text } from './chat/fields.js';
+import { agreed, app, text } from './chat/fields.js';
 import { PAGE_CHAT_ACTION_OF, PAGE_CHAT_ACTIONS } from './chat/page.js';
 import { PREVIEW_READ_ACTION_OF, PREVIEW_READ_ACTIONS } from './chat/preview.js';
 
@@ -211,7 +211,7 @@ export const CHAT_ACTIONS = {
         item: readRef
           .optional()
           .describe('En el chat del workspace, el issue: la clave de Jira o Linear (PROJ-12) o dueño/nombre#27. En el chat de un ítem, no va'),
-        text: text.optional().describe('El contexto: queda como comentario de la persona en el issue'),
+        text: agreed.optional(),
         base: z
           .string()
           .trim()

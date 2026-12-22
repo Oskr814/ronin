@@ -19,3 +19,18 @@ describe('approving a spec', () => {
     expect(texts[2]).toContain('deja el spec al final del issue y arma sus partes en GitHub');
   });
 });
+
+// Delegating an issue of another tracker: its context is commented there, by the connection's account.
+describe('delegating an issue of another tracker', () => {
+  const assign = { id: 'assign' } as never;
+  const said = (typed: string) => saidText(assign, { me: 'ana-dev', tracker: 'Jira', pr: 'pull request', repo: 'acme/tienda', typed });
+
+  it('says that the context goes out as a comment, only when there is one', () => {
+    // Act
+    const [without, withContext] = ['', 'Solo el carrito'].map(said);
+
+    // Assert
+    expect(without).toBe('Se lo delegas a ronin como ana-dev: Jira lo muestra delegado, sin comentario');
+    expect(withContext).toBe('Se lo delegas a ronin como ana-dev: Jira lo muestra delegado, con el contexto como comentario, a pedido tuyo');
+  });
+});

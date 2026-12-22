@@ -49,6 +49,11 @@ vi.mock('@domains/model/writes.js', () => ({
 
 // What people answered when they unblocked a work (#1189); none by default.
 const blockAnswers = vi.fn(async (..._args: unknown[]): Promise<Array<{ at: Date; answer: string }>> => []);
+const workContext = vi.fn(async (..._args: unknown[]): Promise<{ text: string; by: string | null } | null> => null);
+vi.mock('@domains/model/work-context.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@domains/model/work-context.js')>()),
+  workContext: (...args: unknown[]) => workContext(...args),
+}));
 vi.mock('@domains/model/block-detail.js', () => ({ blockAnswers: (...args: unknown[]) => blockAnswers(...args) }));
 vi.mock('@platform/db/db.js', () => ({ getDb: () => ({}) }));
 
@@ -220,6 +225,32 @@ describe('sliceTask — implementing with the skill (#257)', () => {
     expect(blockAnswers).toHaveBeenCalledWith(expect.anything(), '77');
     expect(task.prompt).toContain('al destrabarlo');
     expect(task.prompt).toContain('En el bucket de reportes');
+  });
+
+  it('gives every run of a work of another tracker what was agreed when delegating it, once', async () => {
+    // Arrange: its comment on the issue, as the tracker gives it back.
+    const issue = { number: null, target: { connectionId: 'lin', kind: 'work' as const, id: 'b6a-uuid' }, branch: 'eng-12', key: 'ENG-12', workId: '77' };
+    const agreed = { text: 'Solo el carrito; el recibo queda fuera', by: 'ana' };
+    const read = {
+      work: { key: 'ENG-12', url: 'https://linear.app/x/ENG-12', title: 'El total', body: 'Que sume el IVA' },
+      comments: [
+        { author: 'ronin', createdAt: new Date(0), body: '**Contexto con el que se le delegó a ronin**\n\nSolo el carrito; el recibo queda fuera' },
+        { author: 'luis', createdAt: new Date(0), body: 'También en el recibo' },
+      ],
+    };
+    workContext.mockResolvedValueOnce(agreed).mockResolvedValueOnce(agreed);
+    conversation.mockResolvedValueOnce(read).mockResolvedValueOnce(read);
+
+    // Act
+    const fix = await buildTask({ type: 'fix-issue', issue, sliceIndex: 0, sliceTitle: 'Fix' });
+    const slice = await buildTask({ type: 'implement-slice', issue, sliceIndex: 0, sliceTitle: 'Uno' });
+
+    // Assert
+    for (const { prompt } of [fix, slice]) {
+      expect(prompt).toContain('Lo que se acordó al delegártelo');
+      expect(prompt.split('el recibo queda fuera')).toHaveLength(2);
+      expect(prompt).toContain('También en el recibo');
+    }
   });
 
   it('stacks a later slice on the previous one, while that branch is on origin', async () => {

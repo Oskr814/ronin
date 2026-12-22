@@ -166,6 +166,11 @@ export function pendingActions(repos: string[], tracker: string, apps: string[])
       primary: true,
       ...(repos.length > 1 ? { repos } : {}),
       help: `Lo toma enseguida: lee el issue con sus últimos comentarios de ${tracker} y, si no queda claro qué hacer, pregunta ahí antes de tocar código. Si queda claro, abre un pull request.`,
+      text: {
+        required: false,
+        label: `Contexto para ronin (opcional): queda también como comentario en ${tracker}, con la cuenta de la conexión`,
+        placeholder: 'Por ejemplo: el caso que falla es con un cliente sin pedidos',
+      },
     },
   ];
   actions.push({

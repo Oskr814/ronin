@@ -202,7 +202,7 @@ describe.skipIf(!TEST_DATABASE_URL)("delegating an issue that exists from the wo
       title: expect.stringMatching(/^Delegarle a ronin .* SAN-39$/),
       button: 'Delegar a ronin',
       text: { label: 'Contexto', value: 'Empieza por el pago' },
-      notes: ['Lo toma enseguida.'],
+      notes: ['Lo toma enseguida.', expect.stringContaining('como comentario en el issue, con la cuenta de la conexión')],
       item: { id: 'tienda/SAN-39', title: 'Checkout en un paso' },
     });
     expect(pages.asked).toEqual(['tienda/SAN-39']);

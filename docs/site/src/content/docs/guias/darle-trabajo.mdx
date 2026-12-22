@@ -26,6 +26,8 @@ ronin lo lee entero, con sus comentarios, y:
 
 4. Si quieres, escribe un contexto: el caso que falla, lo que ya probaste, por dónde empezar. Queda como un comentario tuyo en el issue, antes de delegarlo, así ronin lo lee. Para dejar más de uno, o ir sumando mientras lo piensas, usa el cuadro al pie de la conversación del issue (`c`): son comentarios comunes y ronin los lee todos cuando lo toma.
 
+   En un issue de Jira o Linear, el contexto se guarda con el trabajo y ronin lo comenta en el issue con la cuenta de la conexión, «A pedido de» quien lo delegó. Ver [Delegar lo que se conversó](#delegar-lo-que-se-conversó).
+
 5. **Delegar a ronin** (`Ctrl ↵`). El diálogo muestra antes qué va a pasar, con o sin comentario. ronin lo toma enseguida.
 
 </Steps>
@@ -37,6 +39,14 @@ Asignar el issue a `ronin-agent` en GitHub no se lo pasa: se delega desde el tab
 <Aside type="note">
 Un issue nuevo también se puede crear y delegar de una vez: el botón **+** de cada repositorio, en la barra lateral del tablero, lo crea a tu nombre y, si lo eliges, se lo delega a ronin.
 </Aside>
+
+### Delegar lo que se conversó
+
+En el chat de *Hoy* se puede pedir que ronin analice un issue, definir con él el alcance y lo que estaba abierto, y después pedirle que lo tome. ronin redacta el contexto con lo acordado: el alcance, las decisiones y su motivo, lo que queda fuera y lo que sigue abierto. Como decidido va solo lo que la persona dijo o aceptó.
+
+La tarjeta **Delegarle a ronin** lo muestra entero antes de confirmar. Si algo no está bien, se corrige en el chat y ronin deja otra tarjeta. La conversación no se le pasa al agente ni se publica: solo ese contexto.
+
+En un issue de Jira o Linear, cada corrida del trabajo lee ese contexto, también los reintentos. Donde contradiga la descripción del issue, vale lo acordado, y la descripción del pull request lo dice. En uno de GitHub queda como comentario de la persona, y ronin lo lee ahí.
 
 ### Partir de otra rama
 
