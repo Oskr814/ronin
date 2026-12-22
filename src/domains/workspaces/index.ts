@@ -8,6 +8,7 @@ export { useClaudeAgent, useCodexAgent, useGithubIssues, useJiraIssues, useLinea
 export { readModelsOnConnect, readModelsOnce } from './agent-models.js';
 export { checkRunChoice, runChoicesOf } from './run-choices.js';
 export { editRepo } from './repos.js';
+export { roninIsPerson } from './integrations.js';
 export { workspaceRef, workspaceRefs } from './manage.js';
 export { settingsRoutes } from './routes.js';
 export { linearTeams, record } from './settings.js';
