@@ -1,7 +1,7 @@
 import { normalize } from 'node:path';
 import { APP_MANIFEST_FILE } from '@domains/runtime/manifest.js';
 import { personal } from './publish.js';
-import type { AdjustedData, PreviewData, PreviewResult, PreviewState, PreviewUpdate } from '../types.js';
+import type { AdjustedData, PreviewCheck, PreviewData, PreviewResult, PreviewState, PreviewUpdate } from '../types.js';
 
 export function describeTtl(minutes: number): string {
   if (minutes % 60 === 0) return minutes === 60 ? '1 hora' : `${minutes / 60} horas`;
@@ -72,6 +72,17 @@ export function untouchedAppNote(appName: string, path: string): string {
   return `Este pull request no cambia \`${folder}/\`: levanté \`${appName}\` porque es la única aplicación del ${APP_MANIFEST_FILE}. Si el cambio es de otra aplicación, hay que declararla en el manifiesto.`;
 }
 
+// What the check found and ronin couldn't fix.
+export function renderCheck(check: PreviewCheck): string[] {
+  return [
+    '⚠️ La aplicación levantó, pero al comprobarla algo no funcionó:',
+    '',
+    ...check.problems.map((line) => `- ${line}`),
+    ...(check.diagnosis ? ['', `No es por cómo se levanta: ${check.diagnosis}`] : []),
+    ...(check.tried?.length ? ['', 'ronin intentó ajustar cómo levantarla, sin éxito:', ...check.tried.map((t) => `- ${t.slice(0, 400)}`)] : []),
+  ];
+}
+
 // What's seen when it's up (#678): the address and how long it lives in
 // one line, what was prepared and the users to enter with. How to take it
 // down, update it or ask for more data is in the docs, not here
@@ -85,6 +96,7 @@ export function renderPreviewReady(result: PreviewResult, login: string, ttlMinu
     `🚀 Preview de \`${result.appName}\` lista: **${result.url}** (commit \`${result.sha.slice(0, 7)}\`, ${where}; ${lifetime}).${stop}`,
     '',
     ...(result.learned ? [`🔧 ronin ajustó cómo levantar la aplicación: ${result.learned}`, ''] : []),
+    ...(result.check ? [...renderCheck(result.check), ''] : []),
     ...(result.note ? [`⚠️ ${result.note}`, ''] : []),
     ...renderData(result.data),
     ...(!result.data && result.pendingData

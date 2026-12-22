@@ -169,6 +169,8 @@ async function previewOn(ctx: { entry: RepoEntry; ref: ItemRef; gh?: RepoGithub 
       ...(state.data ? { data: state.data } : {}),
       ...(state.args ? { args: state.args } : {}),
       ...(state.timings ? { timings: state.timings } : {}),
+      ...(state.check ? { check: state.check } : {}),
+      ...(state.crashed ? { crashed: state.crashed } : {}),
     };
   } catch (error) {
     log.error(`tablero: no se pudo leer la preview de ${ctx.entry.productRepo}#${prNumber}`, error);

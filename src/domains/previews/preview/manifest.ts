@@ -3,7 +3,7 @@ import { activeRepo } from '@platform/agents/repo-context.js';
 import type { PreviewChange } from './change.js';
 import { host } from '@platform/host/host.js';
 import { log } from '@platform/logger.js';
-import { APP_MANIFEST_FILE, publicizeTemplate, publicPortsIn, storedManifest } from '@domains/runtime/manifest.js';
+import { APP_MANIFEST_FILE, composeEnvTemplates, publicizeTemplate, publicPortsIn, storedManifest } from '@domains/runtime/manifest.js';
 import { adoptRepoManifest } from '@domains/runtime/manifest-store.js';
 import type { AppSession, AppStep } from '@domains/runtime/types.js';
 
@@ -19,11 +19,12 @@ function stepTemplates(step: AppStep): string[] {
 // What has to be on the tailnet for the app to work from another machine:
 // the page itself (baseUrl's port) first, then every port the app hands to
 // the browser — a loopback URL in a `start` step's env (the API an SPA
-// calls), or anything the manifest marks `{{public.…}}` explicitly.
+// calls) or in `compose.env`, or anything the manifest marks `{{public.…}}` explicitly.
 export function previewPorts(session: Pick<AppSession, 'app' | 'ctx' | 'baseUrl'>): number[] {
   const basePort = Number(new URL(session.baseUrl).port);
   if (!basePort) throw new Error(`el baseUrl de la aplicación (${session.baseUrl}) no tiene un puerto explícito`);
-  const declared = session.app.steps.flatMap(stepTemplates).flatMap((t) => publicPortsIn(t, session.ctx));
+  const templates = [...session.app.steps.flatMap(stepTemplates), ...Object.values(composeEnvTemplates(session.app)).flatMap(Object.values)];
+  const declared = templates.flatMap((t) => publicPortsIn(t, session.ctx));
   return [...new Set([basePort, ...declared])];
 }
 

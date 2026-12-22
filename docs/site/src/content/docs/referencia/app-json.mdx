@@ -49,11 +49,12 @@ El formato es el mismo para los dos:
 |---|---|
 | `path` | La carpeta de la aplicación en el repositorio. La exploración la usa para saber qué funciones cambiaron, y una preview sin aplicación para saber cuál levantar cuando hay varias. |
 | `compose.files` | Los compose de la aplicación. ronin los levanta con los puertos publicados remapeados a puertos libres, para no chocar con el stack de desarrollo de nadie. |
+| `compose.env` | Opcional. Variables por servicio del compose, que reemplazan a las de su `environment` ([abajo](#variables-de-un-servicio-del-compose)). |
 | `steps` | Cómo levantarla, en orden (abajo). |
 | `baseUrl` | Dónde responde la aplicación una vez arriba. |
 | `homePath` | Adónde llega un usuario logueado. La exploración empieza ahí. |
 | `users` | Un usuario de prueba por rol: `role`, `username`, `password` y, opcional, `notes` sobre quién usa ese rol y cómo. **Siempre de seed, nunca reales.** |
-| `login` | Los pasos del login en el navegador (Playwright): `goto`, `fill`, `click`, `waitForUrl`, `waitFor`. `{{username}}` y `{{password}}` se llenan por usuario. |
+| `login` | Los pasos del login en el navegador (Playwright): `goto`, `fill`, `click`, `waitForUrl`, `waitFor`. `{{username}}` y `{{password}}` se llenan por usuario. Conviene que termine en un `waitFor` o `waitForUrl` de algo que solo se ve adentro: con el primer usuario, ronin comprueba cada preview antes de entregarla, y si esa espera pasa, da el login por bueno. |
 | `viewports` | Opcional. `desktop` y `mobile`, con `width`, `height` e `isMobile`. Por defecto, 1440×900 y 390×844. |
 | `seedPaths` | Opcional. Los archivos y carpetas que definen los datos base, para el catálogo de seeds de las previews. Sin esto, ronin los busca por nombre. |
 | `snapshot` | Opcional. Qué servicios del compose guardan los datos y después de qué paso están listos, para que una preview arranque de una copia en vez de sembrar de nuevo ([abajo](#snapshot)). |
@@ -83,6 +84,21 @@ Los comandos, el `env` y las URLs de los pasos aceptan variables:
 En el `env` de un `start`, toda URL `http://127.0.0.1:{{port…}}` o `http://localhost:{{port…}}` se vuelve la URL pública de ese puerto: es la que el proceso le pasa al navegador, como la API que llama una SPA. Si quien la llama es el servidor de la aplicación (una server action de Next.js, un middleware), tiene que quedar local: el runner no alcanza su propia URL de la tailnet desde adentro de su contenedor. Para eso, `http://127.0.0.1:{{local.port.api}}`.
 
 Un valor propio de una preview, como una clave de prueba, no va en el manifiesto: se define en [las variables de la preview](/ronin/guias/probar-con-preview/#variables-de-entorno). Reemplaza al valor fijo del `env` de un paso, nunca a uno con `{{…}}`.
+
+### Variables de un servicio del compose
+
+Un compose de desarrollo suele dejar fija la URL de la API que llama el navegador, como `http://localhost:5001`. En una preview los puertos son otros, y esa dirección no responde. `compose.env` la reemplaza, sin cambiar el compose del repositorio:
+
+```json
+{
+  "compose": {
+    "files": ["docker-compose.dev.yml"],
+    "env": { "web": { "VITE_API_URL": "{{public.ports.api.5000}}/api" } }
+  }
+}
+```
+
+Acepta las mismas variables que los pasos, y ronin publica los puertos que nombra con `public`. Como en el `env` de un `start`, `http://127.0.0.1:{{ports.api.5000}}` se vuelve la URL pública. Las direcciones entre contenedores (`http://api:5000`) funcionan como están.
 
 ### rerunOn
 

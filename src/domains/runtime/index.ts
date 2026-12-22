@@ -14,6 +14,7 @@ export {
   appStateDir,
   appUp,
   checkoutAgent,
+  crashedServices,
   ensureAppWorktree,
   filledByRonin,
   isAgentCheckout,
@@ -21,11 +22,15 @@ export {
   pruneSnapshots,
   removeAppCheckout,
   reservedVar,
+  serviceLogs,
+  startService,
   stepLabel,
   stepTimingsOf,
   stepsToResume,
   type AppVars,
+  type CrashedService,
 } from './app.js';
+export { checkInBrowser, type BrowserFindings } from './browser-check.js';
 export { loginAllUsers, renderHtmlToPng } from './browser.js';
 export { evidenceUrl, publishEvidence } from './evidence-store.js';
 export { readEvidence } from './evidence.js';
@@ -39,6 +44,7 @@ export {
   manifestAt,
   manifestIn,
   parseAppManifest,
+  composeEnvTemplates,
   publicPortsIn,
   publicUrl,
   publicizeTemplate,

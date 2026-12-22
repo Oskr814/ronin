@@ -199,6 +199,17 @@ describe('updatePreview', () => {
     expect(state.updatedAt).toEqual(expect.any(String));
   });
 
+  it('keeps what its check found, on the commit it was checked, and forgets the services that went down', async () => {
+    const check = { problems: ['El login no funcionó.'], sha: first };
+    await writePreview({ ...(await stateOf()), check, crashed: [{ service: 'api', exitCode: 1, oom: false, at: '', again: true }] });
+
+    await updatePreview(7, head(await pushPr({ 'pnpm-lock.yaml': 'b' })));
+
+    const state = await stateOf();
+    expect(state.check).toEqual(check);
+    expect(state.crashed).toBeUndefined();
+  });
+
   it('does nothing when the preview is already on the head', async () => {
     expect(await updatePreview(7, head(first))).toEqual({ kind: 'current' });
     expect(appRerun).not.toHaveBeenCalled();
@@ -533,6 +544,7 @@ describe('reloadPreviewVars (#1162)', () => {
   it('starts its processes again with the new variables, once, without its seeds', async () => {
     // Arrange
     await changePreviewVars(7, { set: [{ name: 'API_TOKEN', value: 'valor-reconocible' }], remove: [] }, 'ana-dev');
+    await writePreview({ ...(await stateOf()), crashed: [{ service: 'api', exitCode: 1, oom: false, at: '', again: true }] });
 
     // Act
     const reloaded = await reloadPreviewVars(7);
@@ -543,5 +555,6 @@ describe('reloadPreviewVars (#1162)', () => {
     expect(appRerun).toHaveBeenCalledTimes(1);
     expect(appRerun).toHaveBeenCalledWith(previewDir(), expect.anything(), [web], { API_TOKEN: 'valor-reconocible' });
     expect(JSON.stringify(await stateOf())).not.toContain('valor-reconocible');
+    expect((await stateOf()).crashed).toBeUndefined();
   });
 });

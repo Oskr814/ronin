@@ -141,7 +141,10 @@ export async function updatePreview(prNumber: number, pr: PreviewChange): Promis
     const steps = stepTimingsOf(error);
     return hold(firstLine(error), steps ? rerunTimings('update', began, steps, false) : undefined);
   }
-  await patchPreview(prNumber, { sha: plan.sha, updatedAt: new Date().toISOString(), timings: rerunTimings('update', began, session.steps) }, ['held']);
+  await patchPreview(prNumber, { sha: plan.sha, updatedAt: new Date().toISOString(), timings: rerunTimings('update', began, session.steps) }, [
+    'held',
+    'crashed',
+  ]);
   log.info(`preview pull request #${prNumber}: sigue en el lugar a ${plan.sha.slice(0, 7)}`);
 
   const update: PreviewUpdate = { kind: 'in-place', from, sha: plan.sha, url: state.url, rerun: plan.steps.map(stepLabel) };
@@ -187,7 +190,7 @@ export async function resumePreview(prNumber: number, pr: PreviewChange): Promis
   await patchPreview(
     prNumber,
     { status: 'up', sha: plan.sha, varsVersion: version, startedAt: new Date().toISOString(), timings: rerunTimings('resume', began, session.steps) },
-    ['pausedAt', 'pausedBy'],
+    ['pausedAt', 'pausedBy', 'crashed'],
   );
   try {
     for (const p of state.published ?? []) await servePort(p.public, p.local);
@@ -230,7 +233,7 @@ export async function reloadPreviewVars(prNumber: number): Promise<boolean | nul
   if (!app) throw new Error(`el ${APP_MANIFEST_FILE} ya no define la aplicación "${state.appName}"`);
 
   await appRerun(state.dir, app, stepsToResume(app, []), vars);
-  await patchPreview(prNumber, { varsVersion: version });
+  await patchPreview(prNumber, { varsVersion: version }, ['crashed']);
   log.info(`preview pull request #${prNumber}: reiniciada con sus variables nuevas`);
 
   return true;

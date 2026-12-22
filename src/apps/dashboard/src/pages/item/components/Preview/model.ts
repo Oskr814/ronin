@@ -3,7 +3,7 @@ import type { ItemView } from '@apps/dashboard/src/shell/hooks.js';
 // Where a preview's time went (PreviewTimings, §12), as the Preview tab
 // lists it under «Tiempos».
 
-type PreviewDetail = NonNullable<NonNullable<ItemView['detail']['data']>['preview']>;
+export type PreviewDetail = NonNullable<NonNullable<ItemView['detail']['data']>['preview']>;
 export type Timings = NonNullable<PreviewDetail['timings']>;
 
 export interface TimingRow {
@@ -41,6 +41,7 @@ export function timingRows(t: Timings): TimingRow[] {
     return { key: `step-${i}`, label, ms: s.ms, state: s.outcome === 'failed' ? 'crit' : 'ok', ...(s.outcome === 'failed' ? { note: 'falló' } : {}) };
   });
   const phases: Array<[keyof Timings, string, string?]> = [
+    ['checkMs', 'Comprobación'],
     ['urlMs', 'URL lista', 'desde el inicio'],
     ['seedCatalogMs', 'Catálogo de seeds'],
     ['dataScriptMs', 'Script de datos'],
@@ -58,3 +59,14 @@ export function timingRows(t: Timings): TimingRow[] {
 
 // How long it took in all: until the data, or until the URL without it.
 export const totalOf = (t: Timings): number | undefined => t.dataMs ?? t.urlMs;
+
+export type Crash = NonNullable<PreviewDetail['crashed']>[number];
+
+// A service that went down since the preview came up, and what ronin did.
+export function crashText(c: Crash): string {
+  const why = c.oom ? 'por falta de memoria' : `con el código ${c.exitCode}`;
+
+  return c.again
+    ? `El servicio \`${c.service}\` se cayó ${why}, y se volvió a caer después de arrancarlo otra vez.`
+    : `El servicio \`${c.service}\` se cayó ${why}, y ronin lo volvió a arrancar.`;
+}
