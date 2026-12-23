@@ -125,12 +125,12 @@ export interface AccountServerOptions {
 export function withAccountAppServer<T>(opts: AccountServerOptions, fn: (server: AppServerCalls) => Promise<T>): Promise<T> {
   const label = `codex ${opts.account}`;
 
-  return withCodexHome({ account: opts.account, home: opts.codexHome, label, setup: { sandbox: 'read-only' } }, (codexHome) =>
+  return withCodexHome({ account: opts.account, home: opts.codexHome, label, setup: { sandbox: 'read-only' } }, (codexHome, extra) =>
     withAppServer(
       {
         command: opts.command,
         cwd: opts.cwd ?? tmpdir(),
-        env: codexEnv(opts.baseEnv ?? process.env, { CODEX_HOME: codexHome }, opts.sealed ?? true),
+        env: codexEnv(opts.baseEnv ?? process.env, { ...extra, CODEX_HOME: codexHome }, opts.sealed ?? true),
         label,
         ...(opts.timeoutMs ? { timeoutMs: opts.timeoutMs } : {}),
       },

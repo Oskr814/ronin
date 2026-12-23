@@ -31,6 +31,27 @@ export function modelName(models: AgentModel[] | null | undefined, value: string
   return m ? modelLabel(m) : value;
 }
 
+// Who serves a model, as a person reads it (#1302).
+const PROVIDERS: Record<string, string> = {
+  anthropic: 'Anthropic',
+  openai: 'OpenAI',
+  gemini: 'Google',
+  vertex_ai: 'Google',
+  mistral: 'Mistral',
+  other: 'Otros',
+};
+export const providerName = (p: string): string => PROVIDERS[p] ?? p.charAt(0).toUpperCase() + p.slice(1);
+
+// A gateway's models (#1302), by who serves them, Anthropic first; null for an account's own.
+export function byProvider(models: AgentModel[]): Array<[string, AgentModel[]]> | null {
+  if (!models.some((m) => m.provider)) return null;
+
+  const groups = new Map<string, AgentModel[]>();
+  for (const m of models) groups.set(m.provider ?? 'other', [...(groups.get(m.provider ?? 'other') ?? []), m]);
+
+  return [...groups].sort(([a], [b]) => (a === 'anthropic' ? -1 : b === 'anthropic' ? 1 : a === 'other' ? 1 : b === 'other' ? -1 : a.localeCompare(b)));
+}
+
 // The values saved that the account's list no longer has.
 export function staleModels(models: AgentModel[] | null | undefined, values: string[]): string[] {
   if (!has(models)) return [];
@@ -66,22 +87,33 @@ export function ModelSelect({ models, value, empty, label, onChange, fallback = 
   const current = list ? list.filter((m) => !m.older) : [];
   const older = list ? list.filter((m) => m.older) : [];
   const stale = staleModels(list, [value]);
+  const groups = list ? byProvider(list) : null;
 
   return (
     <select className="aj-in" aria-label={label} value={value} onChange={(event) => onChange(event.target.value || null)} {...data}>
       <option value="">{empty}</option>
-      {list
-        ? current.map((m) => (
-            <option key={m.value} value={m.value}>
-              {modelLabel(m)}
-            </option>
+      {groups
+        ? groups.map(([provider, ms]) => (
+            <optgroup key={provider} label={providerName(provider)}>
+              {ms.map((m) => (
+                <option key={m.value} value={m.value}>
+                  {modelLabel(m)}
+                </option>
+              ))}
+            </optgroup>
           ))
-        : fallback.map((m) => (
-            <option key={m} value={m}>
-              {m}
-            </option>
-          ))}
-      {older.length ? (
+        : list
+          ? current.map((m) => (
+              <option key={m.value} value={m.value}>
+                {modelLabel(m)}
+              </option>
+            ))
+          : fallback.map((m) => (
+              <option key={m} value={m}>
+                {m}
+              </option>
+            ))}
+      {!groups && older.length ? (
         <optgroup label="Modelos anteriores">
           {older.map((m) => (
             <option key={m.value} value={m.value}>

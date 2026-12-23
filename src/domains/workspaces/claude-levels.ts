@@ -13,8 +13,10 @@ const CLAUDE_LEVELS = [
 ] as const;
 
 export async function seedClaudeLevels(db: Querier, connectionId: string, by: string): Promise<void> {
-  const connection = await db.selectFrom('connections').select(['integration', 'config']).where('id', '=', connectionId).executeTakeFirst();
+  const connection = await db.selectFrom('connections').select(['integration', 'config', 'credential_kind']).where('id', '=', connectionId).executeTakeFirst();
   if (connection?.integration !== 'claude') return;
+  // A gateway's models are its own (#1302): its levels, the person chooses them when connecting it.
+  if (connection.credential_kind === 'gateway') return;
 
   const account = agentAccountOf('claude', connection.config);
   await db
