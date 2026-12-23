@@ -15,6 +15,8 @@ export interface RepoEntry {
   // one, or the one chosen for a work or a conversation (agent-entry.ts).
   // Absent without a database: ronin's default Claude account.
   agentConnectionId?: string;
+  // A Claude account without a folder of its own, by name: a gateway's (#1302).
+  claudeAccount?: string;
   // Per-repo override for config.worktreeBaseRef (e.g. "origin/develop"
   // for a repo whose default/active branch isn't "main") — same override
   // pattern as claudeConfigDir. Consumers read
