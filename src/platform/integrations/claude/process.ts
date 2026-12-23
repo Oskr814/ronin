@@ -10,8 +10,6 @@ import {
   type LimitHint,
   type LimitReset,
 } from '@platform/claude/claude-usage.js';
-import { claudeAccountToken } from '@platform/claude/claude-tokens.js';
-import { keptConfigDir, makeRunConfigDir, removeRunConfigDir } from '@platform/claude/run-config.js';
 import type { AgentUser } from '@platform/agents/agent-user.js';
 import { sealedAgentEnv } from '@platform/agents/sealed-env.js';
 import type { RunResult, RunSink, RunStep } from '@platform/agents/run-record.js';
@@ -248,42 +246,7 @@ export function claudeEnv(base: NodeJS.ProcessEnv, vars: Record<string, string>,
   return env;
 }
 
-// Runs `fn` with the account's Claude config in `env`. As root, the
-// account's own directory, with its `claude login`. As an agent's user, an
-// empty one for the run and the account's token (run-config.ts), never the
-// account's directory; deleted however the run ends. With `keep.dir`, that
-// one instead, the user's and kept when the run ends: a conversation that
-// resumes its agent's session in a later process (#772).
-export async function withClaudeConfig<T>(
-  account: string,
-  claudeConfigDir: string | undefined,
-  runAs: AgentUser | undefined,
-  env: NodeJS.ProcessEnv,
-  label: string,
-  fn: (env: NodeJS.ProcessEnv) => Promise<T>,
-  keep: { dir?: string } = {},
-): Promise<T> {
-  if (!runAs) return fn(claudeConfigDir ? { ...env, CLAUDE_CONFIG_DIR: claudeConfigDir } : env);
-
-  const token = await claudeAccountToken(account);
-  if (!token) {
-    throw new ClaudeTokenMissingError(
-      `La cuenta de Claude «${account}» no tiene token. Corre \`docker compose exec ronin claude setup-token\` y pega el token en Ajustes → Workspaces → Claude, en la cuenta.`,
-    );
-  }
-
-  if (keep.dir) {
-    await keptConfigDir(keep.dir, runAs);
-    return fn({ ...env, CLAUDE_CONFIG_DIR: keep.dir, CLAUDE_CODE_OAUTH_TOKEN: token });
-  }
-
-  const runDir = await makeRunConfigDir(runAs);
-  try {
-    return await fn({ ...env, CLAUDE_CONFIG_DIR: runDir, CLAUDE_CODE_OAUTH_TOKEN: token });
-  } finally {
-    await removeRunConfigDir(runDir).catch((error) => log.error(`[${label}] no se pudo borrar la configuración de la corrida`, error));
-  }
-}
+export { withClaudeConfig } from './claude-config.js';
 
 export interface ClaudeProcess {
   command: string;

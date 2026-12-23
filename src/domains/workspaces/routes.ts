@@ -33,6 +33,7 @@ import {
   workspaceAgent,
   workspacesView,
 } from './manage.js';
+import { checkWorkspaceGateway, connectWorkspaceGateway, editWorkspaceGateway, removeWorkspaceGateway, workspaceGatewayState } from './gateways.js';
 import {
   cancelWorkspaceCodexLogin,
   codexAccountsView,
@@ -96,6 +97,9 @@ const inWorkspace = zValidator(
 //   POST /workspaces/<slug>/repos/remove    { repo }: takes it out of ronin
 //   POST /workspaces/<slug>/agents          { connection, on }: an agent in or out; { connection, default: true }: the one that runs its tasks
 //   POST /workspaces/<slug>/claude          { token }: its Claude account, by its token (#713); …/claude/remove takes it out
+//   POST /workspaces/<slug>/gateways        { name, url, key }: its Claude through a gateway, checked (#1302, workspaces/gateways.ts)
+//   GET  /workspaces/<slug>/gateways/<id>   how it is now: its models, its budget, whether it answers
+//   POST /workspaces/<slug>/gateways/<id>   { name?, url?, key? }: edits it; …/check tries it again, …/remove takes it out
 //   POST /workspaces/<slug>/codex/login     { account }: `codex login --device-auth` for its Codex (#1019, workspaces/codex-accounts.ts)
 //   POST /workspaces/<slug>/codex           { account }: a Codex account already signed in; …/codex/remove takes it out
 //   GET  /codex                   the installation's Codex accounts; GET|POST /codex/<account>/login[/cancel], POST /codex/<account>/quota
@@ -210,6 +214,23 @@ export function settingsRoutes() {
       .post('/workspaces/:slug/claude/remove', workspaces, onlyJson, async (c) =>
         c.json(await removeWorkspaceClaude(c.env.session.login, c.req.param('slug') ?? ''), 200),
       )
+      // A workspace's Claude through a gateway (#1302).
+      .post('/workspaces/:slug/gateways', workspaces, onlyJson, json(), anyObject(), async (c) => {
+        await connectWorkspaceGateway(c.env.session.login, c.req.param('slug') ?? '', c.req.valid('json'));
+        return c.json(await workspacesView(), 200);
+      })
+      .get('/workspaces/:slug/gateways/:id', workspaces, async (c) => c.json(await workspaceGatewayState(c.req.param('slug') ?? '', c.req.param('id')), 200))
+      .post('/workspaces/:slug/gateways/:id/check', workspaces, onlyJson, async (c) =>
+        c.json(await checkWorkspaceGateway(c.env.session.login, c.req.param('slug') ?? '', c.req.param('id')), 200),
+      )
+      .post('/workspaces/:slug/gateways/:id/remove', workspaces, onlyJson, async (c) => {
+        await removeWorkspaceGateway(c.env.session.login, c.req.param('slug') ?? '', c.req.param('id'));
+        return c.json(await workspacesView(), 200);
+      })
+      .post('/workspaces/:slug/gateways/:id', workspaces, onlyJson, json(), anyObject(), async (c) => {
+        await editWorkspaceGateway(c.env.session.login, c.req.param('slug') ?? '', c.req.param('id'), c.req.valid('json'));
+        return c.json(await workspacesView(), 200);
+      })
       // A workspace's Codex (#1019).
       .post('/workspaces/:slug/codex/login', workspaces, onlyJson, json(), anyObject(), async (c) =>
         c.json(await startWorkspaceCodexLogin(c.env.session.login, c.req.param('slug') ?? '', c.req.valid('json')), 200),

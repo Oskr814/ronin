@@ -214,6 +214,9 @@ export interface AgentModel {
   older?: boolean;
   efforts: string[];
   defaultEffort?: string;
+  // Who serves it, when a gateway in front of the models says (#1302):
+  // 'anthropic', 'openai', 'gemini'… Absent: the agent's own provider.
+  provider?: string;
 }
 
 export interface AgentIntegration extends Connection<AgentCapabilities> {
