@@ -3,6 +3,7 @@ import { log } from '@platform/logger.js';
 import { getDb } from '@platform/db/db.js';
 import { can } from '@domains/access/team.js';
 import { READ_ACTIONS } from './actions/reads.js';
+import { PLAN_ACTIONS, planOfItem } from './actions/plan-change.js';
 import { workspaceOffered } from './workspace.js';
 import type { ChatOffer, Conversation } from '@domains/chat/types.js';
 import { actionsOf, itemContext } from '@apps/api/dashboard/items/service.js';
@@ -53,6 +54,9 @@ export async function itemOffered(who: Viewer, items: string[]): Promise<ChatOff
   if (ctxs[0]) for (const name of READ_ACTIONS) offered.set(name, idOf(ctxs[0]));
   // A new issue (#1086), as the «+» of the repo offers it on every page: it says it comes from here.
   if (ctxs[0] && can(who.access, ctxs[0].entry.productRepo, 'acciones')) offered.set(NEW_ISSUE, idOf(ctxs[0]));
+  // The parts of its plan (#1241): no button of the page.
+  if (ctxs[0] && can(who.access, ctxs[0].entry.productRepo, 'acciones') && (await planOfItem(ctxs[0].entry.productRepo, idOf(ctxs[0]))))
+    for (const action of PLAN_ACTIONS) offered.set(action, idOf(ctxs[0]));
   // Findings on an open PR's code (#1149, part 3): no button of the page, only the chat asks for them.
   const open = ctxs.find((ctx) => ctx.detail.pr?.state === 'OPEN');
   if (open && can(who.access, open.entry.productRepo, 'acciones')) {

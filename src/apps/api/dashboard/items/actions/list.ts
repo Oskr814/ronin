@@ -122,6 +122,10 @@ const CONFIRM: Record<ActionId, boolean> = {
   mark: false,
   'preview-vars': true,
   'part-change': true,
+  'plan-edit-part': true,
+  'plan-add-part': true,
+  'plan-remove-part': true,
+  'plan-read': false,
 };
 
 export function listActions(ctx: ListContext): ActionView[] {

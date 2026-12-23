@@ -108,6 +108,7 @@ const DONE_STEPS: Record<string, string> = {
   'read.file': 'Leyó un archivo de otro repositorio',
   'read.repos': 'Miró qué repositorios hay en ronin',
   'read.files': 'Buscó en los archivos de otro repositorio',
+  'plan-read': 'Leyó las partes del plan',
   // Offered with Levantar la preview: its action is the page's, its step its own.
   'read.preview': 'Miró la preview',
 };

@@ -11,6 +11,9 @@ const REPO = 'northwind/shoppingcart';
 // The preview of PR 51, as its page and its issue's show it.
 const page = vi.hoisted(() => ({ detail: {} as { preview?: { prNumber: number; paused?: boolean; users: [] }; pr?: { state: string } } }));
 
+// Whether the item's work goes by a plan (#1241).
+const plan = vi.hoisted(() => ({ there: false }));
+vi.mock('../actions/plan-change.js', () => ({ PLAN_ACTIONS: ['plan-edit-part'], planOfItem: async () => (plan.there ? {} : null) }));
 vi.mock('@platform/logger.js', () => ({ log: { error: vi.fn(), info: vi.fn() } }));
 vi.mock('@apps/api/dashboard/items/service.js', () => ({
   // Issue 12, whose page shows its PR 51.
@@ -113,6 +116,23 @@ describe('what the page offers in the chat', () => {
     expect(offered?.map((o) => o.action)).not.toContain('new-issue');
     // Reading needs no permission but seeing the repository (#959).
     expect(offered?.map((o) => o.action)).toContain('read.item');
+  });
+
+  it("offers changing the parts of the work's plan, when it has one, only to who has acciones (#1241)", async () => {
+    // Arrange
+    plan.there = true;
+
+    // Act
+    const [acting, reading] = await Promise.all([
+      offeredFor(who, conversation([`${REPO}#12`])),
+      offeredFor({ login: 'luis-qa', access: READER }, conversation([`${REPO}#12`])),
+    ]);
+    plan.there = false;
+    const without = await offeredFor(who, conversation([`${REPO}#12`]));
+
+    // Assert
+    const has = (offered: typeof acting) => offered!.some((o) => o.action === 'plan-edit-part');
+    expect([has(acting), has(reading), has(without)]).toEqual([true, false, false]);
   });
 
   it('offers analyzing an open PR, with no button of the page, only to who has acciones (#1149)', async () => {

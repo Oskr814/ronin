@@ -1,6 +1,6 @@
 import { ApiError } from '@apps/dashboard/src/api.js';
 import { queryClient, S } from '@apps/dashboard/src/shell/state.js';
-import { loadDetail } from '@apps/dashboard/src/shell/state/reading.js';
+import { reread } from '@apps/dashboard/src/shell/state/reading.js';
 import type { ChatActionView, ChatView } from '@apps/api/dashboard/chat/types.js';
 import { chatKey } from './api.js';
 
@@ -34,8 +34,8 @@ export async function answerCard(item: string | null, id: string, answer: CardAn
   });
   const out = (await response.json().catch(() => null)) as (ChatActionView & { error?: string }) | null;
   if (isCard(out)) keep(item, out);
-  // Done: the item open reads its head again, before the bus says so.
-  if (isCard(out) && out.status === 'done' && S.sel) void loadDetail(S.sel);
+  // Done: the item open and the list, with its parts, are read again before the bus says so.
+  if (isCard(out) && out.status === 'done' && S.sel) void reread(S.sel);
   if (response.ok) return null;
   if (response.status === 409 && out?.error) return out.error;
 

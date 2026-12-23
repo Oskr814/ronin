@@ -2,6 +2,7 @@ import { hostname } from 'node:os';
 import { sql, type Selectable } from 'kysely';
 import type { Db } from '../db/db.js';
 import type { RunsTable } from '../db/schema.js';
+import { pidAlive } from '../workers/process.js';
 import type { RunContext, RunOutcome, RunSummary } from './run-record.js';
 
 // The index of the agents' runs in Postgres (#235, stage 3.4), with
@@ -154,6 +155,20 @@ export async function lastRunDb(db: Db, of: RunOf): Promise<IndexedRun | null> {
     .executeTakeFirst();
 
   return row ? { summary: toSummary(row), pid: row.pid, host: row.host } : null;
+}
+
+// The slices of a work that a run is on now, by their index. One whose
+// process is gone, on this machine, isn't.
+export async function liveSlices(db: Pick<Db, 'selectFrom'>, workId: string): Promise<Set<number>> {
+  const rows = await db
+    .selectFrom('runs')
+    .select(['slice_index', 'pid', 'host'])
+    .where('work_id', '=', workId)
+    .where('slice_index', 'is not', null)
+    .where('ended_at', 'is', null)
+    .execute();
+
+  return new Set(rows.filter((r) => (r.host !== null && r.host !== HOST) || (r.pid !== null && pidAlive(r.pid))).map((r) => r.slice_index!));
 }
 
 function toSummary(row: Selectable<RunsTable>): RunSummary {
