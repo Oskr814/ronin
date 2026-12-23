@@ -11,6 +11,10 @@ export interface RepoEntry {
   // name and its CODEX_HOME, where its login is. Without it, Claude's
   // (claudeConfigDir).
   codex?: { account: string; home: string };
+  // The agent connection its tasks run with (#1302): its workspace's default
+  // one, or the one chosen for a work or a conversation (agent-entry.ts).
+  // Absent without a database: ronin's default Claude account.
+  agentConnectionId?: string;
   // Per-repo override for config.worktreeBaseRef (e.g. "origin/develop"
   // for a repo whose default/active branch isn't "main") — same override
   // pattern as claudeConfigDir. Consumers read
