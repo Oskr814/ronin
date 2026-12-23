@@ -14,7 +14,7 @@ import { activeRepo, type RepoEntry } from './repo-context.js';
 // model (#713, reposInDb), so this stays synchronous and doesn't ask the
 // registry. Without one, ronin's default Claude account.
 
-type AccountOf = Pick<RepoEntry, 'claudeConfigDir' | 'codex'> | null;
+type AccountOf = Pick<RepoEntry, 'claudeConfigDir' | 'claudeAccount' | 'codex'> | null;
 
 export interface RepoAccount {
   // Which agent: 'claude' or 'codex'.
@@ -28,6 +28,9 @@ export interface RepoAccount {
 // The account. Outside a repo, the default one.
 export function repoAccount(entry: AccountOf = repoOrNone()): RepoAccount {
   if (entry?.codex) return { kind: 'codex', account: entry.codex.account, claudeConfigDir: '' };
+
+  // A gateway's (#1302): its account by name, no folder.
+  if (entry?.claudeAccount) return { kind: 'claude', account: entry.claudeAccount, claudeConfigDir: '' };
 
   const claudeConfigDir = entry?.claudeConfigDir ?? config.claudeConfigDir ?? '';
 

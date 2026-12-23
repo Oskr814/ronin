@@ -626,6 +626,8 @@ export interface ConversationSessionsTable {
   mode: string | null;
   model: string | null;
   effort: string | null;
+  // The agent connection chosen (#1302); null, the workspace's default.
+  connection_id: string | null;
   context_used: number | null;
   context_window: number | null;
   context_from: Generated<number>;

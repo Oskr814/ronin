@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { useSession } from '@apps/dashboard/src/shell/hooks.js';
-import { askSession, attachRefusal, chatKey, pendingMessage, sendChat, stopChat, type ChatView } from '@apps/dashboard/src/lib/chat/api.js';
+import { askSession, attachRefusal, chatKey, chooseChat, pendingMessage, sendChat, stopChat, type ChatView } from '@apps/dashboard/src/lib/chat/api.js';
 import { Composer } from '@ui/components/conversation/Composer.js';
 import { fileSize } from '@ui/components/conversation/types.js';
 import { queryClient, S } from '../state.js';
 import { chatStarted } from '../state/chat.js';
 import { chatRefs, setChatRefs } from '@apps/dashboard/src/lib/chat/refs.js';
 import { chatDraft, draftFills, keepDraft } from '@apps/dashboard/src/lib/chat/draft.js';
+import { AgentOut } from './AgentOut.js';
+import { asksFirst, SwitchCard } from './SwitchCard.js';
 import { ChatMeta } from './ChatMeta.js';
 import { ChatUnsent } from './ChatUnsent.js';
 import { RefChips } from './RefChips.js';
@@ -27,6 +29,7 @@ export function ChatBox({ item, view }: { item: string | null; view: ChatView })
   const [text, setText] = useState(() => chatDraft(key));
   const [files, setFiles] = useState<File[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [switching, setSwitching] = useState<string | null>(null);
   const [slashAt, setSlashAt] = useState(0);
   const failed = useRef<{ id: string; text: string } | null>(null);
   const fills = draftFills();
@@ -132,9 +135,26 @@ export function ChatBox({ item, view }: { item: string | null; view: ChatView })
     else write(`/${s.name} `);
   };
 
+  // Another agent connection (#1302): at once when it goes on with the session, else asked first.
+  const switchTo = (agent: string) => void chooseChat(item, { agent }).catch((e: Error) => setError(e.message));
+  const pickAgent = (agent: string) => (asksFirst(view, agent) ? setSwitching(agent) : switchTo(agent));
+
   return (
     <div className="ctx-foot">
       {view.session.waiting && <p className="ctx-wait">{view.session.waiting}</p>}
+      {switching ? (
+        <SwitchCard
+          view={view}
+          agent={switching}
+          onCancel={() => setSwitching(null)}
+          onSwitch={() => {
+            setSwitching(null);
+            switchTo(switching);
+          }}
+        />
+      ) : (
+        <AgentOut view={view} onPick={pickAgent} />
+      )}
       {item && <ChatUnsent item={item} />}
       <SlashMenu list={listed} at={Math.min(slashAt, Math.max(0, listed.length - 1))} onPick={pick} />
       <Composer
@@ -182,7 +202,7 @@ export function ChatBox({ item, view }: { item: string | null; view: ChatView })
         }
         error={error}
       />
-      <ChatMeta item={item} view={view} onError={setError} onAsk={(what) => void ask(what)} />
+      <ChatMeta item={item} view={view} onError={setError} onAsk={(what) => void ask(what)} onAgent={pickAgent} />
     </div>
   );
 }

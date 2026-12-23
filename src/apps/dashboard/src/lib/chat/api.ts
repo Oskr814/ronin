@@ -142,11 +142,13 @@ export async function sendChat(m: ChatSend): Promise<{ conversation: string; n: 
 // What the person chooses for their session: the mode, the model or its
 // effort. In a workspace's nobody wrote in yet, it starts one; the cache
 // takes the session as the API says it is now.
-export async function chooseChat(item: string | null, choice: { mode?: 'ask' | 'change'; model?: string; effort?: string }): Promise<void> {
+// `agent`: another agent connection (#1302), whose models the chat reads again.
+export async function chooseChat(item: string | null, choice: { mode?: 'ask' | 'change'; model?: string; effort?: string; agent?: string }): Promise<void> {
   const where = item ? { item } : S.chat.conversation ? { conversation: S.chat.conversation } : {};
   const done = await api<ChatSessionChosen>('/api/chat/session', { method: 'PATCH', body: JSON.stringify({ ...where, ...choice }) });
   queryClient.setQueryData<ChatView>(chatKey(item), (c) => (c ? { ...c, id: done.conversation, session: done.session } : c));
   if (!item) chatStarted(done.conversation);
+  if (choice.agent) await queryClient.invalidateQueries({ queryKey: chatKey(item) });
 }
 
 // The person's own conversations in the workspace, the last used first; `before`: the last one shown.

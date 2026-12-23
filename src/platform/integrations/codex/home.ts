@@ -5,6 +5,7 @@ import { log } from '@platform/logger.js';
 import { host } from '@platform/host/host.js';
 import { keptConfigDir, makeRunConfigDir, removeRunConfigDir } from '@platform/claude/run-config.js';
 import type { AgentMcpConfig, AgentRunUser, AgentSubagents } from '../contract/agent.js';
+import { agentGatewayOf } from '@platform/claude/claude-tokens.js';
 
 // The CODEX_HOME of a Codex run (#921): a directory of its own, like a
 // Claude run's config (claude/run-config.ts), with what ronin gives the run
@@ -30,7 +31,12 @@ export interface CodexHomeSetup {
   pluginDir?: string;
   subagents?: AgentSubagents;
   mcp?: AgentMcpConfig;
+  // A gateway in front of the models (#1302): codex talks to its URL, with
+  // the key in GATEWAY_KEY_ENV, instead of the account's login.
+  gateway?: string;
 }
+
+export const GATEWAY_KEY_ENV = 'RONIN_GATEWAY_KEY';
 
 // A run without its account's login: nothing to retry until someone logs in.
 export class CodexLoginMissingError extends Error {}
@@ -60,10 +66,20 @@ export function codexConfigToml(setup: CodexHomeSetup): string {
     ...(setup.effort ? [`model_reasoning_effort = ${toml(setup.effort)}`] : []),
     'check_for_update_on_startup = false',
     'cli_auth_credentials_store = "file"',
+    ...(setup.gateway ? ['model_provider = "ronin_gateway"'] : []),
     '',
     '[skills.bundled]',
     'enabled = false',
   ];
+  if (setup.gateway)
+    lines.push(
+      '',
+      '[model_providers.ronin_gateway]',
+      'name = "Gateway"',
+      `base_url = ${toml(`${setup.gateway}/v1`)}`,
+      `env_key = ${toml(GATEWAY_KEY_ENV)}`,
+      'wire_api = "responses"',
+    );
   for (const [name, server] of Object.entries(setup.mcp?.mcpServers ?? {})) {
     lines.push('', `[mcp_servers.${JSON.stringify(name)}]`, `command = ${toml(server.command)}`);
     if (server.args?.length) lines.push(`args = ${toml(server.args)}`);
@@ -164,9 +180,12 @@ export async function withCodexHome<T>(
     mapModel?: (model?: string) => string | undefined;
     keep?: { dir?: string };
   },
-  fn: (codexHome: string) => Promise<T>,
+  // `env`: what the run's environment adds: a gateway's key (#1302).
+  fn: (codexHome: string, env: Record<string, string>) => Promise<T>,
 ): Promise<T> {
   const from = accountHome(opts.home);
+  // Through a gateway: its URL and its key, no login to lend or give back.
+  const gateway = await agentGatewayOf('codex', opts.account);
   const kept = opts.keep?.dir;
   let dir: string;
   if (kept) {
@@ -176,13 +195,13 @@ export async function withCodexHome<T>(
   } else dir = opts.runAs ? await makeRunConfigDir(opts.runAs) : await mkdtemp(join(tmpdir(), 'ronin-codex-'));
 
   try {
-    await writeCodexHome(dir, opts.setup, opts.mapModel);
-    await lendLogin(opts.account, from, dir);
+    await writeCodexHome(dir, gateway ? { ...opts.setup, gateway: gateway.baseUrl } : opts.setup, opts.mapModel);
+    if (!gateway) await lendLogin(opts.account, from, dir);
     if (opts.runAs) await host().exec('chown', ['-R', `${opts.runAs.uid}:${opts.runAs.gid}`, dir]);
 
-    return await fn(dir);
+    return await fn(dir, gateway ? { [GATEWAY_KEY_ENV]: gateway.key } : {});
   } finally {
-    await returnLogin(from, dir).catch((error) => log.error(`[${opts.label}] no se pudo devolver el login de Codex a la cuenta`, error));
+    if (!gateway) await returnLogin(from, dir).catch((error) => log.error(`[${opts.label}] no se pudo devolver el login de Codex a la cuenta`, error));
     // A kept directory keeps the sessions, never the login.
     if (kept) await rm(join(dir, 'auth.json'), { force: true }).catch(() => {});
     else await removeRunConfigDir(dir).catch((error) => log.error(`[${opts.label}] no se pudo borrar la configuración de la corrida`, error));
