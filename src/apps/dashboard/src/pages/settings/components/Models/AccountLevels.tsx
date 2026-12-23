@@ -2,7 +2,7 @@ import { client, ok } from '@apps/dashboard/src/api.js';
 import { useShell } from '@apps/dashboard/src/shell/hooks.js';
 import { Row, Sec, useChange } from '@apps/dashboard/src/pages/settings/parts.js';
 import { AGENT_NAME, LEVEL_HELP, LEVEL_NAME, LEVELS, type Level, type LevelMap } from '@apps/dashboard/src/lib/levels.js';
-import { EffortSelect, ModelSelect, staleModels } from './ModelSelect.js';
+import { EffortSelect, ModelSelect, providerName, staleModels } from './ModelSelect.js';
 import { ModelsRow } from './ModelsRow.js';
 import { useAgentModels } from './useAgentModels.js';
 
@@ -13,6 +13,8 @@ import { useAgentModels } from './useAgentModels.js';
 
 // Codex's efforts before its list is read.
 const CODEX_EFFORTS = ['low', 'medium', 'high', 'xhigh'];
+
+const OWN_PROVIDER: Record<string, string> = { claude: 'anthropic', codex: 'openai' };
 
 export function AccountLevels({
   integration,
@@ -44,10 +46,11 @@ export function AccountLevels({
     LEVELS.map((l) => levels[l]?.model ?? ''),
   );
 
-  // A gateway's model that another provider serves (#1302).
+  // A gateway's model that another provider serves (#1302): not the one the agent's CLI is made for.
+  const own = OWN_PROVIDER[integration];
   const foreign = (value: string | undefined) => {
     const provider = models?.find((m) => m.value === value)?.provider;
-    return Boolean(provider && provider !== 'anthropic');
+    return Boolean(own && provider && provider !== own);
   };
 
   const save = (level: Level, next: { model?: string | null; effort?: string | null }) =>
@@ -87,8 +90,10 @@ export function AccountLevels({
             desc={
               <>
                 {LEVEL_HELP[level]}
-                {integration === 'claude' && foreign(now?.model) ? (
-                  <span className="conn-hint">No es un modelo de Anthropic: con Claude, las herramientas pueden fallar.</span>
+                {foreign(now?.model) ? (
+                  <span className="conn-hint">
+                    No es un modelo de {providerName(own!)}: con {integration === 'codex' ? 'Codex' : 'Claude'}, las herramientas pueden fallar.
+                  </span>
                 ) : null}
               </>
             }
