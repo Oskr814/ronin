@@ -206,8 +206,9 @@ export class JiraIssues implements IssuesIntegration {
 
   // The oldest first; read whole, by pages of 100.
   async comments(ref: ExternalRef, opts: { last?: number } = {}): Promise<WorkComment[]> {
-    const node = await this.node(ref.id);
-    const all = (await this.commentNodes(node.id)).map((c) => ({
+    // At once: JIRA takes the comments by the issue's id or its key.
+    const [node, nodes] = await Promise.all([this.node(ref.id), this.commentNodes(encodeURIComponent(ref.id))]);
+    const all = nodes.map((c) => ({
       ref: this.commentRef(node, c),
       author: c.author?.displayName ?? null,
       body: adfToMarkdown(c.body),
