@@ -5,7 +5,8 @@ import type { ExternalRef } from '@platform/integrations/contract/common.js';
 import { IntegrationError } from '@platform/integrations/contract/errors.js';
 import type { IssuesIntegration } from '@platform/integrations/contract/issues.js';
 import type { ExternalProject, ProjectChild, ProjectsRead } from '@platform/integrations/contract/projects.js';
-import { listedProjects, projectById, projectsToRead } from '../projects/store.js';
+import * as migration from '@platform/db/migrations/0112_model_projects.js';
+import { listedProjects, projectById, projectsToRead, saveProject } from '../projects/store.js';
 import { followProjects, searchProjects } from '../projects/sync.js';
 
 // The trackers' projects (#954) against a real Postgres and a tracker that
@@ -50,7 +51,7 @@ describe.skipIf(!TEST_DATABASE_URL)("the trackers' projects", () => {
 
   const resolve = async () => ({ projects: tracker }) as unknown as IssuesIntegration;
 
-  const adopt = async (externalId: string) => {
+  const adopt = async (externalId: string): Promise<string> => {
     const project = await db.selectFrom('projects').select('id').where('repo', '=', REPO).executeTakeFirstOrThrow();
     const work = await db
       .insertInto('works')
@@ -69,13 +70,27 @@ describe.skipIf(!TEST_DATABASE_URL)("the trackers' projects", () => {
       .insertInto('external_refs')
       .values({ entity_type: 'work', entity_id: work.id, connection_id: conn, kind: 'work', external_id: externalId, url: null })
       .execute();
+
+    return work.id;
   };
+  const projectOf = async (table: 'works' | 'tasks', id: string) =>
+    (await db.selectFrom(table).select('tracker_project_id').where('id', '=', id).executeTakeFirstOrThrow()).tracker_project_id;
 
   beforeAll(async () => ({ db, drop } = await testDb()));
   afterAll(async () => drop());
 
   beforeEach(async () => {
-    for (const table of ['follows', 'work_project_checks', 'tracker_projects', 'external_refs', 'works', 'projects', 'workspaces', 'connections'] as const)
+    for (const table of [
+      'follows',
+      'work_project_checks',
+      'tracker_projects',
+      'external_refs',
+      'tasks',
+      'works',
+      'projects',
+      'workspaces',
+      'connections',
+    ] as const)
       await db.deleteFrom(table).execute();
     conn = (
       await db
@@ -173,5 +188,79 @@ describe.skipIf(!TEST_DATABASE_URL)("the trackers' projects", () => {
 
     // Assert
     expect(await projectById(db, had!.id)).toBeNull();
+  });
+
+  it('keeps in the model the project of a work and of its parts (#1293)', async () => {
+    // Arrange
+    const work = await adopt('22');
+    const { id: part } = await db
+      .insertInto('tasks')
+      .values({ work_id: work, position: 1, title: 'El total', state: 'pending', change_id: null })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    await db
+      .insertInto('external_refs')
+      .values({ entity_type: 'task', entity_id: part, connection_id: conn, kind: 'work', external_id: '21', url: null })
+      .execute();
+
+    // Act
+    await followProjects(db, resolve, REPO);
+
+    // Assert
+    const [listed] = await listedProjects(db, [REPO], 'ana');
+    expect(await projectOf('works', work)).toBe(listed!.id);
+    expect(await projectOf('tasks', part)).toBe(listed!.id);
+  });
+
+  it("keeps a work's project when its children come without it, and takes it off once the tracker says it's in none", async () => {
+    // Arrange
+    const work = await adopt('22');
+    await followProjects(db, resolve, REPO);
+    const [listed] = await listedProjects(db, [REPO], 'ana');
+    tracker.epic = { ...tracker.epic!, children: [child('21')] };
+
+    // Act
+    await followProjects(db, resolve, REPO);
+    const cutShort = await projectOf('works', work);
+    await db.deleteFrom('work_project_checks').execute();
+    await followProjects(db, resolve, REPO);
+
+    // Assert
+    expect(cutShort).toBe(listed!.id);
+    expect(await projectOf('works', work)).toBeNull();
+  });
+
+  it('leaves a work in its project when another one has its issue too, and moves it when only the other does', async () => {
+    // Arrange
+    const work = await adopt('22');
+    const where = { workspaceId: workspace, repo: REPO };
+    const epic = tracker.epic!;
+    const milestone: ExternalProject = { ...epic, ref: { ...epic.ref, id: '200' }, kind: 'milestone', key: null, title: 'Diciembre' };
+    const first = await saveProject(db, where, epic);
+
+    // Act
+    const other = await saveProject(db, where, milestone);
+    const inBoth = await projectOf('works', work);
+    await saveProject(db, where, { ...epic, children: [child('21')] });
+    await saveProject(db, where, milestone);
+
+    // Assert
+    expect(inBoth).toBe(first.id);
+    expect(await projectOf('works', work)).toBe(other.id);
+  });
+
+  it('the migration places what the projects already known say', async () => {
+    // Arrange
+    const work = await adopt('22');
+    const loose = await adopt('99');
+    const project = await saveProject(db, { workspaceId: workspace, repo: REPO }, tracker.epic!);
+
+    // Act
+    await migration.down(db as never);
+    await migration.up(db as never);
+
+    // Assert
+    expect(await projectOf('works', work)).toBe(project.id);
+    expect(await projectOf('works', loose)).toBeNull();
   });
 });

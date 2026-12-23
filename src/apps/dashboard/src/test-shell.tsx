@@ -89,6 +89,8 @@ export function resetShell() {
     extra: {},
     revSent: {},
     project: '',
+    folded: [],
+    q: '',
     newIssue: null,
     xnow: null,
     toast: null,

@@ -13,21 +13,23 @@ import { askChatAction, getChatAction, type ChatAction } from '@domains/chat/act
 
 const SHOP = 'northwind/shoppingcart';
 const ADMIN = 'northwind/backoffice';
+const API = 'northwind/payments';
 let db: Db | null = null;
 
 vi.mock('@platform/db/db.js', async (importOriginal) => ({ ...(await importOriginal<typeof import('@platform/db/db.js')>()), getDb: () => db }));
 vi.mock('@platform/logger.js', () => ({ log: { error: vi.fn(), info: vi.fn() } }));
 vi.mock('@platform/config/repos.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@platform/config/repos.js')>()),
-  loadRepos: async () => [{ productRepo: 'northwind/shoppingcart' }, { productRepo: 'northwind/backoffice' }],
+  loadRepos: async () => [{ productRepo: 'northwind/shoppingcart' }, { productRepo: 'northwind/backoffice' }, { productRepo: 'northwind/payments' }],
 }));
 
-// Acciones in the shop; the backoffice, only seen.
+// Acciones in the shop and the payments; the backoffice, only seen.
 const accessOf = vi.hoisted(() => (): Access => ({
   admin: false,
   repos: [
     { repo: 'northwind/shoppingcart', role: 'todo', perms: { notas: true, aprobar: true, acciones: true, desplegar: false } },
     { repo: 'northwind/backoffice', role: 'todo', perms: { notas: true, aprobar: false, acciones: false, desplegar: false } },
+    { repo: 'northwind/payments', role: 'todo', perms: { notas: true, aprobar: true, acciones: true, desplegar: false } },
   ],
 }));
 vi.mock('@domains/access/team.js', async (importOriginal) => ({
@@ -38,9 +40,15 @@ vi.mock('@domains/access/team.js', async (importOriginal) => ({
 // The issues' pages: one of Linear nobody took, one already delegated, one
 // of GitHub, and one of the backoffice. Each offers what its page would.
 const pages = vi.hoisted(() => {
-  const work = (repo: string, key: string, title: string, offered: string[]) => ({
+  const work = (repo: string, key: string, title: string, offered: string[], pending?: string[]) => ({
     entry: { productRepo: repo },
-    ref: { kind: 'work', id: `tienda/${key}`, key, tracker: { connectionId: 'c', kind: 'work', id: `id-${key}` } },
+    ref: {
+      kind: 'work',
+      id: `tienda/${key}`,
+      key,
+      tracker: { connectionId: 'c', kind: 'work', id: `id-${key}` },
+      ...(pending ? { pending: { workspace: 'tienda', repos: pending } } : {}),
+    },
     detail: { work: { key, title } },
     offered,
   });
@@ -48,6 +56,9 @@ const pages = vi.hoisted(() => {
     'tienda/SAN-39': work('northwind/shoppingcart', 'SAN-39', 'Checkout en un paso', ['assign', 'spec']),
     'tienda/SAN-40': work('northwind/shoppingcart', 'SAN-40', 'Guardar la dirección', ['pause-work']),
     'tienda/SAN-41': work('northwind/backoffice', 'SAN-41', 'Exportar pedidos', ['assign']),
+    // Ronin doesn't have these: their page is in the first of their workspace's repos.
+    'tienda/SAN-50': work('northwind/backoffice', 'SAN-50', 'Reembolsos', ['assign'], ['northwind/backoffice', 'northwind/payments', 'northwind/shoppingcart']),
+    'tienda/SAN-51': work('northwind/backoffice', 'SAN-51', 'Recibos', ['assign'], ['northwind/backoffice', 'northwind/payments']),
     'northwind/shoppingcart#12': {
       entry: { productRepo: 'northwind/shoppingcart' },
       ref: { kind: 'issue', number: 12 },
@@ -93,7 +104,7 @@ vi.mock('@apps/api/dashboard/items/actions/branches.js', async () => {
 const { takeChatAction } = await import('../actions/take.js');
 const { chatRoutes } = await import('../routes.js');
 const { workspaceItem, workspaceOffered } = await import('../workspace.js');
-const { NO_ITEM, NOT_SEEN, ONLY_THIS } = await import('../actions/delegate.js');
+const { NO_ITEM, NOT_SEEN, ONLY_THIS, notItsRepo, whichRepo } = await import('../actions/delegate.js');
 const { NO_PERMISSION } = await import('../actions/check.js');
 
 describe.skipIf(!TEST_DATABASE_URL)("delegating an issue that exists from the workspace's chat", () => {
@@ -123,6 +134,7 @@ describe.skipIf(!TEST_DATABASE_URL)("delegating an issue that exists from the wo
       .values([
         { workspace_id: workspace, repo: SHOP, config: '{}' },
         { workspace_id: workspace, repo: ADMIN, config: '{}' },
+        { workspace_id: workspace, repo: API, config: '{}' },
       ])
       .execute();
   });
@@ -172,7 +184,7 @@ describe.skipIf(!TEST_DATABASE_URL)("delegating an issue that exists from the wo
     await confirm(card.id);
 
     // Assert
-    expect(card.card?.notes).toEqual(['Lo toma enseguida.', 'Parte de la rama release/2.3.']);
+    expect(card.card?.notes).toEqual([`Se trabaja en ${SHOP}.`, 'Lo toma enseguida.', 'Parte de la rama release/2.3.']);
     expect(acts.itemActionFor).toHaveBeenCalledExactlyOnceWith(expect.anything(), 'tienda/SAN-39', { action: 'assign', base: 'release/2.3' }, undefined);
   });
 
@@ -202,7 +214,7 @@ describe.skipIf(!TEST_DATABASE_URL)("delegating an issue that exists from the wo
       title: expect.stringMatching(/^Delegarle a ronin .* SAN-39$/),
       button: 'Delegar a ronin',
       text: { label: 'Contexto', value: 'Empieza por el pago' },
-      notes: ['Lo toma enseguida.', expect.stringContaining('como comentario en el issue, con la cuenta de la conexión')],
+      notes: [`Se trabaja en ${SHOP}.`, 'Lo toma enseguida.', expect.stringContaining('como comentario en el issue, con la cuenta de la conexión')],
       item: { id: 'tienda/SAN-39', title: 'Checkout en un paso' },
     });
     expect(pages.asked).toEqual(['tienda/SAN-39']);
@@ -226,6 +238,39 @@ describe.skipIf(!TEST_DATABASE_URL)("delegating an issue that exists from the wo
     );
   });
 
+  it('delegates an issue ronin doesn’t have in the repository named, said on the card, and not in the first one', async () => {
+    // Arrange
+    const row = await asked({ item: 'SAN-50', repo: API });
+
+    // Act
+    const confirmed = await confirm(row.id);
+
+    // Assert
+    expect(row).toMatchObject({ status: 'pending', item: 'tienda/SAN-50', repo: API });
+    expect(row.card?.notes).toEqual([`Se trabaja en ${API}.`, 'Lo toma enseguida.']);
+    expect(confirmed).toMatchObject({ status: 200, body: { status: 'done' } });
+    expect(acts.itemActionFor).toHaveBeenCalledExactlyOnceWith(expect.anything(), 'tienda/SAN-50', { action: 'assign', repo: API }, undefined);
+  });
+
+  it("asks which repository from the issue's own chat too", async () => {
+    // Act
+    const without = await asked({}, 'tienda/SAN-50');
+    const named = await asked({ repo: API }, 'tienda/SAN-50');
+
+    // Assert
+    expect(without).toMatchObject({ status: 'refused', error: whichRepo('SAN-50', [API, SHOP]) });
+    expect(named).toMatchObject({ status: 'pending', repo: API });
+  });
+
+  it('takes the only repository where the person has acciones, said on the card', async () => {
+    // Act
+    const row = await asked({ item: 'SAN-51' });
+
+    // Assert
+    expect(row).toMatchObject({ status: 'pending', repo: API });
+    expect(row.card?.notes[0]).toBe(`Se trabaja en ${API}.`);
+  });
+
   it('finds a GitHub issue as owner/repo#N', async () => {
     // Act
     const row = await asked({ item: `${SHOP}#12` });
@@ -241,6 +286,10 @@ describe.skipIf(!TEST_DATABASE_URL)("delegating an issue that exists from the wo
     ['a number without its repository', { item: '#12' }, NOT_SEEN],
     ['an issue already delegated', { item: 'SAN-40' }, 'Esa acción no está disponible para este ítem ahora.'],
     ['an issue of a repository without acciones', { item: 'SAN-41' }, NO_PERMISSION],
+    ['without saying which of several repositories', { item: 'SAN-50' }, whichRepo('SAN-50', [API, SHOP])],
+    ['a named repository without acciones', { item: 'SAN-50', repo: ADMIN }, NO_PERMISSION],
+    ['a repository that is not one of its workspace', { item: 'SAN-51', repo: SHOP }, notItsRepo(SHOP, [ADMIN, API])],
+    ['another repository than the one it is in', { item: 'SAN-39', repo: API }, notItsRepo(API, [SHOP])],
   ])('refuses it %s, with the reason in one line', async (_, input, why) => {
     // Act
     const row = await asked(input);

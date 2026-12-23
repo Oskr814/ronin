@@ -60,7 +60,9 @@ export function IntegrationCards({ x, data, slug }: { x: IntegrationsData; data:
   // Its Codex account (#1019), and whether it still has its session.
   const codex = own.find((a) => a.integration === 'codex');
   const codexAccount = codex ? data.codex?.accounts?.find((a) => a.account === codex.account) : undefined;
-  const agents = data.accounts?.cuentas.filter((a) => a.tokenSet && mine.has(a.account)).length ?? 0;
+  // A gateway (#1302) counts too: its key is checked when it's connected.
+  const gateways = own.filter((a) => a.integration === 'claude' && a.kind === 'gateway').length;
+  const agents = (data.accounts?.cuentas.filter((a) => a.tokenSet && mine.has(a.account)).length ?? 0) + gateways;
   const github = x.code?.github ?? null;
 
   const role = (r: RoleKey): [Tone, string] => {

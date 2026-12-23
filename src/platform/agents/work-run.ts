@@ -1,7 +1,7 @@
 import { getDb, type Db } from '../db/db.js';
 import { isLevel, type Level } from '../config/levels.js';
-import { agentAccountOf, withWorkspaceAgent } from '../config/repos-store.js';
 import { log } from '../logger.js';
+import { entryWithAgent } from './agent-entry.js';
 import { currentRepo, type RepoEntry } from './repo-context.js';
 import type { AgentTask } from './agent-task-types.js';
 
@@ -77,46 +77,5 @@ export async function workRunEntry(task: Of): Promise<RepoEntry | null> {
   const run = workRunOf(work?.options);
   if (!work || (!work.connectionId && !run)) return null;
 
-  return entryForRun(db, entry, work.workspaceId, work.connectionId, run);
-}
-
-// The entry with the chosen agent's account, its levels and the
-// workspace's exceptions with it; at the chosen level, or with the chosen model.
-export async function entryForRun(db: Db, entry: RepoEntry, workspaceId: string, connectionId: string | null, run: WorkRun | null): Promise<RepoEntry> {
-  const [workspace, connection] = await Promise.all([
-    db
-      .selectFrom('workspaces')
-      .leftJoin('connections', 'connections.id', 'workspaces.default_agent_connection_id')
-      .select(['workspaces.default_level as level', 'connections.integration', 'connections.config'])
-      .where('workspaces.id', '=', workspaceId)
-      .executeTakeFirst(),
-    connectionId
-      ? db
-          .selectFrom('connections')
-          .select(['integration', 'config'])
-          .where('id', '=', connectionId)
-          .where('integration', 'in', ['claude', 'codex'])
-          .executeTakeFirst()
-      : null,
-  ]);
-  // A connection that's gone: the workspace's agent.
-  const agent = connection ?? (workspace?.integration ? { integration: workspace.integration, config: workspace.config } : null);
-  const integration = agent?.integration ?? 'claude';
-  const account = agent ? agentAccountOf(integration, agent.config) : agentAccountOf('claude', { claudeConfigDir: entry.claudeConfigDir });
-  const [levels, tasks] = await Promise.all([
-    db.selectFrom('agent_levels').select(['level', 'model', 'effort']).where('integration', '=', integration).where('account', '=', account).execute(),
-    db.selectFrom('task_levels').select(['task_type', 'level']).where('workspace_id', '=', workspaceId).where('integration', '=', integration).execute(),
-  ]);
-  const level = run?.level ?? (isLevel(workspace?.level) ? workspace.level : 'balanced');
-  const models = {
-    // The chosen level goes for the work as the workspace's does: its exceptions still hold.
-    level,
-    levels: Object.fromEntries(levels.filter((l) => isLevel(l.level)).map((l) => [l.level, { model: l.model, ...(l.effort ? { effort: l.effort } : {}) }])),
-    tasks: Object.fromEntries(tasks.map((t) => [t.task_type, isLevel(t.level) ? t.level : null])),
-  };
-  const out = withWorkspaceAgent(entry as unknown as Record<string, unknown>, models, agent?.config ?? null, integration) as unknown as RepoEntry;
-  // Chosen, the level stays even when it's the default one; and a model outside the levels goes over them.
-  if (run) out.agent = { ...out.agent, level, ...(run.model ? { model: run.model } : {}) };
-
-  return out;
+  return entryWithAgent(db, entry, work.workspaceId, work.connectionId, run);
 }

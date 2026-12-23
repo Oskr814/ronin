@@ -319,6 +319,21 @@ describe('an item’s page', () => {
     expect(shown()).toEqual(['close-issue']);
   });
 
+  it('reads the item again from Actualizar, on any tab and without a dialog (#1293)', async () => {
+    // Arrange
+    const refresh = inMenu({ id: 'refresh' as const, label: 'Actualizar', command: 'volver a leer', help: '', preview: '' });
+    show({ detail: { ...person, actions: [refresh] }, doc: 'pr' });
+    fireEvent.keyDown(document, { key: 'm' });
+
+    // Act
+    fireEvent.click(document.querySelector('[data-action="refresh"]')!);
+
+    // Assert
+    await waitFor(() => expect(posted.map(([, body]) => body)).toEqual([{ action: 'refresh' }]));
+    await waitFor(() => expect(asked.some((url) => url.endsWith('/detail'))).toBe(true));
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
   it('offers Destrabar on every tab of a blocked issue, in a bar under its head (#491)', () => {
     const unblock = inMenu({
       id: 'unblock' as const,

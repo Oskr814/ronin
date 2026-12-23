@@ -6,6 +6,7 @@ import { log } from '@platform/logger.js';
 import type { ExternalRef } from '@platform/integrations/contract/common.js';
 import type { Querier } from '@domains/model/work/types.js';
 import { enqueueWrite } from '@domains/model/outbox/outbox.js';
+import { readProjectOf } from './projects/sync.js';
 import { reflectWork, trackerRef } from './reflect.js';
 import { codeConnection } from './writes-rows.js';
 import type { ModelWritesDeps, OpenTaskChange, WorkRef } from './types.js';
@@ -24,7 +25,7 @@ export async function openThroughCode(
   repo: string,
   work: WorkRef,
   input: OpenTaskChange,
-): Promise<{ number: number; url: string }> {
+): Promise<{ number: number; url: string; author: string | null }> {
   const project = { repo };
   const issues = await integrations.issues(work.connectionId);
   const reference = await issues.changeReference({ connectionId: work.connectionId, kind: 'work', id: work.externalId }, { closes: input.closes, project });
@@ -38,7 +39,7 @@ export async function openThroughCode(
     draft: input.draft,
   });
 
-  return { number: Number(ref.id.slice(ref.id.lastIndexOf('#') + 1)), url: ref.url ?? '' };
+  return { number: Number(ref.id.slice(ref.id.lastIndexOf('#') + 1)), url: ref.url ?? '', author: code.actor?.identity?.login ?? null };
 }
 
 // Linear's attachment of an opened change (B6d).
@@ -114,6 +115,25 @@ export async function appendSpecLinks(issues: IssuesIntegration, ref: ExternalRe
   const next = `${body ? `${body}\n\n` : ''}## Spec\n\n${links.trim()}\n`;
   await issues.updateBody(ref, next);
   return next;
+}
+
+// The links, and the project the tracker put the work in with its spec
+// (#1293), kept in the model right away. The tick asks for it again: if it
+// can't be read now, the spec goes on.
+export async function placeSpecLinks(
+  deps: { db: Db; repo: string },
+  issues: IssuesIntegration,
+  work: WorkRef,
+  links: string,
+  place?: SpecToPlace,
+): Promise<string> {
+  const body = await appendSpecLinks(issues, { connectionId: work.connectionId, kind: 'work', id: work.externalId }, links, place);
+  if (place && issues.projects)
+    await readProjectOf(deps.db, issues.projects, deps.repo, { workId: work.id, connectionId: work.connectionId, externalId: work.externalId }).catch(
+      (error: unknown) => log.error(`spec ${work.externalId}: no se pudo leer en qué proyecto quedó`, error),
+    );
+
+  return body;
 }
 
 // Its issue on the workspace's tracker (#713): the GitHub issue of a

@@ -1,25 +1,21 @@
 import { readdir, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Db } from '@platform/db/db.js';
-import { config, defaultGithubToken } from '@platform/config/config.js';
-import { identityOf } from '@platform/integrations/registry/identities.js';
+import { config } from '@platform/config/config.js';
 import { log } from '@platform/logger.js';
 import { logsDir } from '@platform/agents/run-files.js';
 import { loadRepos } from '@platform/config/repos.js';
 import type { RepoEntry } from '@platform/agents/repo-context.js';
-import { workingIssues } from '@domains/model/ingest.js';
-import { openLinkedPrs } from '@domains/model/linked-changes.js';
 import { hasDueWrites } from '@domains/model/outbox/outbox.js';
-import { GithubClient } from '@platform/integrations/github/client.js';
-import { publishQuietly, type LiveEvent } from '@platform/events/bus.js';
-import { NO_PROBE, probeRepo, type Probed, type ProbeState } from '@platform/integrations/github/probe.js';
 import { enqueue, lastQueuedOrStarted, pruneFinished } from './store.js';
-import { install } from '@platform/config/reach.js';
 import { IMPROVE_EVERY_MS } from '@domains/develop/autonomy/improve.js';
 import { pruneDocker, pruneOrphanWorktrees } from './disk.js';
 import { pruneWorkshops } from '@platform/agents/workshop.js';
+import { pruneItemDocs } from '@apps/api/dashboard/items/doc-store.js';
 import { applySettings } from '@platform/config/settings.js';
 import { readFromDb } from '@platform/config/settings-store.js';
+import { pruneWatch } from './watch/store.js';
+import { startWatch } from './watch/watch.js';
 
 // The scheduler (#235, stage 3): what cron did, inside the server. The tick
 // — the reconciliation pass over every repo — is queued at the same times
@@ -127,93 +123,6 @@ export async function schedulePortalProgress(db: Db): Promise<boolean> {
   return true;
 }
 
-// What tells the planner something changed outside, besides the webhooks: a
-// probe of each repo (platform/integrations/github/probe.ts), every minute
-// while a work of the repo waits for something (in progress or in review in
-// the model, or a PR linked by hand to an issue, #955), every 10 when none
-// does. When it changed, a tick of that repo
-// only, and an event (`github`, with what changed) for the dashboard, which
-// reads it again as after a webhook (#641). The tick every
-// tickIntervalMinutes stays, over every repo: it's the reconciliation.
-//
-// Without webhooks (personal, #503) it's the only way; with them (#617) a
-// safety net: a delivery GitHub lost waits 10 minutes at most, not until the
-// next tick. Then a change a delivery of the repo already brought since the
-// last probe asks for nothing more.
-export const PROBE_WAITING_MS = 60_000;
-export const PROBE_IDLE_MS = 10 * 60_000;
-
-export interface ProbeDeps {
-  repos: () => Promise<RepoEntry[]>;
-  // Whether a work of the repo waits for something outside.
-  waiting: (repo: string) => Promise<boolean>;
-  // The open PRs linked by hand to an issue (#945): someone may push to
-  // them from outside ronin (#955), so they're watched as a waiting work.
-  linked?: (repo: string) => Promise<number[]>;
-  probe: (repo: string, last: ProbeState, opts: { prs: boolean; linked?: number[] }) => Promise<Probed>;
-  // Tells the dashboard what changed in the repo.
-  tell: (event: LiveEvent) => void;
-  // With webhooks: when the repo's last delivery came, or null.
-  delivered?: (repo: string) => Promise<Date | null>;
-}
-
-const probes = new Map<string, { state: ProbeState; nextAt: number; at: number }>();
-
-export async function scheduleProbes(db: Db, now = Date.now(), deps: ProbeDeps = probeDeps(db)): Promise<string[]> {
-  const ticked: string[] = [];
-  for (const entry of await deps.repos()) {
-    const repo = entry.productRepo;
-    const known = probes.get(repo) ?? { state: NO_PROBE, nextAt: 0, at: 0 };
-    if (now < known.nextAt) continue;
-
-    const linked = deps.linked ? await deps.linked(repo) : [];
-    const waiting = (await deps.waiting(repo)) || linked.length > 0;
-    try {
-      const { changed, numbers, next } = await deps.probe(repo, known.state, { prs: waiting, linked });
-      probes.set(repo, { state: next, nextAt: now + (waiting ? PROBE_WAITING_MS : PROBE_IDLE_MS), at: now });
-      if (!changed) continue;
-
-      // The first probe has nothing to compare with; a webhook since the last one brought it.
-      const delivered = deps.delivered ? await deps.delivered(repo) : null;
-      if (deps.delivered && (!known.at || (delivered && delivered.getTime() >= known.at))) continue;
-
-      deps.tell({ type: 'github', repo, numbers });
-
-      const id = await enqueue(db, 'tick', { repo, dedupeKey: `tick:${repo}` });
-      if (id) {
-        ticked.push(repo);
-        log.info(`planificador: algo cambió en ${repo}, tick en cola (${id})`);
-      }
-    } catch (error) {
-      probes.set(repo, { state: known.state, nextAt: now + PROBE_WAITING_MS, at: known.at });
-      log.error(`planificador: no se pudo ver si cambió algo en ${repo}`, error);
-    }
-  }
-
-  return ticked;
-}
-
-function probeDeps(db: Db): ProbeDeps {
-  // Each repo with its workspace's GitHub (#688): another workspace's App
-  // is the only one that sees its repos.
-  const clientOf = (repo: string) => new GithubClient({ token: identityOf(repo)?.token || defaultGithubToken(), baseUrl: config.githubApiUrl });
-  return {
-    repos: loadRepos,
-    waiting: async (repo) => (await workingIssues(db, repo)).size > 0,
-    linked: async (repo) => (await openLinkedPrs(db, repo)).map((linked) => linked.pr),
-    probe: (repo, last, opts) => probeRepo(clientOf(repo), repo, last, opts),
-    tell: (event) => publishQuietly(db, event),
-    ...(install().webhooks ? { delivered: (repo: string) => lastQueuedOrStarted(db, 'event', { repo }) } : {}),
-  };
-}
-
-// For tests: as if no repo had been probed yet.
-export function resetProbes(): void {
-  probes.clear();
-}
-
-// For tests: as if no hour had been checked yet.
-
 // tick-<day>.log files and runs/<day>/ folders older than RETENTION_DAYS.
 export async function pruneLogs(dir = logsDir(), now = Date.now()): Promise<number> {
   const old = (mtimeMs: number) => now - mtimeMs > RETENTION_DAYS * 24 * 60 * 60_000;
@@ -271,11 +180,11 @@ export function startScheduler(db: Db): () => void {
       await scheduleOutbox(db).catch((error) => log.error('planificador: no se pudo encolar el despacho del outbox', error));
       await schedulePortalProgress(db).catch((error) => log.error('planificador: no se pudo encolar el seguimiento de los pedidos', error));
       await scheduleImprove(db).catch((error) => log.error('planificador: no se pudo encolar la revisión periódica', error));
-      if (install().probe) await scheduleProbes(db).catch((error) => log.error('planificador: no se pudieron sondear los repositorios', error));
       if (Date.now() - lastPrune > PRUNE_EVERY_MS) {
         lastPrune = Date.now();
-        const [files, jobs] = await Promise.all([pruneLogs(), pruneFinished(db, RETENTION_DAYS)]);
+        const [files, jobs, docs] = await Promise.all([pruneLogs(), pruneFinished(db, RETENTION_DAYS), pruneItemDocs(db), pruneWatch(db)]);
         if (files || jobs) log.info(`planificador: limpieza, ${files} archivo(s) de log y ${jobs} trabajo(s) viejos`);
+        if (docs) log.info(`planificador: ${docs} ficha(s) guardadas que nadie abrió en un mes, borradas`);
         await pruneDisk();
       }
     } catch (error) {
@@ -287,8 +196,11 @@ export function startScheduler(db: Db): () => void {
   const timer = setInterval(() => void pass(), CHECK_MS);
   timer.unref();
   void pass();
-  log.info(
-    `planificador: un tick cada ${config.tickIntervalMinutes} min${install().probe ? `, y una sonda de cada repositorio cada 1 a 10 min${install().webhooks ? ', por si se pierde un webhook' : ', sin webhooks'}` : ''}`,
-  );
-  return () => clearInterval(timer);
+  const stopWatch = startWatch(db);
+  log.info(`planificador: un tick cada ${config.tickIntervalMinutes} min`);
+
+  return () => {
+    clearInterval(timer);
+    stopWatch();
+  };
 }

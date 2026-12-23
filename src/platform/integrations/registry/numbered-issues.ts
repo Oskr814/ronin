@@ -30,6 +30,20 @@ export async function numberedIssues(repo: string): Promise<NumberedIssues> {
   return numbered(issues, code.project);
 }
 
+// The workspace's own tracker by number, without falling back on GitHub
+// (#1294): what the dashboard lists and searches. Null where the tracker
+// doesn't number its works by repo (Linear, JIRA): those go by their key;
+// and where the repo has no tracker.
+export async function trackerNumbered(repo: string): Promise<NumberedIssues | null> {
+  const tracker = await issuesOf(repo).catch((error: unknown) => {
+    if (error instanceof IntegrationError && error.code === 'not_found') return null;
+    throw error;
+  });
+  if (!tracker) return null;
+
+  return tracker.issues.workRef ? numbered(tracker.issues, tracker.project) : null;
+}
+
 function numbered(issues: IssuesIntegration, project: ProjectRef): NumberedIssues {
   const workRef = issues.workRef!.bind(issues);
 

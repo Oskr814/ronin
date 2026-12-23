@@ -1,3 +1,4 @@
+import { countCall } from '../calls.js';
 import { jiraOperation, timedTracker } from '@platform/timing.js';
 import { IntegrationError } from '../contract/errors.js';
 
@@ -37,6 +38,7 @@ export function fetchTransport({ site, email, token }: JiraCredential): JiraTran
   return async (method, path, body) => {
     // Counted in the tick's and the request's measurement (#1049).
     const { res, text } = await timedTracker('jira', jiraOperation(method, path), async () => {
+      countCall('jira');
       const res = await fetch(`${siteOf(site)}${path}`, {
         method,
         headers: { Authorization: auth, Accept: 'application/json', ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },

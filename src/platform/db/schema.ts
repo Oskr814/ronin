@@ -626,6 +626,8 @@ export interface ConversationSessionsTable {
   mode: string | null;
   model: string | null;
   effort: string | null;
+  // The agent connection chosen (#1302); null, the workspace's default.
+  connection_id: string | null;
   context_used: number | null;
   context_window: number | null;
   context_from: Generated<number>;
@@ -1010,6 +1012,8 @@ export interface WorksTable {
   options: Json<Record<string, unknown>>;
   attempts: ColumnType<number, number | undefined, number>;
   runner_id: string | null;
+  // The tracker's project it's in (0112, #1293), as `tracker_projects` has it.
+  tracker_project_id: ColumnType<string | null, string | null | undefined, string | null>;
   created_at: Created;
   updated_at: Stamp;
   closed_at: Date | null;
@@ -1027,6 +1031,9 @@ export interface ChangesTable {
   attempts: ColumnType<number, number | undefined, number>;
   // Who linked it by hand to its work (#945); null for ronin's own.
   linked_by: ColumnType<string | null, string | null | undefined, string | null>;
+  // As its integration last gave them (0112, #1293); null until it's read.
+  title: ColumnType<string | null, string | null | undefined, string | null>;
+  author: ColumnType<string | null, string | null | undefined, string | null>;
   created_at: Created;
   updated_at: Stamp;
 }
@@ -1041,6 +1048,8 @@ export interface TasksTable {
   depends_on: ColumnType<number[], string | undefined, string>;
   state: TaskState;
   change_id: string | null;
+  // The tracker's project its issue is in (0112, #1293).
+  tracker_project_id: ColumnType<string | null, string | null | undefined, string | null>;
   created_at: Created;
   updated_at: Stamp;
 }
@@ -1172,6 +1181,8 @@ export interface TrackerProjectsTable {
   read_at: Stamp;
   opened_at: ColumnType<Date | null, string | null | undefined, string | null>;
   created_at: Created;
+  // The periodic queries saw it change (0116, #1293): read again when it's opened.
+  stale: ColumnType<boolean, boolean | undefined, boolean>;
 }
 
 export interface WorkProjectChecksTable {
@@ -1184,6 +1195,56 @@ export interface SyncCursorsTable {
   scope: ColumnType<string, string | undefined, string>;
   cursor: string;
   updated_at: Stamp;
+}
+
+// What the dashboard lists of a repository (0113, #1293).
+// What the periodic queries keep (0115, #1293).
+export interface ViewingTable {
+  key: string;
+  seen_at: Stamp;
+}
+
+export interface CheckTimesTable {
+  repo: string;
+  seconds: number;
+}
+
+export interface IntegrationCallsTable {
+  hour: Stamp;
+  integration: string;
+  calls: number;
+  unchanged: number;
+}
+
+export interface ItemDocsTable {
+  key: string;
+  doc: Json<Record<string, unknown>>;
+  used_at: Stamp;
+}
+
+export interface RepoReadsTable {
+  repo: string;
+  read_at: Stamp;
+}
+
+export interface RepoChangesTable {
+  repo: string;
+  number: number;
+  position: number;
+  state: string;
+  title: string;
+  shown: ColumnType<Record<string, unknown> | null, string | null, string | null>;
+  closes: ColumnType<number[], string | undefined, string>;
+}
+
+export interface RepoIssuesTable {
+  repo: string;
+  number: number;
+  position: number;
+  state: string;
+  title: string;
+  url: ColumnType<string, string | undefined, string>;
+  closed_by: number | null;
 }
 
 // What ronin decides about a pull request outside the code contract (#970,
@@ -1312,6 +1373,15 @@ export interface Database {
   tracker_projects: TrackerProjectsTable;
   work_project_checks: WorkProjectChecksTable;
   pr_flags: PrFlagsTable;
+  // A repository's pull requests and issues as the dashboard lists them (0113, #1293).
+  repo_reads: RepoReadsTable;
+  // The page of an issue or a pull request (0114).
+  item_docs: ItemDocsTable;
+  viewing: ViewingTable;
+  check_times: CheckTimesTable;
+  integration_calls: IntegrationCallsTable;
+  repo_changes: RepoChangesTable;
+  repo_issues: RepoIssuesTable;
   pr_visits: PrVisitsTable;
   branch_names: BranchNamesTable;
   finding_issues: FindingIssuesTable;

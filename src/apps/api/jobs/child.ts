@@ -1,4 +1,5 @@
 import { getDb } from '@platform/db/db.js';
+import { startCallCounter } from '@platform/integrations/calls.js';
 import { log } from '@platform/logger.js';
 import { finish, heartbeat, HEARTBEAT_MS } from './store.js';
 
@@ -19,6 +20,7 @@ export async function runAsJob(fn: () => Promise<void>): Promise<void> {
     heartbeat(db, id, process.pid).catch((error) => log.error(`trabajo ${id}: no se pudo renovar el lease`, error));
   }, HEARTBEAT_MS);
   timer.unref();
+  const stopCounting = startCallCounter(db);
   // Cut short (the handler's own time cap, a kill): said so before going.
   const onSignal = (signal: NodeJS.Signals) => {
     finish(db, id, { error: `cortado (${signal})` })
@@ -35,6 +37,7 @@ export async function runAsJob(fn: () => Promise<void>): Promise<void> {
     throw error;
   } finally {
     clearInterval(timer);
+    await stopCounting();
     process.off('SIGTERM', onSignal);
     process.off('SIGINT', onSignal);
   }

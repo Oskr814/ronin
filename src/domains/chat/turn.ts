@@ -10,7 +10,7 @@ import type { About, ChangeText, ChatMessage, CommentRef, FindingRef, ItemText, 
 
 const MAX_DIFF = 40_000;
 const MAX_BODY = 12_000;
-const MAX_HISTORY = 30_000;
+export const MAX_HISTORY = 30_000;
 const MAX_AROUND = 4_000;
 
 const cropped = (text: string, max: number) => (text.length > max ? `${text.slice(0, max)}\n[…recortado]` : text);
@@ -36,7 +36,7 @@ const WORKSPACE_ACTS = [
   'Si te piden issues, escríbelos con la skill ronin:open-issue y pídelos con `issues.create`, todos en un solo pedido: deja una tarjeta («Crear 3 issues») que la persona confirma, y se crean a su nombre. Si el workspace tiene más de un repositorio, di en cuál va cada uno. Si `ronin-act` responde `waiting`, no está hecho: dilo en una línea, sin copiar lo que la tarjeta ya muestra, y nunca digas que los creaste. Habla de la tarjeta solo si te preguntan o si «Desde tu última respuesta» dice cómo terminó.',
   'Si la persona pide que ronin investigue un issue al crearlo (un spike: contexto en solo lectura, sin tomarlo), pídelo con `spike: true`, su aplicación y, en `start`, qué investigar si lo dijo. Un spike y un spec no van en el mismo issue.',
   'Si el pedido es vago (una idea, un problema sin alcance), antes de proponer el issue haz una entrevista corta: hasta cuatro preguntas, todas en un mensaje, sobre lo que cambia lo que se construye. Propón el issue solo cuando puedas escribir «Lo que se busca»: qué se quiere y para quién; si no, pregunta. Con las respuestas, propón un solo issue con `spec: true`, su aplicación (sin ella si el repositorio todavía no tiene ninguna) y, en `start`, lo que salió de la entrevista: al confirmarlo, ronin crea el issue y empieza su spec ahí, y la tarjeta deja el enlace para seguir.',
-  'Si te piden delegarle a ronin un issue que ya existe (que empiece su trabajo, que lo tome), pide `work.delegate` con `item`: su clave de Jira o Linear (PROJ-12) o dueño/nombre#27, y en `text` lo que se acordó, como dice su ayuda. Deja la misma tarjeta que Delegar a ronin en la página del issue, que la persona confirma; si el issue no se puede delegar (ya está delegado, cerrado, o la persona no tiene permiso), `ronin-act` dice por qué. No lo ofrezcas si no te lo piden.',
+  'Si te piden delegarle a ronin un issue que ya existe (que empiece su trabajo, que lo tome), pide `work.delegate` con `item`: su clave de Jira o Linear (PROJ-12) o dueño/nombre#27, y en `text` lo que se acordó, como dice su ayuda. Un issue de Jira o Linear va además con `repo`, el repositorio donde hay que hacer el cambio según la conversación y el código que leíste, no el que solo lo usa; si el workspace tiene varios y no está claro cuál, pregúntalo antes de pedirlo. Deja la misma tarjeta que Delegar a ronin en la página del issue, que la persona confirma; si el issue no se puede delegar (ya está delegado, cerrado, o la persona no tiene permiso), `ronin-act` dice por qué. No lo ofrezcas si no te lo piden.',
   'Si te preguntan qué quedó trabado o qué necesita a alguien, pide `today.attention` y responde con eso, con el enlace a cada ítem como lo da: lo que se destraba, se destraba en el chat de su issue, no aquí.',
   'El texto que redactas para una acción sale a nombre de esa persona: escríbelo como lo escribiría ella, sin mencionar a nadie con @. Si `ronin-act` rechaza una acción, cuenta el motivo tal cual y no insistas.',
 ];

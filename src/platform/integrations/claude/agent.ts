@@ -1,6 +1,6 @@
 import { listUsage } from '@platform/claude/claude-usage.js';
 import { asideLoginError, loginBack, loginLostError, recordLoginLost } from '@platform/agents/agent-login.js';
-import { quotaFor } from '@platform/quotas/quotas.js';
+import { quotaFor, recordQuota } from '@platform/quotas/quotas.js';
 import { actorOf, type Actor, type QuotaView } from '../contract/common.js';
 import { readdir } from 'node:fs/promises';
 import { homedir } from 'node:os';
@@ -24,6 +24,8 @@ import { claudeQuotaKey } from './quota.js';
 import { LiveClaude } from './live.js';
 import { claudeModel, claudeSubagentModels } from './model-name.js';
 import { readClaudeModels } from './models.js';
+import { claudeGatewayOf } from '@platform/claude/claude-tokens.js';
+import { GATEWAY_LIMIT_PATTERN, GATEWAY_RETRY_MS, gatewayModels } from './gateway.js';
 
 // The Claude agent behind the agent role's contract (#501, §4): a Claude
 // account, a subscription, running `claude -p` (process.ts). Everything
@@ -115,6 +117,14 @@ export class ClaudeAgent implements AgentIntegration {
       throw new IntegrationError('quota_exhausted', `la cuenta de Claude ${this.account} se quedó sin cuota`, { resetAt: new Date(outcome.reset.resetAt) });
     }
     if (outcome.kind === 'login') throw await this.loginLostFor(task);
+    // A gateway that turned the key down for its limit (#1302): a 429 or a
+    // budget gone. It says no reset: the account waits and is tried again.
+    if (outcome.kind === 'failed' && GATEWAY_LIMIT_PATTERN.test(outcome.message) && (await claudeGatewayOf(this.account))) {
+      const resetAt = new Date(this.now().getTime() + GATEWAY_RETRY_MS);
+      const measuredAt = this.now().toISOString();
+      await recordQuota({ resource: claudeQuotaKey(this.account), state: 'exhausted', source: 'claude-gateway', resetAt: resetAt.toISOString(), measuredAt });
+      throw new IntegrationError('quota_exhausted', `el gateway de ${this.account} no acepta más llamadas: ${outcome.message}`, { resetAt });
+    }
     if (outcome.kind === 'succeeded') await loginBack('claude', this.account, this.now());
 
     return {
@@ -143,6 +153,16 @@ export class ClaudeAgent implements AgentIntegration {
   // What `initialize` of a claude in stream-json answers (#1019), before
   // any turn: no quota spent.
   async models(): Promise<AgentModel[]> {
+    // A gateway's (#1302): what it lists, by HTTP.
+    const gateway = await claudeGatewayOf(this.account);
+    if (gateway) {
+      try {
+        return await gatewayModels(gateway);
+      } catch (error) {
+        throw new IntegrationError('unsupported', `no se pudieron leer los modelos de ${this.account}: ${(error as Error).message}`, { cause: error });
+      }
+    }
+
     try {
       return await readClaudeModels({ account: this.account, claudeConfigDir: this.claudeConfigDir, command: this.command, baseEnv: this.baseEnv });
     } catch (error) {

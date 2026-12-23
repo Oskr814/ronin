@@ -20,11 +20,13 @@ import { expirePersonFiles, knownPending } from '../files.js';
 import { runFilesAction } from '../files-actions.js';
 import { expireItem } from '../freshness.js';
 import { expireGithub, mergedOnGithub } from '../github.js';
+import { optimistically, type Shown } from '../optimistic.js';
 import { runPendingAction } from '../tracker.js';
 import { NO_ITEM, NO_PR } from '../routes/shared.js';
 import type { ItemRef, Wake, WorkItemRef } from '../types.js';
 import { filesContext, itemContext } from './context.js';
 import { actionsOf, mustOffer } from './detail.js';
+import { refreshItem } from './refresh.js';
 
 // What a person does on an item, the same from its page's buttons and from
 // a card of the chat (#1081): the routes and the chat's actions call these.
@@ -65,6 +67,16 @@ export function listedAs(decision: unknown): DecideId | null {
   return null;
 }
 
+// What a decision leaves on the page and in the sidebar before the integration answers (#1293).
+function shownDecision(given: Record<string, unknown>, { prNumber, issueNumber }: { prNumber: number; issueNumber?: number }, by: string): Shown | null {
+  const pr = (as: NonNullable<Shown['pr']>['as']) => ({ by, pr: { number: prNumber, as } });
+  if (given.decision === 'merge') return pr('merged');
+  if (given.decision === 'approve') return pr('approved');
+  if (given.decision !== 'close') return null;
+
+  return { ...pr('closed'), ...(given.closeIssue === true && issueNumber !== undefined ? { issue: { number: issueNumber, as: 'not_planned' as const } } : {}) };
+}
+
 // On a PR: approve, merge or close it, ask for an adjustment, answer its questions, as the person (#195).
 export async function decideFor(person: Person, id: string, given: Record<string, unknown>, wake?: Wake) {
   const [ctx, files] = await Promise.all([itemContext(person.access, id), filesContext(person.access, id)]);
@@ -86,13 +98,10 @@ export async function decideFor(person: Person, id: string, given: Record<string
       : null;
   try {
     const pending = await knownPending(person.session, repo, files.prNumber);
-    const done = await runDecision(
-      ctx.entry,
-      { prNumber: files.prNumber, ...(issueNumber !== undefined ? { issueNumber } : {}), files: files.files, pr: ctx.detail.pr, pending },
-      person.session,
-      given,
-      config.githubLogin,
-      wake,
+    const pr = ctx.detail.pr;
+    const target = { prNumber: files.prNumber, ...(issueNumber !== undefined ? { issueNumber } : {}), files: files.files, pr, pending };
+    const done = await optimistically(repo, shownDecision(given, target, person.session.login), () =>
+      runDecision(ctx.entry, target, person.session, given, config.githubLogin, wake),
     );
     // Its review, its comments, its state: all of it on the page and in the sidebar.
     expireItem(repo, [...refNumbers(ctx.ref), files.prNumber]);
@@ -142,15 +151,12 @@ export async function filesActionFor(person: Person, id: string, given: Record<s
   const verdict = given.action === 'submit' ? VERDICTS.get(given.event) : undefined;
   if (verdict) await mustOfferReview(person, id, verdict);
 
-  const done = await runFilesAction(
-    ctx.entry,
-    ctx.prNumber,
-    ctx.files,
-    person.session,
-    given,
-    config.githubLogin,
-    await knownPending(person.session, repo, ctx.prNumber),
-    wake,
+  const pending = await knownPending(person.session, repo, ctx.prNumber);
+  const reviewed = verdict
+    ? { by: person.session.login, pr: { number: ctx.prNumber, as: verdict === 'approve' ? 'approved' : 'changes-requested' } as const }
+    : null;
+  const done = await optimistically(repo, reviewed, () =>
+    runFilesAction(ctx.entry, ctx.prNumber, ctx.files, person.session, given, config.githubLogin, pending, wake),
   );
   // Whatever it was, it may be in the person's own: a viewed mark, their pending review.
   expirePersonFiles(person.session.login, repo, ctx.prNumber);
@@ -188,6 +194,12 @@ export async function commentFor(person: Person, id: string, on: unknown, text: 
 const CLOSING = new Set(['close-issue', 'finish-work', 'discard-work']);
 const CHANGES_LIST = new Set(['assign', 'close-issue', 'finish-work', 'discard-work', 'unblock', 'rerun-checks', 'pause-work', 'resume-work']);
 const PENDING_ACTIONS = new Set(['assign', 'explore']);
+// How each one leaves a GitHub issue, shown before GitHub answers (#1293).
+const CLOSED_AS = new Map<string, 'completed' | 'not_planned'>([
+  ['finish-work', 'completed'],
+  ['discard-work', 'not_planned'],
+  ['close-issue', 'not_planned'],
+]);
 
 export interface AskedAction {
   action: string;
@@ -244,6 +256,8 @@ export async function itemActionFor(person: Person, id: string, asked: AskedActi
   const own = ctx.entry.productRepo;
   mayAct(person, own);
 
+  if (action === 'refresh') return await refreshItem(ctx, wake);
+
   const actions = await actionsOf(ctx, viewerOf(person));
   // A pull request linked to the issue, replaced or unlinked (#945, #956): it moves to ronin's works, or its PR leaves the page.
   if (ctx.ref.kind === 'work' && (action === 'link-pr' || action === 'replace-pr' || action === 'unlink-pr')) {
@@ -269,7 +283,11 @@ export async function itemActionFor(person: Person, id: string, asked: AskedActi
       ? await noteClosing(own, ctx.ref.kind === 'work' ? { work: ctx.ref.tracker.id } : { issue: ctx.ref.number }, reason, person.session.login)
       : null;
   try {
-    const done = await runAction(ctx.entry, ctx.ref, actions, person.session, { id: action, text, app, base, run, fresh }, { wake });
+    const closedAs = CLOSED_AS.get(action);
+    const closed = closedAs && ctx.ref.kind === 'issue' && actions.some((a) => a.id === action) ? { number: ctx.ref.number, as: closedAs } : null;
+    const done = await optimistically(own, closed && { by: person.session.login, issue: closed }, () =>
+      runAction(ctx.entry, ctx.ref, actions, person.session, { id: action, text, app, base, run, fresh }, { wake }),
+    );
     // The next read shows the comment and whatever the action changed.
     expireItem(own, refNumbers(ctx.ref), { files: false });
     // Taken, it moves to ronin's issues; closed, it leaves the list; its checks, running again.

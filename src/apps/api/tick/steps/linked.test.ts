@@ -3,6 +3,7 @@ import { fakeRepo, type FakeRepo } from '@domains/model/__tests__/fake-repo.js';
 
 const moved = vi.fn();
 const ended = vi.fn();
+const shown = vi.fn();
 const published: unknown[] = [];
 let open: Array<{ changeId: string; workId: string; pr: number; headSha: string | null }> = [];
 
@@ -18,6 +19,7 @@ vi.mock('@domains/model/linked-changes.js', () => ({
   openLinkedPrs: async () => open,
   linkedPrMoved: (...args: unknown[]) => moved(...args),
   linkedPrEnded: (...args: unknown[]) => ended(...args),
+  linkedPrShown: async (...args: unknown[]) => void shown(...args),
 }));
 
 const { followLinkedPrs } = await import('./linked.js');

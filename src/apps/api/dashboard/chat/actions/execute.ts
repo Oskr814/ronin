@@ -62,7 +62,12 @@ async function run(person: Person, row: ChatAction, wake?: Wake, app?: string): 
       return itemActionFor(
         person,
         item,
-        { action: 'assign', ...(str(input.text) ? { text: input.text } : {}), ...(str(input.base) ? { base: str(input.base) } : {}) },
+        {
+          action: 'assign',
+          ...(str(input.repo) ? { repo: str(input.repo) } : {}),
+          ...(str(input.text) ? { text: input.text } : {}),
+          ...(str(input.base) ? { base: str(input.base) } : {}),
+        },
         wake,
       );
     // A blocked work (#1085): Destrabar, with the person's answer as the

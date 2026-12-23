@@ -65,6 +65,7 @@ const snap = () => testSnapshot({ projects: [PROJECT] } as unknown as Partial<Sn
 afterEach(() => {
   cleanup();
   resetShell();
+  localStorage.clear();
   vi.unstubAllGlobals();
 });
 
@@ -103,6 +104,45 @@ describe('ProjectRow', () => {
     expect(page).toEqual(['proyecto', 'project:4']);
     await waitFor(() => expect(S.sel).toBe('tienda/SAN-23'));
     expect(S.extra['tienda/SAN-23']).toMatchObject({ repo: 'acme/tienda', title: 'Paso 23' });
+  });
+
+  it('folds to its row without opening its page, remembers it, and unfolds', () => {
+    // Arrange
+    const project = PROJECT as unknown as Snapshot['projects'][number];
+    const page = S.page;
+    const view = showPage(<ProjectRow project={project} />, { snap: snap() });
+    const kids = () => document.querySelectorAll('.proj-kids .kid').length;
+    const click = (label: RegExp) => {
+      fireEvent.click(screen.getByRole('button', { name: label }));
+      view.unmount();
+      cleanup();
+      showPage(<ProjectRow project={project} />, { snap: snap() });
+    };
+
+    // Act
+    click(/^Ocultar los issues de/);
+    const folded = [kids(), localStorage.getItem('ronin-folded-projects'), document.querySelector('.proj-fold')?.getAttribute('aria-expanded')];
+    click(/^Mostrar los issues de/);
+
+    // Assert
+    expect(folded).toEqual([0, '["project:4"]', 'false']);
+    expect(document.querySelector('.item.proj')).toBeTruthy();
+    expect(kids()).toBe(3);
+    expect(localStorage.getItem('ronin-folded-projects')).toBe('[]');
+    expect(S.page).toBe(page);
+  });
+
+  it('folded, shows only the issues a search finds', () => {
+    // Arrange
+    const project = PROJECT as unknown as Snapshot['projects'][number];
+    S.folded = ['project:4'];
+    S.q = 'san-23';
+
+    // Act
+    showPage(<ProjectRow project={project} />, { snap: snap() });
+
+    // Assert
+    expect([...document.querySelectorAll('.proj-kids .kid')].map((k) => k.getAttribute('data-id'))).toEqual(['tienda/SAN-23']);
   });
 });
 

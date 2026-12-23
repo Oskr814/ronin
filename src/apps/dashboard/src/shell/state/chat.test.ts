@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { chatClass, chatShown, hideChat, showChat } from './chat.js';
 import { S } from './store.js';
 
@@ -34,5 +34,20 @@ describe('the chat in the right column', () => {
     expect(before).toBe(false);
     expect(over).toEqual([true, ' chat-over']);
     expect(after).toEqual([false, true]);
+  });
+
+  it('focuses the box once drawn, and breaks nothing if the page is gone by then', () => {
+    // Arrange
+    vi.useFakeTimers();
+    showChat(false);
+    vi.stubGlobal('document', undefined);
+
+    // Act
+    const late = () => vi.runAllTimers();
+
+    // Assert
+    expect(late).not.toThrow();
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
   });
 });

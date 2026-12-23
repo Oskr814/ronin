@@ -11,6 +11,7 @@ import { commentOn, type Person } from '@apps/api/dashboard/items/service/acts.j
 import type { ActionView } from '@apps/api/dashboard/items/types.js';
 import { checkBase } from '@apps/api/dashboard/items/actions/branches.js';
 import { ActionError } from '@apps/api/dashboard/items/actions/view.js';
+import { inItsRepo } from './delegate.js';
 import { repliesOf, type Replies } from './replies.js';
 
 // What a chat action needs to hold before it runs (#1081, 2.2), when the
@@ -59,8 +60,9 @@ export type Checked =
 
 export async function checkChatAction(row: ChatAction, person: Person): Promise<Checked> {
   if (!can(person.access, row.repo, 'acciones')) return { ok: false, why: NO_PERMISSION };
-  const ctx = await itemContext(person.access, row.item);
-  if (!ctx || ctx.entry.productRepo !== row.repo) return { ok: false, why: GONE };
+  const page = await itemContext(person.access, row.item);
+  const ctx = page && (await inItsRepo(page, row, person));
+  if (!ctx) return { ok: false, why: GONE };
 
   const { actions, why } = await offeredTo(ctx, { login: person.session.login, access: person.access });
   const listed = actions.find((a) => a.id === row.action);

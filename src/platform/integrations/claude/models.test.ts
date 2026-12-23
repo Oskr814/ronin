@@ -1,7 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const tokens = vi.hoisted(() => ({ byAccount: {} as Record<string, string> }));
-vi.mock('@platform/claude/claude-tokens.js', () => ({ claudeAccountToken: async (account: string) => tokens.byAccount[account] ?? null }));
+const tokens = vi.hoisted(() => ({ byAccount: {} as Record<string, string>, gateways: {} as Record<string, { baseUrl: string; key: string }> }));
+vi.mock('@platform/claude/claude-tokens.js', () => ({
+  claudeAccountToken: async (account: string) => tokens.byAccount[account] ?? null,
+  claudeGatewayOf: async (account: string) => tokens.gateways?.[account] ?? null,
+}));
 vi.mock('@platform/logger.js', () => ({ log: { info: vi.fn(), error: vi.fn() } }));
 
 const { claudeModelsOf, MODELS_ARGS } = await import('./models.js');

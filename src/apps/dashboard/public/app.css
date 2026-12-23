@@ -3519,13 +3519,14 @@ body.resizing {
   padding-bottom: var(--s-1);
 }
 .pgroup > .item,
-.pgroup > .follow-row > .item {
+.pgroup > .proj-head > .item {
   background: none;
   box-shadow: none;
 }
 .pgroup > .item:hover,
 .pgroup > .item[aria-current='true'],
-.pgroup > .follow-row > .item[aria-current='true'],
+.pgroup > .proj-head > .item:hover,
+.pgroup > .proj-head > .item[aria-current='true'],
 .pgroup .kid[aria-current='true'] {
   background: var(--hover);
 }
@@ -14167,6 +14168,37 @@ select.cv-pill {
 .item.proj .t {
   font-weight: 600;
 }
+/* Its arrow, before its row, shows or hides its issues. */
+.proj-head {
+  display: flex;
+  align-items: stretch;
+}
+.proj-head > .item {
+  flex: 1;
+  min-width: 0;
+  padding-left: var(--s-1);
+}
+.proj-fold {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 24px;
+  border-radius: 6px;
+  color: var(--muted);
+}
+.proj-fold:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.proj-fold .chev {
+  width: 12px;
+  height: 12px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
 /* How much is done, as a ring (ui/components/progress-ring), beside its words. */
 .ring-c .pring {
   flex: none;
@@ -14928,6 +14960,7 @@ table.fdiff tr.inctx.flash td {
   .head .state button.chip:not(.decide),
   .head .crumb .follow-icon,
   .grp-add,
+  .proj-fold,
   .slice-nav .gh,
   .bar-s button,
   .pd-filters button,
@@ -14942,6 +14975,7 @@ table.fdiff tr.inctx.flash td {
   .head .crumb .follow-icon::before,
   .follow-row .unfollow::before,
   .grp-add::before,
+  .proj-fold::before,
   .slice-nav .gh::before,
   .bar-s button::before,
   .pd-filters button::before,
@@ -15023,4 +15057,140 @@ table.fdiff tr.inctx.flash td {
   .shell:has(> .chat-open) :is(.doc:not(.review), .pd-body, .fdiffs, .today) {
     padding-bottom: var(--s-7);
   }
+}
+
+/* Las conexiones de un agente (#1302): un gateway con su estado y su presupuesto. */
+.conn-kind {
+  display: inline-flex;
+  align-items: center;
+  margin-left: var(--s-1);
+  padding: 1px var(--s-2);
+  border: 1px solid var(--rule);
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 400;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+.conn-kind.def {
+  color: var(--ok);
+}
+.conn-meta {
+  overflow-wrap: anywhere;
+}
+.conn-bud {
+  display: grid;
+  grid-template-columns: minmax(80px, 180px) auto;
+  align-items: center;
+  gap: var(--s-2);
+  margin-top: var(--s-1);
+  font-size: 12px;
+  color: var(--muted);
+}
+.conn-bud .bar {
+  position: relative;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--rule);
+  overflow: hidden;
+}
+.conn-bud .bar > i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: var(--ok);
+}
+.conn-bud .bar > i.warn {
+  background: var(--warn);
+}
+.conn-bud .bar > i.crit {
+  background: var(--crit);
+}
+.conn-crit {
+  color: var(--crit);
+}
+.conn-warn {
+  color: var(--warn);
+}
+.conn-add {
+  display: flex;
+  padding: var(--s-3) var(--s-4);
+}
+.conn-form {
+  display: grid;
+  gap: var(--s-3);
+  width: 100%;
+}
+.conn-form label {
+  display: grid;
+  gap: var(--s-1);
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+.conn-form label small {
+  color: var(--muted);
+}
+.conn-form .aj-in {
+  width: 100%;
+}
+.conn-form .acts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--s-2);
+}
+.conn-err {
+  padding: var(--s-2) var(--s-3);
+  border: 1px solid var(--crit);
+  border-radius: 8px;
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+.conn-hint {
+  display: block;
+  margin-top: var(--s-1);
+  font-size: 12px;
+  color: var(--warn);
+}
+.conn-step {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.conn-models {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-1);
+}
+.conn-models span {
+  padding: 1px var(--s-2);
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+  font: 11.5px var(--mono, monospace);
+  color: var(--ink-2);
+}
+.conn-models span.other {
+  border-style: dashed;
+  color: var(--muted);
+}
+
+/* El menú del chat con la conexión de agente (#1302). */
+.cpop.cmenu {
+  max-height: min(70vh, 560px);
+  overflow: auto;
+}
+.cpop.cmenu .conn small {
+  display: block;
+  font-weight: 400;
+  color: var(--muted);
+}
+.cmi .who {
+  margin-right: var(--s-1);
+  color: var(--muted);
+}
+.cv-card .cv-cost {
+  margin: var(--s-1) 0 0;
+  font-size: 12.5px;
+  color: var(--muted);
 }

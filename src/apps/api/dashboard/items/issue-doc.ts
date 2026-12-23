@@ -2,7 +2,7 @@ import type { ExternalRef } from '@platform/integrations/contract/common.js';
 import type { ExternalWork, WorkComment } from '@platform/integrations/contract/issues.js';
 import { IntegrationError } from '@platform/integrations/contract/errors.js';
 import { codeOf } from '@platform/integrations/registry/code-of.js';
-import { numberedIssues, type NumberedIssues } from '@platform/integrations/registry/numbered-issues.js';
+import { numberedIssues, trackerNumbered, type NumberedIssues } from '@platform/integrations/registry/numbered-issues.js';
 import type { Discussion } from './types.js';
 
 // An issue of the repo by its number, by the issues contract (#970): its
@@ -67,8 +67,10 @@ export async function readIssueDoc(repo: string, number: number): Promise<Discus
 
 // What `number` is in the repo, for opening by its number something the
 // dashboard doesn't list: a change of the code integration, or a work of
-// its issues by number (whose get says not_found for a change's number,
-// where they share the numbers). Null when it's neither.
+// the workspace's tracker by number (whose get says not_found for a
+// change's number, where they share the numbers). With Linear or JIRA, only
+// a change: their issues go by their key, not GitHub's (#1294). Null when
+// it's neither.
 export async function itemKindOf(repo: string, number: number): Promise<'issue' | 'pr' | null> {
   const code = await codeOf(repo);
   try {
@@ -78,7 +80,7 @@ export async function itemKindOf(repo: string, number: number): Promise<'issue' 
     if (!notFound(error)) throw error;
   }
 
-  const numbered = await numberedOf(repo);
+  const numbered = await trackerNumbered(repo);
   if (!numbered) return null;
 
   try {

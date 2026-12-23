@@ -56,6 +56,8 @@ export function statusOfChange(change: ExternalChange, runsCi = true): PullReque
     baseRefName: change.base,
     isDraft: change.draft,
     body: change.body,
+    title: change.title,
+    author: change.author?.login ?? null,
   };
 }
 
