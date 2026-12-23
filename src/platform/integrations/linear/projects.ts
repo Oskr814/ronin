@@ -20,6 +20,8 @@ export const PROJECTS_Q = {
   project: `query RoninProject($id: String!) { project(id: $id) { ${PROJECT_FIELDS} } }`,
   search: `query RoninProjects($team: String!, $name: String!, $first: Int!) {
     team(id: $team) { projects(first: $first, filter: { name: { containsIgnoreCase: $name } }) { nodes { ${PROJECT_FIELDS} } } } }`,
+  works: `query RoninProjectWorks($id: String!, $after: String) { project(id: $id) {
+    issues(first: 100, after: $after, includeArchived: false) { nodes { ${ISSUE_FIELDS} } pageInfo { hasNextPage endCursor } } } }`,
   of: 'query RoninIssueProject($id: String!) { issue(id: $id) { project { id url } } }',
 };
 
@@ -76,6 +78,22 @@ export class LinearProjects implements ProjectsRead {
     });
 
     return (data.team?.projects.nodes ?? []).map((p) => this.view(p));
+  }
+
+  async works(ref: ExternalRef): Promise<ExternalWork[]> {
+    type Read = { project: { issues: { nodes: LinearIssueNode[]; pageInfo: { hasNextPage: boolean; endCursor: string | null } } } | null };
+    const found: ExternalWork[] = [];
+    let after: string | null = null;
+    do {
+      const data: Read = await this.opts.client.request<Read>('RoninProjectWorks', PROJECTS_Q.works, { id: ref.id, after });
+      if (!data.project) throw new IntegrationError('not_found', `Linear: no hay un proyecto ${ref.id}`);
+
+      const { nodes, pageInfo } = data.project.issues;
+      found.push(...nodes.map((n) => this.opts.toWork({ ...n, labels: n.labels ?? { nodes: [] } })));
+      after = pageInfo.hasNextPage ? pageInfo.endCursor : null;
+    } while (after);
+
+    return found;
   }
 
   async of(work: ExternalRef): Promise<ExternalRef | null> {

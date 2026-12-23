@@ -353,6 +353,8 @@ function baseActions({ ref, gh, detail, apps: paths = {}, running = [] }: ListCo
       ...Object.keys(gh?.prIssue ?? {}).map(Number),
     ]);
     const link = (w: { linked?: Array<{ number: number; state: string }> } | undefined) => linkActions(w, ref.pr, detail, gh?.prs ?? [], taken);
+    // Closed and not ronin's: there's only importing it, in its head (#1292).
+    if (ref.pending?.closed) return finished([]);
     if (ref.pending) return finished([...pendingActions(ref.pending.repos, detail?.work?.tracker ?? 'el tracker', apps), ...link(undefined)]);
     const work = gh?.issues.find((i) => i.id === ref.id);
     if (!work) return finished(actions);

@@ -78,6 +78,19 @@ export class JiraProjects implements ProjectsRead {
     return Promise.all(page.issues.map((n) => this.project(n)));
   }
 
+  async works(ref: ExternalRef): Promise<ExternalWork[]> {
+    const { key } = await this.node(ref.id);
+    const found: ExternalWork[] = [];
+    let token: string | undefined;
+    do {
+      const page = await searchIssues(this.opts.client, `parent = ${quoted(key)} ORDER BY created ASC`, { max: CHILDREN, ...(token ? { token } : {}) });
+      found.push(...page.issues.map((n) => this.opts.toWork(n)));
+      token = page.isLast ? undefined : page.nextPageToken;
+    } while (token);
+
+    return found;
+  }
+
   // Its parent, when the parent is an epic (a sub-task's parent is a standard issue).
   async of(work: ExternalRef): Promise<ExternalRef | null> {
     const parent = (await this.node(work.id)).fields.parent;

@@ -1,5 +1,5 @@
 import type { ProjectRef, Review } from '@platform/integrations/contract/code.js';
-import type { ChangeCommit, ChangedFile, ChangeFiles, ChangeFilter, ListedChange } from '@platform/integrations/contract/code-content.js';
+import type { ChangeCommit, ChangedFile, ChangeFiles, ChangeFilter, ChangeTexts, ListedChange } from '@platform/integrations/contract/code-content.js';
 import { IntegrationError } from '@platform/integrations/contract/errors.js';
 import type { FakeCode } from '../code.js';
 import { treeDiff } from '../diff.js';
@@ -27,6 +27,7 @@ export function latestReviews<R extends Review>(reviews: R[]): Map<string, R> {
 }
 
 export function listChanges(fake: FakeCode, project: ProjectRef, filter: ChangeFilter = {}): ListedChange[] {
+  fake.failures.check('listChanges');
   const state = filter.state ?? 'open';
 
   return [...fake.changes.values()]
@@ -40,6 +41,21 @@ export function listChanges(fake: FakeCode, project: ProjectRef, filter: ChangeF
     .sort((a, b) => b.seq - a.seq)
     .slice(0, filter.first ?? DEFAULT_FIRST)
     .map((c) => ({ ...fake.view(c), closes: closesOf(c), mergeCommitSha: c.mergeCommitSha }));
+}
+
+// The last changed first, in any state.
+export function changeTexts(fake: FakeCode, project: ProjectRef, opts: { first: number; since?: Date }): ChangeTexts {
+  fake.failures.check('changeTexts');
+  const all = [...fake.changes.values()]
+    .filter((c) => c.repo === project.repo && (!opts.since || c.updatedAt >= opts.since))
+    .sort((a, b) => b.seq - a.seq)
+    .map((c) => {
+      const { number, title, body, branch, url, state, draft, headSha, author, createdAt, updatedAt } = fake.view(c);
+
+      return { number, title, body, branch, url, state, draft, headSha, author, createdAt, updatedAt, closes: closesOf(c) };
+    });
+
+  return { changes: all.slice(0, opts.first), more: all.length > opts.first };
 }
 
 function commitOf(fake: FakeCode, project: ProjectRef, sha: string): StoredCommit {

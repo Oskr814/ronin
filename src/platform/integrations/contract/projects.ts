@@ -5,7 +5,7 @@ import type { ExternalWork } from './issues.js';
 // What groups issues in a tracker (#954): JIRA's epic, Linear's project,
 // GitHub's milestone or a parent issue with sub-issues. ronin has one type
 // for all of them, `project`, and each integration translates its own to it.
-// Read only: the first version sees them and follows them.
+// Read only: ronin sees them, follows them and imports their issues (#1292).
 
 // What the tracker calls it, for its words (registry/vocabulary.ts).
 export type ProjectKind = 'epic' | 'project' | 'milestone' | 'parent';
@@ -54,6 +54,9 @@ export interface ProjectsRead {
   // The scope's (or `project`'s, a GitHub repo's) that the tracker finds for
   // `query`: by its key, its name, or its link pasted whole. Up to `first`.
   search(query: string, opts?: { first?: number; project?: ProjectRef }): Promise<ExternalProject[]>;
+  // All of its issues whole, open and closed (#1292): what an import brings.
+  // `get` gives only the first ones, without their description.
+  works(ref: ExternalRef): Promise<ExternalWork[]>;
   // The project one of its works is in: null when it's in none.
   of(work: ExternalRef): Promise<ExternalRef | null>;
 }

@@ -13,6 +13,8 @@ export interface WorkOriginOptions {
   origin?: WorkOrigin;
   requestId?: string | null;
   options?: Record<string, unknown>;
+  // An issue already closed in its tracker, imported as it ended (#1292).
+  state?: 'new' | 'done' | 'discarded';
 }
 
 // A work for an issue of another tracker (#501, B6d): the dashboard
@@ -60,7 +62,8 @@ export async function adoptTrackerWork(
         body: ext.body,
         origin: from.origin ?? 'assigned',
         request_id: from.requestId ?? null,
-        state: 'new',
+        state: from.state ?? 'new',
+        ...(from.state && from.state !== 'new' ? { closed_at: ext.updatedAt } : {}),
         options: JSON.stringify(from.options ?? {}),
       })
       .returning('id')

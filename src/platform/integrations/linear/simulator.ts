@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { LinearReply, LinearTransport, LinearUpload } from './client.js';
 import type { LinearStateType } from './queries.js';
 import { cycleOp } from './simulator-cycles.js';
-import { documentOp, type SimDocument } from './simulator-documents.js';
+import { documentOp, projectWorks, type SimDocument } from './simulator-documents.js';
 
 // A Linear in memory, for the issues contract battery and the adapter's own
 // tests (#501, §10): one organization with its teams, states, labels,
@@ -223,7 +223,7 @@ export class LinearSimulator {
     return `https://linear.app/northwind/project/${p.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${slugIdOf(p.id)}`;
   }
 
-  private projectNode(p: SimProject) {
+  projectNode(p: SimProject) {
     const status = this.projectStatuses.find((s) => s.id === p.statusId);
     const issues = [...this.issues.values()].filter((i) => i.projectId === p.id);
     return {
@@ -397,12 +397,12 @@ export class LinearSimulator {
         const project = [...this.projects.values()].find((p) => p.id === id || slugIdOf(p.id) === id);
         return reply(200, { data: { project: project ? this.projectNode(project) : null } });
       }
+      case 'RoninProjectWorks':
+        return reply(200, projectWorks(this, id, vars.after));
       case 'RoninProjects': {
-        const team = this.teams.get(vars.team as string);
-        if (!team) return reply(200, { data: { team: null } });
-        const name = (vars.name as string).toLowerCase();
-        const found = [...this.projects.values()].filter((p) => p.teamId === team.id && p.name.toLowerCase().includes(name)).slice(0, vars.first as number);
-        return reply(200, { data: { team: { projects: { nodes: found.map((p) => this.projectNode(p)) } } } });
+        if (!this.teams.has(vars.team as string)) return reply(200, { data: { team: null } });
+        const named = [...this.projects.values()].filter((p) => p.teamId === vars.team && p.name.toLowerCase().includes((vars.name as string).toLowerCase()));
+        return reply(200, { data: { team: { projects: { nodes: named.slice(0, vars.first as number).map((p) => this.projectNode(p)) } } } });
       }
       case 'RoninIssueProject': {
         const issue = this.issues.get(id);

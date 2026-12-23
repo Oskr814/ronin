@@ -15198,3 +15198,78 @@ table.fdiff tr.inctx.flash td {
   font-size: 12.5px;
   color: var(--muted);
 }
+
+/* La revisión antes de importar del tracker (#1292). */
+.dlg-imp {
+  width: min(860px, 100%);
+}
+.imp-t {
+  table-layout: fixed;
+}
+.imp-t th:first-child {
+  width: 42%;
+}
+.imp-t tbody tr {
+  cursor: default;
+}
+.imp-t tbody tr:hover td {
+  background: none;
+}
+.imp-t td {
+  overflow-wrap: anywhere;
+}
+.imp-t .ghi {
+  margin-right: var(--s-1);
+  vertical-align: -2px;
+}
+.imp-t .check:last-of-type {
+  margin-bottom: 0;
+}
+.imp-t select {
+  margin-top: var(--s-2);
+}
+.imp-t .odd td {
+  background: var(--crit-bg);
+}
+.imp-t td small.bad {
+  margin: var(--s-1) 0 0;
+  color: var(--crit);
+}
+.imp-wait,
+.dlg .imp-note {
+  margin: var(--s-4) 0;
+  color: var(--muted);
+}
+.item.trk .noimp {
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+@media (max-width: 760px) {
+  .imp-t,
+  .imp-t tbody,
+  .imp-t tr,
+  .imp-t td {
+    display: block;
+  }
+  .imp-t thead {
+    display: none;
+  }
+  .imp-t td:first-child {
+    border-bottom: 0;
+    padding-bottom: 0;
+  }
+  .imp-t td {
+    padding-left: 0;
+    padding-right: 0;
+  }
+  .imp-t .odd td {
+    padding-left: var(--s-2);
+    padding-right: var(--s-2);
+  }
+  .dlg-imp .foot-d {
+    flex-wrap: wrap;
+  }
+  .dlg-imp .foot-d .kbd-hint {
+    flex-basis: 100%;
+  }
+}

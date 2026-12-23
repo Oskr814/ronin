@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { ApiError, client, ok } from '@apps/dashboard/src/api.js';
-import { useShell, useWords } from '@apps/dashboard/src/shell/hooks.js';
+import { refresh, useShell, useWords } from '@apps/dashboard/src/shell/hooks.js';
 import { useViewState } from '@apps/dashboard/src/lib/view-state.js';
 import { capital } from '@apps/dashboard/src/lib/words.js';
 import { short } from '@ui/time.js';
@@ -55,7 +55,13 @@ export function Project({ id }: { id: string }) {
   ];
   return (
     <>
-      <Head p={p} />
+      <Head
+        p={p}
+        onImported={() => {
+          void query.refetch();
+          void refresh();
+        }}
+      />
       <div className="doctabs" role="tablist">
         {tabs.map(([k, label, count]) => (
           <button key={k} className="doctab" role="tab" aria-selected={tab === k} onClick={() => setTab({ id, tab: k })}>
