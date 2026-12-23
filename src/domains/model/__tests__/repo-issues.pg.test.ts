@@ -8,7 +8,10 @@ const REPO = 'northwind/shoppingcart';
 // The repo's issues are GitHub Issues, as the fake (numberedIssues is
 // tested in registry/numbered-issues.test.ts).
 const state = vi.hoisted(() => ({ numbered: null as unknown }));
-vi.mock('@platform/integrations/registry/numbered-issues.js', () => ({ numberedIssues: async () => state.numbered }));
+vi.mock('@platform/integrations/registry/numbered-issues.js', () => ({
+  numberedIssues: async () => state.numbered,
+  issueByNumber: async () => state.numbered,
+}));
 vi.mock('@platform/agents/repo-context.js', () => ({ activeRepo: () => ({ productRepo: 'northwind/shoppingcart' }) }));
 vi.mock('@platform/config/config.js', () => ({ config: { githubLogin: 'dev' } }));
 

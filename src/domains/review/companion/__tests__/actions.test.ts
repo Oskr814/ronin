@@ -4,8 +4,11 @@ import type { ActionsServerOptions } from '@platform/actions/server.js';
 const h = vi.hoisted(() => ({
   opts: null as ActionsServerOptions | null,
   exec: vi.fn(async () => ({ exitCode: 0, output: 'UPDATE 1' })),
-  createIssue: vi.fn(async () => ({ number: 40, url: 'https://github.com/northwind/shoppingcart/issues/40' })),
-  delegate: vi.fn(async () => true),
+  openIssue: vi.fn(async (): Promise<{ key: string; url: string; number?: number }> => ({
+    key: '#40',
+    number: 40,
+    url: 'https://github.com/northwind/shoppingcart/issues/40',
+  })),
   linear: vi.fn(async () => {}),
 }));
 
@@ -15,14 +18,14 @@ vi.mock('@platform/actions/server.js', () => ({
     return { url: 'http://127.0.0.1:9', token: 't0k', calls: [], report: () => null, bind: () => {}, close: async () => {} };
   },
 }));
-vi.mock('@platform/actions/executors.js', () => ({ createIssue: h.createIssue }));
+vi.mock('@platform/actions/executors.js', () => ({ changeLink: (n: number) => `[#${n}](https://github.com/northwind/shoppingcart/pull/${n})` }));
 vi.mock('@platform/agents/repo-context.js', () => ({
   activeRepo: () => ({ productRepo: 'northwind/shoppingcart' }),
   withActiveRepo: (_: unknown, fn: () => unknown) => fn(),
 }));
 vi.mock('@platform/linear/linear-assign.js', () => ({ queueLinearAssignment: h.linear }));
 vi.mock('@platform/logger.js', () => ({ log: { info: vi.fn(), error: vi.fn() } }));
-vi.mock('@domains/model/tracker-work.js', () => ({ delegateRepoIssue: h.delegate }));
+vi.mock('@domains/model/run-issue.js', () => ({ openRunIssue: h.openIssue }));
 vi.mock('@domains/runtime/services.js', () => ({ appStack: (dir: string) => ({ exec: (...args: unknown[]) => (h.exec as any)(dir, ...args) }) }));
 
 const WORKSHOP = { dir: '/work/pr-12', user: null };
@@ -85,12 +88,10 @@ describe("the companion's actions", () => {
     const result = await h.opts!.execute(issue());
 
     // Assert
-    expect(result).toEqual({ number: 40, url: 'https://github.com/northwind/shoppingcart/issues/40' });
-    expect(h.createIssue).toHaveBeenCalledWith(
-      'El total redondea mal.\n\n---\nSurgió en #12, en `src/cart.ts` líneas 10–20, a pedido de `persona` desde el tablero de ronin.',
-      'Carrito: redondeo',
-    );
-    expect(h.delegate).not.toHaveBeenCalled();
+    expect(result).toEqual({ issue: '#40', url: 'https://github.com/northwind/shoppingcart/issues/40' });
+    const footer =
+      'Surgió en [#12](https://github.com/northwind/shoppingcart/pull/12), en `src/cart.ts` líneas 10–20, a pedido de `persona` desde el tablero de ronin.';
+    expect(h.openIssue).toHaveBeenCalledWith({ title: 'Carrito: redondeo', body: `El total redondea mal.\n\n---\n${footer}`, assignRonin: false }, 'persona');
   });
 
   it('refuses an issue when nobody asked for one, as in a presentation', async () => {
@@ -103,7 +104,7 @@ describe("the companion's actions", () => {
 
     // Assert
     await expect(run).rejects.toThrow(/nadie pidió/);
-    expect(h.createIssue).not.toHaveBeenCalled();
+    expect(h.openIssue).not.toHaveBeenCalled();
   });
 
   it('opens at most three per question, and counts again with the next one', async () => {
@@ -119,7 +120,7 @@ describe("the companion's actions", () => {
     await h.opts!.execute(issue());
 
     // Assert
-    expect(h.createIssue).toHaveBeenCalledTimes(4);
+    expect(h.openIssue).toHaveBeenCalledTimes(4);
   });
 
   it('hands it to ronin only when asked, and gives it the Linear project of the PR issue', async () => {
@@ -131,7 +132,7 @@ describe("the companion's actions", () => {
     await h.opts!.execute(issue(true));
 
     // Assert
-    expect(h.delegate).toHaveBeenCalledWith('northwind/shoppingcart', 40, { by: 'persona' });
+    expect(h.openIssue).toHaveBeenCalledWith(expect.objectContaining({ assignRonin: true }), 'persona');
     expect(h.linear).toHaveBeenCalledWith({ number: 40, fromIssue: 7 });
   });
 });
@@ -146,6 +147,6 @@ describe('issueFooter', () => {
     // Assert
     expect(line).toContain('en `src/cart.ts` línea 4,');
     expect(file).toContain('en `src/cart.ts`, a pedido');
-    expect(page).toBe('---\nSurgió en #12, a pedido de `persona` desde el tablero de ronin.');
+    expect(page).toBe('---\nSurgió en [#12](https://github.com/northwind/shoppingcart/pull/12), a pedido de `persona` desde el tablero de ronin.');
   });
 });

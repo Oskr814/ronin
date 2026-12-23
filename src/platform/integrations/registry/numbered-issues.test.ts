@@ -9,7 +9,7 @@ vi.mock('./issues-of.js', () => ({ issuesOf: async () => state.tracker }));
 vi.mock('./code-of.js', () => ({ codeOf: async () => state.code }));
 vi.mock('./registry.js', () => ({ connectionRegistry: () => ({ resolve: async (id: string) => state.byConnection[id] }) }));
 
-const { numberedIssues } = await import('./numbered-issues.js');
+const { issueByNumber, numberedIssues } = await import('./numbered-issues.js');
 
 let github: FakeIssues;
 
@@ -30,12 +30,24 @@ describe('the issues of a repo by their number', () => {
     expect(numbered.ref(Number(opened.ref.id)).id).toBe(opened.ref.id);
   });
 
-  it("goes with the GitHub connection of the code when the tracker doesn't number by repo", async () => {
+  it("has none when the tracker doesn't number by repo: it never goes to the code's GitHub (#1294)", async () => {
     const linear = new FakeIssues({ connectionId: 'conn-linear' });
     Object.assign(linear, { workRef: undefined });
     state.tracker = { connectionId: 'conn-linear', issues: linear, project };
 
-    const numbered = await numberedIssues(REPO);
+    const reading = numberedIssues(REPO);
+
+    await expect(reading).rejects.toMatchObject({ code: 'not_found' });
+  });
+});
+
+describe('one issue named by its number', () => {
+  it("is the GitHub one of the code when the tracker doesn't number by repo", async () => {
+    const linear = new FakeIssues({ connectionId: 'conn-linear' });
+    Object.assign(linear, { workRef: undefined });
+    state.tracker = { connectionId: 'conn-linear', issues: linear, project };
+
+    const numbered = await issueByNumber(REPO);
 
     expect(numbered.issues).toBe(github);
     expect(numbered.project).toEqual(project);
@@ -47,7 +59,7 @@ describe('the issues of a repo by their number', () => {
     state.tracker = { connectionId: 'conn-linear', issues: linear, project };
     state.code = { connectionId: 'conn-gitlab', integration: 'gitlab', project };
 
-    const reading = numberedIssues(REPO);
+    const reading = issueByNumber(REPO);
 
     await expect(reading).rejects.toThrow('no tiene issues en GitHub');
   });

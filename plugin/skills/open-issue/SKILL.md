@@ -50,6 +50,6 @@ ronin-act issues.create --json '{"issues":[{"title":"<título>","body":"<descrip
 
 Responde `waiting`: no está hecho hasta que la persona confirma. La tarjeta deja el enlace a cada issue creado.
 
-Desde una corrida, `issue.create` devuelve el número y la URL del issue. Ponlos en tu respuesta a ese comentario: «Abrí #123: <título>».
+Desde una corrida, `issue.create` abre el issue en el tracker del workspace y devuelve su clave (`#123`, `ENG-12`) y su URL. Ponlas en tu respuesta a ese comentario: «Abrí [ENG-12](<url>): <título>».
 
 Lo que publicas en GitHub sigue la «Norma de lo que publicas» que trae la corrida: primero el resultado, después solo lo que alguien tiene que mirar o decidir, y corto.

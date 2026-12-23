@@ -1,12 +1,12 @@
 import { resolve } from 'node:path';
 import { startActionsServer, type ActionsServer } from '@platform/actions/server.js';
 import { ActionRefused, type ActionName } from '@platform/actions/catalog.js';
-import { createIssue } from '@platform/actions/executors.js';
+import { changeLink } from '@platform/actions/executors.js';
 import type { AgentUser } from '@platform/agents/agent-user.js';
 import { activeRepo, withActiveRepo } from '@platform/agents/repo-context.js';
 import { queueLinearAssignment } from '@platform/linear/linear-assign.js';
 import { log } from '@platform/logger.js';
-import { delegateRepoIssue } from '@domains/model/tracker-work.js';
+import { openRunIssue } from '@domains/model/run-issue.js';
 import { previewVarsOf } from '@domains/runtime/preview-vars.js';
 import { appStack } from '@domains/runtime/services.js';
 
@@ -57,7 +57,7 @@ export function issueFooter(pr: number, asked: Asked): string {
   const lines = asked.from && asked.to ? (asked.from === asked.to ? ` línea ${asked.to}` : ` líneas ${asked.from}–${asked.to}`) : '';
   const where = asked.path ? `, en \`${asked.path}\`${lines}` : '';
 
-  return `---\nSurgió en #${pr}${where}, a pedido de \`${asked.by}\` desde el tablero de ronin.`;
+  return `---\nSurgió en ${changeLink(pr)}${where}, a pedido de \`${asked.by}\` desde el tablero de ronin.`;
 }
 
 export async function startCompanionActions(opts: CompanionActionsOptions): Promise<CompanionActions> {
@@ -74,18 +74,16 @@ export async function startCompanionActions(opts: CompanionActionsOptions): Prom
     // tone: keep, an answer to the agent.
     if (opened >= ISSUES_PER_ASK) throw new ActionRefused(`ya abriste ${opened} issue(s) en este pedido, el máximo: deja el resto redactado en tu respuesta`);
 
-    const issue = await createIssue(`${input.body}\n\n${issueFooter(pr, asked)}`, input.title);
+    const issue = await openRunIssue({ title: input.title, body: `${input.body}\n\n${issueFooter(pr, asked)}`, assignRonin: input.assignRonin }, asked.by);
     opened++;
-    log.info(`[${label}] abrió el issue #${issue.number}, a pedido de ${asked.by}`);
-    // Handed to ronin in the model (#838), which assigns it where it can.
-    if (input.assignRonin) await delegateRepoIssue(repo.productRepo, issue.number, { by: asked.by });
-    const fromIssue = await opts.fromIssue?.().catch(() => undefined);
-    if (fromIssue !== undefined)
+    log.info(`[${label}] abrió el issue ${issue.key}, a pedido de ${asked.by}`);
+    const fromIssue = issue.number === undefined ? undefined : await opts.fromIssue?.().catch(() => undefined);
+    if (issue.number !== undefined && fromIssue !== undefined)
       await queueLinearAssignment({ number: issue.number, fromIssue }).catch((error) =>
-        log.error(`Linear: no se pudo encolar el proyecto de #${issue.number}`, error),
+        log.error(`Linear: no se pudo encolar el proyecto de ${issue.key}`, error),
       );
 
-    return { number: issue.number, url: issue.url };
+    return { issue: issue.key, url: issue.url };
   };
 
   const server = await startActionsServer({
