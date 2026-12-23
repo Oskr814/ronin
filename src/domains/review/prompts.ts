@@ -1,6 +1,6 @@
 import { activeRepo } from '@platform/agents/repo-context.js';
 import { agentModelName } from '@platform/agents/repo-agent.js';
-import { delegateRepoIssue } from '@domains/model/tracker-work.js';
+import { openRunIssue } from '@domains/model/run-issue.js';
 import type { AgentDefinition, AgentTask, PreparedTask } from '@platform/agents/agent-task.js';
 import { reviewWorkerModel } from '@platform/config/config.js';
 import type { Comment } from '@platform/commands/comment.js';
@@ -199,7 +199,6 @@ async function changeOf(prNumber: number): Promise<ExternalChange> {
 // How many issues one run may open (#458): a mention asks for one or two;
 // more is the agent getting carried away.
 export const NEW_ISSUES_MAX = 3;
-const handOverIssue = async (number: number) => void (await delegateRepoIssue(activeRepo().productRepo, number, { by: null }));
 const newIssuesScope = (asked: { fromIssue?: number } | undefined) => (asked ? { newIssues: { max: NEW_ISSUES_MAX, ...asked } } : {});
 
 // What a person asked on a PR, through the fix-findings skill and ronin's
@@ -262,8 +261,7 @@ async function personFindings(task: {
     },
     ...(task.stage ? { stage: task.stage } : {}),
     services: (checkoutDir, owner) => runServices({ checkoutDir, owner }),
-    // An issue for ronin, when ronin is a GitHub App, which can't be assigned (#610).
-    ...(task.newIssues ? { handOver: handOverIssue } : {}),
+    ...(task.newIssues ? { openIssue: (input) => openRunIssue(input) } : {}),
     prompt: [
       task.intro,
       `Lo que pidió la persona desde el tablero:\n${askedList}`,

@@ -136,7 +136,7 @@ export type RunComment = (body: string) => Promise<{ url?: string }>;
 
 // An issue of the repo handed to ronin when ronin can't be assigned it (a
 // GitHub App, #610): delegated in the model.
-export type RunHandOver = (number: number) => Promise<void>;
+export type RunOpenIssue = (input: { title: string; body: string; assignRonin: boolean }) => Promise<OpenedIssue>;
 
 // What a run's actions reach besides GitHub and its checkout.
 export interface RunTools {
@@ -148,7 +148,7 @@ export interface RunTools {
   openChange?: RunOpenChange;
   stage?: RunStage;
   comment?: RunComment;
-  handOver?: RunHandOver;
+  openIssue?: RunOpenIssue;
 }
 
 // The checkout's HEAD into the shared repo, through a bundle the agent's
@@ -240,6 +240,10 @@ export function bodyKeepsWhatItMust(current: string, next: string): string | nul
   return null;
 }
 
+// The pull request a new issue comes from, as a link: in another tracker a
+// bare #12 is nothing.
+export const changeLink = (prNumber: number): string => `[#${prNumber}](${githubWeb(`${activeRepo().productRepo}/pull/${prNumber}`)})`;
+
 // Where on GitHub the comment that asked for something is; a request from
 // the tablero (#446) isn't there.
 function commentUrl(prNumber: number, comment: { id: number; kind: CommentKind }): string | null {
@@ -256,9 +260,17 @@ function commentUrl(prNumber: number, comment: { id: number; kind: CommentKind }
   }
 }
 
+// An issue as a run opened it: what people call it (#12, ENG-12), and its
+// number where the tracker numbers them by repo.
+export interface OpenedIssue {
+  key: string;
+  url: string;
+  number?: number;
+}
+
 // An issue of the repo, as ronin, with its number: what the model and
-// Linear's sync take (handOver, queueLinearAssignment). Where the tracker
-// doesn't number its issues by repo, on the code's GitHub (numbered-issues.ts).
+// Linear's sync take (delegateRepoIssue, queueLinearAssignment). Only where
+// the tracker numbers its issues by repo (numbered-issues.ts).
 export async function createIssue(body: string, title: string): Promise<{ number: number; url: string }> {
   const repo = await activeIssues();
   const work = await repo.issues.createAs({ title, body: signedAs(repo.issues.actor, body), project: repo.project }, null);
@@ -277,7 +289,7 @@ export async function executeAction(
   scope: RunScope,
   checkout: RunCheckout,
   action: ValidAction,
-  { services, app, knowledge, tasks, propose, openChange, stage, comment, handOver }: RunTools = {},
+  { services, app, knowledge, tasks, propose, openChange, stage, comment, openIssue }: RunTools = {},
 ): Promise<ActionResult> {
   // What it answers on a published pull request waits for its commit (#1256).
   if (stage?.hold && (action.name === 'pr.reply' || action.name === 'pr.comment' || action.name === 'pr.resolve-thread')) {
@@ -397,17 +409,18 @@ export async function executeAction(
       const asked = action.input.fromCommentId !== undefined ? scope.triggers.find((t) => t.id === action.input.fromCommentId) : scope.triggers[0];
       const url = asked ? commentUrl(pr, asked) : null;
       // Where it came from, written by ronin: the agent can't leave it out.
-      const footer = `---\nSurgió en #${pr}${url ? `, en [este comentario](${url})` : ', a pedido desde el tablero de ronin'}.`;
-      const issue = await createIssue(`${action.input.body}\n\n${footer}`, action.input.title);
+      const footer = `---\nSurgió en ${changeLink(pr)}${url ? `, en [este comentario](${url})` : ', a pedido desde el tablero de ronin'}.`;
+      if (!openIssue) throw new ActionRefused('esta corrida no abre issues');
+      // In the workspace's tracker, and handed to ronin there (domains/model/run-issue.ts).
+      const issue = await openIssue({ title: action.input.title, body: `${action.input.body}\n\n${footer}`, assignRonin: action.input.assignRonin });
       opened.set(scope, count + 1);
-      // Handed to ronin in the model (#838), which assigns it where it can.
-      if (action.input.assignRonin && handOver) await handOver(issue.number);
-      if (limit.fromIssue !== undefined) {
+      if (issue.number !== undefined && limit.fromIssue !== undefined) {
         await queueLinearAssignment({ number: issue.number, fromIssue: limit.fromIssue }).catch((error) =>
-          log.error(`Linear: no se pudo encolar el proyecto de #${issue.number}`, error),
+          log.error(`Linear: no se pudo encolar el proyecto de ${issue.key}`, error),
         );
       }
-      return { number: issue.number, url: issue.url };
+
+      return { issue: issue.key, url: issue.url };
     }
     case 'git.push': {
       const sha = await takeHead(scope, checkout);
