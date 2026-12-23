@@ -22,7 +22,7 @@ import { agentGatewayOf } from '@platform/claude/claude-tokens.js';
 import { agentGatewayModels, GATEWAY_LIMIT_PATTERN, GATEWAY_RETRY_MS } from '../claude/gateway.js';
 import { asideLoginError, loginBack, loginLostError, recordLoginLost } from '@platform/agents/agent-login.js';
 import { codexEnv, codexExecArgs, codexModel, spawnCodex, type CodexOutcome } from './process.js';
-import { codexQuotaKey, readSessionRateLimits, recordCodexLimit, recordCodexUsage, type CodexRateLimits } from './quota.js';
+import { codexQuotaKey, readSessionRateLimits, readSessionTokens, recordCodexLimit, recordCodexUsage, type CodexRateLimits } from './quota.js';
 import { LiveCodex } from './live.js';
 import { withAccountAppServer } from './app-server.js';
 import { codexSizes, listCodexModels } from './models.js';
@@ -153,6 +153,9 @@ export class CodexAgent implements AgentIntegration {
           ...(task.session ? { keep: { dir: task.session.dir } } : {}),
         },
         async (codexHome, extra) => {
+          const resumed = task.session?.resume;
+          const usedBefore = resumed ? await readSessionTokens([codexHome, accountHome(this.codexHome)], resumed) : undefined;
+
           const ended = await spawnCodex({
             command: this.command,
             cwd: workspace.path,
@@ -161,6 +164,7 @@ export class CodexAgent implements AgentIntegration {
             env: codexEnv(this.baseEnv, { ...(workspace.env ?? {}), ...extra, CODEX_HOME: codexHome }, this.capabilities.sealed),
             label,
             timeoutMs: task.maxDurationMs ?? this.timeoutMs,
+            ...(usedBefore ? { usedBefore } : {}),
             ...(workspace.runAs ? { runAs: workspace.runAs } : {}),
             ...(workspace.onSpawn ? { onSpawn: workspace.onSpawn } : {}),
             onStep: (step) => task.onStep?.(step),

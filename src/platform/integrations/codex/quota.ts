@@ -105,6 +105,38 @@ export async function readSessionRateLimits(codexHome: string, sessionId: string
   return null;
 }
 
+export interface CodexTokens {
+  input: number;
+  output: number;
+  cached: number;
+}
+
+// What a session has used since it began, as its last token_count says.
+// Zero without a session file or without any count. Never throws.
+export async function readSessionTokens(homes: string[], sessionId: string): Promise<CodexTokens> {
+  const none = { input: 0, output: 0, cached: 0 };
+  try {
+    for (const home of homes) {
+      const file = await sessionFile(join(home, 'sessions'), sessionId);
+      if (!file) continue;
+
+      const lines = (await readFile(file, 'utf8')).split('\n');
+      for (let i = lines.length - 1; i >= 0; i--) {
+        if (!lines[i]!.includes('"total_token_usage"')) continue;
+
+        const total = JSON.parse(lines[i]!)?.payload?.info?.total_token_usage;
+        if (total) return { input: num(total.input_tokens) ?? 0, output: num(total.output_tokens) ?? 0, cached: num(total.cached_input_tokens) ?? 0 };
+      }
+
+      return none;
+    }
+  } catch (error) {
+    log.error(`no se pudieron leer los tokens de la sesión de Codex ${sessionId}`, error);
+  }
+
+  return none;
+}
+
 // While it's out, when it comes back: the last reset of the full windows,
 // or of any if OpenAI only said it was reached; '' if none says when.
 // undefined while there's quota.

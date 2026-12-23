@@ -165,6 +165,34 @@ describe('a Codex run that goes well', () => {
   });
 });
 
+describe("a Codex run's tokens, on a session that goes on", () => {
+  // codex counts a session from its beginning: 1000 in, 100 out and 800
+  // cached (succeeding) are the total, with what it had used before.
+  it.each([{ fork: true }, {}])('counts only its own, not what the session had used before (%o)', async (how) => {
+    // Arrange
+    const kept = mkdtempSync(join(tmpdir(), 'ronin-codex-kept-'));
+    const day = join(kept, 'sessions', '2026', '01', '02');
+    mkdirSync(day, { recursive: true });
+    const count = (input: number, output: number, cached: number) =>
+      JSON.stringify({
+        type: 'event_msg',
+        payload: { type: 'token_count', info: { total_token_usage: { input_tokens: input, output_tokens: output, cached_input_tokens: cached } } },
+      });
+    writeFileSync(join(day, 'rollout-2026-01-02T00-00-00-thread-1.jsonl'), [count(100, 10, 50), count(700, 60, 600), '{"type":"otro"}', ''].join('\n'));
+    scriptCodex(worktree, { stdout: succeeding('thread-2') });
+    const stats: unknown[] = [];
+
+    // Act
+    await agentFor().run(
+      { runId: 'r', prompt: 'sigue', session: { resume: 'thread-1', ...how, dir: kept }, onStats: (s) => stats.push(s) },
+      { path: worktree },
+    );
+
+    // Assert
+    expect(stats).toContainEqual(expect.objectContaining({ inputTokens: 300, outputTokens: 40, cacheReadTokens: 200 }));
+  });
+});
+
 describe("a Codex run's CODEX_HOME", () => {
   it("has the account's login, ronin's skills as ronin:<skill>, the task's subagents and MCP servers", async () => {
     // Arrange
