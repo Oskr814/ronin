@@ -174,6 +174,49 @@ describe("the dashboard's read cache (#368)", () => {
     expect(cache.has('b')).toBe(false);
   });
 
+  it('takes back what a write that failed had shown, unless something newer was read (#1293)', async () => {
+    // Arrange
+    const cache = newCache();
+    let v = 1;
+    const read = async () => ({ v });
+    const now = () => cache.get('k', read, { tags: ['acme/tienda'] });
+    await now();
+
+    // Act
+    const back = cache.patch('acme/tienda', () => ({ v: 9 }));
+    const shown = await now();
+    back();
+    const taken = await now();
+    const late = cache.patch('acme/tienda', () => ({ v: 9 }));
+    v = 3;
+    cache.expire('acme/tienda', { wait: true });
+    await now();
+    late();
+
+    // Assert
+    expect([shown, taken, await now()]).toEqual([{ v: 9 }, { v: 1 }, { v: 3 }]);
+  });
+
+  it('says what a read for its age brought, not one asked for because something changed (#1293)', async () => {
+    // Arrange
+    const reconciled = vi.fn();
+    const cache = new ReadCache<{ v: number }>({ label: (k) => k, ttlMs: () => TTL, failed: () => ({ v: -1 }), reconciled });
+    let v = 1;
+    const get = (now: number) => cache.get('k', async () => ({ v: v++ }), { tags: ['acme/tienda'], now });
+    await get(T);
+
+    // Act
+    cache.expire('acme/tienda', { wait: true });
+    await get(T);
+    const afterAChange = reconciled.mock.calls.length;
+    await get(T + 2 * TTL);
+    await new Promise((r) => setTimeout(r, 0));
+
+    // Assert
+    expect(afterAChange).toBe(0);
+    expect(reconciled.mock.calls).toEqual([['k', { v: 2 }, { v: 3 }]]);
+  });
+
   describe('with a store in the base (#1293)', () => {
     const stored = (had: { v: number } | null) => {
       const store = { load: vi.fn(async () => had), save: vi.fn(async (_key: string, _data: { v: number }) => undefined), caughtUp: vi.fn() };

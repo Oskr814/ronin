@@ -1181,6 +1181,8 @@ export interface TrackerProjectsTable {
   read_at: Stamp;
   opened_at: ColumnType<Date | null, string | null | undefined, string | null>;
   created_at: Created;
+  // The periodic queries saw it change (0116, #1293): read again when it's opened.
+  stale: ColumnType<boolean, boolean | undefined, boolean>;
 }
 
 export interface WorkProjectChecksTable {
@@ -1196,6 +1198,24 @@ export interface SyncCursorsTable {
 }
 
 // What the dashboard lists of a repository (0113, #1293).
+// What the periodic queries keep (0115, #1293).
+export interface ViewingTable {
+  key: string;
+  seen_at: Stamp;
+}
+
+export interface CheckTimesTable {
+  repo: string;
+  seconds: number;
+}
+
+export interface IntegrationCallsTable {
+  hour: Stamp;
+  integration: string;
+  calls: number;
+  unchanged: number;
+}
+
 export interface ItemDocsTable {
   key: string;
   doc: Json<Record<string, unknown>>;
@@ -1357,6 +1377,9 @@ export interface Database {
   repo_reads: RepoReadsTable;
   // The page of an issue or a pull request (0114).
   item_docs: ItemDocsTable;
+  viewing: ViewingTable;
+  check_times: CheckTimesTable;
+  integration_calls: IntegrationCallsTable;
   repo_changes: RepoChangesTable;
   repo_issues: RepoIssuesTable;
   pr_visits: PrVisitsTable;

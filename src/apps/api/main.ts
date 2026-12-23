@@ -24,6 +24,7 @@ import { loadTeam } from '@domains/access/team.js';
 import { warmDashboard } from '@apps/api/dashboard/items/service.js';
 import { startChatActionListener } from '@apps/api/dashboard/chat/actions/listener.js';
 import { wake } from '@apps/api/routes.js';
+import { startCallCounter } from '@platform/integrations/calls.js';
 import { applyLiveEvent } from '@apps/api/dashboard/items/freshness.js';
 import { eventHub } from '@platform/events/bus.js';
 import { timedRequests } from './http/timing.js';
@@ -73,6 +74,7 @@ if (!install.ownAccount && !config.githubToken)
 // What another process (the runner, the probe) says changed: the
 // dashboard's caches read it again (#641).
 eventHub()?.subscribe(applyLiveEvent);
+startCallCounter(db);
 // The job queue (#235, stage 3): the scheduler queues the tick at its
 // times, and the local runner starts every job — the tick and the
 // webhooks' handlers — in its own process. Cron isn't needed anymore.
@@ -118,7 +120,7 @@ function serve(handle: (req: IncomingMessage, res: ServerResponse) => Promise<vo
 
 // The request portal (#114) shares the public listener, only once configured.
 if (!install.webhooks) {
-  log.info(`sin webhooks: ronin trabaja como ${config.githubLogin}, sin portal, y la sonda le trae los cambios de GitHub`);
+  log.info(`sin webhooks: ronin trabaja como ${config.githubLogin}, sin portal, y las consultas periódicas le traen los cambios de GitHub`);
 } else {
   const missingPortal = missingPortalConfig(config.portal);
   if (missingPortal.length > 0) log.info(`portal de pedidos desactivado: falta ${missingPortal.join(', ')} en .env`);
