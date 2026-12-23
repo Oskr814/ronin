@@ -15174,3 +15174,18 @@ table.fdiff tr.inctx.flash td {
   border-style: dashed;
   color: var(--muted);
 }
+
+/* El menú del chat con la conexión de agente (#1302). */
+.cpop.cmenu {
+  max-height: min(70vh, 560px);
+  overflow: auto;
+}
+.cpop.cmenu .conn small {
+  display: block;
+  font-weight: 400;
+  color: var(--muted);
+}
+.cmi .who {
+  margin-right: var(--s-1);
+  color: var(--muted);
+}

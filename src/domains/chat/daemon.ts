@@ -11,7 +11,8 @@ import { agentEffortFor, agentModelFor, config } from '@platform/config/config.j
 import { getDb, type Db } from '@platform/db/db.js';
 import { eventHub, stopEventHub } from '@platform/events/bus.js';
 import { log } from '@platform/logger.js';
-import { activeRepo } from '@platform/agents/repo-context.js';
+import { activeRepo, withActiveRepo } from '@platform/agents/repo-context.js';
+import { entryWithConnection } from '@platform/agents/agent-entry.js';
 import { repoAgent } from '@platform/agents/repo-agent.js';
 import { PLUGIN_DIR } from '@platform/agents/agent-task.js';
 import { TurnAgent } from '@platform/agents/conversation/agent.js';
@@ -48,7 +49,11 @@ const IDLE_MS = 15 * 60_000;
 const TOUCH_MS = 5 * 60_000;
 
 // What it was told since it started.
-const told: { branch: string | null; leaving: boolean; current: ChatConversation | null } = { branch: request.branch, leaving: false, current: null };
+const told: { branch: string | null; leaving: boolean; current: ChatConversation | null; connection?: string | null } = {
+  branch: request.branch,
+  leaving: false,
+  current: null,
+};
 
 runWorker(`chat ${request.conversation}`, async () => {
   const db = getDb();
@@ -77,6 +82,7 @@ function listen(conversation: Conversation): void {
     if (!isControl(event, conversation)) return;
     const control = event as unknown as ChatControl;
     if (control.branch !== undefined) told.branch = control.branch;
+    if (control.connection !== undefined) told.connection = control.connection;
     if (control.pause) told.leaving = true;
     if (control.stop) told.current?.interrupt();
   });
@@ -111,8 +117,18 @@ async function quotaUntil(): Promise<string | null> {
   return waiting ? resumeText(waiting.resetAt) : null;
 }
 
-// The session, on the branch its item has now, until it ends or that changes.
+// With the agent connection the person chose (#1302), or the workspace's
+// default: its quota, its account, its levels.
 async function serve(db: Db, conversation: Conversation): Promise<ServeEnd> {
+  const chosen = (await getSession(db, conversation.id, login))?.connectionId ?? null;
+  told.connection = chosen;
+  const entry = chosen ? await entryWithConnection(db, activeRepo(), chosen) : activeRepo();
+
+  return withActiveRepo(entry, () => serveWith(db, conversation, chosen));
+}
+
+// The session, on the branch its item has now, until it ends or that changes.
+async function serveWith(db: Db, conversation: Conversation, chosen: string | null): Promise<ServeEnd> {
   const until = await quotaUntil();
   if (until !== null) {
     await waitFor(db, conversation, login, quotaText(until));
@@ -138,15 +154,24 @@ async function serve(db: Db, conversation: Conversation): Promise<ServeEnd> {
 
   const touching = setInterval(() => void checkout.touch().catch(() => {}), TOUCH_MS);
   try {
-    return await converse(db, conversation, branch, checkout, home);
+    return await converse(db, conversation, branch, checkout, home, chosen);
   } finally {
     clearInterval(touching);
   }
 }
 
-async function converse(db: Db, conversation: Conversation, branch: string | null, checkout: ChatCheckout, home: string): Promise<ServeEnd> {
+async function converse(
+  db: Db,
+  conversation: Conversation,
+  branch: string | null,
+  checkout: ChatCheckout,
+  home: string,
+  chosen: string | null,
+): Promise<ServeEnd> {
   const session = (await getSession(db, conversation.id, login))!;
-  const place = { agent: repoAgent().kind, checkout: checkout.dir };
+  const kind = repoAgent().kind;
+  // Its agent, and which connection (#1302): the kind alone, the workspace's default.
+  const place = { agent: chosen ? `${kind}:${chosen}` : kind, checkout: checkout.dir };
   // Only with the same agent in the same folder. An issue that got its
   // branch reads another one, and whether `--resume` goes on with a session
   // made in another folder is still to be checked (#1079): until then it
@@ -161,7 +186,7 @@ async function converse(db: Db, conversation: Conversation, branch: string | nul
   // and does it, or leaves a card for whoever wrote the message.
   const entry = activeRepo();
   const repo = entry.productRepo;
-  const by: ChatBy = { agent: place.agent, model: null };
+  const by: ChatBy = { agent: kind, model: null };
   // The compose's services, for the tests of a turn in Cambiar (#1190): up
   // on the first services.up, down when the conversation ends.
   const services = branch !== null && checkout.workshop ? runServices({ checkoutDir: checkout.dir, owner: checkout.user }) : undefined;
@@ -259,7 +284,11 @@ async function converse(db: Db, conversation: Conversation, branch: string | nul
       {
         turn: () => chat.turn(),
         // Asked for its place, or with its branch changed, it ends after its turn.
-        closed: async () => (told.leaving || told.branch !== branch ? !chat.busy : (await getConversation(db, conversation.id)) === null),
+        // Or with another agent connection chosen (#1302).
+        closed: async () =>
+          told.leaving || told.branch !== branch || (told.connection !== undefined && told.connection !== chosen)
+            ? !chat.busy
+            : (await getConversation(db, conversation.id)) === null,
         busy: () => chat.busy,
         cut: async () => {
           chat.abandon();
