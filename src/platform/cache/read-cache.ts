@@ -20,10 +20,21 @@ import { log } from '../logger.js';
 // - Entries nobody asked for in `forgetMs` are dropped, so the cache
 //   doesn't grow with every item ever opened.
 //
+// - One with a `store` is kept in the base too (#1293): what's asked for the
+//   first time since the server started comes from there, at once, and is
+//   read again in the background, since nobody knows what changed while it
+//   was down. Each read, and each `update`, goes back to the base.
+//
 // Each entry has tags (the repo, "<repo>#<number>" of each issue or PR it
 // shows) that a write or a webhook expires it by.
 
+export interface ReadStore<T> {
+  load: (key: string) => Promise<T | null>;
+  save: (key: string, data: T) => Promise<void>;
+}
+
 export interface ReadCacheOptions<T> {
+  store?: ReadStore<T>;
   // What it reads, for the log: "los archivos de acme/tienda#12".
   label: (key: string) => string;
   ttlMs: () => number;
@@ -35,6 +46,11 @@ export interface ReadCacheOptions<T> {
 
 interface Entry<T> {
   data?: T;
+  // Looking for it in the base, once: the first time it's asked for.
+  loading?: Promise<void>;
+  loaded: boolean;
+  // The last save under way: the next one waits for it.
+  saving: Promise<void>;
   readAt: number;
   usedAt: number;
   // The latest read on its way; a newer one replaces it (a write after it started).
@@ -70,13 +86,29 @@ export class ReadCache<T> {
 
   get(key: string, read: () => Promise<T>, { tags = [], changedSince = 0, now = Date.now(), failed = this.options.failed }: GetOptions<T> = {}): Promise<T> {
     this.sweep(now);
-    const entry = this.entries.get(key) ?? { readAt: 0, usedAt: now, generation: 0, behind: false, again: false, read, failed, tags };
+    const entry = this.entries.get(key) ?? {
+      readAt: 0,
+      usedAt: now,
+      generation: 0,
+      behind: false,
+      again: false,
+      loaded: false,
+      saving: Promise.resolve(),
+      read,
+      failed,
+      tags,
+    };
     entry.read = read;
     entry.failed = failed;
     entry.tags = tags;
     entry.usedAt = now;
     this.entries.set(key, entry);
-    if (entry.data !== undefined && !entry.behind && now - entry.readAt < this.options.ttlMs() && entry.readAt >= changedSince) return Promise.resolve(entry.data);
+    if (this.options.store && !entry.loaded && entry.data === undefined && !entry.reading) {
+      entry.loading ??= this.load(key, entry);
+      return entry.loading.then(() => this.get(key, read, { tags, changedSince, now, failed }));
+    }
+    if (entry.data !== undefined && !entry.behind && now - entry.readAt < this.options.ttlMs() && entry.readAt >= changedSince)
+      return Promise.resolve(entry.data);
     const reading = entry.reading ?? this.refresh(key, entry);
     // Behind a write, or never read: what's coming. Otherwise what's there, meanwhile.
     return entry.behind || entry.data === undefined ? reading : Promise.resolve(entry.data);
@@ -102,8 +134,10 @@ export class ReadCache<T> {
 
   // Changes what's kept of everything tagged `tag`, as a write left it.
   update(tag: string, change: (data: T) => T): void {
-    for (const entry of this.entries.values()) {
-      if (entry.tags.includes(tag) && entry.data !== undefined) entry.data = change(entry.data);
+    for (const [key, entry] of this.entries) {
+      if (!entry.tags.includes(tag) || entry.data === undefined) continue;
+      entry.data = change(entry.data);
+      this.save(key, entry);
     }
   }
 
@@ -122,15 +156,40 @@ export class ReadCache<T> {
     this.entries.clear();
   }
 
+  // From the base, as old: served, and read again behind it.
+  private async load(key: string, entry: Entry<T>): Promise<void> {
+    try {
+      const data = await this.options.store!.load(key);
+      if (data !== null && entry.data === undefined) entry.data = data;
+    } catch (error) {
+      log.error(`tablero: no se pudo leer ${this.options.label(key)} de la base`, error);
+    } finally {
+      entry.loaded = true;
+    }
+  }
+
+  // What the entry has now, after the saves before it.
+  private save(key: string, entry: Entry<T>): void {
+    const store = this.options.store;
+    const data = entry.data;
+    if (!store || data === undefined) return;
+
+    entry.saving = entry.saving
+      .then(() => store.save(key, data))
+      .catch((error: unknown) => log.error(`tablero: no se pudo guardar ${this.options.label(key)} en la base`, error));
+  }
+
   private refresh(key: string, entry: Entry<T>): Promise<T> {
     const generation = ++entry.generation;
     const current = () => entry.generation === generation;
-    const reading = entry.read()
+    const reading = entry
+      .read()
       .then((data) => {
         if (current()) {
           entry.data = data;
           entry.readAt = Date.now();
           entry.behind = false;
+          this.save(key, entry);
         }
         return data;
       })

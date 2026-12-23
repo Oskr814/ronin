@@ -1193,6 +1193,32 @@ export interface SyncCursorsTable {
   updated_at: Stamp;
 }
 
+// What the dashboard lists of a repository (0113, #1293).
+export interface RepoReadsTable {
+  repo: string;
+  read_at: Stamp;
+}
+
+export interface RepoChangesTable {
+  repo: string;
+  number: number;
+  position: number;
+  state: string;
+  title: string;
+  shown: ColumnType<Record<string, unknown> | null, string | null, string | null>;
+  closes: ColumnType<number[], string | undefined, string>;
+}
+
+export interface RepoIssuesTable {
+  repo: string;
+  number: number;
+  position: number;
+  state: string;
+  title: string;
+  url: ColumnType<string, string | undefined, string>;
+  closed_by: number | null;
+}
+
 // What ronin decides about a pull request outside the code contract (#970,
 // domains/model/pr-flags.ts): its auto-merge, and a spec's state.
 export type SpecPrState = 'ready' | 'in-progress' | 'blocked' | 'done';
@@ -1319,6 +1345,10 @@ export interface Database {
   tracker_projects: TrackerProjectsTable;
   work_project_checks: WorkProjectChecksTable;
   pr_flags: PrFlagsTable;
+  // A repository's pull requests and issues as the dashboard lists them (0113, #1293).
+  repo_reads: RepoReadsTable;
+  repo_changes: RepoChangesTable;
+  repo_issues: RepoIssuesTable;
   pr_visits: PrVisitsTable;
   branch_names: BranchNamesTable;
   finding_issues: FindingIssuesTable;

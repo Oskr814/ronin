@@ -981,6 +981,8 @@ El servidor hace la primera lectura de cada repo (GitHub y Linear) al arrancar (
 
 `items/list.ts` arma los ítems de la barra lateral con eso y con las corridas: estado, lo que espera cada issue, slices, el PR que avanza y su preview.
 
+**La última lectura de cada repo queda en la base** (#1293, migración `0113`, `items/repo-store.ts`): `repo_changes` (los pull requests, de quien sean), `repo_issues` (los issues por número) y `repo_reads` (cuándo se leyó). `changes` y `works` siguen siendo solo lo de ronin. Después de un reinicio, el tablero muestra lo guardado en el momento y lo vuelve a leer en segundo plano (`store` de `ReadCache`). Los bloqueos locales no se guardan: se leen en cada pedido, como las previews.
+
 **La ficha** (`items/detail.ts`) se lee aparte, solo cuando alguien abre un ítem: la descripción del issue y la del PR (sin labels: ronin no los usa desde #970) y, en un PR, sus ramas y si tiene conflictos. Los dos salen de una sola consulta GraphQL (`getItemDiscussions`, #368), con lo mismo que `getDiscussion`, que antes eran `gh issue view`, `gh pr view`, los hilos y, en un issue cerrado, cómo se cerró. Trae los últimos 50 comentarios del ítem, sin los comentarios de review de línea. Qué es cada número sale de la lectura del repo en caché:
 
 - **Un issue** trae el PR de su slice que avanza.

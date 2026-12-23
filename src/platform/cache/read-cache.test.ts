@@ -7,16 +7,28 @@ const { ReadCache } = await import('./read-cache.js');
 const TTL = 60_000;
 // The cache stamps its reads with the real clock: `now` goes from it.
 const T = Date.now();
-const newCache = () => new ReadCache<{ v: number; error?: string }>({ label: (k) => k, ttlMs: () => TTL, forgetMs: 30 * 60_000, failed: (previous, error) => ({ ...(previous ?? { v: -1 }), error }) });
+const newCache = () =>
+  new ReadCache<{ v: number; error?: string }>({
+    label: (k) => k,
+    ttlMs: () => TTL,
+    forgetMs: 30 * 60_000,
+    failed: (previous, error) => ({ ...(previous ?? { v: -1 }), error }),
+  });
 
 // A read that answers when told to.
 function reads() {
   const pending: Array<(v: number) => void> = [];
   const read = vi.fn(() => new Promise<{ v: number }>((resolve) => pending.push((v) => resolve({ v }))));
-  return { read, answer: async (v: number) => { pending.shift()!(v); await new Promise((r) => setTimeout(r, 0)); } };
+  return {
+    read,
+    answer: async (v: number) => {
+      pending.shift()!(v);
+      await new Promise((r) => setTimeout(r, 0));
+    },
+  };
 }
 
-describe('the dashboard\'s read cache (#368)', () => {
+describe("the dashboard's read cache (#368)", () => {
   it('waits only for the first read, then serves what it has while it reads again', async () => {
     const cache = newCache();
     const { read, answer } = reads();
@@ -136,7 +148,14 @@ describe('the dashboard\'s read cache (#368)', () => {
   });
 
   it('fails the request when `failed` throws, without an unhandled rejection from a read in the background', async () => {
-    const cache = new ReadCache<{ v: number }>({ label: (k) => k, ttlMs: () => TTL, failed: (previous, _message, error) => { if (previous) return previous; throw error; } });
+    const cache = new ReadCache<{ v: number }>({
+      label: (k) => k,
+      ttlMs: () => TTL,
+      failed: (previous, _message, error) => {
+        if (previous) return previous;
+        throw error;
+      },
+    });
     await expect(cache.get('k', vi.fn().mockRejectedValue(new Error('HTTP 401')), { tags: ['t'] })).rejects.toThrow('HTTP 401');
     const read = vi.fn().mockResolvedValueOnce({ v: 1 }).mockRejectedValue(new Error('HTTP 502'));
     await cache.get('j', read, { tags: ['u'] });
@@ -153,5 +172,62 @@ describe('the dashboard\'s read cache (#368)', () => {
     expect(cache.has('a')).toBe(false);
     cache.forget('r');
     expect(cache.has('b')).toBe(false);
+  });
+
+  describe('with a store in the base (#1293)', () => {
+    const stored = (had: { v: number } | null) => {
+      const store = { load: vi.fn(async () => had), save: vi.fn(async (_key: string, _data: { v: number }) => undefined) };
+      const cache = new ReadCache<{ v: number; error?: string }>({
+        label: (k) => k,
+        ttlMs: () => TTL,
+        failed: (previous, error) => ({ ...(previous ?? { v: -1 }), error }),
+        store,
+      });
+
+      return { store, cache };
+    };
+
+    it('serves what the base has right away, and reads it again behind it', async () => {
+      // Arrange
+      const { store, cache } = stored({ v: 1 });
+      const { read, answer } = reads();
+
+      // Act
+      const first = await cache.get('k', read);
+      await answer(2);
+      const next = await cache.get('k', read);
+
+      // Assert
+      expect([first, next]).toEqual([{ v: 1 }, { v: 2 }]);
+      expect(store.load).toHaveBeenCalledTimes(1);
+      expect(store.save.mock.calls).toEqual([['k', { v: 2 }]]);
+    });
+
+    it('keeps what a write left, and never a read that failed', async () => {
+      // Arrange
+      const { store, cache } = stored(null);
+      const read = vi.fn(async () => ({ v: 1 }));
+      await cache.get('k', read, { tags: ['acme/tienda'] });
+      read.mockRejectedValue(new Error('caído'));
+
+      // Act
+      cache.update('acme/tienda', (d) => ({ v: d.v + 1 }));
+      cache.expire('acme/tienda', { wait: true });
+      const failed = await cache.get('k', read, { tags: ['acme/tienda'] });
+      await new Promise((r) => setTimeout(r, 0));
+
+      // Assert
+      expect(failed).toEqual({ v: 2, error: 'caído' });
+      expect(store.save.mock.calls.map(([, data]) => data)).toEqual([{ v: 1 }, { v: 2 }]);
+    });
+
+    it('reads as always when the base does not answer', async () => {
+      // Arrange
+      const { store, cache } = stored(null);
+      store.load.mockRejectedValue(new Error('sin base'));
+
+      // Act and assert
+      expect(await cache.get('k', async () => ({ v: 7 }))).toEqual({ v: 7 });
+    });
   });
 });

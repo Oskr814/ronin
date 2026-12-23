@@ -14,6 +14,7 @@ import { withActiveRepo, type RepoEntry } from '@platform/agents/repo-context.js
 import { ReadCache } from '@platform/cache/read-cache.js';
 import { getDb } from '@platform/db/db.js';
 import { listPreviewStates } from '@domains/previews/preview.js';
+import { loadRepoRead, saveRepoRead } from './repo-store.js';
 import { modelWorks } from './works.js';
 import type { GithubState, IssueView, OpenIssue, OpenPr, RepoGithub, PreviewView } from './types.js';
 
@@ -29,7 +30,8 @@ import type { GithubState, IssueView, OpenIssue, OpenPr, RepoGithub, PreviewView
 // ended since the last read, or when a write from the dashboard or a webhook
 // changed it (expireGithub). While a read is on its way, the previous one is
 // served — the sidebar never waits for a whole read of the repo, only its
-// very first one; if it fails, the previous one stays, with the error, so
+// very first one, and not after a restart: the last read is kept in the
+// base (repo-store.ts, #1293); if it fails, the previous one stays, with the error, so
 // the page can say its GitHub data is old. The previews and ronin's works are
 // the exception, read again on every call: the previews are files on this
 // machine, so a preview whose data just got ready says so on the next poll;
@@ -187,14 +189,14 @@ const lastClosed = new Map<string, RecentlyClosed>();
 
 // What's cached of a repo: GitHub's read, without the works and the PR links
 // that depend on them.
-export type GithubRead = Omit<RepoGithub, 'previews' | 'issues' | 'prIssue' | 'specs'> & {
+export type GithubRead = Omit<RepoGithub, 'previews' | 'issues' | 'prIssue' | 'specs' | 'blocks'> & {
   // The open issues each open PR closes, by PR number.
   closing: Record<number, number[]>;
 };
 
 async function fetchRepo(entry: RepoEntry): Promise<GithubRead> {
   return withActiveRepo(entry, async () => {
-    const [openIssues, { prs: listed, closing }, closed, blocks, own] = await Promise.all([
+    const [openIssues, { prs: listed, closing }, closed, own] = await Promise.all([
       readOpenIssues(entry.productRepo),
       openPrs(entry.productRepo),
       // Only for the icons: without it the dashboard still works, with the
@@ -209,7 +211,6 @@ async function fetchRepo(entry: RepoEntry): Promise<GithubRead> {
           return lastClosed.get(entry.productRepo) ?? { states: {}, titles: {}, closedBy: {} };
         },
       ),
-      getBlocks(),
       getOwnApprovals(),
     ]);
     // Approved in ronin on its head (#658): the same as on GitHub, for the
@@ -224,7 +225,6 @@ async function fetchRepo(entry: RepoEntry): Promise<GithubRead> {
       closed: closed.states,
       closedTitles: closed.titles,
       closedBy: closed.closedBy,
-      blocks,
     };
   });
 }
@@ -284,10 +284,15 @@ async function readPreviews(entry: RepoEntry): Promise<PreviewView[]> {
 }
 
 const cache = new ReadCache<GithubRead>({
+  // Kept in the base (#1293): listed right after a restart, before GitHub answers.
+  store: {
+    load: (repo) => loadRepoRead(getDb(), repo),
+    save: (repo, { error: _error, ...read }) => saveRepoRead(getDb(), { ...read, repo }),
+  },
   label: (repo) => `el repositorio ${repo}`,
   ttlMs: () => config.dashboard.githubTtlSeconds * 1000,
   failed: (previous, error) => ({
-    ...(previous ?? { fetchedAt: '', openIssues: [], prs: [], closing: {}, closed: {}, blocks: {} }),
+    ...(previous ?? { fetchedAt: '', openIssues: [], prs: [], closing: {}, closed: {} }),
     repo: previous?.repo ?? '',
     error,
   }),
@@ -297,8 +302,9 @@ const cache = new ReadCache<GithubRead>({
 // ms) — a read older than that is stale whatever its age.
 export async function repoGithub(entry: RepoEntry, changedSince = 0, now = Date.now()): Promise<RepoGithub | undefined> {
   const key = entry.productRepo;
-  const [github, previews, issues, specs] = await Promise.all([
+  const [github, blocks, previews, issues, specs] = await Promise.all([
     cache.get(key, () => fetchRepo(entry), { tags: [key], changedSince, now }),
+    withActiveRepo(entry, () => getBlocks()),
     readPreviews(entry),
     readWorks(key),
     readSpecs(key),
@@ -306,7 +312,7 @@ export async function repoGithub(entry: RepoEntry, changedSince = 0, now = Date.
   if (!github) return undefined;
   const { closing, ...read } = github;
   const open = new Set([...read.openIssues.map((i) => i.number), ...issues.flatMap((i) => (i.number !== undefined ? [i.number] : []))]);
-  return { ...read, repo: key, issues, prIssue: linkPrs(read.prs, closing, issues, open, key), previews, specs };
+  return { ...read, repo: key, blocks, issues, prIssue: linkPrs(read.prs, closing, issues, open, key), previews, specs };
 }
 
 async function readSpecs(repo: string): Promise<SpecView[]> {
