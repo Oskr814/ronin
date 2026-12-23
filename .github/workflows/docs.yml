@@ -17,7 +17,7 @@ concurrency:
 
 jobs:
   build:
-    runs-on: [self-hosted, linux, ARM64]
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     defaults:
       run:
         working-directory: docs/site
@@ -41,7 +41,7 @@ jobs:
   deploy:
     if: github.ref == 'refs/heads/main'
     needs: build
-    runs-on: [self-hosted, linux, ARM64]
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     permissions:
       pages: write
       id-token: write

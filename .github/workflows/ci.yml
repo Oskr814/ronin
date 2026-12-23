@@ -10,8 +10,9 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # The repository variable CI_RUNNER says which runner, by its label; without it, GitHub's.
   test:
-    runs-on: [self-hosted, linux, ARM64]
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     # The tests that need a real Postgres (src/platform/db/testing.ts).
     services:
       postgres:
