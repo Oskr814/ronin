@@ -685,6 +685,11 @@ export interface PrFindingsTable {
   kind: string;
   title: string;
   text: string;
+  // What the review says of it besides its text: null when it didn't.
+  severity: string | null;
+  confidence: string | null;
+  fix: string | null;
+  fix_code: string | null;
   status: ColumnType<string, string | undefined, string>;
   origin: string;
   found_sha: string;

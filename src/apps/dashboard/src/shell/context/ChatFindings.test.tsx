@@ -153,8 +153,8 @@ describe('a finding added to the chat', () => {
     expect(JSON.parse(String(posts[0]!.get('refs')))).toEqual([REF]);
     expect(chips()).toEqual([]);
     act(() => refs.addChatRef(ITEM, REF));
-    expect(chips()).toEqual(['coupon.ts:3 · posible error×']);
-    fireEvent.click(screen.getByRole('button', { name: 'Quitar coupon.ts:3 · posible error' }));
+    expect(chips()).toEqual(['coupon.ts:3 · error×']);
+    fireEvent.click(screen.getByRole('button', { name: 'Quitar coupon.ts:3 · error' }));
     expect(chips()).toEqual([]);
   });
 
@@ -164,7 +164,7 @@ describe('a finding added to the chat', () => {
     act(() => refs.addChatRef(ITEM, REF));
 
     // Act
-    fireEvent.click(screen.getByRole('button', { name: 'coupon.ts:3 · posible error' }));
+    fireEvent.click(screen.getByRole('button', { name: 'coupon.ts:3 · error' }));
 
     // Assert
     expect(S.doc[ITEM]).toBe('files');
@@ -184,11 +184,11 @@ describe('a finding added to the chat', () => {
     // Act
     await open();
     const answer = await screen.findByText('Porque resta sin tope.');
-    const chip = screen.getByRole('button', { name: 'coupon.ts:3 · posible error' }).closest('.ref') as HTMLElement;
+    const chip = screen.getByRole('button', { name: 'coupon.ts:3 · error' }).closest('.ref') as HTMLElement;
 
     // Assert
     expect(answer.closest('details')).toBeNull();
-    expect(chip.textContent).toBe('coupon.ts:3 · posible error· Resuelto');
+    expect(chip.textContent).toBe('coupon.ts:3 · error· Resuelto');
     expect(chip.querySelector('.st.ok')).toBeTruthy();
   });
 });
@@ -210,7 +210,7 @@ describe('an analysis asked in the chat', () => {
     // Assert
     expect([...said.querySelectorAll('p')].map((p) => p.textContent)).toEqual([
       'Quedan 3 hallazgos en el diff el primero · coupon.ts:3',
-      'Primero, un posible error: coupon.ts:3',
+      'Primero, un error: coupon.ts:3',
       '2 tienen que ver con los cupones.',
     ]);
     expect(said.querySelectorAll('button.ref.finding')).toHaveLength(2);

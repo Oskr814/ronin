@@ -37,5 +37,5 @@ export type { FindingAnswer, FindingKind, StoredFinding } from './findings/types
 export { gravity } from './findings/types.js';
 export { reviewTask } from './prompts.js';
 export { analyzeAsked, reviewExternal } from './analyze.js';
-export type { ReviewCandidate, TrustedFixCandidate } from './types.js';
+export type { FindingConfidence, FindingSeverity, ReviewCandidate, TrustedFixCandidate } from './types.js';
 export { sweepOldPresentations } from './present/cleanup.js';

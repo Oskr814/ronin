@@ -251,6 +251,8 @@ export function findingsText(refs: FindingRef[]): string {
       `dónde: ${f.path}, ${lines}${f.side === 'old' ? ' (lo borrado)' : ''}, en el commit ${f.sha.slice(0, 7)}`,
       ...(f.snippet ? [`el trozo subrayado: ${f.snippet}`] : []),
       `${f.title}. ${f.text}`,
+      ...(f.fix ? [`sugerencia: ${f.fix}`] : []),
+      ...(f.fixCode ? [`el código sugerido:\n${f.fixCode}`] : []),
     ].join('\n');
     const around = f.around ? `\nEl diff alrededor:\n${fenceBlock('DIFF', cropped(f.around, MAX_AROUND))}` : '';
 

@@ -1,3 +1,5 @@
+import type { FindingConfidence, FindingSeverity } from '../types.js';
+
 // Findings anchored to a PR's code (#1149): what someone reviewing should
 // look at, underlined on the lines it's about. Left by the session that
 // wrote the code, by ronin's reading of someone else's PR, or by the answer
@@ -33,6 +35,17 @@ export type FindingOrigin = (typeof FINDING_ORIGINS)[number];
 
 export type FindingSide = 'new' | 'old';
 
+// What the review says of a finding besides its text; a mark of the chat, or
+// one from before it was kept, has none.
+export interface FindingDetail {
+  severity?: FindingSeverity;
+  // None on a decision: there's nothing to be sure of.
+  confidence?: FindingConfidence;
+  // What it suggests, in a sentence or two, and its code.
+  fix?: string;
+  fixCode?: string;
+}
+
 export interface StoredFinding {
   id: string;
   repo: string;
@@ -48,6 +61,10 @@ export interface StoredFinding {
   kind: FindingKind;
   title: string;
   text: string;
+  severity: FindingSeverity | null;
+  confidence: FindingConfidence | null;
+  fix: string | null;
+  fixCode: string | null;
   status: FindingStatus;
   origin: FindingOrigin;
   // The head it was last placed at: where it was seen, or, stale, where its line changed.

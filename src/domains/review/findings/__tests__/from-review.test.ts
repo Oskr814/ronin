@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ChangedFile } from '@platform/integrations/contract/code-content.js';
 import type { ReviewFinding } from '@domains/review/types.js';
-import { kindOfReview, openFindings, routeFindings, toFixFindings } from '../from-review.js';
+import { kindOfReview, openFindings, routeFindings, shownOf, toFixFindings } from '../from-review.js';
 
 const finding = (over: Partial<ReviewFinding>): ReviewFinding => ({
   path: 'src/a.ts',
@@ -56,6 +56,49 @@ describe('routeFindings', () => {
   });
 });
 
+describe('shownOf', () => {
+  const FIX = { fix: 'Validar antes.', suggestion: { kind: 'snippet' as const, code: 'validate();' } };
+
+  it('keeps how grave and how sure it is, and what it suggests', () => {
+    // Act
+    const shown = shownOf(finding({ ...FIX, confidence: 'medium' }));
+
+    // Assert
+    expect(shown).toMatchObject({ kind: 'bug', severity: 'important', confidence: 'medium', fix: 'Validar antes.', fixCode: 'validate();' });
+  });
+
+  it('says no confidence on a decision', () => {
+    expect(shownOf(finding({ type: 'decision', confidence: 'high' }))).not.toHaveProperty('confidence');
+  });
+
+  it('says no confidence on a bug left open, shown as a decision', () => {
+    // Arrange
+    const routed = routeFindings([finding({ confidence: 'high' })]);
+    const outcomes = [{ n: 1, outcome: 'open' as const, note: 'Falta saber el límite.' }];
+
+    // Act
+    const [open] = openFindings(routed, outcomes, { before: [BEFORE], after: [BEFORE] });
+
+    // Assert
+    expect(open).toMatchObject({ kind: 'decision', severity: 'important' });
+    expect(open).not.toHaveProperty('confidence');
+  });
+
+  it('leaves out the fix proposed before when the run said what it chose', () => {
+    // Arrange
+    const routed = routeFindings([finding({ ...FIX, type: 'decision' })]);
+    const outcomes = [{ n: 1, outcome: 'decided' as const, note: 'Se eligió otra cosa.' }];
+
+    // Act
+    const [open] = openFindings(routed, outcomes, { before: [BEFORE], after: [BEFORE] });
+
+    // Assert
+    expect(open).toMatchObject({ text: 'Se eligió otra cosa.', severity: 'important' });
+    expect(open).not.toHaveProperty('fix');
+    expect(open).not.toHaveProperty('fixCode');
+  });
+});
+
 describe('openFindings', () => {
   it('leaves out what was fixed or dismissed, and keeps what was decided as a decision with its note', () => {
     // Arrange
@@ -70,7 +113,9 @@ describe('openFindings', () => {
     const open = openFindings(routed, outcomes, { before: [BEFORE], after: [BEFORE] });
 
     // Assert
-    expect(open).toEqual([{ path: 'src/a.ts', from: 2, to: 2, kind: 'decision', title: '¿Así?', text: 'Se eligió así porque el issue lo pide.' }]);
+    expect(open).toEqual([
+      { path: 'src/a.ts', from: 2, to: 2, kind: 'decision', title: '¿Así?', text: 'Se eligió así porque el issue lo pide.', severity: 'important' },
+    ]);
   });
 
   it("keeps a decision it wasn't told about, and drops a fix it wasn't told about", () => {
@@ -92,7 +137,7 @@ describe('openFindings', () => {
     const open = openFindings(routed, [], { before: [BEFORE], after: [AFTER] });
 
     // Assert
-    expect(open).toEqual([{ path: 'src/a.ts', from: 3, to: 3, kind: 'shortcut', title: 'atajo', text: 'Lo que pasa.' }]);
+    expect(open).toEqual([{ path: 'src/a.ts', from: 3, to: 3, kind: 'shortcut', title: 'atajo', text: 'Lo que pasa.', severity: 'important' }]);
   });
 
   it('puts one left open where the run said, if that line is in the diff', () => {
@@ -104,6 +149,6 @@ describe('openFindings', () => {
     const open = openFindings(routed, outcomes, { before: [BEFORE], after: [AFTER] });
 
     // Assert
-    expect(open).toEqual([{ path: 'src/a.ts', from: 4, to: 4, kind: 'decision', title: 'no se pudo', text: 'Falta saber el límite.' }]);
+    expect(open).toEqual([{ path: 'src/a.ts', from: 4, to: 4, kind: 'decision', title: 'no se pudo', text: 'Falta saber el límite.', severity: 'important' }]);
   });
 });

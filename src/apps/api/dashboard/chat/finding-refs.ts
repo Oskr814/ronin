@@ -48,6 +48,8 @@ export async function withFindings(db: Db, repo: string, refs: ChatRef[]): Promi
         finding: f.kind,
         title: f.title,
         text: f.text,
+        ...(f.fix ? { fix: f.fix } : {}),
+        ...(f.fixCode ? { fixCode: f.fixCode } : {}),
         ...(f.snippet ? { snippet: f.snippet } : {}),
         sha: f.seenSha,
         ...(r.around ? { around: r.around } : {}),

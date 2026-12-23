@@ -214,8 +214,8 @@ describe('runInternalReview', () => {
         headSha: fixed,
         origin: 'run',
         findings: [
-          { path: 'src/a.ts', from: 2, to: 2, kind: 'decision', title: '¿Así?', text: 'Falta saber el límite.' },
-          { path: 'src/a.ts', from: 3, to: 3, kind: 'assumption', title: 'Un supuesto', text: 'Falla.' },
+          { path: 'src/a.ts', from: 2, to: 2, kind: 'decision', title: '¿Así?', text: 'Falta saber el límite.', severity: 'important' },
+          { path: 'src/a.ts', from: 3, to: 3, kind: 'assumption', title: 'Un supuesto', text: 'Falla.', severity: 'important' },
         ],
       }),
     );
@@ -400,8 +400,8 @@ describe('the internal review of a staged change (#1220)', () => {
           failed: false,
           note: '2 hallazgos atendidos',
           findings: [
-            { path: 'src/a.ts', from: 2, to: 2, kind: 'decision', title: '¿Así?', text: 'Se dejó así: lo pide el issue.' },
-            { path: 'src/a.ts', from: 3, to: 3, kind: 'shortcut', title: 'Un atajo', text: 'Falla.' },
+            { path: 'src/a.ts', from: 2, to: 2, kind: 'decision', title: '¿Así?', text: 'Se dejó así: lo pide el issue.', severity: 'important' },
+            { path: 'src/a.ts', from: 3, to: 3, kind: 'shortcut', title: 'Un atajo', text: 'Falla.', severity: 'important' },
           ],
         },
       ],

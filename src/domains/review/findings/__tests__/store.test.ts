@@ -56,6 +56,22 @@ describe.skipIf(!TEST_DATABASE_URL)("a PR's findings", () => {
     ]);
   });
 
+  it('keeps what the review says of one, and a mark of the chat on it leaves that as it was', async () => {
+    // Arrange
+    const detail = { severity: 'critical', confidence: 'high', fix: 'Validarlo.', fixCode: 'validar(cupon);' } as const;
+    await save(db, [{ ...BUG, ...detail }]);
+
+    // Act
+    await save(db, [{ ...BUG, text: 'Lo dice el chat.' }]);
+    const marked = await listFindings(db, PR.repo, PR.pr);
+    await save(db, [{ ...BUG, severity: 'minor' }]);
+    const again = await listFindings(db, PR.repo, PR.pr);
+
+    // Assert
+    expect(marked).toMatchObject([{ text: 'Lo dice el chat.', ...detail }]);
+    expect(again).toMatchObject([{ severity: 'minor', confidence: null, fix: null, fixCode: null }]);
+  });
+
   it('doesn’t bring back a resolved one while its line is the same, and adds it if its line changed', async () => {
     await save(db, [BUG]);
     const [first] = await listFindings(db, PR.repo, PR.pr);

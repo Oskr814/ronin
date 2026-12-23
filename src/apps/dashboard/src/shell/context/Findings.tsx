@@ -123,7 +123,7 @@ export function FindingsLeft({ data, item, text }: { data: ChatFindingsLeft; ite
       </p>
       {data.bugs.length > 0 && (
         <p>
-          Primero, {data.bugs.length === 1 ? 'un posible error' : `${data.bugs.length} posibles errores`}:{' '}
+          Primero, {data.bugs.length === 1 ? 'un error' : `${data.bugs.length} errores`}:{' '}
           {data.bugs.map((b) => (
             <GoChip key={b.id} item={item} place={b} kind="bug" />
           ))}

@@ -2,6 +2,7 @@ import type { ActionInput } from '@platform/actions/catalog.js';
 import type { ChangedFile } from '@platform/integrations/contract/code-content.js';
 import { rowsOf } from '../present/diff.js';
 import type { Finding } from '../present/types.js';
+import type { FindingDetail } from './types.js';
 import type { ReviewFinding, ReviewKind } from '../types.js';
 import { lineTextIn, place } from './anchor.js';
 
@@ -95,6 +96,18 @@ export function filesLeft(r: Routed, outcomes: FindingOutcome[] | undefined): st
   return [...paths];
 }
 
+// What the card shows of it besides its text. With a note of the run (what it
+// chose, or what's missing), the fix proposed before is no longer the answer.
+// `shown` is the kind it's shown as: a bug left open is a decision, which has no confidence.
+function detailOf(f: ReviewFinding, shown: ReviewKind, noted = false): FindingDetail {
+  return {
+    severity: f.severity,
+    ...(f.confidence && shown !== 'decision' && !isDecision(f) ? { confidence: f.confidence } : {}),
+    ...(f.fix && !noted ? { fix: f.fix } : {}),
+    ...(f.suggestion && !noted ? { fixCode: f.suggestion.code } : {}),
+  };
+}
+
 // A finding of a review that publishes nothing (#1244), as the tablero shows it: on its lines of the head.
 export const shownOf = (f: ReviewFinding): Finding => ({
   path: f.path,
@@ -103,6 +116,7 @@ export const shownOf = (f: ReviewFinding): Finding => ({
   kind: kindOfReview(f),
   title: f.title,
   text: f.impact,
+  ...detailOf(f, kindOfReview(f)),
   ...(f.focus ? { focus: true } : {}),
 });
 
@@ -120,12 +134,20 @@ export function openFindings(r: Routed, outcomes: FindingOutcome[] | undefined, 
     if (!open) return;
 
     const at = reported(o, d) ?? { path: f.path, ...moved(f.path, linesOf(f), d) };
-    left.push({ path: at.path, from: at.from, to: at.to, kind: 'decision', title: f.title, text: o?.note || f.impact });
+    left.push({
+      path: at.path,
+      from: at.from,
+      to: at.to,
+      kind: 'decision',
+      title: f.title,
+      text: o?.note || f.impact,
+      ...detailOf(f, 'decision', Boolean(o?.note)),
+    });
   });
 
   for (const f of r.tell) {
     const at = moved(f.path, linesOf(f), d);
-    left.push({ path: f.path, from: at.from, to: at.to, kind: kindOfReview(f), title: f.title, text: f.impact });
+    left.push({ path: f.path, from: at.from, to: at.to, kind: kindOfReview(f), title: f.title, text: f.impact, ...detailOf(f, kindOfReview(f)) });
   }
 
   return left;

@@ -1,4 +1,4 @@
-import type { FindingType, FindingSeverity, ReviewKind, ReviewFinding, Scenario, FindingOrigin, ExternalReviewOutput } from './types.js';
+import type { FindingType, FindingSeverity, FindingConfidence, ReviewKind, ReviewFinding, Scenario, FindingOrigin, ExternalReviewOutput } from './types.js';
 
 // Contract between the external-review agent and the supervisor: the agent
 // writes one JSON object of this shape, the supervisor validates it here and
@@ -18,6 +18,7 @@ export const FINDINGS_JSON_CONTRACT = `{
       "startLine": 120,                  // optional, for a multi-line range (max 10 lines for a replace suggestion)
       "type": "bug" | "decision" | "improvement",
       "severity": "critical" | "important" | "minor",
+      "confidence": "high" | "medium",   // high: the code or a test you ran shows it; medium: it depends on something you couldn't check. Don't report one you are less sure of
       "kind": "bug" | "risk" | "behavior" | "decision" | "assumption" | "shortcut",   // what it is for whoever reviews it in ronin
       "focus": true,                     // optional: only when it's about what the person asked to look at above all
       "category": "short free text, e.g. Concurrencia",
@@ -28,11 +29,11 @@ export const FINDINGS_JSON_CONTRACT = `{
         "result": "what happens",
         "expected": "what should have happened"
       },
-      "impact": "the only text shown under the title: what to look at and why it matters, in one or two short plain sentences, with no file paths, identifiers or code (max 200 chars)",
+      "impact": "the explanation shown under the title, in two or three short sentences: what the code does now, naming the function in \`backticks\`, in which concrete case it fails, and what happens then. Other code it depends on goes as \`file.ts:41\`. Never the title again in other words (max 400 chars)",
       "evidence": [{ "path": "...", "line": 45, "note": "why this line matters (max 100 chars)" }],   // max 3
       "verification": { "status": "reasoned", "reason": "optional, one line" }
                     | { "status": "verified", "test": { "path": "...", "code": "the test", "output": "the failing assertion and its message" } },   // verified only for a test you ran and saw fail
-      "fix": "one concrete fix in one sentence, no alternatives",   // optional
+      "fix": "one concrete fix in one or two sentences, no alternatives, naming what to change in \`backticks\`",   // shown as the suggestion
       "suggestion": { "kind": "replace", "code": "exact replacement for lines startLine..line" }
                   | { "kind": "snippet", "code": "the key code of a fix that does not fit the anchored lines" },   // optional
       "affectedCode": "the current code at the anchor, a few lines",
@@ -55,7 +56,7 @@ export const LIMITS = {
   steps: 5,
   scenarioResult: 200,
   originNote: 200,
-  impact: 200,
+  impact: 400,
   note: 100,
   fix: 400,
   affectedCode: 1200,
@@ -75,6 +76,7 @@ const MAX_SUGGESTION_SPAN = 10;
 
 const TYPES: readonly FindingType[] = ['bug', 'decision', 'improvement'];
 const SEVERITIES: readonly FindingSeverity[] = ['critical', 'important', 'minor'];
+const CONFIDENCES: readonly FindingConfidence[] = ['high', 'medium'];
 const KINDS: readonly ReviewKind[] = ['bug', 'risk', 'behavior', 'decision', 'assumption', 'shortcut'];
 
 class InvalidField extends Error {}
@@ -139,6 +141,12 @@ function locations<T>(value: unknown, max: number, parse: (raw: Record<string, u
   return result;
 }
 
+function confidenceOf(raw: unknown, verification: ReviewFinding['verification']): { confidence?: FindingConfidence } {
+  if (verification.status === 'verified') return { confidence: 'high' };
+
+  return CONFIDENCES.includes(raw as FindingConfidence) ? { confidence: raw as FindingConfidence } : {};
+}
+
 function parseFinding(raw: unknown, mentionIds: Set<number>, allowVerified: boolean): ReviewFinding {
   if (!isObject(raw)) throw new InvalidField('no es un objeto');
   const type = oneOf(raw.type, TYPES, 'type');
@@ -149,6 +157,8 @@ function parseFinding(raw: unknown, mentionIds: Set<number>, allowVerified: bool
   const scenario = parseScenario(raw.scenario);
   if (type !== 'improvement' && scenario == null) throw new InvalidField(`scenario obligatorio para ${type}`);
   const origin = parseOrigin(raw.origin);
+  if (raw.confidence === 'low') throw new InvalidField('confianza baja: no se reporta');
+  const verification = parseVerification(raw.verification, allowVerified);
 
   const finding: ReviewFinding = {
     path: repoPath(raw.path, 'path'),
@@ -158,6 +168,8 @@ function parseFinding(raw: unknown, mentionIds: Set<number>, allowVerified: bool
     // A problem the PR found but did not touch is context, not a reason to
     // block it — whatever the agent proposed.
     severity: origin?.kind === 'preexisting' ? 'minor' : oneOf(raw.severity, SEVERITIES, 'severity'),
+    // A failing test shows it, whatever the agent said. Lenient: one without it shows none.
+    ...confidenceOf(raw.confidence, verification),
     // Lenient: one without it, or with another, is told by its type (kindOfReview).
     ...(KINDS.includes(raw.kind as ReviewKind) ? { kind: raw.kind as ReviewKind } : {}),
     ...(raw.focus === true ? { focus: true } : {}),
@@ -171,7 +183,7 @@ function parseFinding(raw: unknown, mentionIds: Set<number>, allowVerified: bool
       line: posInt(e.line, 'evidence.line'),
       note: str(e.note, 'evidence.note', LIMITS.note),
     })),
-    verification: parseVerification(raw.verification, allowVerified),
+    verification,
     affectedCode: str(raw.affectedCode, 'affectedCode', LIMITS.affectedCode),
   };
 

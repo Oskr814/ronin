@@ -37,6 +37,10 @@ export async function readFindings(person: Person, id: string): Promise<{ result
         ...(f.snippet ? { snippet: f.snippet } : {}),
         title: f.title,
         text: f.text,
+        ...(f.severity ? { severity: f.severity } : {}),
+        ...(f.confidence ? { confidence: f.confidence } : {}),
+        ...(f.fix ? { fix: f.fix } : {}),
+        ...(f.fixCode ? { fixCode: f.fixCode } : {}),
         // Its line changed since and it wasn't found again: where it was, not where it is.
         ...(f.status === 'stale' ? { stale: true } : {}),
       })),

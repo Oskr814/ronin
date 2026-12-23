@@ -61,7 +61,7 @@ describe('what ronin says when an analysis ends, in words', () => {
 
     // Assert
     expect(said).toEqual([
-      'Quedan 3 hallazgos en el diff. Primero, 2 posibles errores: coupon.ts:3, coupon.ts:9. 1 tiene que ver con los cupones.',
+      'Quedan 3 hallazgos en el diff. Primero, 2 errores: coupon.ts:3, coupon.ts:9. 1 tiene que ver con los cupones.',
       'Queda 1 hallazgo en el diff. Ninguno tiene que ver con las fechas.',
       'No hay nada que merezca un hallazgo.',
       'No se pudo analizar el pull request: el agente no respondió',
@@ -81,7 +81,7 @@ describe('what ronin says when an analysis ends, in words', () => {
 
     // Assert
     expect(said).toEqual([
-      'Se analizó 1 commit: 1 resuelto, 1 sigue, 1 nuevo. Primero, un posible error: coupon.ts:3.',
+      'Se analizó 1 commit: 1 resuelto, 1 sigue, 1 nuevo. Primero, un error: coupon.ts:3.',
       'Se analizaron 2 commits: 2 resueltos.',
       'Se analizó 1 commit: sin cambios en los hallazgos.',
     ]);
@@ -123,7 +123,7 @@ describe.skipIf(!TEST_DATABASE_URL)('what ronin says when an analysis asked in t
     expect(messages[0]).toMatchObject({
       kind: 'ronin',
       status: 'done',
-      text: 'Quedan 2 hallazgos en el diff. Primero, un posible error: coupon.ts:3. 1 tiene que ver con los cupones.',
+      text: 'Quedan 2 hallazgos en el diff. Primero, un error: coupon.ts:3. 1 tiene que ver con los cupones.',
       event: {
         code: 'findings-left',
         data: { count: 2, first: { path: 'src/cart/coupon.ts', line: 3 }, bugs: [{ path: 'src/cart/coupon.ts', line: 3 }], focus: 'los cupones', onFocus: 1 },

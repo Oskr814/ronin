@@ -47,7 +47,7 @@ export type RefShown = PreviewRefShown | CodeRefShown | CommentRefShown | Protot
 
 // What each kind of finding is called (#1149), from the gravest.
 export const FINDING_NAMES: Record<string, string> = {
-  bug: 'posible error',
+  bug: 'error',
   risk: 'riesgo',
   behavior: 'cambio de comportamiento',
   decision: 'decisión',
@@ -61,7 +61,7 @@ const lines = (from: number, to: number) => (from === to ? `${from}` : `${from}�
 const WHERE: Record<CommentRefShown['source'], string> = { thread: '', comment: 'comentario general', review: 'review' };
 
 // «ana-qa · cart.ts:12», «ana-qa · comentario general», «cart.ts:10–12»,
-// «coupon.ts:3 · posible error», «‹button› «Guardar»», «Preview · /pedidos», or «Prototipo 1 · ‹b› «Total»».
+// «coupon.ts:3 · error», «‹button› «Guardar»», «Preview · /pedidos», or «Prototipo 1 · ‹b› «Total»».
 export function refLabel(r: RefShown): string {
   if (r.kind === 'code') return `${base(r.path)}:${lines(r.from, r.to)}`;
   if (r.kind === 'finding') return `${base(r.path)}:${r.from} · ${FINDING_NAMES[r.finding] ?? r.finding}`;
