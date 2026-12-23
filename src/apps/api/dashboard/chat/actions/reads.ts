@@ -2,6 +2,7 @@ import { visibleRepos } from '@domains/access/visible.js';
 import type { ChatAction } from '@domains/chat/actions/store.js';
 import { IntegrationError } from '@platform/integrations/contract/errors.js';
 import { codeOf } from '@platform/integrations/registry/code-of.js';
+import { findIssues } from '@platform/integrations/registry/find-issues.js';
 import { issuesOf } from '@platform/integrations/registry/issues-of.js';
 import { isTrackerKey } from '@platform/actions/catalog/chat.js';
 import { filesIn } from './repo-files.js';
@@ -19,7 +20,7 @@ import type { Discussion } from '@apps/api/dashboard/items/types.js';
 // the same reads as the page: an item or a repository they don't see in
 // ronin is one that isn't there. Nothing here writes.
 
-export const READ_ACTIONS = new Set(['read.item', 'read.diff', 'read.checks', 'read.findings', 'read.file', 'read.repos', 'read.files']);
+export const READ_ACTIONS = new Set(['read.item', 'read.diff', 'read.checks', 'read.findings', 'read.file', 'read.issues', 'read.repos', 'read.files']);
 
 export const isReadAction = (name: string) => READ_ACTIONS.has(name);
 
@@ -157,6 +158,19 @@ async function readDiff(person: Person, id: string, path: string | undefined) {
 const repoSeen = async (person: Person, given: unknown) =>
   (await visibleRepos(person.access)).find((r) => r.productRepo.toLowerCase() === String(given).toLowerCase());
 
+// With the connection's account, as readWork: what limits it is which repositories the person sees.
+async function searchIssues(person: Person, input: Record<string, unknown>, repo: string) {
+  const entry = await repoSeen(person, input.repo ?? repo);
+  if (!entry) return { why: REPO_NOT_SEEN };
+
+  try {
+    return { result: { repo: entry.productRepo, ...(await findIssues(entry.productRepo, String(input.query))) } };
+  } catch (error) {
+    if (error instanceof IntegrationError && error.code === 'not_found') return { why: error.message };
+    throw error;
+  }
+}
+
 // The ones the person sees, read now: one added a moment ago is there (#1161).
 async function readRepos(person: Person, repo: string) {
   const repos = await visibleRepos(person.access);
@@ -205,6 +219,8 @@ export async function readFor(
       return readChecks(person, itemId(row.input.item, row.repo));
     case 'read.findings':
       return readFindings(person, itemId(row.input.item, row.repo));
+    case 'read.issues':
+      return searchIssues(person, row.input, row.repo);
     case 'read.repos':
       return readRepos(person, row.repo);
     case 'read.files':

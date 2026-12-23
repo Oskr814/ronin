@@ -5,13 +5,15 @@ import { changeLink } from '@platform/actions/executors.js';
 import type { AgentUser } from '@platform/agents/agent-user.js';
 import { activeRepo, withActiveRepo } from '@platform/agents/repo-context.js';
 import { queueLinearAssignment } from '@platform/linear/linear-assign.js';
+import { findIssues } from '@platform/integrations/registry/find-issues.js';
 import { log } from '@platform/logger.js';
 import { openRunIssue } from '@domains/model/run-issue.js';
 import { previewVarsOf } from '@domains/runtime/preview-vars.js';
 import { appStack } from '@domains/runtime/services.js';
 
 // What the companion may do with `ronin-act` (#898, #1047): open an issue
-// someone asked for in its conversation (`issue.create`), always; and,
+// someone asked for in its conversation (`issue.create`), looking first for
+// one that's there already (`issue.search`), always; and,
 // while it edits, `app.exec` on the stack of the PR's preview, to adjust
 // its data (a record, a flag) as someone asks from the chat. Nothing else:
 // no git, no comments. The preview runs from the PR's workshop, the
@@ -64,7 +66,7 @@ export async function startCompanionActions(opts: CompanionActionsOptions): Prom
   const { pr, workshop, label } = opts;
   const repo = activeRepo();
   const app = appStack(workshop.dir, workshop.user, () => withActiveRepo(repo, () => previewVarsOf(pr)));
-  const allowed: ActionName[] = ['issue.create'];
+  const allowed: ActionName[] = ['issue.create', 'issue.search'];
   let asked: Asked | null = null;
   let opened = 0;
 
@@ -94,8 +96,9 @@ export async function startCompanionActions(opts: CompanionActionsOptions): Prom
     execute: (action) =>
       withActiveRepo(repo, async () => {
         if (action.name === 'issue.create') return await openIssue(action.input);
+        if (action.name === 'issue.search') return { ...(await findIssues(repo.productRepo, action.input.query)) };
         // tone: keep, an answer to the agent.
-        if (action.name !== 'app.exec') throw new ActionRefused('solo issue.create y, mientras editas, app.exec sobre la preview');
+        if (action.name !== 'app.exec') throw new ActionRefused('solo issue.create, issue.search y, mientras editas, app.exec sobre la preview');
 
         const { service, command, oneOff, stdin } = action.input;
 

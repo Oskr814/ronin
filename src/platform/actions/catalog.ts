@@ -193,6 +193,11 @@ export const ACTIONS = {
       assignRonin: z.boolean().default(false).describe('Asignarlo a ronin, que empieza a trabajarlo: solo si el pedido lo dice explícitamente'),
     }),
   },
+  'issue.search': {
+    summary:
+      'Busca issues en el tracker del workspace (GitHub Issues, Linear o JIRA) por palabras o por su clave: su clave, su título, su estado y su enlace. Solo lee.',
+    input: z.object({ query: z.string().trim().min(2).max(200).describe('Las palabras clave, o la clave de un issue') }),
+  },
   'git.push': {
     summary:
       'Sube el checkout a la rama de la corrida, sin cambios sin commitear. Según la corrida: un amend del commit con el que empezaste, tu propia rama sobre su base, o commits nuevos encima del que empezaste.',

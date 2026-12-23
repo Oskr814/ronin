@@ -28,6 +28,11 @@ vi.mock('@platform/logger.js', () => ({ log: { info: vi.fn(), error: vi.fn() } }
 vi.mock('@domains/model/run-issue.js', () => ({ openRunIssue: h.openIssue }));
 vi.mock('@domains/runtime/services.js', () => ({ appStack: (dir: string) => ({ exec: (...args: unknown[]) => (h.exec as any)(dir, ...args) }) }));
 
+const found = vi.hoisted(() => ({
+  findIssues: vi.fn(async () => ({ tracker: 'linear', issues: [{ issue: 'ENG-7', title: 'Redondeo', state: 'Backlog', url: 'u' }] })),
+}));
+vi.mock('@platform/integrations/registry/find-issues.js', () => found);
+
 const WORKSHOP = { dir: '/work/pr-12', user: null };
 const ASKED = { by: 'persona', path: 'src/cart.ts', from: 10, to: 20 };
 
@@ -43,12 +48,12 @@ describe("the companion's actions", () => {
     vi.clearAllMocks();
   });
 
-  it('allows only issue.create while it answers, and gives the agent the way to reach it', async () => {
+  it('allows only issues while it answers, and gives the agent the way to reach it', async () => {
     // Act
     const { env } = await start();
 
     // Assert
-    expect(h.opts?.scope.allowed).toEqual(['issue.create']);
+    expect(h.opts?.scope.allowed).toEqual(['issue.create', 'issue.search']);
     expect(env).toMatchObject({ RONIN_ACTIONS_URL: 'http://127.0.0.1:9', RONIN_ACTIONS_TOKEN: 't0k' });
     expect(env.PATH).toMatch(/\/bin:/);
   });
@@ -62,7 +67,7 @@ describe("the companion's actions", () => {
     const result = await h.opts!.execute(sql);
 
     // Assert
-    expect(h.opts?.scope.allowed).toEqual(['issue.create', 'app.exec']);
+    expect(h.opts?.scope.allowed).toEqual(['issue.create', 'issue.search', 'app.exec']);
     expect(result).toEqual({ exitCode: 0, output: 'UPDATE 1' });
     expect(h.exec).toHaveBeenCalledWith('/work/pr-12', 'db', 'psql -c "update x"', false, undefined);
   });
@@ -92,6 +97,18 @@ describe("the companion's actions", () => {
     const footer =
       'Surgió en [#12](https://github.com/northwind/shoppingcart/pull/12), en `src/cart.ts` líneas 10–20, a pedido de `persona` desde el tablero de ronin.';
     expect(h.openIssue).toHaveBeenCalledWith({ title: 'Carrito: redondeo', body: `El total redondea mal.\n\n---\n${footer}`, assignRonin: false }, 'persona');
+  });
+
+  it("looks for one that's there already in the workspace's tracker (#1294)", async () => {
+    // Arrange
+    await start();
+
+    // Act
+    const result = await h.opts!.execute({ name: 'issue.search', input: { query: 'redondeo' } } as never);
+
+    // Assert
+    expect(found.findIssues).toHaveBeenCalledWith('northwind/shoppingcart', 'redondeo');
+    expect(result).toMatchObject({ tracker: 'linear', issues: [{ issue: 'ENG-7' }] });
   });
 
   it('refuses an issue when nobody asked for one, as in a presentation', async () => {
