@@ -15,8 +15,8 @@ import { waitChatAction } from './wait.js';
 // call is a row in `chat_actions`, for the API to check against the page's
 // list of who wrote the message and do at once (#1334). The session never
 // does it itself, but for a command in the item's preview (preview.ts); the
-// one card it waits on asks the person for values (preview.vars). Its
-// server lives as long as the session.
+// cards it waits on are the person's: the values a preview asks for, and the
+// new issues they confirm. Its server lives as long as the session.
 
 const ACTIONS_BIN_DIR = resolve('bin');
 
@@ -25,7 +25,7 @@ const ACTIONS_BIN_DIR = resolve('bin');
 export const CHAT_COMMANDS = ['ronin-act', 'ronin-git'];
 
 // tone: keep, an answer to the agent.
-export const WAITING = 'Quedó una tarjeta para que la persona escriba ahí lo que falta. No está hecho: no digas que lo hiciste.';
+export const WAITING = 'Quedó una tarjeta que la persona confirma o completa. No está hecho: no digas que lo hiciste.';
 
 // tone: keep, an answer to the agent.
 export const HELD =

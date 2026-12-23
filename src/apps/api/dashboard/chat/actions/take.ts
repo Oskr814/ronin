@@ -23,7 +23,8 @@ import { checkIssuesAction, failedWith, isIssuesAction, issuesCard, madeOf, runW
 // it checks it for who wrote the message, refuses what the page doesn't
 // offer them, and does the rest at once (#1334): what has a card keeps it,
 // as the record of what was done in that person's name. Only what asks the
-// person for something (the preview's variables) waits on its card. Every
+// person for something (the preview's variables) and new issues, which the
+// person reads whole before they're made, wait on their card. Every
 // step is conditional (store.ts): taken twice, by the notice and by the
 // sweep, it happens once.
 
@@ -61,7 +62,7 @@ async function pageActions(person: Person, row: ChatAction): Promise<{ result: R
   return { result: { actions: offered, threads } };
 }
 
-async function take(db: Db, asked: ChatAction, wake?: Wake): Promise<ChatAction | null> {
+async function take(db: Db, asked: ChatAction, wake?: Wake, again = false): Promise<ChatAction | null> {
   let row = asked;
   const person = await personOf(row.askedBy);
   if (row.name === 'page.actions') {
@@ -100,9 +101,11 @@ async function take(db: Db, asked: ChatAction, wake?: Wake): Promise<ChatAction 
   if (isIssuesAction(row)) {
     const checked = await checkIssuesAction(row, person, db);
     if (!checked.ok) return moveChatAction(db, row.id, ['asking'], 'refused', { error: checked.why });
-    const card = of.card ? { card: await issuesCard(db, checked, madeOf(row.input.made)) } : {};
+    // New issues wait for the person to read them whole, but on Volver a intentar: that click is theirs.
+    const card = of.card ? await issuesCard(db, checked, madeOf(row.input.made)) : null;
+    if (card && !again) return leaveCard(db, row.id, card, null);
 
-    return atOnce(db, row, (running) => runWorkspaceAction(person, running, checked, wake), card);
+    return atOnce(db, row, (running) => runWorkspaceAction(person, running, checked, wake), card ? { card } : {});
   }
 
   // Analizar este PR (#1149): no button of the page offers it.
@@ -222,13 +225,14 @@ async function atOnce(
 }
 
 // Takes it if it's still `asking`: what it came to, or null when it wasn't there to take.
-export async function takeChatAction(id: string, { wake }: { wake?: Wake } = {}): Promise<ChatAction | null> {
+// `again`: asked with Volver a intentar, so what waits for a click is done at once.
+export async function takeChatAction(id: string, { wake, again = false }: { wake?: Wake; again?: boolean } = {}): Promise<ChatAction | null> {
   const db = getDb();
   const row = await getChatAction(db, id);
   if (!row || row.status !== 'asking') return null;
 
   try {
-    return await take(db, row, wake);
+    return await take(db, row, wake, again);
   } catch (error) {
     return moveChatAction(db, id, ['asking'], 'failed', { error: failureOf(error, `${row.name} ${row.id}`) });
   }

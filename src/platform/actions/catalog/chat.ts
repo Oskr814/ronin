@@ -8,7 +8,8 @@ import { PREVIEW_READ_ACTION_OF, PREVIEW_READ_ACTIONS } from './chat/preview.js'
 // What ronin may ask for from the chat (#1081): the same as the buttons of
 // the item's page, never more. A session asks with `ronin-act`; the API
 // checks it against the page's list, for who wrote the message, and does it
-// at once; with `card: true` it leaves a card, the record of what was done in that person's name (#1334).
+// at once; with `card: true` it leaves a card, the record of what was done in
+// that person's name (#1334). New issues wait on theirs for that person to confirm.
 // The agent never names the repo, the PR, the person or the commit: they
 // come from the conversation and the message it answers. Each schema is
 // strict, so one that does is refused.
@@ -270,7 +271,7 @@ export const CHAT_ACTIONS = {
   // in its repo, and it says where it comes from (#1086).
   'issues.create': {
     summary:
-      'Pide crear issues nuevos, como Nuevo issue, todos en un pedido («Crear 3 issues»): se crean en el momento, a su nombre, y queda una tarjeta con sus enlaces. Con spec, al crearlo ronin empieza su spec; con spike, lo investiga en solo lectura y agrega una sección de contexto al issue. Spec y spike no van juntos.',
+      'Pide crear issues nuevos, como Nuevo issue, todos en una tarjeta («Crear 3 issues») que la persona confirma: se crean a su nombre. Es lo único del chat que espera su confirmación. Con spec, al crearlo ronin empieza su spec; con spike, lo investiga en solo lectura y agrega una sección de contexto al issue. Spec y spike no van juntos.',
     input: z
       .object({
         issues: z

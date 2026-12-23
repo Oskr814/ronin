@@ -14,8 +14,9 @@ import { chatActionView, type ChatActionView } from './view.js';
 
 // What the person does on a card (#1081, 3.3): try again one that failed or
 // went stale, cancel an answer held for the changes, or give the variables a
-// preview asks for. What the chat asks for is done at once (#1334): a card
-// still pending was left before that, and is confirmed as it was. Only who
+// preview asks for, or confirm the new issues ronin wrote. The rest of what
+// the chat asks for is done at once (#1334): a card of it still pending was
+// left before that, and is confirmed as it was. Only who
 // asked for it, since it goes in their name (doubt 4).
 
 export interface Answered {
@@ -129,7 +130,7 @@ export async function cancelChatAction(person: Person, id: string): Promise<Answ
   return cancelled ? answered(cancelled, login) : asItIs(id, login, NOT_PENDING);
 }
 
-// Again, with every check made again: done at once, like the first (#1334).
+// Again, with every check made again, and done at once: the click is theirs (#1334).
 export async function retryChatAction(person: Person, id: string, wake?: Wake): Promise<Answered> {
   const db = getDb();
   const login = person.session.login;
@@ -149,7 +150,7 @@ export async function retryChatAction(person: Person, id: string, wake?: Wake): 
     // A spec's (#1086) goes after the same answer of ronin's.
     spec: row.spec,
   });
-  const taken = (await takeChatAction(again.id, { wake })) ?? (await getChatAction(db, again.id));
+  const taken = (await takeChatAction(again.id, { wake, again: true })) ?? (await getChatAction(db, again.id));
   if (!taken) throw new DomainError(NOT_THERE, { status: 404 });
   if (taken.status === 'refused') return answered(taken, login, taken.error ?? NOT_PENDING);
 

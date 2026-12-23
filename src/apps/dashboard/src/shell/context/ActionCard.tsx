@@ -9,8 +9,9 @@ import { itemPath } from '../state/explorations.js';
 
 // What ronin did from the page in the chat (#1081): done at once (#1334), a
 // card with what was done, whole what went out in the person's name, and how
-// it ended, with Volver a intentar when it failed. Only the variables of a
-// preview (#1162) wait on it, for who asked for them to write them.
+// it ended, with Volver a intentar when it failed. Only new issues, read
+// whole before they're made, and the variables of a preview (#1162) wait on
+// it, for who asked for them to confirm or write them.
 
 const ENDED = new Set(['done', 'cancelled', 'replaced', 'stale', 'failed']);
 

@@ -26,7 +26,7 @@ export function placeText(thread: SpecThread, here: SpecPart): string {
         ? `Si tiene que ver con ${named(current)}, «${current.title}», que está en curso, pide \`part.change\`; si es otra cosa, \`issues.create\`, con un solo issue.`
         : 'Pide `issues.create`, con un solo issue: ahora no hay una parte con una rama donde hacerlo.';
 
-    return `${from} Su código ya está en la rama principal. Si pregunta algo, respóndelo y nada más: no pidas nada ni ofrezcas el cambio. Si pide un cambio, no lo haces aquí: ${toCurrent} Se pide en el momento y queda una tarjeta con lo que se pidió; di en una línea por qué no va en esta parte. ${unclear}`;
+    return `${from} Su código ya está en la rama principal. Si pregunta algo, respóndelo y nada más: no pidas nada ni ofrezcas el cambio. Si pide un cambio, no lo haces aquí: ${toCurrent} El cambio en la parte se pide en el momento; el issue nuevo deja una tarjeta que la persona confirma. Di en una línea por qué no va en esta parte. ${unclear}`;
   }
   if (here.open) return `${from} Lo que pida de ella se hace en su rama.`;
 
