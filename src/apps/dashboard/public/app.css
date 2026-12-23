@@ -3525,9 +3525,22 @@ body.resizing {
 }
 .pgroup > .item:hover,
 .pgroup > .item[aria-current='true'],
-.pgroup > .proj-head > .item:hover,
-.pgroup > .proj-head > .item[aria-current='true'],
 .pgroup .kid[aria-current='true'] {
+  background: var(--hover);
+}
+/* A project's head is one row, its arrow included: it lights up whole, to
+   the box's edges; folded, the box is only its head. */
+.pgroup > .proj-head {
+  border-radius: 7px 7px 0 0;
+}
+.pgroup.folded {
+  padding-bottom: 0;
+}
+.pgroup.folded > .proj-head {
+  border-radius: 7px;
+}
+.pgroup > .proj-head:hover,
+.pgroup > .proj-head:has(> .item[aria-current='true']) {
   background: var(--hover);
 }
 .kids {
@@ -14177,17 +14190,17 @@ select.cv-pill {
   flex: 1;
   min-width: 0;
   padding-left: var(--s-1);
+  border-radius: 0;
 }
 .proj-fold {
   display: grid;
   place-items: center;
   flex: none;
-  width: 24px;
-  border-radius: 6px;
+  width: 28px;
+  padding-left: var(--s-1);
   color: var(--muted);
 }
 .proj-fold:hover {
-  background: var(--hover);
   color: var(--ink);
 }
 .proj-fold .chev {
