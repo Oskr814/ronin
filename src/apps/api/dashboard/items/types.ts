@@ -80,6 +80,8 @@ export interface ActionView {
   target?: number;
   // Whether it takes words: what to prepare for a preview, the answer that unblocks an issue.
   text?: { required: boolean; label: string; placeholder: string };
+  // On a GitHub issue outside the tracker (#1294): what's written isn't left on it as a comment.
+  noComment?: true;
   // The app it runs on, one of the repo's ronin.app.json: `{app}` in the preview stands for it.
   apps?: string[];
   // The repo it's done in, when there's a choice: an issue of another
@@ -139,6 +141,8 @@ export interface Discussion {
   createdAt: string;
   url: string;
   state: string;
+  // A GitHub issue of a workspace on Linear or JIRA (#1294): shown, and nobody writes on it from here.
+  readOnly?: true;
   // A closed issue's: COMPLETED or NOT_PLANNED.
   stateReason?: string;
   // A PR's.

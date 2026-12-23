@@ -62,7 +62,7 @@ export async function readIssueDoc(repo: string, number: number): Promise<Discus
   const ref = numbered.ref(number);
   const [work, comments] = await Promise.all([numbered.issues.get(ref), numbered.issues.comments(ref, { last: MAX_COMMENTS })]);
 
-  return issueDocOf(number, work, comments);
+  return { ...issueDocOf(number, work, comments), ...(numbered.outsideTracker ? { readOnly: true as const } : {}) };
 }
 
 // What `number` is in the repo, for opening by its number something the

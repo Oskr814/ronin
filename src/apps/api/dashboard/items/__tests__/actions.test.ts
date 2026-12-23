@@ -41,7 +41,7 @@ vi.mock('@apps/api/dashboard/spec/stop.js', () => ({ stopSpecOf: async () => {} 
 const tracker = vi.hoisted(() => ({ repo: null as unknown as import('@platform/integrations/registry/issues-of.js').RepoIssues }));
 vi.mock('@platform/integrations/registry/issues-of.js', () => ({ issuesOf: async () => tracker.repo }));
 
-const { actionComment, runComment, ActionError, askReasonForRequest } = await import('../actions.js');
+const { actionComment, runComment, ActionError, askReasonForRequest, runAction: runListed } = await import('../actions.js');
 const { listActions, runAction } = await import('./listed.js');
 
 const SESSION = { login: 'oskr814', token: 'gho_user' };
@@ -687,5 +687,55 @@ describe('runComment', () => {
     await expect(runComment(ENTRY, detail, SESSION, 'issue', '   ', post)).rejects.toThrow('Falta el texto.');
     await expect(runComment(ENTRY, { fetchedAt: '', issue: discussion(844) }, SESSION, 'pr', 'algo', post)).rejects.toBeInstanceOf(ActionError);
     expect(post).not.toHaveBeenCalled();
+  });
+});
+
+// A GitHub issue of a workspace on Linear or JIRA (#1294): shown, never written on.
+describe('a GitHub issue outside the tracker', () => {
+  const old = { fetchedAt: '', issue: discussion(844, { readOnly: true }) };
+  const ISSUE = { kind: 'issue' as const, number: 844 };
+
+  it('offers no commenting, and ends its work without a comment', () => {
+    // Act
+    const inTracker = listActions(ISSUE, gh(), { fetchedAt: '', issue: discussion(844) }, 'oskr814');
+    const outside = listActions(ISSUE, gh(), old, 'oskr814');
+    const withPr = listActions({ ...ISSUE, pr: 849 }, gh(), { ...old, pr: discussion(849) }, 'oskr814');
+
+    // Assert
+    expect(inTracker.map((a) => a.id)).toContain('comment');
+    expect(inTracker.find((a) => a.id === 'discard-work')?.text).toBeDefined();
+    expect(outside.map((a) => a.id)).not.toContain('comment');
+    expect(outside.find((a) => a.id === 'discard-work')).toMatchObject({ noComment: true });
+    expect(outside.find((a) => a.id === 'discard-work')).not.toHaveProperty('text');
+    expect(withPr.map((a) => a.id)).toContain('comment');
+  });
+
+  it('offers neither delegating nor closing it, also from an old read of the repo', () => {
+    // Act
+    const ids = listActions(NEW_REF, unmanaged(), { fetchedAt: '', issue: discussion(901, { readOnly: true }) }, 'oskr814').map((a) => a.id);
+
+    // Assert
+    expect(ids).not.toContain('assign');
+    expect(ids).not.toContain('close-issue');
+  });
+
+  it("keeps a portal request's reason off the issue", async () => {
+    // Arrange
+    const actions = askReasonForRequest(listActions(ISSUE, gh(), old, 'oskr814'));
+    post.mockClear();
+
+    // Act
+    await runListed(ENTRY, ISSUE, actions, SESSION, { id: 'discard-work', text: 'Ya no hace falta' }, { post });
+
+    // Assert
+    expect(post).not.toHaveBeenCalled();
+  });
+
+  it('refuses a comment on it, saying why', async () => {
+    // Act
+    const commenting = runComment(ENTRY, old, SESSION, 'issue', 'Va con IVA', post);
+
+    // Assert
+    await expect(commenting).rejects.toThrow('solo se puede leer');
   });
 });
