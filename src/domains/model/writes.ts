@@ -37,12 +37,12 @@ import {
 } from './writes-steps.js';
 import { changeIdOf, closeChange, closedBy, createChange, createTask, lookupWork, refreshChange, taskAt, userOf, workOfChange } from './writes-rows.js';
 import {
-  appendSpecLinks,
   type SpecToPlace,
   enqueueDelegatedAssign,
   enqueueLinkChange,
   onTracker,
   openThroughCode,
+  placeSpecLinks,
   registry,
   showsTasks,
   writeSpecMilestone,
@@ -164,8 +164,8 @@ export class ModelWrites {
   // and the task in review. Opening it again for the same branch is the
   // same change.
   async openChange(target: WorkTarget, index: number, input: OpenTaskChange): Promise<{ number: number; url: string }> {
-    const opened = await this.openThroughCode(target, input);
-    await this.slicePr(target, index, { number: opened.number, url: opened.url, branch: input.branch, draft: input.draft });
+    const { author, ...opened } = await this.openThroughCode(target, input);
+    await this.slicePr(target, index, { ...opened, author, title: input.title, branch: input.branch, draft: input.draft });
     await this.linkOpened(target, opened, input.title);
 
     return opened;
@@ -176,8 +176,8 @@ export class ModelWrites {
   // and the work goes on with its tasks. In the model it's the work's
   // change, with no task, as the import keeps a spec PR.
   async openWorkChange(target: WorkTarget, input: Omit<OpenTaskChange, 'closes'>): Promise<{ number: number; url: string }> {
-    const opened = await this.openThroughCode(target, { ...input, closes: false });
-    const pr: SlicePr = { number: opened.number, url: opened.url, branch: input.branch, draft: input.draft };
+    const { author, ...opened } = await this.openThroughCode(target, { ...input, closes: false });
+    const pr: SlicePr = { ...opened, author, title: input.title, branch: input.branch, draft: input.draft };
     await this.on(target, 'pull request del spec', async (trx, work) => {
       const existing = await changeIdOf(trx, this.deps.repo, pr.number);
       if (existing) await refreshChange(trx, this.ctx, existing, pr);
@@ -188,7 +188,7 @@ export class ModelWrites {
     return opened;
   }
 
-  private async openThroughCode(target: WorkTarget, input: OpenTaskChange): Promise<{ number: number; url: string }> {
+  private async openThroughCode(target: WorkTarget, input: OpenTaskChange): Promise<{ number: number; url: string; author: string | null }> {
     const integrations = this.deps.integrations;
     if (!integrations) throw new Error('sin integraciones: no se puede abrir el cambio');
     const work = await this.work(target);
@@ -437,7 +437,7 @@ export class ModelWrites {
     const { work, issues } = await this.issuesOf(target, 'escribir en');
     await markPlanned(this.deps.db, work.id);
 
-    return appendSpecLinks(issues, { connectionId: work.connectionId, kind: 'work', id: work.externalId }, links, place);
+    return placeSpecLinks(this.deps, issues, work, links, place);
   }
 
   private async issuesOf(target: WorkTarget, what: string): Promise<{ work: WorkRef; issues: IssuesIntegration }> {

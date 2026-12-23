@@ -12,6 +12,7 @@ import { KEY_SEQ_MS, markUnit, moveUnit } from './Keys.js';
 import { useItem, type Action, type ItemPage } from './model.js';
 import { Questions } from './Questions.js';
 import { useReview } from './Review.js';
+import { refreshFromSource } from './components/Actions/refresh.js';
 import { Activity, History, RunChip, Transcript } from './Runs.js';
 import { PreviewChip } from './components/Head/PreviewChip.js';
 import { Notices } from './components/Item/Notices.js';
@@ -63,6 +64,8 @@ export function Item({ id }: { id: string }) {
       decide.open('merge');
       return;
     }
+
+    if (action.id === 'refresh') return void refreshFromSource(id).then((said) => shell.toast(said));
 
     setAsked({ item: id, action });
   };

@@ -3,6 +3,7 @@ import { log } from '@platform/logger.js';
 import { isIntegrationError } from '@platform/integrations/contract/errors.js';
 import type { IssuesIntegration } from '@platform/integrations/contract/issues.js';
 import type { ExternalProject, ProjectsRead } from '@platform/integrations/contract/projects.js';
+import { placeWork } from './links.js';
 import { forgetProject, markChecked, projectByRef, projectsToRead, saveProject, worksToCheck, type StoredProject } from './store.js';
 
 // The projects read from their trackers (#954): the ones a tick reads
@@ -52,17 +53,35 @@ export async function searchProjects(
   return Promise.all(found.map((p) => saveProject(db, { workspaceId: where.workspaceId, repo: where.repo }, p)));
 }
 
+// The project its tracker says a work is in, kept with it (#1293): known, or
+// read and kept in `repo`. Returns whether it's a new one.
+export async function readProjectOf(
+  db: Db,
+  reader: ProjectsRead,
+  repo: string,
+  work: { workId: string; connectionId: string; externalId: string },
+): Promise<boolean> {
+  const ref = await reader.of({ connectionId: work.connectionId, kind: 'work', id: work.externalId });
+  const known = ref ? await projectByRef(db, ref.connectionId, ref.id) : null;
+  if (!ref || known) {
+    await placeWork(db, work.workId, known?.id ?? null);
+    return false;
+  }
+
+  const { workspace_id: workspaceId } = await db.selectFrom('works').select('workspace_id').where('id', '=', work.workId).executeTakeFirstOrThrow();
+  const project = await saveProject(db, { workspaceId, repo }, await reader.get(ref));
+  await placeWork(db, work.workId, project.id);
+
+  return true;
+}
+
 // The project of each work of `repo` that goes on and wasn't asked about
 // in the last day: known, or read and kept in `repo`.
 export async function discoverProjects(db: Db, resolve: ResolveIssues, repo: string): Promise<number> {
   let found = 0;
   for (const work of await worksToCheck(db, repo, CHECKS_PER_TICK)) {
     const reader = await readerOf(resolve, work.connectionId);
-    const ref = reader ? await reader.of({ connectionId: work.connectionId, kind: 'work', id: work.externalId }) : null;
-    if (ref && reader && !(await projectByRef(db, ref.connectionId, ref.id))) {
-      await saveProject(db, { workspaceId: work.workspaceId, repo }, await reader.get(ref));
-      found += 1;
-    }
+    if (reader && (await readProjectOf(db, reader, repo, work))) found += 1;
     await markChecked(db, work.workId);
   }
 

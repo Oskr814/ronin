@@ -3,7 +3,7 @@ import { readPrStatus } from '@domains/model/repo-code.js';
 import { connectionRegistry } from '@platform/integrations/registry/registry.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
 import { log } from '@platform/logger.js';
-import { linkedPrEnded, linkedPrMoved, openLinkedPrs } from '@domains/model/linked-changes.js';
+import { linkedPrEnded, linkedPrMoved, linkedPrShown, openLinkedPrs } from '@domains/model/linked-changes.js';
 import { publishQuietly } from '@platform/events/bus.js';
 import { dispatchOutbox } from '@domains/model/outbox/outbox.js';
 
@@ -24,6 +24,7 @@ export async function followLinkedPrs(): Promise<void> {
       return null;
     });
     if (!pr) continue;
+    await linkedPrShown(db, linked.changeId, pr);
 
     if (pr.state === 'OPEN') {
       if (pr.headRefOid && pr.headRefOid !== linked.headSha && (await linkedPrMoved(db, linked.changeId, pr.headRefOid))) {

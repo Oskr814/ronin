@@ -65,7 +65,7 @@ ronin también revisa el pull request de `beto`, «Guardar el carrito entre visi
 - **Un Claude o un Codex de verdad:** lo que ronin le pide a su agente lo contesta el guion. A lo que no está en el guion, contesta que no tiene guion.
 - **Abrirla como preview de ronin:** va en un paso posterior. Por ahora se levanta con `pnpm demo up`.
 
-Sin webhooks, ronin se entera de lo que cambia en el simulador (un merge, una aprobación) con la sonda de cada repositorio, que pasa cada 1 a 10 minutos: eso es lo que tarda en verse en el tablero.
+Sin webhooks, ronin se entera de lo que cambia en el simulador (un merge, una aprobación) con las consultas periódicas: con el tablero abierto, tarda hasta 30 segundos en verse.
 
 Los correos no salen: quedan en un buzón dentro del contenedor, un archivo JSON por correo:
 

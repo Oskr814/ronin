@@ -1,3 +1,4 @@
+import { countCall } from '../calls.js';
 import { timedTracker } from '@platform/timing.js';
 import { IntegrationError } from '../contract/errors.js';
 
@@ -28,6 +29,7 @@ export function fetchTransport(key: string, endpoint = LINEAR_ENDPOINT): LinearT
   return async (operationName, query, variables) => {
     // Counted in the tick's and the request's measurement (#1049).
     return timedTracker('linear', operationName, async () => {
+      countCall('linear');
       const res = await fetch(endpoint, {
         method: 'POST',
         headers: { Authorization: key, 'Content-Type': 'application/json' },

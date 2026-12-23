@@ -272,7 +272,9 @@ describe.skipIf(!TEST_DATABASE_URL)('the own model', () => {
     const stagedReview = await import('./migrations/0103_staged_review.js');
     const stagedPresentation = await import('./migrations/0104_staged_presentation.js');
     const modelLevels = await import('./migrations/0106_model_levels.js');
+    const modelProjects = await import('./migrations/0112_model_projects.js');
 
+    await changingSchema(() => modelProjects.down(db as never));
     await changingSchema(() => modelLevels.down(db as never));
     await changingSchema(() => stagedPresentation.down(db as never));
     await changingSchema(() => stagedReview.down(db as never));
@@ -303,8 +305,9 @@ describe.skipIf(!TEST_DATABASE_URL)('the own model', () => {
     await changingSchema(() => stagedReview.up(db as never));
     await changingSchema(() => stagedPresentation.up(db as never));
     await changingSchema(() => modelLevels.up(db as never));
+    await changingSchema(() => modelProjects.up(db as never));
 
     expect(await db.selectFrom('works').select('id').execute()).toEqual([]);
-    // Twenty-six schema changes: with the whole suite at once, more than the default 5 s.
+    // Twenty-eight schema changes: with the whole suite at once, more than the default 5 s.
   }, 30_000);
 });

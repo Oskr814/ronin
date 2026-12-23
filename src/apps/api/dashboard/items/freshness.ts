@@ -1,8 +1,9 @@
 import { expireExploration } from '@domains/explorations/review.js';
-import { expireDetails } from './detail.js';
+import { distrustDetails, expireDetails, expireWorkDetails } from './detail.js';
 import { expireFiles, expireReviewsOf } from './files.js';
 import { expireCommits } from './commits.js';
-import { expireGithub, forgetGithub, mergedOnGithub } from './github.js';
+import { distrustGithub, expireGithub, forgetGithub, mergedOnGithub } from './github.js';
+import { forgetOpen } from './tracker.js';
 import { forgetReadiness } from './service/snapshot.js';
 import type { LiveEvent } from '@platform/events/bus.js';
 import { onChange } from '@platform/events/changes.js';
@@ -92,14 +93,21 @@ export function expireItem(repo: string, numbers: number[], { files = true } = {
 // - `command` that ended (done or failed): what the run left on its issue
 //   or PR (a push that solved the conflicts, a comment). In both modes:
 //   the runner is another process in a team's.
-// - `github`: what the probe of a repo saw change, without webhooks
-//   (personal mode, #503): as a webhook, with the numbers it could tell.
+// - `github`: what the periodic queries saw change in a repo (jobs/watch/,
+//   #1293): as a webhook, with the numbers they could tell.
 //   `merged`: ronin just merged them.
+// - `tracker`: the issues that changed in Linear or JIRA, by their id here.
 // - `pr-changes`: the companion's changes, a push when they're sent.
 //
 // The page reads again on the same event (shell/state.ts, listenLive); the
 // request waits for the read this starts.
 export function applyLiveEvent(event: LiveEvent): void {
+  // The events were cut for a while: what changed meanwhile nobody said.
+  if (event.type === 'reconnected') {
+    distrustGithub();
+    distrustDetails();
+    return;
+  }
   const repo = event.repo;
   if (!repo) return;
   // The changes asked of a PR's companion moved (#1028): one sent pushed,
@@ -108,6 +116,13 @@ export function applyLiveEvent(event: LiveEvent): void {
   if (event.type === 'pr-changes' && typeof event.number === 'number') {
     expireFiles(repo, event.number, { wait: true });
     expireCommits(repo, event.number);
+    return;
+  }
+  // What changed in Linear or JIRA (#1293): the pages of those issues, and
+  // the ones nobody delegated yet.
+  if (event.type === 'tracker') {
+    for (const item of Array.isArray(event.items) ? event.items : []) if (typeof item === 'string') expireWorkDetails(item);
+    forgetOpen();
     return;
   }
   const ended = event.type === 'command' && (event.status === 'done' || event.status === 'failed');

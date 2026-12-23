@@ -56,7 +56,7 @@ export function showChat(wide: boolean) {
   save();
   changed();
   // To write at once.
-  window.setTimeout(() => document.getElementById('chat-text')?.focus(), 0);
+  focusText();
 }
 
 export function hideChat(wide: boolean) {
@@ -77,7 +77,7 @@ export function setWideShown(wide: boolean) {
 // Shown, or the box focused if it already was.
 export function revealChat() {
   if (!chatShown(wideShown)) showChat(wideShown);
-  else window.setTimeout(() => document.getElementById('chat-text')?.focus(), 0);
+  else focusText();
 }
 
 export function toggleChat(wide: boolean) {
@@ -116,4 +116,10 @@ export function chatStarted(conversation: string) {
 
   S.chat.conversation = conversation;
   changed();
+}
+
+// Once it's drawn. On the page it was asked from: a test's may be gone by then.
+function focusText(): void {
+  const page = document;
+  window.setTimeout(() => page.getElementById('chat-text')?.focus(), 0);
 }
