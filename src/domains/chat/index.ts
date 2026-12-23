@@ -36,6 +36,7 @@ export { sweepParts } from './summary.js';
 export { currentPart, isClosed, partName, partOf, partSays, threadOf } from './parts.js';
 export type { PartState, SpecPart, SpecThread } from './parts.js';
 export { stopAnswer, sweepChats, tellConnection, wake } from './lifecycle.js';
+export { handoverTokens, keepsSession, switchLine } from './switch.js';
 export {
   addMessage,
   chooseSession,

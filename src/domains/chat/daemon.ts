@@ -13,7 +13,7 @@ import { eventHub, stopEventHub } from '@platform/events/bus.js';
 import { log } from '@platform/logger.js';
 import { activeRepo, withActiveRepo } from '@platform/agents/repo-context.js';
 import { entryWithConnection } from '@platform/agents/agent-entry.js';
-import { repoAgent } from '@platform/agents/repo-agent.js';
+import { repoAccount, repoAgent } from '@platform/agents/repo-agent.js';
 import { PLUGIN_DIR } from '@platform/agents/agent-task.js';
 import { TurnAgent } from '@platform/agents/conversation/agent.js';
 import { handFiles, ownFiles } from '@platform/agents/conversation/hand-files.js';
@@ -39,6 +39,8 @@ import { homeDirFor } from './paths.js';
 import { claimPid, claimStart, getConversation, getSession, hasQueued, updateSession } from './store.js';
 import { blockedText, introOf } from './turn.js';
 import { blockOf } from './blocked.js';
+import { keepsSession } from './switch.js';
+import { agentModelsOf } from '@platform/agents/agent-models.js';
 import type { ChatControl, ChatDaemonRequest, Conversation } from './types.js';
 
 const request = workerRequest<ChatDaemonRequest>();
@@ -160,6 +162,14 @@ async function serveWith(db: Db, conversation: Conversation, chosen: string | nu
   }
 }
 
+// Who serves the model the chat runs with: the one chosen, or its level's.
+async function chatProvider(kind: string, chosen: string | null): Promise<string | null> {
+  const model = chosen ?? agentModelFor('chat');
+  const listed = (await agentModelsOf(kind, repoAccount().account))?.models ?? [];
+
+  return listed.find((m) => m.value === model)?.provider ?? null;
+}
+
 async function converse(
   db: Db,
   conversation: Conversation,
@@ -176,9 +186,10 @@ async function converse(
   // branch reads another one, and whether `--resume` goes on with a session
   // made in another folder is still to be checked (#1079): until then it
   // starts a new context with what was said, which always works.
+  // Another connection goes on with it when the same CLI runs it with a model of Anthropic's (#1302).
   const kept =
     session.agentSession !== null &&
-    session.agent === place.agent &&
+    (session.agent === place.agent || keepsSession(session.agent, { kind, provider: await chatProvider(kind, session.model) })) &&
     session.checkout === place.checkout &&
     (await sessionKept(session.agentSession, agentDirOf(home)));
 

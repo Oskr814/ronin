@@ -8,6 +8,11 @@ import { agentAccountOf } from '@platform/config/repos-store.js';
 import { quotaFor } from '@platform/quotas/quotas.js';
 import { getSession } from '@domains/chat/store.js';
 import type { Conversation } from '@domains/chat/types.js';
+import { keepsSession } from '@domains/chat/switch.js';
+import { agentModelsOf } from '@platform/agents/agent-models.js';
+import { repoAccount } from '@platform/agents/repo-agent.js';
+import { withActiveRepo } from '@platform/agents/repo-context.js';
+import { agentModelFor } from '@platform/config/config.js';
 import type { ChatOptions } from './types.js';
 
 // The agent connections a conversation can run with (#1302): the ones of
@@ -61,6 +66,7 @@ export async function agentsOf(db: Db, entry: RepoEntry | null): Promise<ChatAge
         how: r.kind === 'gateway' ? 'gateway' : r.integration === 'codex' ? 'account' : 'subscription',
         default: Boolean(r.default),
         why,
+        keeps: true,
       } satisfies ChatAgent;
     }),
   );
@@ -83,4 +89,23 @@ export async function chosenConnection(db: Db, entry: RepoEntry, id: string): Pr
   if (!agent) throw new DomainError('Esa conexión no está en el workspace.');
 
   return { id: agent.default ? null : agent.id, agent };
+}
+
+// Whether moving the session to each one goes on with it (keepsSession):
+// at the model the chat runs with there. Without a session of its agent
+// yet, nothing is lost.
+export async function withKeeps(db: Db, entry: RepoEntry | null, agents: ChatAgent[], conversation: Conversation | null, login: string): Promise<ChatAgent[]> {
+  const session = conversation ? await getSession(db, conversation.id, login) : null;
+  if (!entry || !session?.agentSession) return agents;
+
+  return Promise.all(
+    agents.map(async (a) => {
+      const there = await entryWithConnection(db, entry, a.id);
+      const model = await withActiveRepo(there, async () => agentModelFor('chat'));
+      const listed = (await agentModelsOf(a.agent, repoAccount(there).account))?.models ?? [];
+      const provider = listed.find((m) => m.value === model)?.provider ?? null;
+
+      return { ...a, keeps: keepsSession(session.agent, { kind: a.agent, provider }) };
+    }),
+  );
 }
