@@ -253,7 +253,7 @@ async function personFindings(task: {
         'pr.comment',
         ...(threads.length > 0 ? ['pr.resolve-thread' as const] : []),
         ...(task.allowUpdateBody ? ['pr.update-body' as const] : []),
-        ...(task.newIssues ? ['issue.create' as const] : []),
+        ...(task.newIssues ? ['issue.create' as const, 'issue.search' as const] : []),
         'git.push',
         'services.up',
         'services.run',

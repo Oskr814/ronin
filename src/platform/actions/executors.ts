@@ -7,6 +7,7 @@ import { signedAs } from '@platform/integrations/contract/signature.js';
 import { host } from '../host/host.js';
 import { activeCode, activeIssues, commentAsRonin, commentOnIssueAsRonin, replyAsRonin, threadOfComment } from './ronin-writes.js';
 import { asAgent, type AgentUser } from '../agents/agent-user.js';
+import { findIssues } from '@platform/integrations/registry/find-issues.js';
 import { activeRepo } from '../agents/repo-context.js';
 import type { TechnicalProposal } from '../agents/scope.js';
 import { queueLinearAssignment } from '../linear/linear-assign.js';
@@ -409,6 +410,8 @@ export async function executeAction(
       }
       return { number: issue.number, url: issue.url };
     }
+    case 'issue.search':
+      return { ...(await findIssues(activeRepo().productRepo, action.input.query)) };
     case 'git.push': {
       const sha = await takeHead(scope, checkout);
       // With the name the repository's rules asked for, if the agent gave it one (#991).

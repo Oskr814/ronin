@@ -103,6 +103,7 @@ describe("the chat's actions", () => {
       'read.checks',
       'read.findings',
       'read.file',
+      'read.issues',
       'read.repos',
       'read.files',
     ]);
