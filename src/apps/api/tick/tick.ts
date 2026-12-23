@@ -3,6 +3,7 @@ import { processLinearAssignments } from '@platform/linear/linear-assign.js';
 import type { TrackingIssue } from '@domains/model/types.js';
 import type { PullRequestStatus } from '@domains/model/types.js';
 import { openRoninPrs } from '@domains/model/repo-code.js';
+import { openChangeNumbers } from '@domains/model/open-changes.js';
 import { resetTickMetrics, getTickAgentMetrics } from '@platform/agents/metrics.js';
 import { runJobs } from '@platform/workers/concurrency.js';
 import { byPriority } from '@platform/workers/priority.js';
@@ -116,6 +117,31 @@ async function integrationsReady(): Promise<boolean> {
 // of spec PRs, explorations, and the entries in Novedades of the deploys.
 const PERSONAL_OFF: ReadonlySet<Flow> = new Set<Flow>(['review', 'exploration', 'updates']);
 
+// ronin's open pull requests as the sweeps read them, with the numbers the
+// model had open then.
+interface SweptPrs {
+  numbers: string;
+  prs: PullRequestStatus[];
+}
+
+// The numbers the model has open, to compare; null if they can't be read.
+async function openNumbers(): Promise<string | null> {
+  try {
+    return (await openChangeNumbers(activeRepo().productRepo)).sort((a, b) => a - b).join(',');
+  } catch {
+    return null;
+  }
+}
+
+// The sweeps read them seconds before the discovery: the same read, unless
+// the model has others open since (one just published) or auto-merge merged
+// one (`swept` is null then).
+async function openPrsAgain(swept: SweptPrs | null): Promise<PullRequestStatus[]> {
+  if (swept && (await openNumbers()) === swept.numbers) return swept.prs;
+
+  return openRoninPrs();
+}
+
 async function tickRepo(scope: Scope | undefined, measurement: Measurement): Promise<void> {
   const start = Date.now();
   const steps: Record<string, number> = {};
@@ -155,14 +181,18 @@ async function tickRepo(scope: Scope | undefined, measurement: Measurement): Pro
   // What closed PRs leave behind: issues a merge finished, previews, and
   // the worktrees of slices no longer open — sweepOrphanedWorktrees skips
   // the issues another process holds right now (see its own comment).
+  // The sweeps' read, for the discovery to use again (openPrsAgain).
+  let swept: SweptPrs | null = null;
   await repoStep(
     scope,
     'sweeps',
     async () => {
+      const numbers = await openNumbers();
       const open = await openRoninPrs().catch((error) => {
         log.error('no se pudieron leer los pull requests abiertos de ronin', error);
         return null;
       });
+      if (open && numbers !== null) swept = { numbers, prs: open };
       // A merge's run: its work done right then (finishMergedWorks).
       const merged = scope ? numbersOf(scope.resources, 'pr') : [];
       if (open && merged.length > 0)
@@ -211,10 +241,19 @@ async function tickRepo(scope: Scope | undefined, measurement: Measurement): Pro
   await repoStep(
     scope,
     'auto-merge',
-    () =>
-      personal
-        ? sweepOwnApproved().catch((error) => log.error('aprobado en ronin: no se pudieron revisar los pull requests aprobados', error))
-        : sweepAutoMerge().catch((error) => log.error('auto-merge: no se pudieron revisar los pull requests con auto-merge', error)),
+    async () => {
+      // One that failed may have merged something before.
+      const merged = await (personal ? sweepOwnApproved() : sweepAutoMerge()).catch((error) => {
+        log.error(
+          personal
+            ? 'aprobado en ronin: no se pudieron revisar los pull requests aprobados'
+            : 'auto-merge: no se pudieron revisar los pull requests con auto-merge',
+          error,
+        );
+        return true;
+      });
+      if (merged) swept = null;
+    },
     steps,
   );
   // The releases published from the dashboard (#158): how their workflow ended.
@@ -262,7 +301,7 @@ async function tickRepo(scope: Scope | undefined, measurement: Measurement): Pro
       // attributable to any one of them), so it gets the same treatment as
       // AgentQuotaError: log and retry next run, never escalate.
       try {
-        allPrs = await part('openPrs', () => openRoninPrs());
+        allPrs = await part('openPrs', () => openPrsAgain(swept));
       } catch (error) {
         log.info(`no se pudieron leer los pull requests abiertos de ronin, reintentando en la próxima corrida: ${(error as Error).message}`);
       }

@@ -75,6 +75,8 @@ const setReviewStatus = vi.fn();
 // The repo's pull requests and issues through its integrations (#970,
 // repo-code.ts and repo-issues.ts, tested with the fake on their own).
 const openRoninPrs = vi.fn(async (): Promise<unknown[]> => []);
+const openChangeNumbers = vi.fn(async (): Promise<number[]> => []);
+vi.mock('@domains/model/open-changes.js', () => ({ openChangeNumbers: () => openChangeNumbers() }));
 const readPrStatus = vi.fn();
 const retargetDependents = vi.fn();
 const setPrBody = vi.fn();
@@ -159,7 +161,7 @@ vi.mock('@domains/review/present/store.js', async (importOriginal) => ({
 }));
 // The review's statuses go through the code integration (#970, domains/review/code.ts).
 vi.mock('@domains/review/code.js', () => ({ setReviewStatus: (...args: unknown[]) => setReviewStatus(...args) }));
-const sweepAutoMerge = vi.fn(async () => {});
+const sweepAutoMerge = vi.fn(async () => false);
 vi.mock('@domains/develop/auto-merge.js', async (importOriginal) => ({ ...(await importOriginal<object>()), sweepAutoMerge: () => sweepAutoMerge() }));
 // Done for every head unless a test says otherwise (#194).
 const internalReviewDue = vi.fn(async () => false);
@@ -1203,6 +1205,44 @@ describe('the issues in progress, from the model', () => {
 
     expect(planned.direct).toBe(false);
     expect(agentTaskFor(planned, 0, 'API').type).toBe('implement-slice');
+  });
+});
+
+describe("the sweeps' read of ronin's pull requests, in the discovery", () => {
+  const flows = ['sweeps', 'auto-merge', 'issues'] as const;
+  const run = () => runScoped({ flows: [...flows], resources: ['issue-228'] });
+
+  beforeEach(() => {
+    activeRepo.mockReturnValue({ productRepo: 'acme/product' });
+    findPrsNeedingReview.mockResolvedValue({ reviewCandidates: [], trustedFixCandidates: [] });
+    openRoninPrs.mockReset().mockResolvedValue([]);
+    openChangeNumbers.mockReset().mockResolvedValue([229]);
+    sweepAutoMerge.mockReset().mockResolvedValue(false);
+  });
+
+  it('is used again when nothing changed in between', async () => {
+    await run();
+
+    expect(openRoninPrs).toHaveBeenCalledTimes(1);
+  });
+
+  it('is read again when the model has another one open since', async () => {
+    openChangeNumbers.mockResolvedValueOnce([229]).mockResolvedValue([229, 230]);
+
+    await run();
+
+    expect(openRoninPrs).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ['merged one', async () => true],
+    ['failed halfway', async () => Promise.reject(new Error('GitHub'))],
+  ])('is read again when auto-merge %s', async (_what, sweep) => {
+    sweepAutoMerge.mockImplementation(sweep);
+
+    await run();
+
+    expect(openRoninPrs).toHaveBeenCalledTimes(2);
   });
 });
 
