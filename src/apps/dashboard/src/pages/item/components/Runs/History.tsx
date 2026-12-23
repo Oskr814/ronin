@@ -5,7 +5,7 @@ import { DAY_MS, dayMonth, hhmm } from '@apps/dashboard/src/lib/format.js';
 import { duration, RunDot, Skeleton, typeName } from '@apps/dashboard/src/lib/runs.js';
 import { commandsKey, itemCommands } from '@apps/dashboard/src/shell/state.js';
 import type { ItemCommand } from '@apps/dashboard/src/api.js';
-import { type Entry, entryRun, runEntries, runsOf, runNames } from '@apps/dashboard/src/pages/item/model.js';
+import { type Action, type Entry, entryRun, runEntries, runsOf, runNames } from '@apps/dashboard/src/pages/item/model.js';
 import { CommandRow } from '@apps/dashboard/src/pages/item/Commands.js';
 import { totalsOf } from './model.js';
 import { RunSummary } from './RunSummary.js';
@@ -24,7 +24,7 @@ function dayOf(iso: string): string {
 // answered, or on a row of its own if it has none (#518). `tab`: as the
 // item's Corridas tab, under the last run's detail; without it, a view of
 // its own, for what has no such tab (shell/state/reading.ts, showRuns).
-export function History({ v, tab = false }: { v: ItemView; tab?: boolean }) {
+export function History({ v, tab = false, cancel, pick }: { v: ItemView; tab?: boolean; cancel?: Action; pick?: (action: Action) => void }) {
   const { item } = v;
   const runs = runsOf(v);
   const { data } = useQuery({ queryKey: commandsKey(item.id), queryFn: async () => itemCommands(item.id), enabled: false });
@@ -98,7 +98,7 @@ export function History({ v, tab = false }: { v: ItemView; tab?: boolean }) {
         </div>
       )}
       <div className="hist">
-        {tab ? <RunSummary v={v} /> : totals && <p className="htot">{totals}</p>}
+        {tab ? <RunSummary v={v} cancel={cancel} pick={pick} /> : totals && <p className="htot">{totals}</p>}
         {days.map(([day, list]) => (
           <section key={day}>
             <h3>{day}</h3>

@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import { stopOnAbort } from '../stop-child.js';
 import { log } from '@platform/logger.js';
 import {
   limitResetOf,
@@ -263,6 +264,8 @@ export interface ClaudeProcess {
   // Told the pid of `claude` as soon as it starts: the actions server
   // answers only it and its descendants (actions/peer.ts).
   onSpawn?: (pid: number) => void;
+  // Aborted when the run is cancelled (#1192).
+  signal?: AbortSignal;
   // Every step and the totals, as they stream (run-record.ts).
   sink?: RunSink;
 }
@@ -319,6 +322,7 @@ export function spawnClaude(run: ClaudeProcess): Promise<ClaudeOutcome> {
       timedOut = true;
       child.kill('SIGTERM');
     }, run.timeoutMs);
+    const letGo = stopOnAbort(child, run.signal);
 
     const handleStdoutLine = (line: string) => {
       let event: any;
@@ -376,13 +380,16 @@ export function spawnClaude(run: ClaudeProcess): Promise<ClaudeOutcome> {
 
     child.on('error', (error) => {
       clearTimeout(timer);
+      letGo();
       reject(error);
     });
     const close = async (code: number | null) => {
       clearTimeout(timer);
+      letGo();
       await Promise.all(writes);
       const output = finalResult;
-      if (code === 0) resolve({ kind: 'succeeded', output });
+      if (run.signal?.aborted) resolve({ kind: 'failed', output, message: `${command} was cancelled` });
+      else if (code === 0) resolve({ kind: 'succeeded', output });
       else if (timedOut) resolve({ kind: 'timed_out', output, message: `${command} timed out after ${run.timeoutMs}ms` });
       else if (usageLimitHit) {
         const reset = await recordUsageLimitHit(claudeConfigDir, limitHint).catch(() => limitResetOf(null, limitHint));

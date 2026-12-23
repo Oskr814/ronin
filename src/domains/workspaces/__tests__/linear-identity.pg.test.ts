@@ -6,19 +6,21 @@ import { seedTeam } from '@domains/access/testing.js';
 import { saveProfile } from '@domains/access/profile.js';
 import { linearTeams } from '../settings.js';
 
+vi.mock('@platform/integrations/registry/registry.js', async (original) => ({
+  ...(await original<object>()),
+  connectionRegistry: () => ({ resolve: async () => ({ planning: async () => ({ projects: [], cycles: [], people: [{ id: 'u1', name: 'Ana' }] }) }) }),
+}));
+
 // Who someone is in Linear, by workspace (#713): the team the workspace
-// chose, read with its connection's key. Invented people.
+// chose, read by its connection. Invented people.
 describe.skipIf(!TEST_DATABASE_URL)('who someone is in Linear, by workspace', () => {
   let db: Db;
   let drop: () => Promise<void>;
-  let env = '';
   const ENTRIES = [{ productRepo: 'contoso/web', productRepoPath: '/x' }];
 
   beforeAll(async () => ({ db, drop } = await testDb()));
   afterAll(async () => {
     setDb(null);
-    delete process.env[env];
-    vi.unstubAllGlobals();
     await drop();
   });
   beforeEach(async () => {
@@ -26,7 +28,7 @@ describe.skipIf(!TEST_DATABASE_URL)('who someone is in Linear, by workspace', ()
     for (const table of ['team_members', 'users', 'projects', 'workspaces', 'connections'] as const) await db.deleteFrom(table).execute();
     const { id: connection } = await db
       .insertInto('connections')
-      .values({ integration: 'linear', name: 'Linear', roles: ['issues'], credential_kind: 'api_key', config: '{}' })
+      .values({ integration: 'linear', name: 'Linear', roles: ['issues'], credential_kind: 'api_key', config: '{"org":"contoso-org"}' })
       .returning('id')
       .executeTakeFirstOrThrow();
     const scope = { linear: { connectionId: connection, teamId: 't1', teamKey: 'SAN', teamName: 'Sandbox' } };
@@ -36,25 +38,6 @@ describe.skipIf(!TEST_DATABASE_URL)('who someone is in Linear, by workspace', ()
       .returning('id')
       .executeTakeFirstOrThrow();
     await db.insertInto('projects').values({ workspace_id: workspace, repo: 'contoso/web', config: '{}' }).execute();
-    env = `LINEAR_API_KEY_CONNECTION_${connection}`;
-    process.env[env] = 'lin_de_contoso';
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async (_url: string, init: RequestInit) => {
-        const body = JSON.parse(String(init.body)) as { variables: { id?: string } };
-        const team = {
-          key: 'SAN',
-          organization: { urlKey: 'contoso-org' },
-          members: {
-            nodes: [
-              { id: 'u1', name: 'Ana', active: true },
-              { id: 'u2', name: 'Beto', active: false },
-            ],
-          },
-        };
-        return new Response(JSON.stringify({ data: body.variables.id === 't1' ? { team } : {} }), { status: 200 });
-      }),
-    );
   });
 
   it("lists the workspace's team, and a choice there replaces the one made repo by repo", async () => {

@@ -15,6 +15,7 @@ export const RUN_STATE: Record<string, [string, string, string]> = {
   timeout: ['crit', 'crit', 'se pasó del tiempo'],
   usage_limit: ['warn', 'warn', 'sin cuota del agente'],
   cut: ['crit', 'crit', 'se cortó'],
+  cancelled: ['warn', 'warn', 'cancelada'],
   blocked: ['crit', 'crit', 'bloqueado'],
   waiting: ['warn', 'warn', 'esperando a alguien'],
   open: ['pending', 'idle', 'abierto'],
@@ -233,6 +234,12 @@ export function Ending({ summary }: { summary: { state: string; durationMs?: num
       return (
         <div className="end warn">
           <b>Se quedó sin cuota del agente.</b> Se retoma cuando vuelva la cuota, sin gastar un intento.
+        </div>
+      );
+    case 'cancelled':
+      return (
+        <div className="end warn">
+          <b>Cancelada.</b> {summary.error ?? ''}
         </div>
       );
     case 'cut':

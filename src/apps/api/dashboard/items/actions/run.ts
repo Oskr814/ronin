@@ -13,7 +13,7 @@ import { stopSpecOf } from '@apps/api/dashboard/spec/stop.js';
 import { askRonin } from './ask.js';
 import { checkBase } from './branches.js';
 import { checkRun, type AskedRun } from './run-choice.js';
-import { closeWork, delegateIssue, pauseWork, unblockIssue } from './model.js';
+import { cancelRuns, closeWork, delegateIssue, pauseWork, unblockIssue } from './model.js';
 import { ActionError, actionComment, MAX_TEXT } from './view.js';
 
 // The PR's failed checks run again as the person, by the code contract
@@ -115,6 +115,16 @@ export async function runAction(
       log.error(`tablero: no se pudo despertar ${name}`, error),
     );
     log.info(`tablero: ${session.login} ${pause ? 'pausó' : 'reanudó'} ${name} en ${entry.productRepo}`);
+    return {};
+  }
+  // What runs now, cut, and the work paused (#1192): the list only offers it while something runs.
+  if (action.id === 'cancel-run') {
+    const target = action.target ?? (ref.kind === 'work' ? ref.tracker : undefined);
+    if (target === undefined || !action.runs?.length) throw new ActionError('Esa acción no está disponible para este ítem ahora.');
+    const { runs } = action;
+    const name = ref.kind === 'work' ? ref.key : `#${String(target)}`;
+    await withActiveRepo(entry, () => cancelRuns(target, runs, session.login, name, text ? { reason: text } : {}));
+    log.info(`tablero: ${session.login} canceló ${runs.join(', ')} de ${name} en ${entry.productRepo}`);
     return {};
   }
   if (action.direct && action.target !== undefined) {

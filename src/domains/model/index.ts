@@ -46,6 +46,7 @@ export {
   toStackedPrs,
   workBranchOf,
 } from './stack.js';
+export { openRunIssue } from './run-issue.js';
 export { stuckWritesOf, unblockStuckWrites } from './stuck-writes.js';
 export { followImported } from './imports/follow.js';
 export { planImport } from './imports/plan.js';

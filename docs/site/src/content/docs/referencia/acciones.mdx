@@ -22,6 +22,7 @@ El botón **Acciones** de la ficha (`M`) muestra lo que se le puede pedir a roni
 | **Reemplazar el pull request** | Cierra el anterior, con un comentario que apunta al nuevo | Un issue de JIRA con un pull request abierto que vinculó una persona. Se elige cuál, si hay varios, y por cuál. Ver [Reemplazar o desvincular](#reemplazar-o-desvincular). |
 | **Desvincular un pull request** | No hay | Un issue de JIRA con un pull request que vinculó una persona. Se elige cuál, si hay varios. |
 | **Pausar** | No hay | Un issue de ronin que ya empezó, de cualquier tracker, en cualquier pestaña. Va antes de *Marcar como hecho*. Lleva un motivo opcional. Ver [Pausar un trabajo](#pausar-un-trabajo). |
+| **Cancelar la corrida** | No hay | Un issue de ronin con una corrida de su trabajo en curso, en cualquier pestaña. Lleva un motivo opcional. Ver [Cancelar una corrida](#cancelar-una-corrida). |
 | **Reanudar** | No hay | Un issue de ronin pausado, en lugar de *Pausar*. Destacada. |
 | **Marcar como hecho** | *Close as completed* | Un issue de ronin que ya empezó. Va al final. Lleva un motivo opcional. Detiene su spec, si hay uno en curso. |
 | **Descartar** | *Close as not planned* | Cualquier issue de ronin. Va al final. Lleva un motivo opcional. Detiene su spec, si hay uno en curso. |
@@ -46,7 +47,7 @@ El menú no repite lo que la ficha ya tiene en otro lugar. **Aprobar**, **Pedir 
 En el chat de un issue o de un pull request, puedes pedirle a ronin lo que los botones de la ficha te dejan hacer, y nada más. ronin no aprueba, no mergea ni cierra nada por su cuenta:
 
 - **Aprobar**, **Pedir cambios**, **Mergear**, **Cerrar**, **Aprobar el spec** y **Delegar a ronin** dejan una tarjeta en la conversación, después de la respuesta de ronin. Dice qué se va a hacer, el texto entero que va a quedar en GitHub a tu nombre y lo que conviene saber (por ejemplo, que cerrar el pull request no cierra su issue). Solo quien lo pidió la confirma, con el mismo botón de la ficha, o la cancela. Lo hace a su nombre, como si usara el botón.
-- **Los demás botones del menú** también dejan una tarjeta, con el mismo botón de la ficha: **Resolver conflictos**, **Activar** o **Desactivar el auto-merge**, **Pedir la review interna**, **Pausar** y **Reanudar**, **Marcar como hecho**, **Descartar**, **Cerrar el issue**, **Investigar (spike)**, **Prototipar**, **Explorar** y **Vincular un pull request**. Si le dices el motivo o en qué fijarse, la tarjeta lo muestra entero, como el texto del diálogo del botón. Para vincular, ronin elige entre los pull requests abiertos que la ficha ofrece vincular, y la tarjeta dice cuál.
+- **Los demás botones del menú** también dejan una tarjeta, con el mismo botón de la ficha: **Resolver conflictos**, **Activar** o **Desactivar el auto-merge**, **Pedir la review interna**, **Cancelar la corrida**, **Pausar** y **Reanudar**, **Marcar como hecho**, **Descartar**, **Cerrar el issue**, **Investigar (spike)**, **Prototipar**, **Explorar** y **Vincular un pull request**. Si le dices el motivo o en qué fijarse, la tarjeta lo muestra entero, como el texto del diálogo del botón. Para vincular, ronin elige entre los pull requests abiertos que la ficha ofrece vincular, y la tarjeta dice cuál.
 - **Mientras el spec sigue,** la caja le escribe al spec, y ahí ronin puede pedir solo **Aprobar el spec**, si el encabezado te lo ofrece. Deja la misma tarjeta, entre los mensajes del spec, después de la respuesta que la pidió ([Darle trabajo a ronin](/ronin/guias/darle-trabajo/)).
 - **Resolver conversación** y **Levantar** o **Bajar la preview** se hacen en el momento, y quedan como un paso de la respuesta. Al levantarla, ronin pasa los datos que pediste preparar, como el texto de **Levantar la preview**. Si la preview no levanta, ronin lo dice en la conversación, sin tarjeta, con el log plegado y **Volver a intentar**, que la pide otra vez como el botón ([Probar con una preview](/ronin/guias/probar-con-preview/)).
 - **Analizar el pull request** («analiza este pull request, sobre todo las fechas»): ronin lo pide en el momento, sin tarjeta, y el compañero del pull request deja hasta ocho hallazgos subrayados en *Archivos*. Al terminar, ronin dice en la conversación cuántos dejó y cuántos tienen que ver con lo que pediste ([Los hallazgos en el chat](/ronin/guias/revisar-un-pr/#los-hallazgos-en-el-chat)). No tiene un botón en la ficha y pide el permiso de acciones.
@@ -85,11 +86,22 @@ Un diálogo te deja escribir lo que lleva la acción. `Ctrl ↵` la pide: el di�
 **Pausar** frena un trabajo de ronin sin cerrarlo: por ejemplo, cuando una persona hace a mano algo del plan y las partes siguientes dependen de eso, o cuando hace falta entender qué pasa antes de que siga. Mientras está pausado:
 
 - ronin no empieza nada nuevo de ese trabajo: ni la siguiente parte, ni el plan, ni la review interna, ni el arreglo de los checks, ni lo que se le pidió desde el tablero sobre sus pull requests. Tampoco cuenta intentos ni sigue la autonomía de sus pull requests.
-- Una corrida que ya estaba en marcha termina; no se corta.
+- Una corrida que ya estaba en marcha termina; no se corta. Para cortarla, [Cancelar la corrida](#cancelar-una-corrida).
 - Sus pull requests abiertos siguen como están: se pueden revisar, comentar y mergear a mano. Mergear uno marca su parte como mergeada, pero la siguiente no empieza. Si con eso quedan mergeadas todas, el trabajo termina.
 - La ficha lo muestra con el chip *pausado* y un aviso bajo la cabecera: quién lo pausó, desde cuándo, el motivo y **Reanudar**. Sus partes pendientes dicen *en pausa*, y la lista lo dice bajo el título.
 
 **Reanudar** lo devuelve a ronin tal como estaba: lo retoma en el siguiente tick. Pausar no es bloquear: un bloqueo lo abre ronin porque le falta algo, y la pausa la pone una persona. Pueden ir juntos: **Destrabar** cierra el bloqueo y el trabajo sigue pausado; **Reanudar** lo devuelve a ronin, pero si sigue bloqueado espera a **Destrabar**.
+
+## Cancelar una corrida
+
+**Cancelar la corrida** corta ahora al agente que trabaja en un issue de ronin: por ejemplo, cuando va por un camino que no es. Está en el menú **Acciones**, en la pestaña *Corridas* y en el pie de la corrida mientras se mira en vivo, y también se puede pedir en el chat. Pide confirmar y lleva un motivo opcional.
+
+- **La corrida se corta en unos segundos,** con todo lo que el agente había lanzado, y queda como *cancelada*, con quién la canceló.
+- **El trabajo queda pausado** hasta que alguien pulse **Reanudar**. Si ya estaba pausado, sigue con la pausa que tenía. Al reanudarlo, ronin vuelve a hacer lo que la corrida dejó a medias, sin contar un intento fallido.
+- **Lo que la corrida ya subió queda** en su rama y en su pull request.
+- **Lo que no subió se pierde.** La corrida dice cuánto era: «Quedó sin subir: 2 commits y 1 archivo con cambios».
+
+Se pueden cancelar las corridas del trabajo de un issue: el plan, las partes, los arreglos y la review interna. Las de una preview, una exploración, un pedido del portal o la review del pull request de otra persona no se pueden cancelar todavía.
 
 ## En modo personal
 
@@ -149,9 +161,7 @@ El botón **+** de cada repositorio, en la barra lateral, crea un issue en GitHu
 - pedirle un spike de una aplicación (o del repositorio, si ronin todavía no conoce las suyas), con una instrucción opcional;
 - pedir su spec: el tablero abre la conversación en el issue, como *Pedir un spec* en Acciones, con la instrucción como por dónde empezar.
 
-Con [Linear](/ronin/operar/linear/) eliges, si quieres, el proyecto y el ciclo: el issue se crea en GitHub y ronin se los pone apenas la sincronización lo lleva a Linear.
-
-Si el workspace del repositorio tiene los issues en otro tracker (por ejemplo, Linear), el issue se crea allí y no en GitHub: lo escribe la cuenta de la integración, con tu nombre al pie de la descripción, y queda en ronin como un trabajo del workspace. Al crearlo, el tablero abre su página (`/<workspace>/issues/ENG-12`). Ofrece *Solo crearlo*, *Delegar a ronin* y *Pedir un spec*, que abre su conversación. No ofrece el spike, que un trabajo de otro tracker no admite. El proyecto y el ciclo elegidos se ponen al crearlo, si son del equipo del tracker. Si el tracker tiene tipos de incidencia y el proyecto ofrece más de uno (JIRA: Tarea, Error, Historia…), el campo **Tipo** elige con cuál se crea; viene marcado el [tipo por defecto](/ronin/operar/ajustes/#integraciones) de la conexión.
+Si el workspace del repositorio tiene los issues en otro tracker (por ejemplo, Linear), el issue se crea allí y no en GitHub: lo escribe la cuenta de la integración, con tu nombre al pie de la descripción, y queda en ronin como un trabajo del workspace. Al crearlo, el tablero abre su página (`/<workspace>/issues/ENG-12`). Ofrece *Solo crearlo*, *Delegar a ronin* y *Pedir un spec*, que abre su conversación. No ofrece el spike, que un trabajo de otro tracker no admite. Con [Linear](/ronin/operar/linear/) eliges, si quieres, el proyecto y el ciclo. Si el tracker tiene tipos de incidencia y el proyecto ofrece más de uno (JIRA: Tarea, Error, Historia…), el campo **Tipo** elige con cuál se crea; viene marcado el [tipo por defecto](/ronin/operar/ajustes/#integraciones) de la conexión.
 
 <Aside type="note">
 Un cambio en un pull request se le pide al compañero, en su taller: desde [Archivos](/ronin/guias/revisar-un-pr/#pedir-cambios-al-compañero) o desde el chat de la preview. Las respuestas a las preguntas de ronin se mandan desde [la ficha](/ronin/guias/decidir-un-pr/#las-preguntas).
@@ -179,7 +189,7 @@ Para excluir un hilo, resuélvelo antes de pedirlo: los hilos resueltos no se li
 
 ### Abrir un issue
 
-Si en un ajuste le pides abrir un issue, ronin lo abre y responde con el enlace. Sirve para lo que surge en la review y queda fuera del pull request.
+Si en un ajuste le pides abrir un issue, ronin lo abre en el tracker del workspace (GitHub Issues, Linear o JIRA) y responde con el enlace. Sirve para lo que surge en la review y queda fuera del pull request.
 
 - **Qué escribe:** el contexto, el problema con enlaces al código y el alcance. Al final, ronin agrega de qué pull request salió.
 - **Antes busca:** si ya hay un issue abierto sobre lo mismo, responde con ese en lugar de abrir otro.

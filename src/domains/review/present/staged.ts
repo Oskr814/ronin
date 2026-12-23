@@ -5,7 +5,7 @@ import { config } from '@platform/config/config.js';
 import { getDb } from '@platform/db/db.js';
 import { host } from '@platform/host/host.js';
 import { log } from '@platform/logger.js';
-import { isQuotaWait } from '@platform/quotas/gate.js';
+import { isRunCut } from '@platform/agents/errors.js';
 import { markStagedPresentation, type StagedChange } from '@domains/model/staged.js';
 import { lineTextIn } from '../findings/anchor.js';
 import { saveFindings } from '../findings/store.js';
@@ -57,7 +57,7 @@ export async function presentStaged(issue: { number: number | null; key: string;
     if (made.dropped.length) log.info(`presentación de ${staged.branch}: dejó fuera ${made.dropped.join('; ')}`);
     await markStagedPresentation(getDb(), staged.taskId, { data: made });
   } catch (error) {
-    if (isQuotaWait(error)) throw error;
+    if (isRunCut(error)) throw error;
 
     log.error(`presentación de ${staged.branch} antes de publicarla`, error);
     await markStagedPresentation(getDb(), staged.taskId, { error: (error as Error).message.split('\n')[0]!.slice(0, 300) });

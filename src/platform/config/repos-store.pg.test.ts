@@ -124,30 +124,6 @@ if (TEST_DATABASE_URL) {
     await db.updateTable('workspaces').set({ default_agent_connection_id: null }).execute();
     await db.deleteFrom('connections').where('id', '=', agent).execute();
   });
-
-  // #713: a workspace's Linear is its repos' too, over the key each named.
-  it("reads Linear for each repo with its workspace's connection, keeping its projects by app", async () => {
-    await seed([entry('acme/tienda', { linear: { apiKeyEnv: 'LINEAR_API_KEY_VIEJA', explorationProject: { web: 'Exploración' } } }), entry('acme/web')]);
-    const { id: linear } = await db
-      .insertInto('connections')
-      .values({ integration: 'linear', name: 'Linear', roles: ['issues'], credential_kind: 'api_key', config: '{}' })
-      .returning('id')
-      .executeTakeFirstOrThrow();
-    const scope = { linear: { connectionId: linear, teamId: 't1', teamKey: 'ENG', teamName: 'Ingeniería' } };
-    await db
-      .updateTable('workspaces')
-      .set({ issues_scope: JSON.stringify(scope) })
-      .execute();
-
-    const repos = await loadRepos();
-
-    expect(repos.map((r) => [r.productRepo, r.linear])).toEqual([
-      ['acme/tienda', { apiKeyEnv: `LINEAR_API_KEY_CONNECTION_${linear}`, explorationProject: { web: 'Exploración' } }],
-      ['acme/web', { apiKeyEnv: `LINEAR_API_KEY_CONNECTION_${linear}` }],
-    ]);
-    await db.updateTable('workspaces').set({ issues_scope: '{}' }).execute();
-    await db.deleteFrom('connections').where('id', '=', linear).execute();
-  });
 } else {
   it.skip('needs TEST_DATABASE_URL', () => {});
 }

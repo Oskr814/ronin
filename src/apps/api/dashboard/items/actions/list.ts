@@ -7,6 +7,7 @@ import type { ActionDraft, ActionId, ActionView, IssueView, ItemDetail, ItemRef,
 import { decideActions, type ActionPerson } from './decide.js';
 import {
   appChoice,
+  cancelActions,
   closeWorkActions,
   closingNote,
   linkActions,
@@ -61,6 +62,8 @@ export interface ListContext {
   person: ActionPerson;
   // Its PR is an exploration's (#93), with its own approval.
   exploration?: boolean;
+  // Its work's own runs going now (#1192).
+  running?: string[];
   // Whether its PR can be merged now (service/merge.ts); without it, merging isn't offered.
   merge?: MergeReadiness | null;
 }
@@ -106,6 +109,7 @@ const CONFIRM: Record<ActionId, boolean> = {
   'finish-work': true,
   'discard-work': true,
   'pause-work': true,
+  'cancel-run': true,
   'resume-work': true,
   'rerun-checks': true,
   'internal-review': true,
@@ -237,7 +241,7 @@ function blockedSpec(target: number | undefined, apps: string[]): ActionDraft {
   };
 }
 
-function baseActions({ ref, gh, detail, apps: paths = {} }: ListContext): ListedAction[] {
+function baseActions({ ref, gh, detail, apps: paths = {}, running = [] }: ListContext): ListedAction[] {
   const apps = Object.keys(paths);
   const actions: Array<ActionDraft> = [];
   const prNumber = ref.kind === 'pr' ? ref.number : ref.pr;
@@ -367,6 +371,7 @@ function baseActions({ ref, gh, detail, apps: paths = {} }: ListContext): Listed
     const pause = pauseActions(work, undefined);
     if (work.paused) actions.unshift(...pause);
     else actions.push(...pause);
+    actions.push(...cancelActions(running, undefined));
     actions.push(...closeWorkActions(work, undefined, tracker, ref.pr, openSpecOf(ref, gh)));
     return finished(actions);
   }
@@ -443,6 +448,7 @@ function baseActions({ ref, gh, detail, apps: paths = {} }: ListContext): Listed
   const pause = issue ? pauseActions(issue, ref.number) : [];
   if (issue?.paused) actions.unshift(...pause);
   else actions.push(...pause);
+  if (issue) actions.push(...cancelActions(running, ref.number));
   // Last: the ones that end it. ronin's, in the model; any other, on GitHub.
   if (issue) actions.push(...closeWorkActions(issue, ref.number, 'GitHub', prNumber, openSpecOf(ref, gh)));
   else if (open) {

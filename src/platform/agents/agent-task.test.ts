@@ -75,6 +75,13 @@ vi.mock('./skills.js', async (importOriginal) => ({
 // What the agent left running, killed when the run ends (#1066).
 const killRunLeftovers = vi.fn((_mark: string): number[] => []);
 vi.mock('./leftovers.js', () => ({ killRunLeftovers: (mark: string) => killRunLeftovers(mark) }));
+// Who cancels the run, if anyone (#1192).
+const cancel = vi.hoisted(() => ({ by: null as string | null, left: { commits: 1, files: 0 } }));
+vi.mock('./cancel.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./cancel.js')>()),
+  watchCancel: () => ({ signal: new AbortController().signal, by: () => cancel.by, stop: () => {} }),
+  leftBehind: async () => cancel.left,
+}));
 
 const { runAgentTask, runOn, sessionOf } = await import('./agent-task.js');
 const { AgentQuotaError, AgentTimeoutError } = await import('./errors.js');
@@ -518,6 +525,17 @@ describe('runAgentTask — run record', () => {
       await expect(runAgentTask(slice())).rejects.toBe(error);
       expect((await lastRecord()).at(-1)).toMatchObject({ type: 'run_end', outcome });
     }
+  });
+
+  it('closes one a person cancelled as cancelled, whatever its agent said, with what it left (#1192)', async () => {
+    const { AgentCancelledError } = await import('./errors.js');
+    cancel.by = 'ana-dev';
+    runAgent.mockRejectedValueOnce(new Error('claude was cancelled'));
+
+    const run = runAgentTask(slice()).finally(() => (cancel.by = null));
+
+    await expect(run).rejects.toBeInstanceOf(AgentCancelledError);
+    expect((await lastRecord()).at(-1)).toMatchObject({ type: 'run_end', outcome: 'cancelled', error: 'La canceló ana-dev. Quedó sin subir: 1 commit.' });
   });
 });
 

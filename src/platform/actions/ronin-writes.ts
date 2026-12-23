@@ -20,8 +20,8 @@ export function activeCode(): Promise<RepoCode> {
   return codeOf(activeRepo().productRepo);
 }
 
-// The issues of that repo by their number: its tracker's, or its code's
-// GitHub ones where the tracker doesn't number them (numbered-issues.ts).
+// The issues of that repo by their number, where its tracker numbers them
+// (numbered-issues.ts).
 export function activeIssues(): Promise<NumberedIssues> {
   return numberedIssues(activeRepo().productRepo);
 }

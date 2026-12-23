@@ -2,7 +2,6 @@ import { join, relative } from 'node:path';
 import { activeRepo } from '@platform/agents/repo-context.js';
 import { config, defaultAgentEffort } from '@platform/config/config.js';
 import { log } from '@platform/logger.js';
-import { queueExplorationProject } from '@platform/linear/linear-assign.js';
 import { acceptSubject, repoCommitConvention, type CommitChange, type CommitConvention } from '@platform/git/commit-style.js';
 import { fenceBlock, repoUrl } from '@platform/agents/prompts.js';
 import { askAside } from '@platform/agents/aside.js';
@@ -215,10 +214,9 @@ export async function ensureFindingIssue(
 
   const key = findingWorkKey(findingIssueKey(appName, finding.id), fingerprint);
   const { title, body } = renderFindingIssue(appName, finding, fileUrl, opts.note);
-  const { id } = await openExplorationIssue({ title, body, key, options: { finding: of } });
+  const { id } = await openExplorationIssue({ title, body, key, app: appName, options: { finding: of } });
   await recordFindingIssue(db, repo, of, fingerprint, id);
   log.info(`exploración ${appName}: issue ${issueRef(id)} para ${finding.id}`);
-  if (typeof id === 'number') await queueExplorationProject(appName, id);
   return { issue: id, created: true };
 }
 

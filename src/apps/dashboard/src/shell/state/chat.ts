@@ -66,6 +66,14 @@ export function hideChat(wide: boolean) {
   changed();
 }
 
+// The page in sight, for what the chat opens in it: over it, the chat goes; beside it, it stays.
+export function uncoverPage() {
+  if (S.chat.view === 'full') S.chat.view = 'side';
+  S.chat.over = false;
+  save();
+  changed();
+}
+
 // Whether the page shown takes the right column's room, as the shell last
 // drew it: for what opens the chat from inside a page (#1080).
 let wideShown = false;

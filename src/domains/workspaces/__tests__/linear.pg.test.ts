@@ -18,7 +18,7 @@ vi.mock('../settings.js', async (original) => ({
   ...(await original<object>()),
   record: async (entry: { what: string; from: string; to: string }) => void at.log.push({ what: entry.what, from: entry.from, to: entry.to }),
 }));
-vi.mock('@platform/linear/linear-api.js', async (original) => ({
+vi.mock('@platform/integrations/linear/check.js', async (original) => ({
   ...(await original<object>()),
   checkLinearKey: async (key: string) => (at.keys[key] ? { ok: true, user: 'Ana', ...at.keys[key] } : { ok: false, error: 'Linear no reconoce la key' }),
 }));

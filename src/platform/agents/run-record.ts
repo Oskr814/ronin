@@ -65,7 +65,8 @@ export interface RunResult {
   cacheCreationTokens?: number;
 }
 
-export type RunOutcome = 'ok' | 'error' | 'timeout' | 'usage_limit';
+// `cancelled`: by a person (#1192), with what it left in `error`.
+export type RunOutcome = 'ok' | 'error' | 'timeout' | 'usage_limit' | 'cancelled';
 
 // A run as the dashboard lists it (platform/agents/runs.ts reads it
 // from the file, runs-store.ts from the database).

@@ -28,6 +28,7 @@ export type ActionId =
   | 'finish-work'
   | 'discard-work'
   | 'pause-work'
+  | 'cancel-run'
   | 'resume-work'
   | 'rerun-checks'
   | 'internal-review'
@@ -93,6 +94,8 @@ export interface ActionView {
   // and data. `current`: it's on the last commit, so there's nothing to
   // bring up to date.
   rebuilds?: { current: boolean };
+  // Cancelar la corrida (#1192): the runs it cuts, so each one's page offers it.
+  runs?: string[];
   // The one that fits what the item is waiting for.
   primary?: boolean;
   // The comment that will be left, shown before it's sent; with text, `…` stands for it.

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { LinearReply, LinearTransport, LinearUpload } from './client.js';
 import type { LinearStateType } from './queries.js';
+import { cycleOp } from './simulator-cycles.js';
 import { documentOp, projectWorks, type SimDocument } from './simulator-documents.js';
 
 // A Linear in memory, for the issues contract battery and the adapter's own
@@ -110,7 +111,6 @@ export class LinearSimulator {
     return id;
   }
 
-  // A person comments on the issue in Linear.
   addComment(issueId: string, userId: string, body: string) {
     const id = randomUUID();
     const user = this.users.get(userId)!;
@@ -304,7 +304,6 @@ export class LinearSimulator {
           .slice(0, vars.first as number);
         return reply(200, { data: { issues: { nodes: mine.map((i) => this.node(i)) } } });
       }
-      // Linear's search, by relevance: here, the order they were created in.
       case 'RoninSearch': {
         const words = (vars.term as string).toLowerCase().split(/\s+/).filter(Boolean);
         const found = [...this.issues.values()]
@@ -402,9 +401,8 @@ export class LinearSimulator {
         return reply(200, projectWorks(this, id, vars.after));
       case 'RoninProjects': {
         if (!this.teams.has(vars.team as string)) return reply(200, { data: { team: null } });
-        const named = (p: SimProject) => p.teamId === vars.team && p.name.toLowerCase().includes((vars.name as string).toLowerCase());
-        const found = [...this.projects.values()].filter(named).slice(0, vars.first as number);
-        return reply(200, { data: { team: { projects: { nodes: found.map((p) => this.projectNode(p)) } } } });
+        const named = [...this.projects.values()].filter((p) => p.teamId === vars.team && p.name.toLowerCase().includes((vars.name as string).toLowerCase()));
+        return reply(200, { data: { team: { projects: { nodes: named.slice(0, vars.first as number).map((p) => this.projectNode(p)) } } } });
       }
       case 'RoninIssueProject': {
         const issue = this.issues.get(id);
@@ -491,7 +489,9 @@ export class LinearSimulator {
         return reply(200, { data: { issueLabelCreate: { issueLabel: label } } });
       }
       default:
-        return reply(...(documentOp(this, operation, vars) ?? [400, { errors: [{ message: `operación desconocida: ${operation}` }] }]));
+        return reply(
+          ...(documentOp(this, operation, vars) ?? cycleOp(this, operation, vars) ?? [400, { errors: [{ message: `operación desconocida: ${operation}` }] }]),
+        );
     }
   };
 }

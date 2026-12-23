@@ -9,7 +9,7 @@ import { ActionError } from '../actions.js';
 import { expireWorkDetails, itemDetail, refIssue } from '../detail.js';
 import { expireItem } from '../freshness.js';
 import { expireGithub } from '../github.js';
-import { numberedOf } from '../issue-doc.js';
+import { trackerNumbered } from '@platform/integrations/registry/numbered-issues.js';
 import type { ItemRef, Wake } from '../types.js';
 import type { itemContext } from './context.js';
 
@@ -23,7 +23,7 @@ async function trackedIssue(repo: string, ref: ItemRef): Promise<ExternalWork | 
   if (ref.kind === 'work') return (await resolveIntegration(ref.tracker.connectionId, 'issues')).get(ref.tracker);
 
   const number = refIssue(ref);
-  const numbered = number === undefined ? null : await numberedOf(repo);
+  const numbered = number === undefined ? null : await trackerNumbered(repo);
 
   return numbered && number !== undefined ? numbered.issues.get(numbered.ref(number)) : null;
 }

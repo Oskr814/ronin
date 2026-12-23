@@ -11,7 +11,7 @@ Una persona te pidió, en una mención o en un comentario de este PR, que abras 
 
 - **Solo si lo piden:** «abrí un issue», «dejalo en un issue aparte», «creá un ticket para esto». Que algo quede fuera del PR no alcanza: si nadie pidió el issue, dilo en tu respuesta y que una persona decida.
 - **Uno por cosa:** si piden varias, un issue por cada una. Como mucho tres por corrida: lo que pase de eso va redactado en tu respuesta.
-- **Antes, busca si ya existe:** `gh issue list --search "<palabras clave>" --state open`. Si hay uno que cubre lo mismo, no abras otro: responde con su enlace y, si suma algo, dilo en la respuesta.
+- **Antes, busca si ya existe:** `ronin-act issue.search --query '<palabras clave>'` (en el chat, `ronin-act read.issues --json '{"query":"<palabras clave>"}'`). Busca en el tracker del workspace, que puede ser GitHub Issues, Linear o JIRA; `gh issue list` solo ve los de GitHub. Si hay uno abierto que cubre lo mismo, no abras otro: responde con su enlace y, si suma algo, dilo en la respuesta.
 
 ## Cómo escribirlo
 
@@ -50,6 +50,6 @@ ronin-act issues.create --json '{"issues":[{"title":"<título>","body":"<descrip
 
 Responde `waiting`: no está hecho hasta que la persona confirma. La tarjeta deja el enlace a cada issue creado.
 
-Desde una corrida, `issue.create` devuelve el número y la URL del issue. Ponlos en tu respuesta a ese comentario: «Abrí #123: <título>».
+Desde una corrida, `issue.create` abre el issue en el tracker del workspace y devuelve su clave (`#123`, `ENG-12`) y su URL. Ponlas en tu respuesta a ese comentario: «Abrí [ENG-12](<url>): <título>».
 
 Lo que publicas en GitHub sigue la «Norma de lo que publicas» que trae la corrida: primero el resultado, después solo lo que alguien tiene que mirar o decidir, y corto.

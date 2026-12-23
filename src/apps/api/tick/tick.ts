@@ -1,5 +1,4 @@
 import { ensureCloned } from '@platform/git/clone.js';
-import { processLinearAssignments } from '@platform/linear/linear-assign.js';
 import type { TrackingIssue } from '@domains/model/types.js';
 import type { PullRequestStatus } from '@domains/model/types.js';
 import { openRoninPrs } from '@domains/model/repo-code.js';
@@ -174,9 +173,6 @@ async function tickRepo(scope: Scope | undefined, measurement: Measurement): Pro
     },
     steps,
   );
-  // The Linear projects and cycles still owed to issues ronin opened (#101);
-  // a failure is only logged, and retried next tick.
-  if (!scope && !personal) await processLinearAssignments().catch((error) => log.error('Linear: no se pudieron aplicar los proyectos pendientes', error));
 
   // What closed PRs leave behind: issues a merge finished, previews, and
   // the worktrees of slices no longer open — sweepOrphanedWorktrees skips

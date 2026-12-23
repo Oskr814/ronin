@@ -192,7 +192,7 @@ export async function commentFor(person: Person, id: string, on: unknown, text: 
 // The actions that close an issue, which a portal request's person hears
 // about with its reason; and the ones that change the sidebar's list.
 const CLOSING = new Set(['close-issue', 'finish-work', 'discard-work']);
-const CHANGES_LIST = new Set(['assign', 'close-issue', 'finish-work', 'discard-work', 'unblock', 'rerun-checks', 'pause-work', 'resume-work']);
+const CHANGES_LIST = new Set(['assign', 'close-issue', 'finish-work', 'discard-work', 'unblock', 'rerun-checks', 'pause-work', 'resume-work', 'cancel-run']);
 const PENDING_ACTIONS = new Set(['assign', 'explore']);
 // How each one leaves a GitHub issue, shown before GitHub answers (#1293).
 const CLOSED_AS = new Map<string, 'completed' | 'not_planned'>([

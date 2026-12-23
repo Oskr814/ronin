@@ -6,7 +6,13 @@ import { FakeIssues } from '@platform/integrations/fakes/issues.js';
 
 vi.mock('@platform/logger.js', () => ({ log: { info: vi.fn(), error: vi.fn(), warn: vi.fn() } }));
 const REPO = 'northwind/shoppingcart';
-vi.mock('@platform/agents/repo-context.js', () => ({ activeRepo: () => ({ productRepo: REPO, productRepoPath: '/repo' }) }));
+vi.mock('@platform/agents/repo-context.js', () => ({
+  activeRepo: () => ({
+    productRepo: REPO,
+    productRepoPath: '/repo',
+    linear: { explorationProject: { tienda: 'mejoras de la tienda', panel: 'Ya no existe' } },
+  }),
+}));
 const tracker = vi.hoisted(() => ({ issues: null as IssuesIntegration | null }));
 vi.mock('@platform/integrations/registry/registry.js', () => ({
   connectionRegistry: () => ({ resolve: async () => tracker.issues, forget: () => {} }),
@@ -71,6 +77,21 @@ describe.skipIf(!TEST_DATABASE_URL)('the issues of an exploration', () => {
 
   const issue = { title: 'El total no suma el envío', body: 'Lo encontró la exploración', key: 'ronin-ficha:tienda/F-0003' };
 
+  it("goes to its app's project in the tracker, and without one when the tracker hasn't it", async () => {
+    const planning = { projects: [{ id: 'p1', name: 'Mejoras de la tienda', status: 'Backlog', statusType: 'backlog' }], cycles: [], people: [] };
+    fake = new FakeIssues({ connectionId: linear, capabilities: { planning: true }, planning });
+    tracker.issues = fake;
+
+    const placed = await openExplorationIssue({ ...issue, app: 'tienda' });
+    const loose = await openExplorationIssue({ ...issue, key: 'ronin-ficha:panel/F-0001', app: 'panel' });
+
+    const planned = await fake.plannedWorks!([String(placed.id), String(loose.id)]);
+    expect(planned.map((w) => [w.id, w.project?.name])).toEqual([
+      [placed.id, 'Mejoras de la tienda'],
+      [loose.id, undefined],
+    ]);
+  });
+
   it("in Linear, it's a work created once per key and handed to ronin, and the finding keeps its key", async () => {
     const opened = await openExplorationIssue({ ...issue, options: { finding: 'tienda/F-0003' } });
     await db.updateTable('works').set({ state: 'in_progress' }).execute();
@@ -99,9 +120,9 @@ describe.skipIf(!TEST_DATABASE_URL)('the issues of an exploration', () => {
     await expect(closeExplorationIssue('ENG-9', 'no')).rejects.toThrow('ENG-9 no está en el modelo');
   });
 
-  // The installation's GitHub connection, as the repo's issues.
+  // The installation's GitHub connection, as the issues of a repo that isn't in a workspace yet.
   async function githubIssues(): Promise<FakeIssues> {
-    await db.updateTable('workspaces').set({ issues_connection_id: null }).execute();
+    await db.deleteFrom('projects').execute();
     const github = (
       await db
         .insertInto('connections')
