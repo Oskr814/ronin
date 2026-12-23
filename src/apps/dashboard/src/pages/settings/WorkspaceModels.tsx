@@ -66,7 +66,14 @@ export function WorkspaceModels({ data, slug }: { data: Data; slug: string }) {
         />
       </Sec>
       {page.agents.map((a) => (
-        <AccountLevels key={a.id} integration={a.integration} account={a.account} levels={a.levels} onSaved={reload} />
+        <AccountLevels
+          key={a.id}
+          integration={a.integration}
+          account={a.account}
+          name={a.account.startsWith('gateway-') ? a.name : undefined}
+          levels={a.levels}
+          onSaved={reload}
+        />
       ))}
       <Exceptions page={page} put={put} />
     </>

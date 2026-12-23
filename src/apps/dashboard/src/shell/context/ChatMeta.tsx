@@ -4,7 +4,7 @@ import { Menu } from './Menu.js';
 import { Where } from './Where.js';
 
 // The line under the chat's box (#1078), outside it and quiet: the page
-// it's written from (Where.tsx), the model and its effort, the mode
+// it's written from (Where.tsx), the agent connection (#1302), the model and its effort, the mode
 // and how full its context is. Each opens its menu; Escape or a click
 // outside closes it. What the person picks is their own session's: the API
 // keeps it, and the next turn runs with it.
@@ -24,11 +24,14 @@ export function ChatMeta({
   view,
   onError,
   onAsk,
+  onAgent,
 }: {
   item: string | null;
   view: ChatView;
   onError: (why: string | null) => void;
   onAsk: (what: 'compact' | 'fresh') => void;
+  // Another agent connection (#1302): the box asks first when it doesn't go on with the session.
+  onAgent: (agent: string) => void;
 }) {
   const choose = async (choice: Choice) => {
     try {
@@ -43,19 +46,26 @@ export function ChatMeta({
     <div className="cmeta">
       <Where item={item} view={view} />
       <span className="sp" />
-      <ModelMenu view={view} choose={choose} />
+      <ModelMenu view={view} choose={choose} onAgent={onAgent} />
       <ModeMenu view={view} choose={choose} />
       <ContextRing context={view.session.context} own={view.id ? view.options.context : { compact: false, clear: false }} onAsk={onAsk} />
     </div>
   );
 }
 
-function ModelMenu({ view, choose }: { view: ChatView; choose: (c: Choice) => Promise<void> }) {
-  const { models } = view.options;
-  const { model, effort } = view.session;
+// How a connection connects, as the menu says it under its name.
+const HOW = { subscription: 'Suscripción', gateway: 'Gateway', account: 'Cuenta' } as const;
+
+// The agent connection (#1302), the model and its effort, for this conversation.
+function ModelMenu({ view, choose, onAgent }: { view: ChatView; choose: (c: Choice) => Promise<void>; onAgent: (agent: string) => void }) {
+  const { models, agents = [] } = view.options;
+  const { model, effort, agent } = view.session;
   const current = models.find((m) => m.id === model);
   const name = current?.label ?? (model || 'Predeterminado');
-  if (!models.length)
+  const runs = agents.find((a) => a.id === agent);
+  // Its name, only when there's another to choose.
+  const who = agents.length > 1 && runs ? `${runs.name} · ` : '';
+  if (!models.length && agents.length < 2)
     return (
       <span className="cmi" title="El modelo con el que responde ronin">
         {name} {effort && <span className="ef">{effort}</span>}
@@ -80,20 +90,44 @@ function ModelMenu({ view, choose }: { view: ChatView; choose: (c: Choice) => Pr
         </button>
       ));
   const older = models.some((m) => m.older);
+  const what = agents.length > 1 ? 'Agente, modelo y esfuerzo' : 'Modelo y esfuerzo';
 
   return (
     <Menu
-      label={`Modelo: ${name}${effort ? `, esfuerzo ${effort}` : ''}`}
-      title="Modelo y esfuerzo"
+      label={`${agents.length > 1 && runs ? `Agente: ${runs.name}, ` : ''}Modelo: ${name}${effort ? `, esfuerzo ${effort}` : ''}`}
+      title={what}
       button={
         <>
+          {who ? <span className="who">{who}</span> : null}
           {name} {effort && <span className="ef">{effort}</span>}
         </>
       }
     >
       {(close) => (
-        <div className="cpop cmenu" role="menu" aria-label="Modelo y esfuerzo">
-          <h5>Modelo</h5>
+        <div className="cpop cmenu" role="menu" aria-label={what}>
+          {agents.length > 1 ? (
+            <>
+              <h5>Agente</h5>
+              {agents.map((a) => (
+                <button
+                  key={a.id}
+                  type="button"
+                  role="menuitemradio"
+                  className="conn"
+                  aria-checked={a.id === agent}
+                  disabled={a.why !== null && a.id !== agent}
+                  onClick={() => {
+                    close();
+                    if (a.id !== agent) onAgent(a.id);
+                  }}
+                >
+                  <b>{a.name}</b>
+                  <small>{a.why ?? HOW[a.how]}</small>
+                </button>
+              ))}
+            </>
+          ) : null}
+          {models.length ? <h5>Modelo</h5> : null}
           {listed(false, close)}
           {older && <h5>Anteriores</h5>}
           {older && listed(true, close)}

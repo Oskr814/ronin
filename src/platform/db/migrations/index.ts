@@ -109,6 +109,7 @@ import * as m0107 from './0107_run_level.js';
 import * as m0108 from './0108_spec_approval.js';
 import * as m0109 from './0109_staged_review_findings.js';
 import * as m0110 from './0110_staged_on_pr.js';
+import * as m0111 from './0111_chat_connection.js';
 import * as m0112 from './0112_model_projects.js';
 
 // Every migration, in order, by name. Listed here rather than read from the
@@ -226,5 +227,6 @@ export const migrations: Record<string, Migration> = {
   '0108_spec_approval': m0108,
   '0109_staged_review_findings': m0109,
   '0110_staged_on_pr': m0110,
+  '0111_chat_connection': m0111,
   '0112_model_projects': m0112,
 };
