@@ -16,21 +16,32 @@ import type { GithubClient } from './client.js';
 export interface ListProbe {
   // Whether it changed since `last`. Never the first time: there's nothing to compare with.
   changed: boolean;
-  // The one at the top: the last one changed.
+  // The ones changed since, up to a page of them.
   numbers: number[];
-  etag: string | null;
+  seen: ListSeen;
 }
 
-const LIST = (repo: string, kind: 'issues' | 'pulls') => `/repos/${repo}/${kind}?state=all&sort=updated&direction=desc&per_page=1`;
+// The last answer's ETag, and when the last one in it had changed.
+export interface ListSeen {
+  etag: string | null;
+  at: string | null;
+}
 
-export async function probeList(client: GithubClient, repo: string, last: string | null, kind: 'issues' | 'pulls'): Promise<ListProbe> {
-  const page = await client.conditional<Array<{ number?: number }>>(LIST(repo, kind), last);
-  if (!page || page.etag === last) return { changed: false, numbers: [], etag: last };
+export const NO_LIST: ListSeen = { etag: null, at: null };
 
-  const changed = last !== null;
-  const numbers = changed ? page.data.flatMap((item) => (typeof item.number === 'number' ? [item.number] : [])) : [];
+const LIST = (repo: string, kind: 'issues' | 'pulls') => `/repos/${repo}/${kind}?state=all&sort=updated&direction=desc&per_page=30`;
 
-  return { changed, numbers, etag: page.etag };
+export async function probeList(client: GithubClient, repo: string, last: ListSeen, kind: 'issues' | 'pulls'): Promise<ListProbe> {
+  const page = await client.conditional<Array<{ number: number; updated_at: string }>>(LIST(repo, kind), last.etag);
+  if (!page || page.etag === last.etag) return { changed: false, numbers: [], seen: last };
+
+  const seen = { etag: page.etag, at: page.data[0]?.updated_at ?? last.at };
+  if (last.etag === null) return { changed: false, numbers: [], seen };
+
+  // One changed in the same second as the last one seen may be another.
+  const numbers = page.data.filter((item) => last.at === null || item.updated_at >= last.at).map((item) => item.number);
+
+  return { changed: true, numbers, seen };
 }
 
 // What was last seen of something: its ETag, and what of it matters.

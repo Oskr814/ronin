@@ -11,6 +11,8 @@ export interface OpenChange {
   number: number;
   // The head the model has: a new one is a push.
   headSha: string | null;
+  // Only of someone else's: whether its checks were running when the repository was last read.
+  checking?: boolean;
 }
 
 // Every open pull request of the model, ronin's and the ones linked by hand (#945).
@@ -27,6 +29,17 @@ export async function openChanges(db: Db): Promise<OpenChange[]> {
   return rows.flatMap((r) => {
     const match = GITHUB_KEY.exec(r.external_id);
     return match ? [{ repo: match[1], number: Number(match[2]), headSha: r.head_sha }] : [];
+  });
+}
+
+// The open pull requests the dashboard lists besides the model's, as the
+// repository's last read has them (0113).
+export async function shownChanges(db: Db): Promise<OpenChange[]> {
+  const rows = await db.selectFrom('repo_changes').select(['repo', 'number', 'shown']).where('state', '=', 'open').execute();
+
+  return rows.flatMap(({ repo, number, shown }) => {
+    const { headRefOid, checks } = (shown ?? {}) as { headRefOid?: string; checks?: Array<{ outcome: string }> };
+    return [{ repo, number, headSha: headRefOid ?? null, checking: Boolean(checks?.some((c) => c.outcome === 'pending')) }];
   });
 }
 

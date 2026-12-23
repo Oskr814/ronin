@@ -1179,6 +1179,8 @@ export interface TrackerProjectsTable {
   read_at: Stamp;
   opened_at: ColumnType<Date | null, string | null | undefined, string | null>;
   created_at: Created;
+  // The periodic queries saw it change (0116, #1293): read again when it's opened.
+  stale: ColumnType<boolean, boolean | undefined, boolean>;
 }
 
 export interface WorkProjectChecksTable {

@@ -14,6 +14,7 @@ import { withActiveRepo, type RepoEntry } from '@platform/agents/repo-context.js
 import { ReadCache } from '@platform/cache/read-cache.js';
 import { getDb } from '@platform/db/db.js';
 import { listPreviewStates } from '@domains/previews/preview.js';
+import { reconcileMs, repoDiff, sayMissed } from './reconcile.js';
 import { loadRepoRead, saveRepoRead } from './repo-store.js';
 import { modelWorks } from './works.js';
 import type { GithubState, IssueView, OpenIssue, OpenPr, RepoGithub, PreviewView } from './types.js';
@@ -25,8 +26,8 @@ import type { GithubState, IssueView, OpenIssue, OpenPr, RepoGithub, PreviewView
 // reasons it blocked them (local state) and the previews it has up.
 //
 // Cached (platform/cache/read-cache.ts): several open tabs, each polling,
-// never multiply GitHub's calls. A repo is read again after
-// config.dashboard.githubTtlSeconds, or sooner when one of its runs started or
+// never multiply GitHub's calls. A repo is read again every now and then
+// (reconcile.ts), or sooner when the periodic queries saw it change, one of its runs started or
 // ended since the last read, or when a write from the dashboard or a webhook
 // changed it (expireGithub). While a read is on its way, the previous one is
 // served — the sidebar never waits for a whole read of the repo, only its
@@ -290,7 +291,8 @@ const cache = new ReadCache<GithubRead>({
     save: (repo, { error: _error, ...read }) => saveRepoRead(getDb(), { ...read, repo }),
   },
   label: (repo) => `el repositorio ${repo}`,
-  ttlMs: () => config.dashboard.githubTtlSeconds * 1000,
+  ttlMs: reconcileMs,
+  reconciled: (repo, before, after) => sayMissed(repo, before.error ? [] : repoDiff(before, after)),
   failed: (previous, error) => ({
     ...(previous ?? { fetchedAt: '', openIssues: [], prs: [], closing: {}, closed: {} }),
     repo: previous?.repo ?? '',
@@ -353,6 +355,8 @@ export function mergedOnGithub(repo: string, numbers: number[]): void {
     closed: { ...github.closed, ...Object.fromEntries(numbers.map((n) => [n, 'merged' as const])) },
   }));
 }
+
+export const distrustGithub = (): void => cache.distrust();
 
 // After the repo's settings changed: its next read is from scratch.
 export function forgetGithub(repo: string): void {

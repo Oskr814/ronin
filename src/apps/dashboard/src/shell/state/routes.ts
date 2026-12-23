@@ -195,6 +195,7 @@ function listenLive() {
   stream.addEventListener('github', (event) => {
     const change = JSON.parse((event as MessageEvent<string>).data) as { repo?: string; merged?: boolean };
     if (change.merged) void refresh();
+    void queryClient.invalidateQueries({ queryKey: ['project'] });
     if (openIn(change.repo)) {
       reloadItem(S.sel!);
       // Blocked or taken up again (#1085): ronin says so in its chat, or stops saying it.
@@ -213,6 +214,7 @@ function listenLive() {
   stream.addEventListener('tracker', (event) => {
     const change = JSON.parse((event as MessageEvent<string>).data) as { items?: string[] };
     if (S.sel && change.items?.includes(S.sel)) reloadItem(S.sel);
+    void queryClient.invalidateQueries({ queryKey: ['project'] });
   });
   // A finding decided by someone (#446): the open exploration PR's findings.
   stream.addEventListener('ficha', (event) => {

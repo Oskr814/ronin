@@ -23,6 +23,8 @@ export interface StoredProject {
   repo: string;
   children: ProjectChild[];
   readAt: Date;
+  // Something changed since.
+  stale: boolean;
 }
 
 // Its id in the dashboard and in Siguiendo: `project:12`.
@@ -44,6 +46,7 @@ type Row = {
   repo: string;
   children: unknown[];
   read_at: Date;
+  stale: boolean;
 };
 
 const stored = (r: Row): StoredProject => ({
@@ -61,6 +64,7 @@ const stored = (r: Row): StoredProject => ({
   repo: r.repo,
   children: r.children as ProjectChild[],
   readAt: new Date(r.read_at),
+  stale: r.stale,
 });
 
 // As the tracker gives it now, with the works and parts that are in it
@@ -76,6 +80,7 @@ export async function saveProject(db: Db, where: { workspaceId: string; repo: st
     open: project.open,
     children: JSON.stringify(project.children),
     read_at: new Date().toISOString(),
+    stale: false,
   };
   const row = await db
     .insertInto('tracker_projects')
@@ -109,6 +114,14 @@ export async function projectByRef(db: Db, connectionId: string, externalId: str
 
 export async function forgetProject(db: Db, id: string): Promise<void> {
   await db.deleteFrom('tracker_projects').where('id', '=', id).execute();
+}
+
+// Something changed in its repository or in its tracker (#1293): its page
+// reads it again when it's opened. All of them: an issue just added to one
+// isn't among the children it was read with.
+export async function staleProjects(db: Db, of: { repo: string } | { connectionId: string }): Promise<void> {
+  const update = db.updateTable('tracker_projects').set({ stale: true }).where('stale', '=', false);
+  await ('repo' in of ? update.where('repo', '=', of.repo) : update.where('connection_id', '=', of.connectionId)).execute();
 }
 
 // Its page was opened: it's read on the ticks of the day that follows.

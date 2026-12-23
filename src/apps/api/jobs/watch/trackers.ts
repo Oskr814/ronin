@@ -2,6 +2,7 @@ import type { Db } from '@platform/db/db.js';
 import { log } from '@platform/logger.js';
 import type { LiveEvent } from '@platform/events/bus.js';
 import type { IssuesIntegration } from '@platform/integrations/contract/issues.js';
+import { staleProjects } from '@domains/model/projects/store.js';
 import { workItemId } from '@domains/model/keys.js';
 import { reposOfIssues, trackerSources, worksAwaitingAnswer, type TrackerSource, type WaitingWork } from '@domains/model/watched.js';
 import { SLOW_MS, VIEWED_MS, backoff } from './cadence.js';
@@ -80,6 +81,7 @@ export class TrackerWatch {
         connectionId,
         items.map((work) => work.ref.id),
       );
+      await staleProjects(this.deps.db, { connectionId });
       for (const repo of repos) this.deps.tell({ type: 'tracker', repo, items: changed });
       for (const repo of working) await this.deps.tick(repo);
     }
