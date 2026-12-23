@@ -2,8 +2,9 @@ import type { ProjectRef } from '../contract/code.js';
 import type { ExternalRef } from '../contract/common.js';
 import { IntegrationError } from '../contract/errors.js';
 import type { ExternalProject, ProjectChange, ProjectChild, ProjectsRead } from '../contract/projects.js';
+import type { ExternalWork } from '../contract/issues.js';
 import type { GithubClient } from './client.js';
-import { parseKey, type Repo } from './shared.js';
+import { parseKey, repoOf, type Repo, type RestIssue } from './shared.js';
 
 // GitHub's projects (#954): two things group issues there, and both are
 // one: a parent issue with its sub-issues, and a milestone with its issues.
@@ -66,9 +67,11 @@ const MILESTONE_ID = /^([\w.-]+\/[\w.-]+)\/milestone\/(\d+)$/;
 
 export interface GithubProjectsOptions {
   connectionId: string;
-  client: Pick<GithubClient, 'graphql'>;
+  client: Pick<GithubClient, 'graphql' | 'paginate'>;
   // The connection's repos: what it searches.
   repos: Repo[];
+  // The adapter's own view of an issue.
+  toWork: (repo: Repo, issue: RestIssue) => ExternalWork;
 }
 
 export class GithubProjects implements ProjectsRead {
@@ -120,6 +123,25 @@ export class GithubProjects implements ProjectsRead {
     }
 
     return found.slice(0, first);
+  }
+
+  // A parent's sub-issues may be of other repos: each says its own in its link.
+  async works(ref: ExternalRef): Promise<ExternalWork[]> {
+    const milestone = MILESTONE_ID.exec(ref.id);
+    const key = milestone ? null : parseKey(ref.id);
+    if (!milestone && !key) throw new IntegrationError('not_found', `GitHub: ${ref.id} no es un issue padre ni un milestone`);
+    const repo = this.repo(milestone ? milestone[1]! : key!.repo.fullName);
+    const path = milestone
+      ? `/repos/${repo.fullName}/issues?milestone=${milestone[2]}&state=all&sort=created&direction=asc`
+      : `/repos/${repo.fullName}/issues/${key!.number}/sub_issues`;
+    const issues = await this.opts.client.paginate<RestIssue>(path);
+
+    return issues
+      .filter((i) => !i.pull_request)
+      .flatMap((i) => {
+        const own = ISSUE_LINK.exec(i.html_url)?.[1];
+        return own ? [this.opts.toWork(repoOf(own), i)] : [];
+      });
   }
 
   async of(work: ExternalRef): Promise<ExternalRef | null> {

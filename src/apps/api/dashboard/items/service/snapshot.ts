@@ -32,8 +32,7 @@ import { codeCapabilities } from '@platform/integrations/registry/code-of.js';
 import { buildItems } from '../list.js';
 import { listedProjects } from '@domains/model/projects/store.js';
 import { projectViews } from '@apps/api/dashboard/projects/view.js';
-import { cycleView, repoLinear } from '../linear.js';
-import { linearKey } from '@platform/linear/linear-api.js';
+import { cycleView, plansIssues, repoLinear } from '../linear.js';
 import { repoApps } from '@domains/runtime/manifest.js';
 import { mdImageHosts } from '@apps/api/dashboard/md-images.js';
 import { today, WEEK_DAYS } from '../today.js';
@@ -124,12 +123,12 @@ export async function snapshot(access: Access, login: string, { firstWaitMs }: {
   // A repo's GitHub read is stale once one of its runs started or ended after it.
   const changedSince = (repo: string) => Math.max(0, ...runs.filter((run) => run.repo === repo).map((run) => Date.parse(run.endedAt ?? run.startedAt)));
   const github = await Promise.all(entries.map((entry) => repoGithub(entry, changedSince(entry.productRepo), Date.now(), { firstWaitMs })));
-  // Linear is read for the issues GitHub's read lists: not without it, or
+  // Where each work is planned, for the works the repo's read lists: not without it, or
   // it would keep a read without them.
   const linear = await Promise.all(entries.map((entry, i) => (github[i]?.reading ? undefined : repoLinear(entry, github[i]))));
-  // Each issue ronin manages, with its Linear issue: identifier, state, project, cycle.
+  // Each work, with where its tracker plans it: state, project, cycle.
   const items = buildItems(repos, runs, github).map((item) => {
-    const issue = item.kind === 'issue' && item.number !== undefined ? linear[repos.indexOf(item.repo)]?.issues[item.number] : undefined;
+    const issue = item.kind === 'issue' && item.key !== undefined ? linear[repos.indexOf(item.repo)]?.issues[item.key] : undefined;
     return issue ? { ...item, linear: issue } : item;
   });
   const quotas = await listQuotas();
@@ -201,7 +200,7 @@ export async function snapshot(access: Access, login: string, { firstWaitMs }: {
     capabilities: await codeCapabilities(repos),
     // Each repo's apps (ronin.app.json), for /spike and /spec on a new issue.
     apps: Object.fromEntries(await Promise.all(entries.map(async (entry) => [entry.productRepo, await repoApps(entry)] as const))),
-    // Only the repos with a Linear key.
+    // Only the repos whose tracker plans its issues.
     linear: linear.flatMap((l) =>
       l
         ? [
@@ -272,8 +271,8 @@ export async function todayWithCycles(access: Access) {
   const entries = await visibleRepos(access);
   const cycles = await Promise.all(
     entries.map(async (entry) => {
-      // Without Linear there's no cycle, and nothing to wait on GitHub for.
-      if (!linearKey(entry)) return null;
+      // Without planning there's no cycle, and nothing to wait on GitHub for.
+      if (!(await plansIssues(entry.productRepo))) return null;
 
       const gh = await repoGithub(entry);
       const linear = await repoLinear(entry, gh);

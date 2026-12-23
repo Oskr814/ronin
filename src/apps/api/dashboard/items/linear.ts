@@ -1,62 +1,75 @@
 import { config } from '@platform/config/config.js';
-import {
-  currentCycle,
-  linearIssuesFor,
-  linearKey,
-  teamPlanning,
-  type LinearCycle,
-  type LinearIssue,
-  type LinearPlanning,
-} from '@platform/linear/linear-api.js';
+import { isIntegrationError } from '@platform/integrations/contract/errors.js';
+import type { IssuesIntegration, Planning } from '@platform/integrations/contract/issues.js';
+import type { PlannedWork, TrackerCycle } from '@platform/integrations/contract/planned.js';
+import { issuesOf } from '@platform/integrations/registry/issues-of.js';
 import { log } from '@platform/logger.js';
 import type { RepoEntry } from '@platform/agents/repo-context.js';
 import type { RepoGithub } from './types.js';
 
-// What the dashboard reads from Linear (#101), per repo with an API key: the
-// Linear issue of each open issue (its project and cycle, for the sidebar and
-// the ficha) and the team's current cycle (for Hoy). Cached like
-// the GitHub read (items/github.ts), and failing the same way: the
-// previous read stays, with the error. A repo without a key reads nothing.
+// What the dashboard reads of a tracker that plans its issues (Linear's
+// projects and cycles, #101), by the issues contract (#1294): where each of
+// the repo's works is planned (for the sidebar and the ficha) and the
+// team's current cycle (for Hoy). Cached like the GitHub read
+// (items/github.ts), and failing the same way: the previous read stays,
+// with the error. A repo whose tracker doesn't plan reads nothing.
 
 export interface RepoLinear {
   repo: string;
   // The workspace's URL key ("northwind"), from its issues' URLs.
   workspace?: string;
   fetchedAt: string;
-  issues: Record<number, LinearIssue>;
-  cycle: LinearCycle | null;
+  // By the work's key (ENG-214).
+  issues: Record<string, PlannedWork>;
+  cycle: TrackerCycle | null;
   // The projects and cycles a new issue can go in (#101, entrega 3).
-  planning?: LinearPlanning;
+  planning?: Planning;
   error?: string;
 }
 
-async function fetchLinear(entry: RepoEntry, key: string, gh: RepoGithub | undefined): Promise<RepoLinear> {
-  // Every open issue: the sidebar finds any of them, and filters them by cycle or project (#100).
-  const numbers = [...new Set([...(gh?.issues ?? []), ...(gh?.openIssues ?? [])].flatMap((i) => (i.number !== undefined ? [i.number] : [])))];
-  const [issues, cycle, planning] = await Promise.all([linearIssuesFor(entry, key, numbers), currentCycle(entry, key), teamPlanning(entry, key)]);
-  const anyUrl = [...issues.values()][0]?.url ?? cycle?.issues[0]?.url;
+type Planned = IssuesIntegration & Required<Pick<IssuesIntegration, 'planning' | 'currentCycle' | 'plannedWorks'>>;
+
+const plans = (issues: IssuesIntegration): issues is Planned =>
+  issues.capabilities.planning && Boolean(issues.planning && issues.currentCycle && issues.plannedWorks);
+
+// The repo's tracker, if it plans its issues; null also without a tracker.
+async function planningOf(repo: string): Promise<Planned | null> {
+  const found = await issuesOf(repo).catch((error: unknown) => {
+    if (isIntegrationError(error, 'not_found')) return null;
+    throw error;
+  });
+
+  return found && plans(found.issues) ? found.issues : null;
+}
+
+export const plansIssues = async (repo: string): Promise<boolean> => (await planningOf(repo).catch(() => null)) !== null;
+
+async function fetchLinear(entry: RepoEntry, tracker: Planned, gh: RepoGithub | undefined): Promise<RepoLinear> {
+  const keys = [...new Set((gh?.issues ?? []).flatMap((i) => (i.key && i.number === undefined ? [i.key] : [])))];
+  const [works, cycle, planning] = await Promise.all([keys.length ? tracker.plannedWorks(keys) : [], tracker.currentCycle(), tracker.planning()]);
+  const anyUrl = works[0]?.url ?? cycle?.works[0]?.url;
   const workspace = anyUrl ? /^https:\/\/linear\.app\/([^/]+)\//.exec(anyUrl)?.[1] : undefined;
+
   return {
     repo: entry.productRepo,
     ...(workspace ? { workspace } : {}),
     fetchedAt: new Date().toISOString(),
-    issues: Object.fromEntries(issues),
+    issues: Object.fromEntries(works.map((work) => [work.id, work])),
     cycle,
-    ...(planning ? { planning } : {}),
+    planning,
   };
 }
 
-const cache = new Map<string, { data?: RepoLinear; readAt: number; reading?: Promise<RepoLinear> }>();
+const cache = new Map<string, { data?: RepoLinear | undefined; readAt: number; reading?: Promise<RepoLinear | undefined> | undefined }>();
 
 export async function repoLinear(entry: RepoEntry, gh: RepoGithub | undefined, now = Date.now()): Promise<RepoLinear | undefined> {
-  const key = linearKey(entry);
-  if (!key) return undefined;
   const entryCache = cache.get(entry.productRepo) ?? { readAt: 0 };
   cache.set(entry.productRepo, entryCache);
-  if (entryCache.data && now - entryCache.readAt < config.dashboard.githubTtlSeconds * 1000) return entryCache.data;
+  if (entryCache.readAt && now - entryCache.readAt < config.dashboard.githubTtlSeconds * 1000) return entryCache.data;
 
   if (!entryCache.reading) {
-    entryCache.reading = fetchLinear(entry, key, gh)
+    entryCache.reading = planningOf(entry.productRepo)
+      .then((tracker) => (tracker ? fetchLinear(entry, tracker, gh) : undefined))
       .then((data) => {
         entryCache.data = data;
         entryCache.readAt = Date.now();
@@ -80,15 +93,16 @@ export function resetLinearCache(): void {
   cache.clear();
 }
 
-// Where a cycle issue stands, for Hoy's cycle card. ronin's issues by what
-// ronin knows of them (GitHub); the team's by their Linear state.
+// Where a cycle issue stands, for Hoy's cycle card. ronin's works by what
+// ronin knows of them; the team's by their state in the tracker.
 export type CycleBucket = 'done' | 'ronin' | 'review' | 'blocked' | 'started' | 'todo';
 
 export interface CycleIssueView {
   id: string;
   title: string;
   url: string;
-  number?: number;
+  // The item it is in ronin, for one of its works.
+  item?: string;
   project?: { id: string; name: string };
   // "ronin" for an issue ronin manages, else its assignee in Linear, else "".
   owner: string;
@@ -112,8 +126,8 @@ export function cycleView(linear: RepoLinear, gh: RepoGithub | undefined): Cycle
   const cycle = linear.cycle;
   if (!cycle) return null;
   const openPrs = new Set((gh?.prs ?? []).map((pr) => pr.number));
-  const issues = cycle.issues.map((issue): CycleIssueView => {
-    const managed = issue.githubNumber !== undefined ? gh?.issues.find((i) => i.number === issue.githubNumber && i.status !== 'other') : undefined;
+  const issues = cycle.works.map((issue): CycleIssueView => {
+    const managed = gh?.issues.find((i) => i.key === issue.id && i.status !== 'other');
     let bucket: CycleBucket;
     if (issue.state.type === 'completed') bucket = 'done';
     else if (managed?.status === 'blocked') bucket = 'blocked';
@@ -124,7 +138,7 @@ export function cycleView(linear: RepoLinear, gh: RepoGithub | undefined): Cycle
       id: issue.id,
       title: issue.title,
       url: issue.url,
-      ...(issue.githubNumber !== undefined ? { number: issue.githubNumber } : {}),
+      ...(managed ? { item: managed.id } : {}),
       ...(issue.project ? { project: issue.project } : {}),
       owner: managed ? 'ronin' : (issue.assignee ?? ''),
       bucket,

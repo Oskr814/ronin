@@ -209,6 +209,18 @@ operation('ChangesList', (ctx) => {
   return { repository: { pullRequests: { ...page, nodes } } };
 });
 
+// What each says of itself, in any state (#1292).
+operation('ChangeTexts', (ctx) => {
+  const pulls = [...ctx.sim.repo(repoOf(ctx)).items.values()]
+    .filter((i): i is Pull => i.pull !== null)
+    .sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime() || b.number - a.number);
+  const page = connection(pulls, ctx);
+
+  return {
+    repository: { pullRequests: { ...page, nodes: page.nodes.map((i) => ({ ...pullNode(ctx.sim, i), closingIssuesReferences: closingIssues(ctx, i) })) } },
+  };
+});
+
 // ── Threads ──
 
 operation('ChangeThreads', (ctx) => ({ repository: { pullRequest: { reviewThreads: threadsOf(ctx, pullOfNumber(ctx)) } } }));

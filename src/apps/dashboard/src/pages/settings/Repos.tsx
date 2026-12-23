@@ -5,7 +5,6 @@ import { AppCard } from './components/Repo/AppCard.js';
 import { Crumbs } from './components/Repo/Crumbs.js';
 import { Deploys } from './components/Repo/Deploys.js';
 import { ManifestCard } from './components/Repo/Manifest.js';
-import { options } from './components/Repo/options.js';
 import { onCommit, Row, Sec, Switch, useChange } from './parts.js';
 import { repoShort, type Repos } from './model.js';
 import type { Data } from './Settings.js';
@@ -77,17 +76,7 @@ export function RepoList({ data }: { data: Data }) {
                       <span className="m">—</span>
                     )}
                   </td>
-                  <td className="hide-m">
-                    {r.linear ? (
-                      r.linear.connected ? (
-                        <span className="ok-t">● conectado</span>
-                      ) : (
-                        <span className="warn-t">○ sin key en .env</span>
-                      )
-                    ) : (
-                      <span className="m">—</span>
-                    )}
-                  </td>
+                  <td className="hide-m">{r.linear ? <span className="ok-t">● conectado</span> : <span className="m">—</span>}</td>
                   <td className="hide-m">
                     {r.deploy ? `${r.deploy.prerelease ? 'QA y producción' : 'release'}${r.deploy.auto ? ', automático' : ''}` : <span className="m">—</span>}
                   </td>
@@ -237,32 +226,6 @@ export function Repo({ data, repo, workspace }: { data: Data; repo: string; work
           ))}
         </Sec>
       ) : null}
-      {/* In a workspace, its Linear page has it (#713). */}
-      {workspace ? null : (
-        <Sec title="Linear">
-          <Row
-            label="API key"
-            desc="El nombre de la variable de .env que la tiene. La key nunca pasa por el tablero."
-            ctl={
-              <select className="aj-in mono" data-ajr="linear" aria-label="API key de Linear" defaultValue={r.linear?.apiKeyEnv ?? ''} ref={field('linear')}>
-                <option value="">Sin Linear</option>
-                {options([...new Set([...(r.linear ? [r.linear.apiKeyEnv] : []), ...d.linearKeys])])}
-              </select>
-            }
-            src={
-              r.linear ? (
-                r.linear.connected ? (
-                  <span className="ok-t">● Conectado</span>
-                ) : (
-                  <span className="warn-t">○ Esa variable no está en .env</span>
-                )
-              ) : (
-                <span>Solo se listan las variables LINEAR_API_KEY_* que hay en .env.</span>
-              )
-            }
-          />
-        </Sec>
-      )}
       <Sec title="Ejecución">
         <Row
           label="Tareas en paralelo"

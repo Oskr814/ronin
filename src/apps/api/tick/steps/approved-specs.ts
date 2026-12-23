@@ -6,6 +6,7 @@ import { getDb } from '@platform/db/db.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
 import { log } from '@platform/logger.js';
 import { notifyBlocker } from '@platform/notify/notifier.js';
+import { isCancelled } from '@platform/agents/errors.js';
 import { isQuotaWait, logQuotaWait, quotaWait } from '@platform/quotas/gate.js';
 import type { TrackingIssue } from '@domains/model/types.js';
 import { modelWrites } from '@domains/model/writes.js';
@@ -51,6 +52,9 @@ export async function startApprovedSpecs(): Promise<TrackingIssue[]> {
         logQuotaWait(`spec ${session.issueKey}`, error);
         continue;
       }
+      // Cancelled (#1192): the planner runs the plan again once it's resumed.
+      if (isCancelled(error)) continue;
+
       log.error(`spec ${session.issueKey}: no se pudo empezar su trabajo`, error);
       await notifyBlocker({
         issueUrl: conversationUrl(session) ?? session.issueKey,

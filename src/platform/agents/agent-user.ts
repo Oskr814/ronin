@@ -85,6 +85,8 @@ const SLOTS = 1_000;
 // The repos' groups, apart from the users' own.
 const GROUP_OFFSET = 10_000;
 const GROUP_SPAN = 10_000;
+// The groups of apartFrom, above the repos'.
+const APART_OFFSET = 20_000;
 // A checkout's lease is taken before its clone exists: for this long its
 // holder alone keeps it.
 const CLONE_GRACE_MS = 10 * 60_000;
@@ -120,6 +122,15 @@ export function asAgent(user: AgentUser, opts: ExecOptions = {}): ExecOptions {
     gid: user.gid,
     env: { PATH: process.env.PATH, HOME: user.home, LANG: process.env.LANG ?? 'C.UTF-8', ...opts.env },
   };
+}
+
+// The same user in a group apart, for a process whose environment its agents
+// must not read: /proc gives it only to one of the same user and group. The
+// group has no name in the container, or the user could join its own with
+// `sg`. The repo's stays as a supplementary one, which /proc doesn't count:
+// without it the process can't reach its checkout (fence).
+export function apartFrom(user: AgentUser): { uid: number; gid: number; groups: number[] } {
+  return { uid: user.uid, gid: user.uid + APART_OFFSET, groups: [user.gid] };
 }
 
 const slotFile = (slot: number) => join(config.agentLeasesDir, String(slot));

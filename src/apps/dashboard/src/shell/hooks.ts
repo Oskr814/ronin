@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { createContext, useContext, useEffect, useMemo, useSyncExternalStore } from 'react';
 import type { ExplorationListRow, ExplorationRow } from '@domains/explorations/board.js';
-import type { LinearPlanning } from '@platform/linear/linear-api.js';
+import type { Planning } from '@platform/integrations/contract/issues.js';
 import type { ItemDetail, ItemRun, ShownRun, Snapshot } from '../api.js';
 import { docOf, docTabsOf, hasPreview, headActions, reviewsDraft, type ItemAction } from '../lib/item.js';
 import { md } from '../lib/md.js';
@@ -44,7 +44,7 @@ import { commonWords, wordsOf, type Words } from '@apps/dashboard/src/lib/words.
 // `useShell()`; what changes what they show (a tab, a run, the sidebar's
 // project) are the shell's own functions, exported here.
 
-export type { ExplorationListRow, ExplorationRow, LinearPlanning };
+export type { ExplorationListRow, ExplorationRow };
 export type SnapshotItem = Snapshot['items'][number];
 export type { ItemViewMode };
 export type { ItemDetail, ItemRun, ShownRun };
@@ -122,8 +122,8 @@ export function useSession() {
     // The portal's requests the snapshot counts.
     requestsTotal: snap.pedidosTotal ?? 0,
     can: (repo: string, perm: string) => canDo(repo, perm, snap),
-    // What a repo's Linear team offers to plan with, if it has one.
-    planning: (repo: string): LinearPlanning | null => snap.linear?.find((l) => l.repo === repo)?.planning ?? null,
+    // What a repo's tracker offers to plan with, if it does.
+    planning: (repo: string): Planning | null => snap.linear?.find((l) => l.repo === repo)?.planning ?? null,
   };
 }
 

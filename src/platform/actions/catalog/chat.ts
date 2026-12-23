@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { hasMention } from '../mention.js';
-import { agreed, app, text } from './chat/fields.js';
+import { agreed, app, repoName, text } from './chat/fields.js';
+import { ISSUE_READ_ACTIONS } from './chat/issues.js';
 import { PAGE_CHAT_ACTION_OF, PAGE_CHAT_ACTIONS } from './chat/page.js';
 import { PLAN_CHAT_ACTION_OF, PLAN_CHAT_ACTIONS } from './chat/plan.js';
 import { PREVIEW_READ_ACTION_OF, PREVIEW_READ_ACTIONS } from './chat/preview.js';
@@ -48,11 +49,6 @@ const gapLine = z
   .min(1)
   .max(500)
   .transform((s) => s.replace(/\s+/g, ' '));
-
-const repoName = z
-  .string()
-  .regex(/^[\w.-]+\/[\w.-]+$/)
-  .describe('El repositorio, como dueño/nombre');
 
 export const CHAT_ACTIONS = {
   'pr.approve': {
@@ -358,6 +354,7 @@ export const CHAT_ACTIONS = {
       })
       .strict(),
   },
+  ...ISSUE_READ_ACTIONS,
   // Which repositories there are, and what is in one (#1161).
   'read.repos': {
     summary:
@@ -450,6 +447,7 @@ export const CHAT_ACTION_OF = {
   'read.checks': null,
   'read.findings': null,
   'read.file': null,
+  'read.issues': null,
   'read.repos': null,
   'read.files': null,
   'today.attention': { action: 'attention', card: false },

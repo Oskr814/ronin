@@ -32,6 +32,8 @@ export interface ProjectHit {
   open: boolean;
   total: number;
   done: number;
+  // How many of its issues ronin doesn't have (#1292).
+  missing?: number;
 }
 
 export interface SearchGroup {
@@ -66,10 +68,9 @@ export function useTrackerSearch(q: string) {
   return { groups: query.data?.groups ?? [], waiting: asksTracker(q) && (asked !== q || query.isFetching), retry: () => void query.refetch() };
 }
 
-// Opens one: its page in ronin, or in the tracker one ronin can't open (closed and never ronin's).
+// Opens one: its page, also of one ronin doesn't have yet, to import it (#1292).
 function openHit(hit: SearchHit, repo: string) {
   const github = /#\d+$/.test(hit.item);
-  if (!hit.open && !hit.inRonin && !github) return void window.open(hit.url, '_blank', 'noopener');
   if (!github && !S.extra[hit.item]) {
     S.extra[hit.item] = {
       id: hit.item,
@@ -156,6 +157,7 @@ export function TrackerResults({
                       {p.key ? ', ' : ''}
                       {p.state ? `${p.state}, ` : ''}
                       {p.total} {p.total === 1 ? 'issue' : 'issues'}
+                      {p.missing ? <span className="noimp">, {p.missing === p.total ? 'sin importar' : `${p.missing} sin importar`}</span> : null}
                     </span>
                   </button>
                 ))}
@@ -165,13 +167,14 @@ export function TrackerResults({
                     className={`item trk${h.open ? '' : ' closed'}`}
                     data-id={h.item}
                     aria-current={S.sel === h.item}
-                    title={!h.open && !h.inRonin && !/#\d+$/.test(h.item) ? `Abrir en ${g.tracker}` : undefined}
                     onClick={() => openHit(h, repo)}
                   >
                     <span className="dot pending" aria-hidden="true" />
                     <span className="t">{h.title}</span>
                     <span className="sub">
-                      <span className="red">{h.key.replace(/^.*(#\d+)$/, '$1')}</span>, {h.state}, {h.assignee ? `asignado a ${h.assignee}` : 'sin asignar'}
+                      <span className="red">{h.key.replace(/^.*(#\d+)$/, '$1')}</span>, {/* Before the rest: a narrow sidebar cuts the end. */}
+                      {h.inRonin ? null : <span className="noimp">sin importar, </span>}
+                      {h.state}, {h.assignee ? `asignado a ${h.assignee}` : 'sin asignar'}
                     </span>
                   </button>
                 ))}

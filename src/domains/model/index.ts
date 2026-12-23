@@ -48,7 +48,13 @@ export {
   toStackedPrs,
   workBranchOf,
 } from './stack.js';
+export { openRunIssue } from './run-issue.js';
 export { stuckWritesOf, unblockStuckWrites } from './stuck-writes.js';
+export { followImported } from './imports/follow.js';
+export { planImport } from './imports/plan.js';
+export type { PlannedIssue } from './imports/plan.js';
+export { importWorks, knownWorks, takenPrs, unsurePrsOf } from './imports/save.js';
+export type { ImportDone, ImportedIssue } from './imports/save.js';
 export { adoptRepoIssue, adoptTrackerWork, createTrackerWork, delegateRepoIssue, otherTracker, repoTracker, workByKey } from './tracker-work.js';
 export type { RepoTracker } from './tracker-work.js';
 export type {

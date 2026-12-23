@@ -106,6 +106,7 @@ const DONE_STEPS: Record<string, string> = {
   'read.checks': 'Leyó los checks del CI',
   'read.findings': 'Leyó los hallazgos del pull request',
   'read.file': 'Leyó un archivo de otro repositorio',
+  'read.issues': 'Buscó issues en el tracker',
   'read.repos': 'Miró qué repositorios hay en ronin',
   'read.files': 'Buscó en los archivos de otro repositorio',
   'plan-read': 'Leyó las partes del plan',

@@ -1,8 +1,10 @@
 import { join } from 'node:path';
 import { getFreePort } from '@platform/git/worktree.js';
 import { log } from '@platform/logger.js';
+import { apartFrom } from '@platform/agents/agent-user.js';
 import { AGENT_ENV_KEYS } from '@platform/agents/sealed-env.js';
 import { host } from '@platform/host/host.js';
+import type { UserIds } from '@platform/host/as-user.js';
 import { APP_PROCESS_ENV } from '@platform/workers/process.js';
 import { namedPortsIn, publicizeTemplate, publicPortsIn, renderTemplate, usesCompose } from '@domains/runtime/manifest.js';
 import type { AppStep, TemplateContext, AppState, AppUpOptions } from '@domains/runtime/types.js';
@@ -16,17 +18,15 @@ import { composeVars, hasVars, maskError, stepEnv, type AppVars } from './vars.j
 // that uses the stack ({{compose}}) needs ronin's Docker: it goes through
 // stackStep instead.
 //
-// With a person's variables (vars.ts), in a group of its own: the agents of
-// this checkout run as the same user, and /proc gives a process's
-// environment to another of its user only if it's in the same group too.
-// The repo's group goes with it, so these steps can't read the shared
-// clone's objects (a git history beyond the checkout's own).
-function stepProcess(state: AppState, extra: Record<string, string>, vars?: AppVars): { env: NodeJS.ProcessEnv; uid?: number; gid?: number } {
+// With a person's variables (vars.ts), in a group apart (apartFrom): the
+// agents of this checkout run as the same user, and can't read them.
+export function stepProcess(state: Pick<AppState, 'as'>, extra: Record<string, string>, vars?: AppVars): { env: NodeJS.ProcessEnv } & UserIds {
   if (!state.as) return { env: appEnv({ ...extra, ...composeVars(vars) }) };
   const env: NodeJS.ProcessEnv = {};
   for (const key of AGENT_ENV_KEYS) if (process.env[key] !== undefined) env[key] = process.env[key];
   Object.assign(env, { HOME: state.as.home, USER: state.as.name, LOGNAME: state.as.name, CI: 'true', [APP_PROCESS_ENV]: '1' }, extra);
-  return { env, uid: state.as.uid, gid: hasVars(vars) ? state.as.uid : state.as.gid };
+
+  return { env, ...(hasVars(vars) ? apartFrom(state.as) : { uid: state.as.uid, gid: state.as.gid }) };
 }
 
 const quote = (word: string) => `'${word.replace(/'/g, `'\\''`)}'`;

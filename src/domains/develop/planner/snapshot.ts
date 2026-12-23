@@ -102,14 +102,15 @@ export async function readSnapshot(deps: SnapshotDeps, target: WorkTarget): Prom
 
 // Where the plan of a work without its slices is. One that ended, or whose
 // process died, isn't run again on its own: a person has to take the work up
-// again after it (its block resolved). The quota's cut isn't the plan's fault.
+// again after it (its block resolved). The quota's cut isn't the plan's fault,
+// nor a person's (#1192): resumed, it runs.
 // A run from before the plan was asked for (`askedAt`) is another spec's.
 async function planProgress(deps: SnapshotDeps, target: WorkTarget, workId: string, askedAt: string | null): Promise<PlanProgress> {
   const last = await deps.planRun({ id: workId, issueNumber: typeof target === 'number' ? target : null });
   const run = last && askedAt !== null && Date.parse(last.startedAt) < Date.parse(askedAt) ? null : last;
   if (run?.state === 'running') return 'running';
   if (!(await deps.hasSpec(target))) return 'ended';
-  if (!run || run.state === 'usage_limit') return 'due';
+  if (!run || run.state === 'usage_limit' || run.state === 'cancelled') return 'due';
 
   const retried = await deps.db
     .selectFrom('blocks')

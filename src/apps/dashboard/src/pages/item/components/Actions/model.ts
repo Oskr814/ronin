@@ -16,7 +16,9 @@ export const SILENT = new Set(['assign', 'rerun-checks', ...CLOSES]);
 // What's done to an issue of another tracker ronin doesn't have yet (#699): no comment, to the model.
 export const FROM_TRACKER = new Set(['assign', 'spec', 'explore']);
 // Pausing or resuming a work (#973): to the model, on a work of any tracker, without a comment.
-export const PAUSES = new Set(['pause-work', 'resume-work']);
+// So is cancelling what runs for it, which pauses it (#1192).
+export const PAUSES = new Set(['pause-work', 'resume-work', 'cancel-run']);
+const cancelling = (action: Action) => action.id === 'cancel-run';
 const pausing = (action: Action) => action.id === 'pause-work';
 
 export interface Asked {
@@ -55,6 +57,7 @@ function approvedIn(tracker: string): string {
 
 // What the dialog says is done, and as whom.
 export function saidText(action: Action, { me, tracker, repo, typed }: { me: string; tracker: string; pr: string; repo: string; typed: string }): string {
+  if (cancelling(action)) return `Como ${me}, cortas al agente ahora y el trabajo queda pausado hasta que alguien lo reanude. No se escribe nada en ${tracker}`;
   if (PAUSES.has(action.id))
     return pausing(action)
       ? `Como ${me}, lo pausas: ronin no empieza nada más de este trabajo hasta que alguien lo reanude. No se escribe nada en ${tracker}`
@@ -113,6 +116,7 @@ export function baseText(base: { name: string; root: string; valid: boolean }, p
 
 // What Ctrl Enter does, on the dialog's foot.
 export function hintVerb(action: Action): string {
+  if (cancelling(action)) return 'cancelar la corrida';
   if (PAUSES.has(action.id)) return pausing(action) ? 'pausar' : 'reanudar';
   return action.id === 'assign'
     ? 'delegar'
@@ -133,6 +137,7 @@ export function hintVerb(action: Action): string {
 
 // The dialog's button.
 export function confirmLabel(action: Action): string {
+  if (cancelling(action)) return 'Cancelar la corrida';
   if (PAUSES.has(action.id)) return pausing(action) ? 'Pausar' : 'Reanudar';
   return action.id === 'assign'
     ? 'Delegar a ronin'
@@ -187,6 +192,7 @@ export function modelDoneText(
   }: { pr: number | null; old: number | null; tracker: string; change: string; app: string; existing?: boolean; ref: (n: number) => string },
 ): string {
   const several = (action.linked?.length ?? 0) > 0;
+  if (cancelling(action)) return 'Listo: la corrida se corta en unos segundos, y el trabajo queda pausado hasta Reanudar.';
   if (PAUSES.has(action.id))
     return pausing(action)
       ? 'Listo: lo pausaste. ronin no lanza nada más de este trabajo hasta Reanudar.'

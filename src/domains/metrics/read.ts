@@ -1,3 +1,4 @@
+import { sql } from 'kysely';
 import { config } from '@platform/config/config.js';
 import { getDb, type Db } from '@platform/db/db.js';
 import type { ChangeActivity, Release, WorkActivity } from '@platform/integrations/contract/activity.js';
@@ -44,6 +45,8 @@ async function people(db: Db): Promise<Map<string, string>> {
   return out;
 }
 
+const notImported = sql<boolean>`(works.options->'imported') is null`;
+
 // What ronin carried in these workspaces, by `<workspace id>:<key>`.
 async function roninsOwn(db: Db, workspaceIds: string[]): Promise<{ works: Set<string>; changes: Set<string> }> {
   const [works, changes] = await Promise.all([
@@ -54,8 +57,16 @@ async function roninsOwn(db: Db, workspaceIds: string[]): Promise<{ works: Set<s
       .where('works.key', 'is not', null)
       .where((eb) =>
         eb.or([
-          eb('works.state', 'in', ['in_progress', 'in_review', 'done']),
-          eb.exists(eb.selectFrom('changes').select('changes.id').whereRef('changes.work_id', '=', 'works.id')),
+          eb('works.state', 'in', ['in_progress', 'in_review']),
+          // One the team did and someone imported (#1292) isn't ronin's, nor for its linked pull requests.
+          eb.and([eb('works.state', '=', 'done'), notImported]),
+          eb.exists(
+            eb
+              .selectFrom('changes')
+              .select('changes.id')
+              .whereRef('changes.work_id', '=', 'works.id')
+              .where((c) => c.or([c('changes.linked_by', 'is', null), notImported])),
+          ),
         ]),
       )
       .execute(),
@@ -66,7 +77,9 @@ async function roninsOwn(db: Db, workspaceIds: string[]): Promise<{ works: Set<s
         join.onRef('external_refs.entity_id', '=', 'changes.id').on('external_refs.entity_type', '=', 'change').on('external_refs.kind', '=', 'change'),
       )
       .select(['projects.workspace_id', 'external_refs.external_id'])
+      .leftJoin('works', 'works.id', 'changes.work_id')
       .where('projects.workspace_id', 'in', workspaceIds)
+      .where((eb) => eb.or([eb('changes.linked_by', 'is', null), notImported]))
       .execute(),
   ]);
 

@@ -6,7 +6,7 @@ import { readStateDb, writeStateDb } from './local-state-db.js';
 import type { AutoDeployState, BlockRecord, LabelsImported, LocalState, OwnApproval } from './local-state-types.js';
 
 // The state's shape is in local-state-types.ts.
-export type { AutoDeployState, BlockRecord, LabelsImported, LinearPending, LocalState, OwnApproval } from './local-state-types.js';
+export type { AutoDeployState, BlockRecord, LabelsImported, LocalState, OwnApproval } from './local-state-types.js';
 
 // Serializes the read-modify-write span of a repo's state: tick() runs
 // several issues' pipelines concurrently (see concurrency.ts), and the event

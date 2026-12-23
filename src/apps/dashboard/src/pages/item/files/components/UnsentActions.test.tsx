@@ -5,8 +5,7 @@ import { resetShell, showPage } from '@apps/dashboard/src/test-shell.js';
 import { prChangesKey } from '../changes.js';
 import { UnsentActions } from './UnsentActions.js';
 
-// What's done with the unsent changes from a bar (Archivos' and the chat's,
-// #1028): while it goes, the spinner beside what it does (#1262).
+// What's done with the unsent changes from Archivos' bar (#1028): while it goes, the spinner beside what it does (#1262).
 // Invented data.
 
 const change = {

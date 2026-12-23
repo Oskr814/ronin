@@ -8,11 +8,11 @@ import { githubConnection } from './credentials.js';
 import { connectionRegistry, type ConnectionRegistry } from './registry.js';
 
 // The issues integration of a repo (#970, stage 2), as codeOf is its code
-// one (code-of.ts): the issues connection of the repo's workspace; a repo
-// whose workspace has none (or isn't in one yet) goes with the
-// installation's GitHub connection, whose GitHub Issues cover the repos of
-// its workspaces and the ones it has the code of. Which connection a repo
-// goes with is read again after a minute.
+// one (code-of.ts): the issues connection of the repo's workspace. One whose
+// workspace has none, or has it disabled, says so instead of going to
+// GitHub (#1294). Only a repo that isn't in a workspace yet goes with the
+// installation's GitHub connection. Which connection a repo goes with is
+// read again after a minute.
 
 export interface RepoIssues {
   connectionId: string;
@@ -57,15 +57,18 @@ export function createIssuesOf(opts: IssuesOfOptions): IssuesOf {
     const own = await db
       .selectFrom('projects')
       .innerJoin('workspaces', 'workspaces.id', 'projects.workspace_id')
-      .innerJoin('connections', 'connections.id', 'workspaces.issues_connection_id')
-      .select(['connections.id', 'connections.integration', 'connections.config'])
+      .leftJoin('connections', 'connections.id', 'workspaces.issues_connection_id')
+      .select(['connections.id', 'connections.integration', 'connections.config', 'connections.disabled_at'])
       .where(sql<string>`lower(projects.repo)`, '=', repo.toLowerCase())
-      .where('connections.disabled_at', 'is', null)
       .executeTakeFirst();
-    const row = own ?? (await githubConnection(db));
-    if (!row) throw new IntegrationError('not_found', `${repo} no tiene una integración de issues: falta conectarla en Ajustes → Workspaces`);
+    if (own?.disabled_at)
+      throw new IntegrationError('not_found', `La integración de issues de ${repo} está desactivada: se vuelve a conectar en Ajustes → Workspaces`);
 
-    const site = typeof row.config.site === 'string' ? row.config.site : '';
+    const row = own ?? (await githubConnection(db));
+    if (!row?.id || !row.integration)
+      throw new IntegrationError('not_found', `${repo} no tiene una integración de issues: falta conectarla en Ajustes → Workspaces`);
+
+    const site = typeof row.config?.site === 'string' ? row.config.site : '';
 
     return { id: row.id, integration: row.integration, site };
   }

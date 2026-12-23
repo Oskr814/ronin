@@ -76,7 +76,7 @@ export interface RunScope {
   // New issues a person asked for in the run's mentions or comments
   // (#458): how many at most, and the issue the PR is for, whose Linear
   // project they get.
-  newIssues?: { max: number; fromIssue?: number };
+  newIssues?: { max: number };
   threads: ScopeThread[];
   // The comments that asked for the run: a review comment is answered in
   // its thread (pr.reply), a general one or a review's own text with
@@ -192,6 +192,11 @@ export const ACTIONS = {
       fromCommentId: commentId.optional().describe('El id del comentario que lo pidió; si la corrida atiende uno solo, no hace falta'),
       assignRonin: z.boolean().default(false).describe('Asignarlo a ronin, que empieza a trabajarlo: solo si el pedido lo dice explícitamente'),
     }),
+  },
+  'issue.search': {
+    summary:
+      'Busca issues en el tracker del workspace (GitHub Issues, Linear o JIRA) por palabras o por su clave: su clave, su título, su estado y su enlace. Solo lee.',
+    input: z.object({ query: z.string().trim().min(2).max(200).describe('Las palabras clave, o la clave de un issue') }),
   },
   'git.push': {
     summary:

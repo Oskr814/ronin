@@ -7,9 +7,9 @@ import { workNumber } from './issue-doc.js';
 
 // What a person writes on an issue of the repo from the dashboard, by the
 // issues contract (#970): a comment, closing it, a new one. The issue is
-// the one people call by its number (numbered-issues.ts): the repo's
-// tracker's when it numbers by repo, else the GitHub issue of its code (a
-// workspace on Linear or JIRA). As the person (personIdentity, their
+// the one people call by its number (numbered-issues.ts), where the repo's
+// tracker numbers them by repo: with Linear or JIRA nothing is written on
+// GitHub's (#1294). As the person (personIdentity, their
 // account of Mis cuentas): where the tracker can't write as them
 // (capabilities.personWrites), as the connection. Without an account
 // connected, the person is asked to connect it, as for a PR. A repo with

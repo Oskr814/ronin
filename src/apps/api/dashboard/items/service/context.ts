@@ -16,6 +16,7 @@ import { itemKindOf } from '../issue-doc.js';
 import { repoGithub } from '../github.js';
 import { itemRunKeys } from '../list.js';
 import { pendingTrackerIssue } from '../tracker.js';
+import { importStateOf } from './import-state.js';
 import { closedSlice, closedWork } from '../works.js';
 import { roninBranchOf } from '@platform/git/ronin-branch.js';
 
@@ -111,7 +112,7 @@ async function pendingWorkRef(access: Access, id: string) {
   const found = await pendingTrackerIssue(repos, match[1], match[2]);
   const entry = found && repos.find((r) => r.productRepo === found.repos[0]);
   if (!found || !entry) return null;
-  const ref: ItemRef = { kind: 'work', id, key: found.key, tracker: found.tracker, pending: { workspace: match[1], repos: found.repos } };
+  const ref: ItemRef = { kind: 'work', id, key: found.key, tracker: found.tracker, pending: { workspace: match[1], repos: found.repos, closed: found.closed } };
   return { entry, ref, gh: await repoGithub(entry), changedSince: 0 };
 }
 
@@ -119,13 +120,14 @@ async function pendingWorkRef(access: Access, id: string) {
 export async function itemContext(access: Access, id: string) {
   const ctx = await itemRef(access, id);
   if (!ctx) return ctx;
-  const [read, internal, preview, stuckWrites, own, autoMerge] = await Promise.all([
+  const [read, internal, preview, stuckWrites, own, autoMerge, imports] = await Promise.all([
     itemDetail(ctx.entry, ctx.ref, ctx.changedSince),
     internalReviewOn(ctx),
     previewOn(ctx),
     stuckWritesOn(ctx),
     ownApprovalOn(ctx),
     autoMergeOn(ctx),
+    importStateOf(ctx.entry.productRepo, ctx.ref),
   ]);
   const pr = read.pr && { ...(own ? approvedIn(read.pr, own) : read.pr), autoMerge };
   return {
@@ -137,6 +139,7 @@ export async function itemContext(access: Access, id: string) {
       ...(internal === 'pending' ? { internalReviewPending: true } : {}),
       ...(preview ? { preview } : {}),
       ...(stuckWrites.length ? { stuckWrites } : {}),
+      ...imports,
     },
   };
 }

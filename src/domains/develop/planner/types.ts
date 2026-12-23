@@ -125,8 +125,8 @@ export interface Effects {
   resetChecksPending(change: string): Promise<void>;
   // It waits for the agent's quota: its block in the model (quota-blocks.ts).
   waitQuota(change: string | null): Promise<void>;
-  // The agent didn't get to run: out of quota (#508).
-  isQuotaCut(error: unknown): boolean;
+  // The run was cut for nothing of the work's: out of quota (#508), or cancelled (#1192).
+  isCut(error: unknown): boolean;
 }
 
 export interface PlannerDeps extends SnapshotDeps {

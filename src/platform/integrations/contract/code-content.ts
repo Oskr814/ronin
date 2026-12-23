@@ -70,9 +70,36 @@ export interface ListedChange extends ExternalChange {
   mergeCommitSha: string | null;
 }
 
+// What a change says of itself (#1292): enough to tell which issue it's of,
+// without its checks or its reviews, so thousands can be read.
+export interface ChangeText {
+  number: number;
+  title: string;
+  body: string;
+  branch: string;
+  url: string;
+  state: 'open' | 'merged' | 'closed';
+  draft: boolean;
+  headSha: string;
+  author: IdentityRef | null;
+  createdAt: Date;
+  updatedAt: Date;
+  // As ListedChange's.
+  closes: string[];
+}
+
+export interface ChangeTexts {
+  changes: ChangeText[];
+  // There are older ones than `first`.
+  more: boolean;
+}
+
 export interface ChangeContent {
   // The changes of a project, the last changed first.
   listChanges(project: ProjectRef, filter?: ChangeFilter): Promise<ListedChange[]>;
+  // What every change of a project says of itself, in any state, the last
+  // changed first: up to `first`, and only those changed since `since`.
+  changeTexts(project: ProjectRef, opts: { first: number; since?: Date }): Promise<ChangeTexts>;
   // Its files as its diff shows them, between its base and its head.
   changeFiles(ref: ExternalRef): Promise<ChangeFiles>;
   // Its commits, the oldest first (GitHub gives up to 250).
