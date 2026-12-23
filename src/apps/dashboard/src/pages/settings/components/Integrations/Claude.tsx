@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { client, ok } from '@apps/dashboard/src/api.js';
 import { useShell } from '@apps/dashboard/src/shell/hooks.js';
@@ -14,7 +13,7 @@ import { keyOf, queryOf } from './query.js';
 import { TokenField } from '@apps/dashboard/src/pages/settings/TokenField.js';
 import { GatewayRow } from './GatewayRow.js';
 import { AddConnection } from './AddConnection.js';
-import { NewGatewayLevels } from './NewGatewayLevels.js';
+import { NewGatewayLevels, usePendingGateway } from './NewGatewayLevels.js';
 
 // The workspace's Claude (#1302): its connections, each one a way to run
 // `claude`: the token of a subscription (the installation's, shared by every
@@ -24,7 +23,7 @@ export function Claude({ data, slug }: { d: Page; data: Data; slug: string }) {
   const shell = useShell();
   const change = useChange();
   const queryClient = useQueryClient();
-  const [adding, setAdding] = useState<string | null>(null);
+  const [adding, setAdding] = usePendingGateway(slug, 'claude');
   const w = data.workspaces?.workspaces.find((x) => x.slug === slug);
   // Its Claude connections only: a Codex one (#921) isn't this page's.
   const claude = w?.agents.filter((a) => a.integration === 'claude') ?? [];

@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Row, Sec } from '@apps/dashboard/src/pages/settings/parts.js';
 import { AccountLevels } from '../Models/AccountLevels.js';
 import { useAgentModels } from '../Models/useAgentModels.js';
@@ -8,6 +9,20 @@ import { providerName } from '../Models/ModelSelect.js';
 // with Codex) as they are, the others marked.
 
 const OWN: Record<string, string> = { claude: 'anthropic', codex: 'openai' };
+
+// The gateway whose levels are being chosen: kept out of the page, which
+// re-reads its data (and is drawn again) each time a level is saved.
+export function usePendingGateway(slug: string, integration: string): [string | null, (id: string | null) => void] {
+  const key = `ronin:gateway-levels:${slug}:${integration}`;
+  const [id, setId] = useState<string | null>(() => sessionStorage.getItem(key));
+  const set = (next: string | null) => {
+    if (next) sessionStorage.setItem(key, next);
+    else sessionStorage.removeItem(key);
+    setId(next);
+  };
+
+  return [id, set];
+}
 
 export function NewGatewayLevels({
   integration,
