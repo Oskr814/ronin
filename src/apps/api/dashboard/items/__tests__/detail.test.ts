@@ -20,6 +20,8 @@ vi.mock('@platform/integrations/registry/code-of.js', () => ({
 // Its files are Archivos' read (files.ts).
 const prFiles = vi.fn();
 vi.mock('../files.js', () => ({ prFiles: (...args: unknown[]) => prFiles(...args) }));
+// Kept in the base: doc-store.pg.test.ts. Here, nothing kept from before.
+vi.mock('../doc-store.js', () => ({ loadItemDoc: async () => null, saveItemDoc: async () => undefined }));
 vi.mock('@platform/logger.js', () => ({ log: { error: vi.fn(), info: vi.fn() } }));
 // A work of another tracker is read by the issues contract (#501, B5b): the fake.
 const { FakeIssues } = await import('@platform/integrations/fakes/issues.js');

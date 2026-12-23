@@ -176,7 +176,7 @@ describe("the dashboard's read cache (#368)", () => {
 
   describe('with a store in the base (#1293)', () => {
     const stored = (had: { v: number } | null) => {
-      const store = { load: vi.fn(async () => had), save: vi.fn(async (_key: string, _data: { v: number }) => undefined) };
+      const store = { load: vi.fn(async () => had), save: vi.fn(async (_key: string, _data: { v: number }) => undefined), caughtUp: vi.fn() };
       const cache = new ReadCache<{ v: number; error?: string }>({
         label: (k) => k,
         ttlMs: () => TTL,
@@ -201,6 +201,7 @@ describe("the dashboard's read cache (#368)", () => {
       expect([first, next]).toEqual([{ v: 1 }, { v: 2 }]);
       expect(store.load).toHaveBeenCalledTimes(1);
       expect(store.save.mock.calls).toEqual([['k', { v: 2 }]]);
+      expect(store.caughtUp.mock.calls).toEqual([['k']]);
     });
 
     it('keeps what a write left, and never a read that failed', async () => {

@@ -6,6 +6,8 @@ import type { RepoEntry } from '@platform/agents/repo-context.js';
 import { ReadCache } from '@platform/cache/read-cache.js';
 import { resolveIntegration } from '@platform/integrations/registry/registry.js';
 import { getDb } from '@platform/db/db.js';
+import { publishQuietly } from '@platform/events/bus.js';
+import { loadItemDoc, saveItemDoc } from './doc-store.js';
 import type { Discussion, RepoGithub, ItemRef, GithubItemRef, WorkItemRef, ItemDetail, IssueView, SliceIssue, WorkSlice } from './types.js';
 import { readPrDoc } from './pr-doc.js';
 import { readIssueDoc } from './issue-doc.js';
@@ -213,6 +215,13 @@ async function fetchDetail(entry: RepoEntry, ref: ItemRef): Promise<ItemDetail> 
 
 // Items nobody opened in a while are dropped, so the cache doesn't grow with every item ever opened.
 const cache = new ReadCache<ItemDetail>({
+  // Kept in the base (#1293): one opened before opens at once.
+  store: {
+    load: (key) => loadItemDoc(getDb(), key),
+    save: (key, doc) => saveItemDoc(getDb(), key, doc),
+    // The page that got the old one asks for this one, without waiting for its next read.
+    caughtUp: (key) => publishQuietly(getDb(), { type: 'page', repo: key.slice(0, key.indexOf('#')) }),
+  },
   label: (key) => key,
   ttlMs: () => config.dashboard.githubTtlSeconds * 1000,
   forgetMs: 30 * 60_000,

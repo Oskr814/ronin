@@ -31,6 +31,8 @@ import { log } from '../logger.js';
 export interface ReadStore<T> {
   load: (key: string) => Promise<T | null>;
   save: (key: string, data: T) => Promise<void>;
+  // What came from the base was read again: whoever got the old one can ask for this one.
+  caughtUp?: (key: string) => void;
 }
 
 export interface ReadCacheOptions<T> {
@@ -49,6 +51,8 @@ interface Entry<T> {
   // Looking for it in the base, once: the first time it's asked for.
   loading?: Promise<void>;
   loaded: boolean;
+  // What it serves is the base's, not read since the server started.
+  old: boolean;
   // The last save under way: the next one waits for it.
   saving: Promise<void>;
   readAt: number;
@@ -93,6 +97,7 @@ export class ReadCache<T> {
       behind: false,
       again: false,
       loaded: false,
+      old: false,
       saving: Promise.resolve(),
       read,
       failed,
@@ -160,7 +165,9 @@ export class ReadCache<T> {
   private async load(key: string, entry: Entry<T>): Promise<void> {
     try {
       const data = await this.options.store!.load(key);
-      if (data !== null && entry.data === undefined) entry.data = data;
+      if (data === null || entry.data !== undefined) return;
+      entry.data = data;
+      entry.old = true;
     } catch (error) {
       log.error(`tablero: no se pudo leer ${this.options.label(key)} de la base`, error);
     } finally {
@@ -190,6 +197,8 @@ export class ReadCache<T> {
           entry.readAt = Date.now();
           entry.behind = false;
           this.save(key, entry);
+          if (entry.old) this.options.store?.caughtUp?.(key);
+          entry.old = false;
         }
         return data;
       })

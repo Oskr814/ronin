@@ -1194,6 +1194,12 @@ export interface SyncCursorsTable {
 }
 
 // What the dashboard lists of a repository (0113, #1293).
+export interface ItemDocsTable {
+  key: string;
+  doc: Json<Record<string, unknown>>;
+  used_at: Stamp;
+}
+
 export interface RepoReadsTable {
   repo: string;
   read_at: Stamp;
@@ -1347,6 +1353,8 @@ export interface Database {
   pr_flags: PrFlagsTable;
   // A repository's pull requests and issues as the dashboard lists them (0113, #1293).
   repo_reads: RepoReadsTable;
+  // The page of an issue or a pull request (0114).
+  item_docs: ItemDocsTable;
   repo_changes: RepoChangesTable;
   repo_issues: RepoIssuesTable;
   pr_visits: PrVisitsTable;

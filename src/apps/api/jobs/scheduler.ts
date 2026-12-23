@@ -18,6 +18,7 @@ import { install } from '@platform/config/reach.js';
 import { IMPROVE_EVERY_MS } from '@domains/develop/autonomy/improve.js';
 import { pruneDocker, pruneOrphanWorktrees } from './disk.js';
 import { pruneWorkshops } from '@platform/agents/workshop.js';
+import { pruneItemDocs } from '@apps/api/dashboard/items/doc-store.js';
 import { applySettings } from '@platform/config/settings.js';
 import { readFromDb } from '@platform/config/settings-store.js';
 
@@ -274,8 +275,9 @@ export function startScheduler(db: Db): () => void {
       if (install().probe) await scheduleProbes(db).catch((error) => log.error('planificador: no se pudieron sondear los repositorios', error));
       if (Date.now() - lastPrune > PRUNE_EVERY_MS) {
         lastPrune = Date.now();
-        const [files, jobs] = await Promise.all([pruneLogs(), pruneFinished(db, RETENTION_DAYS)]);
+        const [files, jobs, docs] = await Promise.all([pruneLogs(), pruneFinished(db, RETENTION_DAYS), pruneItemDocs(db)]);
         if (files || jobs) log.info(`planificador: limpieza, ${files} archivo(s) de log y ${jobs} trabajo(s) viejos`);
+        if (docs) log.info(`planificador: ${docs} ficha(s) guardadas que nadie abrió en un mes, borradas`);
         await pruneDisk();
       }
     } catch (error) {

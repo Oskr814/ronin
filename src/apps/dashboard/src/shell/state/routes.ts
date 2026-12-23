@@ -201,6 +201,12 @@ function listenLive() {
       void queryClient.invalidateQueries({ queryKey: ['chat', S.sel!] });
     }
   });
+  // The page of an issue or a pull request, shown from what was kept, was
+  // read again (#1293): the one open, if it's of that repo.
+  stream.addEventListener('page', (event) => {
+    const page = JSON.parse((event as MessageEvent<string>).data) as { repo?: string };
+    if (openIn(page.repo)) void loadDetail(S.sel!);
+  });
   // A finding decided by someone (#446): the open exploration PR's findings.
   stream.addEventListener('ficha', (event) => {
     const ficha = JSON.parse((event as MessageEvent<string>).data) as { repo?: string; number?: number };
