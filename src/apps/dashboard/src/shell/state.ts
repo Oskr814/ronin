@@ -23,6 +23,7 @@ export {
   changed,
   MINUTE,
 } from './state/store.js';
+export { toggleFolded } from './state/folded.js';
 export { toggleRail, railKey, undoRailKey } from './state/rail.js';
 export type { Item, MetricsTab, Page, NewIssue, ReadRun, ItemViewMode } from './state/store.js';
 export { Unauthorized, LINK_ENTRY, api, showLogin } from './state/api.js';

@@ -3519,13 +3519,14 @@ body.resizing {
   padding-bottom: var(--s-1);
 }
 .pgroup > .item,
-.pgroup > .follow-row > .item {
+.pgroup > .proj-head > .item {
   background: none;
   box-shadow: none;
 }
 .pgroup > .item:hover,
 .pgroup > .item[aria-current='true'],
-.pgroup > .follow-row > .item[aria-current='true'],
+.pgroup > .proj-head > .item:hover,
+.pgroup > .proj-head > .item[aria-current='true'],
 .pgroup .kid[aria-current='true'] {
   background: var(--hover);
 }
@@ -14167,6 +14168,37 @@ select.cv-pill {
 .item.proj .t {
   font-weight: 600;
 }
+/* Its arrow, before its row, shows or hides its issues. */
+.proj-head {
+  display: flex;
+  align-items: stretch;
+}
+.proj-head > .item {
+  flex: 1;
+  min-width: 0;
+  padding-left: var(--s-1);
+}
+.proj-fold {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 24px;
+  border-radius: 6px;
+  color: var(--muted);
+}
+.proj-fold:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.proj-fold .chev {
+  width: 12px;
+  height: 12px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
 /* How much is done, as a ring (ui/components/progress-ring), beside its words. */
 .ring-c .pring {
   flex: none;
@@ -14928,6 +14960,7 @@ table.fdiff tr.inctx.flash td {
   .head .state button.chip:not(.decide),
   .head .crumb .follow-icon,
   .grp-add,
+  .proj-fold,
   .slice-nav .gh,
   .bar-s button,
   .pd-filters button,
@@ -14942,6 +14975,7 @@ table.fdiff tr.inctx.flash td {
   .head .crumb .follow-icon::before,
   .follow-row .unfollow::before,
   .grp-add::before,
+  .proj-fold::before,
   .slice-nav .gh::before,
   .bar-s button::before,
   .pd-filters button::before,
