@@ -56,6 +56,7 @@ describe('the layers of src/', () => {
   // `claude` command, not ronin: it runs git and ronin-act as an agent does.
   it("only platform/host and ronin's own launchers start processes", () => {
     const allowed = [
+      'platform/host/as-user.ts',
       'platform/host/host.ts',
       'platform/integrations/claude/process.ts',
       'platform/integrations/claude/simulator/scripted/commands.ts',

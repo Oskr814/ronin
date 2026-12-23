@@ -180,8 +180,8 @@ describe("an app on the agent's checkout", () => {
 
     // Assert: a group apart from the agents', who can't read their environment then.
     const ran = (says: string) => runLogged.mock.calls.find(([command]) => command.includes(says))![1];
-    expect(ran('pnpm install')).toMatchObject({ uid: 1600, gid: agent.uid, env: { API_TOKEN: value } });
-    expect(startLogged.mock.calls[0]![1]).toMatchObject({ env: { API_TOKEN: value } });
+    expect(ran('pnpm install')).toMatchObject({ uid: 1600, gid: 21600, groups: [agent.gid], env: { API_TOKEN: value } });
+    expect(startLogged.mock.calls[0]![1]).toMatchObject({ uid: 1600, gid: 21600, groups: [agent.gid], env: { API_TOKEN: value } });
     expect(ran('up -d --build').env).toMatchObject({ RONIN_APP_VAR_API_TOKEN: value });
     expect(ran('psql').env.API_TOKEN).toBeUndefined();
     const outside = join(worktrees, '.ronin-app', 'agent-prototype-portal-p-3');
