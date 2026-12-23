@@ -17,7 +17,14 @@ export async function modelsOf(entry: RepoEntry | null): Promise<ChatOptions['mo
   const { kind, account } = repoAccount(entry);
   const known = await agentModelsOf(kind, account);
   const list = known?.models ?? [];
-  if (list.length) return list.map((m) => ({ id: m.value, label: m.name, efforts: m.efforts, ...(m.older ? { older: true } : {}) }));
+  if (list.length)
+    return list.map((m) => ({
+      id: m.value,
+      label: m.name,
+      efforts: m.efforts,
+      ...(m.older ? { older: true } : {}),
+      ...(m.provider ? { provider: m.provider } : {}),
+    }));
 
   if (entry?.codex) readModelsOnce({ integration: 'codex', account, dir: entry.codex.home }, known);
 

@@ -4,8 +4,11 @@ import { useTestDb } from '@platform/db/use-test-db.js';
 // The quota registry and the accounts' usage are in the database (#831).
 useTestDb(['quotas', 'claude_usage', 'claude_usage_history']);
 
-const tokens = vi.hoisted(() => ({ byAccount: {} as Record<string, string> }));
-vi.mock('@platform/claude/claude-tokens.js', () => ({ claudeAccountToken: async (account: string) => tokens.byAccount[account] ?? null }));
+const tokens = vi.hoisted(() => ({ byAccount: {} as Record<string, string>, gateways: {} as Record<string, { baseUrl: string; key: string }> }));
+vi.mock('@platform/claude/claude-tokens.js', () => ({
+  claudeAccountToken: async (account: string) => tokens.byAccount[account] ?? null,
+  claudeGatewayOf: async (account: string) => tokens.gateways?.[account] ?? null,
+}));
 
 const { quotaFor, recordQuota } = await import('@platform/quotas/quotas.js');
 const { accountUsage } = await import('@platform/claude/claude-usage.js');

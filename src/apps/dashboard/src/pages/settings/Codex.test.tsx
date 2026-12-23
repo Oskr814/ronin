@@ -229,25 +229,24 @@ describe('Ajustes → a workspace → Codex (#1019)', () => {
     await waitFor(() => expect(calls.map((c) => c.path)).toEqual(['/api/settings/workspaces/default/codex/remove']));
   });
 
-  it('chooses the default agent on the Claude page and on the Codex one, with the same words', async () => {
+  it('chooses the default agent on the Claude page and on the Codex one, among its connections (#1302)', async () => {
     // Arrange
     agents = [CLAUDE, CODEX];
     accounts = [account()];
     show({ integration: 'claude' });
-    const seg = await screen.findByRole('group', { name: 'Agente por defecto de Northwind' });
-    const words = seg.closest('.aj-row')!.textContent;
+    const select = (await screen.findByLabelText('Agente por defecto de Northwind')) as HTMLSelectElement;
+    const options = [...select.options].map((o) => o.textContent);
 
     // Act
-    fireEvent.click(screen.getByRole('button', { name: 'Codex' }));
+    fireEvent.change(select, { target: { value: '9' } });
     await waitFor(() => expect(calls).toHaveLength(1));
     cleanup();
     show({ integration: 'codex' });
-    const there = await screen.findByRole('group', { name: 'Agente por defecto de Northwind' });
+    const there = (await screen.findByLabelText('Agente por defecto de Northwind')) as HTMLSelectElement;
 
     // Assert
-    expect(words).toContain('Claude corre las tareas de Northwind cuando nadie elige otro agente. Codex sigue conectado, sin esas tareas.');
     expect(calls[0]).toEqual({ path: '/api/settings/workspaces/default/agents', body: { connection: '9', default: true } });
-    expect(there.closest('.aj-row')!.textContent).toBe(words);
+    expect([...there.options].map((o) => o.textContent)).toEqual(options);
   });
 
   // The levels of the account (#1137): which of its models each one is.

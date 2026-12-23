@@ -2,7 +2,7 @@ import { client, ok } from '@apps/dashboard/src/api.js';
 import { useShell } from '@apps/dashboard/src/shell/hooks.js';
 import { Row, Sec, useChange } from '@apps/dashboard/src/pages/settings/parts.js';
 import { AGENT_NAME, LEVEL_HELP, LEVEL_NAME, LEVELS, type Level, type LevelMap } from '@apps/dashboard/src/lib/levels.js';
-import { EffortSelect, ModelSelect, staleModels } from './ModelSelect.js';
+import { EffortSelect, ModelSelect, providerName, staleModels } from './ModelSelect.js';
 import { ModelsRow } from './ModelsRow.js';
 import { useAgentModels } from './useAgentModels.js';
 
@@ -14,14 +14,22 @@ import { useAgentModels } from './useAgentModels.js';
 // Codex's efforts before its list is read.
 const CODEX_EFFORTS = ['low', 'medium', 'high', 'xhigh'];
 
+const OWN_PROVIDER: Record<string, string> = { claude: 'anthropic', codex: 'openai' };
+
 export function AccountLevels({
   integration,
   account,
+  name,
+  title,
   levels,
   onSaved,
 }: {
   integration: string;
   account: string;
+  // The connection's name (#1302), when it has one of its own: a gateway's.
+  name?: string;
+  // Its own title, for the step of adding a connection.
+  title?: string;
   levels: LevelMap;
   onSaved: () => Promise<unknown>;
 }) {
@@ -30,11 +38,20 @@ export function AccountLevels({
   const list = useAgentModels(integration, account);
   const models = list?.models;
   const agent = AGENT_NAME[integration] ?? integration;
+  // What its selectors say they are of: the connection's own name, when it has one.
+  const label = name ?? agent;
   const missing = LEVELS.filter((l) => l !== 'ultra' && !levels[l]);
   const stale = staleModels(
     models,
     LEVELS.map((l) => levels[l]?.model ?? ''),
   );
+
+  // A gateway's model that another provider serves (#1302): not the one the agent's CLI is made for.
+  const own = OWN_PROVIDER[integration];
+  const foreign = (value: string | undefined) => {
+    const provider = models?.find((m) => m.value === value)?.provider;
+    return Boolean(own && provider && provider !== own);
+  };
 
   const save = (level: Level, next: { model?: string | null; effort?: string | null }) =>
     change(async () => {
@@ -45,12 +62,12 @@ export function AccountLevels({
       const effort = next.effort === undefined ? (next.model === undefined ? (now?.effort ?? null) : null) : next.effort;
       await ok(client.api.settings.models[':integration'][':account'].levels.$post({ param: { integration, account }, json: { level, model, effort } }));
       await onSaved();
-      shell.toast(`Guardado: ${LEVEL_NAME[level]} de ${agent} es ${model}${effort ? ` · ${effort}` : ''}.`);
+      shell.toast(`Guardado: ${LEVEL_NAME[level]} de ${label} es ${model}${effort ? ` · ${effort}` : ''}.`);
     });
 
   return (
     <Sec
-      title={`Niveles de ${agent} · ${account}`}
+      title={title ?? `Niveles de ${name ?? `${agent} · ${account}`}`}
       lead={
         missing.length
           ? `Falta elegir el modelo de ${missing.map((l) => LEVEL_NAME[l]).join(', ')}: hasta entonces, esas tareas corren con el tamaño que ronin trae.`
@@ -65,12 +82,21 @@ export function AccountLevels({
       ) : null}
       {LEVELS.map((level) => {
         const now = levels[level];
-        const name = `de ${LEVEL_NAME[level]} con ${agent}`;
+        const name = `de ${LEVEL_NAME[level]} con ${label}`;
         return (
           <Row
             key={level}
             label={LEVEL_NAME[level]}
-            desc={LEVEL_HELP[level]}
+            desc={
+              <>
+                {LEVEL_HELP[level]}
+                {foreign(now?.model) ? (
+                  <span className="conn-hint">
+                    No es un modelo de {providerName(own!)}: con {integration === 'codex' ? 'Codex' : 'Claude'}, las herramientas pueden fallar.
+                  </span>
+                ) : null}
+              </>
+            }
             ctl={
               <span className="aj-ctl-pair">
                 <ModelSelect

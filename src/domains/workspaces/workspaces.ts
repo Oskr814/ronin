@@ -28,7 +28,8 @@ export interface WorkspaceView {
   name: string;
   repos: string[];
   // `account`: the account it is (Claude's or Codex's, `integration`), for the dashboard to match its card.
-  agents: Array<{ id: string; name: string; integration: string; account: string | null; default: boolean }>;
+  // `kind`: how it connects (#1302): 'gateway', with its `baseUrl`; else its account's own login or token.
+  agents: Array<{ id: string; name: string; integration: string; account: string | null; default: boolean; kind: string | null; baseUrl: string | null }>;
   issues: string | null;
   code: string | null;
 }
@@ -46,6 +47,8 @@ export async function listWorkspaces(db: Querier): Promise<WorkspaceView[]> {
         'connections.name',
         'connections.integration',
         sql<string | null>`connections.config->>'account'`.as('account'),
+        'connections.credential_kind as kind',
+        sql<string | null>`connections.config->>'baseUrl'`.as('baseUrl'),
       ])
       .orderBy('connections.name')
       .execute(),
@@ -61,7 +64,15 @@ export async function listWorkspaces(db: Querier): Promise<WorkspaceView[]> {
     repos: projects.filter((p) => p.workspace_id === w.id).map((p) => p.repo),
     agents: agents
       .filter((a) => a.workspace_id === w.id)
-      .map((a) => ({ id: a.id, name: a.name, integration: a.integration, account: a.account, default: a.id === w.default_agent_connection_id })),
+      .map((a) => ({
+        id: a.id,
+        name: a.name,
+        integration: a.integration,
+        account: a.account,
+        default: a.id === w.default_agent_connection_id,
+        kind: a.kind,
+        baseUrl: a.baseUrl,
+      })),
     issues: nameOf(w.issues_connection_id),
     code: nameOf(w.code_connection_id),
   }));
