@@ -111,11 +111,6 @@ export function ItemRow({ item, hit }: { item: Item; hit: number | null }) {
         ) : null}
         <GhIcon kind={item.kind} state={item.github} repo={item.repo} />
         {itemSub(item, w)}
-        {item.linear && (
-          <>
-            , <span className="red">{item.linear.id}</span>
-          </>
-        )}
         {item.linear?.project && !S.project && (
           <>
             ,{' '}

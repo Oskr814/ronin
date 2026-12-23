@@ -1,5 +1,4 @@
 // The issues in progress and their jobs, and the works that finished outside.
-import { currentCycle, linearKey } from '@platform/linear/linear-api.js';
 import type { TrackingIssue } from '@domains/model/types.js';
 import type { PullRequestStatus } from '@domains/model/types.js';
 import { readPrStatus } from '@domains/model/repo-code.js';
@@ -7,13 +6,14 @@ import { issueJobPriority } from '@platform/workers/priority.js';
 import { issueResource, prResource } from '@platform/locks/locks.js';
 import { getDb } from '@platform/db/db.js';
 import { connectionRegistry } from '@platform/integrations/registry/registry.js';
+import { issuesOf } from '@platform/integrations/registry/issues-of.js';
 import { prsForIssue, workBranchOf } from '@domains/model/stack.js';
 import { modelWrites } from '@domains/model/writes.js';
 import { dispatchOutbox } from '@domains/model/outbox/outbox.js';
 import { applyTracked, closedOutsideIssues, finishClosedOutside, ingestTracker, issuesConnectionsOf, workingWorks } from '@domains/model/ingest.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
 import { log } from '@platform/logger.js';
-import { targetOf, branchOf, nameOf, claim, getSlices, trackingIssueOf } from '../work.js';
+import { targetOf, branchOf, nameOf, claim, getSlices, keyOf, trackingIssueOf } from '../work.js';
 import { syncMergedSlices } from './slice-pr.js';
 import { planIssue, runIssueStep } from './plan-issue.js';
 import type { TickJob } from '../jobs.js';
@@ -149,22 +149,26 @@ export async function finishMergedWorks(prNumbers: number[], openPrs: PullReques
   }
 }
 
-// The issues of the repo's current Linear cycle first (#101), each group in
+// The issues of the tracker's current cycle first (#101; Linear's), each group in
 // its usual order: when there are more issues than slots
 // (tickConcurrency), the cycle's get them first. Only on the cron pass — an
-// event's run is about one issue anyway. Without a Linear key, or if Linear
-// fails, the order stays as it was.
+// event's run is about one issue anyway. A tracker without cycles, or one
+// that doesn't answer, leaves the order as it was.
 export async function cycleFirst(issues: TrackingIssue[]): Promise<TrackingIssue[]> {
-  const key = linearKey(activeRepo());
-  if (!key || issues.length < 2) return issues;
+  if (issues.length < 2) return issues;
+
   try {
-    const cycle = await currentCycle(activeRepo(), key);
-    const inCycle = new Set(cycle?.issues.flatMap((i) => (i.githubNumber !== undefined ? [i.githubNumber] : [])) ?? []);
-    const first = issues.filter((i) => i.number !== null && inCycle.has(i.number));
-    if (first.length > 0) log.info(`ciclo ${cycle!.number} de Linear: primero ${first.map((i) => `#${i.number}`).join(', ')}`);
+    const tracker = (await issuesOf(activeRepo().productRepo)).issues;
+    const cycle = await tracker.currentCycle?.();
+    if (!cycle) return issues;
+
+    const inCycle = new Set(cycle.works.map((work) => work.id));
+    const first = issues.filter((i) => inCycle.has(keyOf(i)));
+    if (first.length > 0) log.info(`ciclo ${cycle.number}: primero ${first.map(nameOf).join(', ')}`);
+
     return [...first, ...issues.filter((i) => !first.includes(i))];
   } catch (error) {
-    log.info(`Linear: no se pudo leer el ciclo actual, sigue el orden de siempre (${(error as Error).message.split('\n')[0]})`);
+    log.info(`no se pudo leer el ciclo actual del tracker, sigue el orden de siempre (${(error as Error).message.split('\n')[0]})`);
     return issues;
   }
 }

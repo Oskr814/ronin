@@ -112,8 +112,8 @@ Hasta #1141, con el PR de un spec de ronin abierto, lo que se le pedía desde Ar
 - 1 spec → 1 issue de tracking, con sus tareas (las slices del plan) en el modelo, que el issue muestra como checklist.
 - Una slice se llama «parte» en todo lo que lee una persona (#1208): el tablero, los mensajes, la documentación y lo que ronin escribe en el tracker. `slice` queda en el código, la base, las ramas y los prompts. El checklist de un issue de antes dice `Slice N`: ronin lo reconoce y lo pasa a `Parte N` la siguiente vez que lo escribe.
 - 1 slice → 1 PR. Por default **secuencial**: la siguiente slice recién arranca cuando no queda ningún PR abierto del issue (la anterior ya mergeó). Con `works.options.stackPrs` (lo que era el label `ronin:stack-prs`, que la importación trajo al modelo; desde #970 no hay dónde cambiarlo), **apilado**: cada PR se abre con `--base` el branch de la slice anterior, sin esperar a que mergee — ver [`docs/superpowers/specs/2026-07-28-stacked-prs-design.md`](superpowers/specs/2026-07-28-stacked-prs-design.md) para el rationale completo.
-- **Linear (#101):** si el issue de tracking tiene el comentario de Linear (`<!-- linear-linkback -->`, de su bot), el supervisor agrega a la descripción de cada PR de slice `Part of ENG-n`, o `Fixes ENG-n` en la última slice, sobre la chuleta de comandos (`platform/linear/linear.ts`, en `processSlicePr`). Así Linear muestra los PRs en su issue y las automatizaciones del equipo lo mueven de estado. No necesita API key; un issue sin ese comentario no se toca. El tablero muestra `ENG-n ↗` junto a _GitHub ↗_ en la ficha. Con API key de Linear, además: proyecto y ciclo en el tablero (§15.13) y **prioridad por ciclo**: en el tick (no en los eventos), los issues del ciclo actual del equipo van primero en la cola de jobs (`cycleFirst` en `apps/api/tick/steps/issues.ts`), así que si no alcanzan los lugares (las tareas por repo de Ajustes → General) los toman antes; cada grupo en su orden de siempre. Si Linear falla, el orden queda como estaba.
-- **Proyecto de los issues que abre ronin (#101, `platform/linear/linear-assign.ts`).** El issue se crea en GitHub como siempre y la asignación queda pendiente en el estado local (`linearPending`). Cada tick la aplica cuando la sincronización ya creó el issue en Linear, y la descarta si no aparece en un día.
+- **Linear (#101):** si el issue de tracking tiene el comentario de Linear (`<!-- linear-linkback -->`, de su bot), el supervisor agrega a la descripción de cada PR de slice `Part of ENG-n`, o `Fixes ENG-n` en la última slice, sobre la chuleta de comandos (`platform/linear/linear.ts`, en `processSlicePr`). Así Linear muestra los PRs en su issue y las automatizaciones del equipo lo mueven de estado. No necesita API key; un issue sin ese comentario no se toca. El tablero muestra `ENG-n ↗` junto a _GitHub ↗_ en la ficha. Con Linear como tracker del workspace, además: proyecto y ciclo en el tablero (§15.13) y **prioridad por ciclo**: en el tick (no en los eventos), los issues del ciclo actual del equipo van primero en la cola de jobs (`cycleFirst` en `apps/api/tick/steps/issues.ts`), así que si no alcanzan los lugares (las tareas por repo de Ajustes → General) los toman antes; cada grupo en su orden de siempre. Si Linear falla, el orden queda como estaba.
+- **Proyecto de los issues que abre una exploración (#101, #1294).** `openExplorationIssue` crea el issue en el proyecto que su aplicación tiene en Ajustes (`linear.explorationProject`, por nombre o id), buscado en `planning()` del tracker. Sin él, o si el tracker no responde, el issue va sin proyecto.
   - **Desde la exploración** (las fichas aprobadas y "Pedir un issue aparte"): al proyecto de la app, que se configura en la configuración del repo (`"linear": { …, "explorationProject": { "backoffice": "<nombre o id>" } }`).
   - **El issue de tracking de un spec:** el proyecto del issue del que salió el spec (la rama del PR es `ronin/<issue>/spec`).
   - En los dos casos, solo si el issue todavía no tiene proyecto en Linear. Un error se reintenta hasta 5 veces.
@@ -1157,7 +1157,7 @@ Cada repo de la barra lateral tiene un botón **+** que abre _Nuevo issue_: tít
   - **Solo crearlo.**
   - **Delegar a ronin:** el issue se crea y se delega como con la acción _Delegar a ronin_ (`delegateIssue`, en todos los modos desde B5c).
   - **Pedir `/spike <app>`** o **`/spec <app>`:** un comentario a nombre de la persona, con una de las apps del `ronin.app.json` del repo (`repoApps`, que el snapshot manda en `apps`; sin manifiesto, los dos van sin app) y una instrucción opcional. Le llega a ronin por su webhook, como uno escrito en GitHub.
-- **Con Linear,** dos selectores opcionales: el proyecto (los activos del equipo) y el ciclo (el actual y los que vienen). Salen de `teamPlanning`, que va con la lectura de Linear (15.13). El issue se crea igual en GitHub. La elección queda pendiente (`platform/linear/linear-assign.ts`) y el servidor la aplica en cuanto la sincronización crea el issue en Linear: reintenta durante 5 minutos, y lo que quede lo aplica el tick.
+- **Con Linear como tracker,** dos selectores opcionales: el proyecto (los del equipo) y el ciclo (el actual y los que vienen). Salen de `planning()`, que va con la lectura del tracker (15.13), y el issue se crea ya en ellos.
 - **Al terminar:** la lectura del repo se descarta (`forgetGithub`), así el snapshot siguiente lista el issue, y la página abre su ficha.
 
 `POST /api/repos/<owner>/<repo>/issues` con `{ title, body, after, app?, instruction? }`. Pasa por las mismas defensas que cualquier POST del tablero (origen, sesión, JSON). Un rechazo de GitHub (sin cuenta conectada, un 401 con un token vencido, o un 403/404 sin permiso) se explica igual que en 15.11.
@@ -1228,10 +1228,10 @@ La página _Exploraciones_ junta lo que antes estaba repartido entre el PR fijo 
 
 #### 15.13 Linear en el tablero (#101)
 
-Para un repo con `"linear": { "apiKeyEnv": "…" }` en la configuración del repo y esa key en `.env`, el tablero lee de Linear (`apps/api/dashboard/items/linear.ts`, sobre `platform/linear/linear-api.ts`), con la misma caché y el mismo manejo de errores que la lectura de GitHub (§15.8). Dos consultas GraphQL por repo:
+Para un repo cuyo workspace tiene un tracker que planifica (`capabilities.planning`, hoy Linear), el tablero lee por el contrato de issues dónde está cada trabajo (`apps/api/dashboard/items/linear.ts`, con `issuesOf`), con la misma caché y el mismo manejo de errores que la lectura de GitHub (§15.8). Hasta #1294 había una segunda lectura de Linear, con una key del entorno, que también servía con los issues en GitHub: se borró. Dos lecturas por repo (`integrations/linear/cycles.ts`):
 
-- **Los issues de ronin:** el issue de Linear de cada issue abierto que gestiona ronin, buscado por la URL del issue de GitHub (el _attachment_ que deja la sincronización). Trae identificador, estado, proyecto, ciclo y asignado. Va en cada ítem del snapshot (`item.linear`).
-- **El ciclo actual del equipo:** el equipo es el de cualquier issue del repo en Linear, así que la configuración del repo no lo nombra. Trae fechas, el historial diario de issues en el ciclo y hechos (el mismo que usa el gráfico de Linear) y sus issues. Va en `/api/today` (`cycles`). Cada issue del ciclo cae en un estado (`cycleView`): los de ronin según GitHub (bloqueado, PR abierto = en review, si no ronin trabaja) y los del equipo según su estado en Linear (completed = hecho, started = en curso o en review si el estado se llama así, el resto sin empezar).
+- **Los trabajos de ronin** (`plannedWorks`): el estado, el proyecto, el ciclo y el asignado de cada uno, por su clave. Va en cada ítem del snapshot (`item.linear`).
+- **El ciclo actual del equipo** (`currentCycle`), el que eligió el workspace. Trae fechas, el historial diario de issues en el ciclo y hechos (el mismo que usa el gráfico de Linear) y sus issues. Va en `/api/today` (`cycles`). Cada issue del ciclo cae en un estado (`cycleView`): los de ronin según su trabajo (bloqueado, PR abierto = en review, si no ronin trabaja) y los del equipo según su estado en Linear (completed = hecho, started = en curso o en review si el estado se llama así, el resto sin empezar).
 
 En la página:
 
@@ -1239,7 +1239,7 @@ En la página:
 - **Ficha:** chips de proyecto y ciclo, y el de _Linear_, con su estado y a quién está asignado en el desplegable.
 - **_Hoy_:** el ciclo actual (§15.1).
 
-Los colores de los proyectos siguen al proyecto: los conocidos en orden alfabético, los cuatro primeros con un color de la paleta (`--proj-*`, validada para daltonismo) y el resto en gris. Sin key, nada de esto aparece y el tablero funciona como antes.
+Los colores de los proyectos siguen al proyecto: los conocidos en orden alfabético, los cuatro primeros con un color de la paleta (`--proj-*`, validada para daltonismo) y el resto en gris. Sin un tracker que planifique, nada de esto aparece.
 
 #### 15.14 Revisar un PR (#111)
 
@@ -1731,7 +1731,7 @@ El agente (`meeting-read`) es de solo lectura y corre en un checkout detached de
 - **las notas**, con las líneas numeradas, en un archivo;
 - **el contexto**, en otro archivo:
   - los issues abiertos de GitHub;
-  - con Linear, **todos** los proyectos del equipo (también los completados y los planificados), sus ciclos y sus personas (`teamContext`);
+  - con Linear, **todos** los proyectos del equipo (también los completados y los planificados), sus ciclos y sus personas (`planning()` del tracker);
   - lo que otras reuniones del mismo repo propusieron y nadie revisó todavía;
 - **el código.**
 
@@ -1763,9 +1763,9 @@ Desmarcar un proyecto desmarca sus issues, y los issues de un proyecto nuevo no 
 
 _Crear seleccionados_ crea:
 
-- **Proyectos** en Linear, con la key del repo (`createProject`): en el equipo, en el primer estado _Backlog_ del workspace y con su líder. Quedan a nombre del dueño de la key.
+- **Proyectos** en Linear, si es el tracker del workspace (`createProject`): en el equipo, en el primer estado _Backlog_ del workspace y con su líder. Quedan a nombre del dueño de la key.
 - **Issues y comentarios** en GitHub, **a nombre de quien aprueba** y con su sesión, como _Nuevo issue_ (§15.11.1). Los issues se crean sin asignar.
-- **El proyecto y el ciclo** de cada issue, y el ciclo de un issue comentado: se encolan en `linear-assign` y se aplican cuando la sincronización los lleva a Linear (`applyLinearSoon`, y el tick para lo que quede).
+- **El proyecto y el ciclo** de cada issue, y el ciclo de un issue comentado: van al crear el issue (`projectId`, `cycleId`) y con `setCycle`, si el tracker los tiene.
 
 Al final de lo creado va de dónde salió: la reunión, su fecha y quién lo aprobó. Nunca el texto de las notas.
 
@@ -1788,7 +1788,7 @@ Ver la tabla de 15.9: `GET|POST /api/meetings`, `GET /api/meetings/<n>`, `GET /a
 #### 17.7 Activarlo
 
 - `MEETINGS_DATA_DIR` en `.env` (por defecto `meetings-data`). Es la única copia: hay que respaldarlo, como `PORTAL_DATA_DIR`.
-- Para proyectos y ciclos, la key de Linear del repo (§15.13) con permiso de escritura. Sin ella, ronin propone solo issues y comentarios.
+- Para proyectos y ciclos, Linear como tracker del workspace, con permiso de escritura en su key. Con GitHub Issues, ronin propone solo issues y comentarios.
 - Para el correo, `GMAIL_USER` y `GMAIL_APP_PASSWORD`, y quién del equipo recibe el aviso, en Ajustes → Notificaciones (§19.5). Para que el correo traiga el link, `DASHBOARD_URL`.
 
 #### 17.8 Pendiente
@@ -2058,7 +2058,7 @@ Cada sección dice si su rol está configurado y muestra como tarjetas las integ
 
 - **GitHub, issues:** _Usar GitHub Issues_ pone la conexión de código como la de issues (`useGithubIssues`), y _Dejar de usar_ la saca (`stopUsingIssues`). Cada una deja un evento del workspace (`workspace.issues_chosen`, `workspace.issues_unset`) con quién, y una línea en el Registro.
 - **GitHub, código:** la cuenta, si responde, cuándo vence el token y la cuota de la API, de una sola llamada a `/user` (sus headers `x-ratelimit-*`), y los repos del workspace. _Reconectar con otro token_ lo prueba contra GitHub antes de sellarlo, y el proceso de la API lo usa enseguida (`applyGithubToken`). Los demás procesos lo leen de nuevo cada minuto (`watchGithubToken`), así que el runner y lo que lance después van con el nuevo sin reiniciar. En modo personal no se cambia acá: es el de `gh auth token`, que `local.sh` vuelve a sellar en cada arranque.
-- **Linear** (`domains/workspaces/linear.ts`): las conexiones de Linear, una por organización, con su API key sellada; se prueba con una sola consulta (`viewer`, `organization`, `teams`, `checkLinearKey`) antes de guardarla. El equipo del workspace va en `workspaces.issues_scope.linear` (`connectionId`, `teamId`, `teamKey`, `teamName`), con un evento `workspace.linear_team`. Las conexiones que arma la importación desde la configuración del repo (`config.apiKeyEnv`) toman su key de `.env` una vez (`migrateCredentials`), y al arrancar, y después cada minuto, la key sellada vuelve a esa variable (`applyLinearKeys`), donde la lee lo de Linear de hoy (`linearKey`). Elegir Linear para los issues del workspace todavía no se ofrece.
+- **Linear** (`domains/workspaces/linear.ts`): las conexiones de Linear, una por organización, con su API key sellada; se prueba con una sola consulta (`viewer`, `organization`, `teams`, `checkLinearKey`) antes de guardarla. El equipo del workspace va en `workspaces.issues_scope.linear` (`connectionId`, `teamId`, `teamKey`, `teamName`), con un evento `workspace.linear_team`. Las conexiones que arma la importación desde la configuración del repo (`config.apiKeyEnv`) toman su key de `.env` una vez (`migrateCredentials`). Elegir Linear para los issues del workspace todavía no se ofrece.
 - **Claude:** las cuentas de Claude (19.11) y el modelo y el esfuerzo de cada nivel del workspace. Ya no tiene la sección _Modelo_ con el modelo general, el esfuerzo y el de los revisores: quedaron fijos en el código (#840). Vacío, el profundo dice _Por defecto (opus)_.
 
 Ninguna respuesta lleva el valor de una credencial: solo si hay una y si abre con la clave.

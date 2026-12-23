@@ -1,7 +1,9 @@
 import { signedAs } from '@platform/integrations/contract/signature.js';
 import { commentOnIssueAsRonin } from '@platform/actions/ronin-writes.js';
 import { numberedIssues } from '@platform/integrations/registry/numbered-issues.js';
+import type { IssuesIntegration } from '@platform/integrations/contract/issues.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
+import { log } from '@platform/logger.js';
 import { createTrackerWork, delegateRepoIssue, otherTracker, workByKey } from '@domains/model/tracker-work.js';
 import { modelWrites } from '@domains/model/writes.js';
 import { issueRef } from './memory.js';
@@ -23,6 +25,8 @@ export interface NewExplorationIssue {
   // looks for it first (by the key in its body), as it always did.
   key: string;
   options?: Record<string, unknown>;
+  // Whose exploration it comes from: its issues go to the app's project (Ajustes → Repositorios).
+  app?: string;
 }
 
 // Created and handed to ronin: asking for it in the review was the decision.
@@ -37,7 +41,9 @@ export async function openExplorationIssue(input: NewExplorationIssue): Promise<
     return { id: number, url };
   }
 
-  const { id, work } = await createTrackerWork(tracker.db, repo, { title: input.title, body: input.body }, input.key, {
+  const projectId = input.app ? await projectOfApp(tracker.issues, input.app) : null;
+  const asked = { title: input.title, body: input.body, ...(projectId ? { projectId } : {}) };
+  const { id, work } = await createTrackerWork(tracker.db, repo, asked, input.key, {
     origin: 'exploration',
     ...(input.options ? { options: input.options } : {}),
     by: null,
@@ -47,6 +53,26 @@ export async function openExplorationIssue(input: NewExplorationIssue): Promise<
   if (state === 'new') await modelWrites('exploration').delegate(work.ref, null);
 
   return { id: work.key, url: work.url };
+}
+
+// The tracker's project the issues of an app's exploration go to, by its
+// name or id (#101). Without it, or if the tracker doesn't answer, the
+// issue goes without a project: it's never lost over that.
+async function projectOfApp(issues: IssuesIntegration, app: string): Promise<string | null> {
+  const wanted = activeRepo().linear?.explorationProject?.[app];
+  if (!wanted || !issues.planning) return null;
+
+  try {
+    const { projects } = await issues.planning();
+    const found = projects.find((p) => p.id === wanted || p.name.toLowerCase() === wanted.toLowerCase());
+    if (!found) log.info(`exploración ${app}: el tracker no tiene un proyecto «${wanted}», el issue va sin proyecto`);
+
+    return found?.id ?? null;
+  } catch (error) {
+    log.error(`exploración ${app}: no se pudieron leer los proyectos del tracker, el issue va sin proyecto`, error);
+
+    return null;
+  }
 }
 
 // A GitHub issue of the repo, as ronin (the connection's account, signed

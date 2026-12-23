@@ -9,8 +9,6 @@ import { activeCode, activeIssues, commentAsRonin, commentOnIssueAsRonin, replyA
 import { asAgent, type AgentUser } from '../agents/agent-user.js';
 import { activeRepo } from '../agents/repo-context.js';
 import type { TechnicalProposal } from '../agents/scope.js';
-import { queueLinearAssignment } from '../linear/linear-assign.js';
-import { log } from '../logger.js';
 import { ActionRefused, prNumberOf, type CheckoutState, type RunScope, type ValidAction } from './catalog.js';
 import type { RunStage } from './stage.js';
 import { remoteBranchOf } from '../git/ronin-branch.js';
@@ -402,11 +400,6 @@ export async function executeAction(
       opened.set(scope, count + 1);
       // Handed to ronin in the model (#838), which assigns it where it can.
       if (action.input.assignRonin && handOver) await handOver(issue.number);
-      if (limit.fromIssue !== undefined) {
-        await queueLinearAssignment({ number: issue.number, fromIssue: limit.fromIssue }).catch((error) =>
-          log.error(`Linear: no se pudo encolar el proyecto de #${issue.number}`, error),
-        );
-      }
       return { number: issue.number, url: issue.url };
     }
     case 'git.push': {

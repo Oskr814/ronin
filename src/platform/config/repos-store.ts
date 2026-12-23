@@ -1,6 +1,4 @@
-import { sql } from 'kysely';
 import type { Db } from '../db/db.js';
-import { linearKeyEnv } from '../linear/key-env.js';
 import { accountName } from '../claude/claude-usage.js';
 import { DEFAULT_LEVEL, isLevel, type Level, type LevelMap } from './levels.js';
 
@@ -18,7 +16,6 @@ export async function reposInDb(db: Db): Promise<Array<Record<string, unknown>> 
     .selectFrom('projects')
     .innerJoin('workspaces', 'workspaces.id', 'projects.workspace_id')
     .leftJoin('connections', 'connections.id', 'workspaces.default_agent_connection_id')
-    .leftJoin('connections as linear', (join) => join.on(sql`linear.id::text`, '=', sql`workspaces.issues_scope->'linear'->>'connectionId'`))
     .select([
       'projects.repo',
       'projects.config',
@@ -27,8 +24,6 @@ export async function reposInDb(db: Db): Promise<Array<Record<string, unknown>> 
       'connections.id as agentConnectionId',
       'connections.config as agentConfig',
       'connections.integration as agentIntegration',
-      'linear.id as linearId',
-      'linear.config as linearConfig',
     ])
     .where('projects.archived_at', 'is', null)
     .orderBy('projects.id')
@@ -54,24 +49,9 @@ export async function reposInDb(db: Db): Promise<Array<Record<string, unknown>> 
           tasks.filter((t) => t.workspace_id === r.workspaceId && t.integration === integration).map((t) => [t.task_type, isLevel(t.level) ? t.level : null]),
         ),
       };
-      const agent = withWorkspaceAgent(r.config, models, r.agentConfig, r.agentIntegration, r.agentConnectionId);
-
-      return withWorkspaceLinear(agent, r.linearId, r.linearConfig);
+      return withWorkspaceAgent(r.config, models, r.agentConfig, r.agentIntegration, r.agentConnectionId);
     });
   return entries.length ? entries : null;
-}
-
-// Its workspace's Linear (#713): the key of the connection the workspace
-// chose its team with, over the one the entry named. Its projects by app
-// (`explorationProject`) stay the entry's.
-export function withWorkspaceLinear(
-  entry: Record<string, unknown>,
-  id: string | null | undefined,
-  connectionConfig: Record<string, unknown> | null | undefined,
-): Record<string, unknown> {
-  if (!id) return entry;
-  const own = (entry.linear as Record<string, unknown> | undefined) ?? {};
-  return { ...entry, linear: { ...own, apiKeyEnv: linearKeyEnv(id, connectionConfig) } };
 }
 
 // An agent connection's account: its name, or for a Claude one without it,

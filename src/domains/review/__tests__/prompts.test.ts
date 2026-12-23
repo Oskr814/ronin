@@ -585,7 +585,7 @@ describe('runAgentTask — fix-comments', () => {
           prNumber: 306,
           headRef: 'ronin/228/slice-1',
           threads: [{ commentId: 55, threadId: 'PRRT_5' }],
-          newIssues: { max: 3, fromIssue: 228 },
+          newIssues: { max: 3 },
           allowed: [
             'pr.reply',
             'pr.comment',
@@ -638,7 +638,7 @@ describe('runAgentTask — fix-findings from a person, on ronin’s PR', () => {
         scope: expect.objectContaining({
           threads: [],
           triggers: [{ id: 1, kind: 'issue' }],
-          newIssues: { max: 3, fromIssue: 228 },
+          newIssues: { max: 3 },
           allowed: ['pr.reply', 'pr.comment', 'pr.update-body', 'issue.create', 'git.push', 'services.up', 'services.run', 'result.report'],
         }),
       }),
@@ -840,11 +840,11 @@ describe('runAgentTask — new issues asked for on a PR (#458)', () => {
     for (const mention of [general, inline, tablero]) {
       await runAgentTask({ type: 'fix-findings', from: 'person', pr: 'own', issueNumber: 228, prNumber: 229, asked: [mention], openThreads: [] });
       expect(scopeOf().allowed, mention.kind).toContain('issue.create');
-      expect(scopeOf().newIssues).toEqual({ max: 3, fromIssue: 228 });
+      expect(scopeOf().newIssues).toEqual({ max: 3 });
       expect(scopeOf().triggers).toEqual([{ id: mention.id, kind: mention.kind }]);
     }
     await runAgentTask({ type: 'fix-findings', from: 'person', pr: 'own', issueNumber: 228, prNumber: 229, asked: [general], openThreads: [] });
-    expect(scopeOf().newIssues).toEqual({ max: 3, fromIssue: 228 });
+    expect(scopeOf().newIssues).toEqual({ max: 3 });
     await runAgentTask({ type: 'fix-findings', from: 'person', pr: 'other', prNumber: 305, headRefName: 'someone-else/x', asked: [tablero], openThreads: [] });
     expect(scopeOf().newIssues).toEqual({ max: 3 });
   });

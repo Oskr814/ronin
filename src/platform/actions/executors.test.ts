@@ -29,9 +29,6 @@ const change = (number: number) => code.changeRef({ repo: REPO }, number);
 const DEV = { id: 'u-dev', login: 'dev' };
 const conversation = async (number: number) => (await code.discussion(change(number))).comments.map((c) => c.body);
 
-const queueLinearAssignment = vi.fn(async (..._args: unknown[]) => {});
-vi.mock('../linear/linear-assign.js', () => ({ queueLinearAssignment: (...args: unknown[]) => queueLinearAssignment(...args) }));
-
 const answerTableroMention = vi.fn();
 vi.mock('../commands/mentions.js', () => ({ answerTableroMention: (...args: unknown[]) => answerTableroMention(...args) }));
 
@@ -602,7 +599,7 @@ describe('issue.create (#458)', () => {
     prNumber: 42,
     threads: [],
     triggers: [{ id: 300, kind: 'review' }],
-    newIssues: { max: 2, fromIssue: 40 },
+    newIssues: { max: 2 },
     allowed: ['issue.create'],
     ...over,
   });
@@ -612,7 +609,7 @@ describe('issue.create (#458)', () => {
       executeAction(s, checkout, { name: 'issue.create', input: { ...input, ...over } }),
     );
 
-  it('opens it as ronin, saying which PR and comment it came from, into the Linear project of the PR’s issue', async () => {
+  it('opens it as ronin, saying which PR and comment it came from', async () => {
     const opened = await run(scope());
 
     const [work] = await issues.openWorks({ project: { repo: REPO } });
@@ -623,7 +620,6 @@ describe('issue.create (#458)', () => {
       body: 'Contexto\n\n---\nSurgió en #42, en [este comentario](https://github.com/northwind/shoppingcart/pull/42#discussion_r300).',
       author: issues.actor.identity,
     });
-    expect(queueLinearAssignment).toHaveBeenLastCalledWith({ number: 1, fromIssue: 40 });
   });
 
   it('hands it to ronin in the model only when asked, never by assigning it (#838); one asked for from the tablero has no comment on GitHub', async () => {

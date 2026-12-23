@@ -3,7 +3,8 @@ import { config } from '@platform/config/config.js';
 import { log } from '@platform/logger.js';
 import type { RepoEntry } from '@platform/agents/repo-context.js';
 import { MAX_REPO_CONCURRENCY, validateRepos } from '@platform/config/repos.js';
-import { linearKey, teamPlanning } from '@platform/linear/linear-api.js';
+import { isIntegrationError } from '@platform/integrations/contract/errors.js';
+import { issuesOf } from '@platform/integrations/registry/issues-of.js';
 import { getDb } from '@platform/db/db.js';
 import { SettingsError, record } from './settings.js';
 import { repoApps, repoOwnManifest } from '@domains/runtime/manifest.js';
@@ -14,7 +15,7 @@ import { EFFORTS, MODELS } from '@platform/config/settings.js';
 // Ajustes → Repos (#174, stage 5), admins only:
 //   GET  /api/settings/repos                  each repo, with what can be changed from here
 //   POST /api/settings/repos/<owner>/<repo>   one change: { baseRef } | { portalName } | { app: { id, portal?, name?, description?, explore?, nightly?, project? } }
-//                                            | { linear } | { deploy: { on?, prerelease?, selective?, auto? } } | { agent: { model?, effort? } } | { autoMerge } | { mergeAsAdmin } | { knowledgeCode } | { concurrency } | { notifyTo }
+//                                            | { deploy: { on?, prerelease?, selective?, auto? } } | { agent: { model?, effort? } } | { autoMerge } | { mergeAsAdmin } | { knowledgeCode } | { concurrency } | { notifyTo }
 //                                            | { appManifest: text | null, why? } | { appManifestRevert: at }   the manifest ronin keeps (#925, repo-manifest.ts)
 //
 // Each repo's entry lives in the database (#662), in its project: what
@@ -26,32 +27,31 @@ const LINEAR_TTL_MS = 10 * 60_000;
 
 type Raw = Record<string, unknown> & { productRepo: string };
 
-// The env vars that hold a Linear key, by name only: the key never leaves .env.
-const linearKeyNames = () =>
-  Object.keys(process.env)
-    .filter((name) => /^LINEAR_API_KEY_[A-Z0-9_]+$/.test(name) && process.env[name])
-    .sort();
+const projectsCache = new Map<string, { at: number; names: string[] | null }>();
 
-const projectsCache = new Map<string, { at: number; names: string[] }>();
-async function linearProjects(entry: RepoEntry, now = Date.now()): Promise<string[]> {
-  const key = linearKey(entry);
-  if (!key) return [];
-  const cached = projectsCache.get(entry.productRepo);
+// The names of the projects its tracker has (Linear's); null for one without
+// projects, or a repo without a tracker.
+async function trackerProjects(repo: string, now = Date.now()): Promise<string[] | null> {
+  const cached = projectsCache.get(repo);
   if (cached && now - cached.at < LINEAR_TTL_MS) return cached.names;
-  const names = await teamPlanning(entry, key).then(
-    (p) => (p?.projects ?? []).map((x) => x.name),
-    (error) => {
-      log.error(`repositorios: no se pudieron leer los proyectos de Linear de ${entry.productRepo}`, error);
-      return cached?.names ?? [];
-    },
-  );
-  projectsCache.set(entry.productRepo, { at: now, names });
+
+  let names: string[] | null;
+  try {
+    const { issues } = await issuesOf(repo);
+    names = issues.planning ? (await issues.planning()).projects.map((p) => p.name) : null;
+  } catch (error) {
+    if (isIntegrationError(error, 'not_found')) return null;
+
+    log.error(`repositorios: no se pudieron leer los proyectos del tracker de ${repo}`, error);
+    names = cached?.names ?? [];
+  }
+  projectsCache.set(repo, { at: now, names });
+
   return names;
 }
 
 export async function reposView(entries: RepoEntry[]): Promise<unknown> {
   return {
-    linearKeys: linearKeyNames(),
     models: MODELS,
     efforts: EFFORTS,
     defaults: { baseRef: config.worktreeBaseRef, model: claudeModel(config.agentModel), effort: config.agentEffort, concurrency: config.tickConcurrency },
@@ -79,7 +79,8 @@ export async function reposView(entries: RepoEntry[]): Promise<unknown> {
             knowledgePreviews: (entry.knowledge?.previews ?? []).includes(id),
             ...(entry.linear?.explorationProject?.[id] ? { project: entry.linear.explorationProject[id] } : {}),
           })),
-          linear: entry.linear ? { apiKeyEnv: entry.linear.apiKeyEnv, connected: Boolean(linearKey(entry)), projects: await linearProjects(entry) } : null,
+          // The tracker's projects, where it plans its issues (Linear).
+          linear: await trackerProjects(entry.productRepo).then((projects) => projects && { projects }),
           deploy: entry.deploy
             ? { prerelease: entry.deploy.prerelease === true, selective: entry.deploy.selective === true, auto: entry.deploy.auto?.tag ?? null }
             : null,
@@ -228,28 +229,18 @@ function apply(raw: Raw, body: Record<string, unknown>, manifest: string[], admi
       if (was !== app[field]) changes.push({ what: `${id} · ${what}`, from: yesNo(was), to: yesNo(app[field]) });
     }
     if (app.project !== undefined) {
-      const linear = raw.linear as { apiKeyEnv: string; explorationProject?: Record<string, string> } | undefined;
-      if (!linear) throw new SettingsError('Este repositorio no tiene Linear.');
+      const linear = raw.linear as { apiKeyEnv?: string; explorationProject?: Record<string, string> } | undefined;
       const project = app.project === null ? '' : (str(app.project) ?? '');
-      const before = linear.explorationProject?.[id] ?? '';
-      const map = { ...(linear.explorationProject ?? {}) };
+      const before = linear?.explorationProject?.[id] ?? '';
+      const map = { ...(linear?.explorationProject ?? {}) };
       if (project) map[id] = project;
       else delete map[id];
-      if (Object.keys(map).length) linear.explorationProject = map;
-      else delete linear.explorationProject;
-      if (before !== project) changes.push({ what: `${id} · proyecto de Linear`, from: before || 'ninguno', to: project || 'ninguno' });
+      const { explorationProject: _was, ...rest } = linear ?? {};
+      const next = Object.keys(map).length ? { ...rest, explorationProject: map } : rest;
+      if (Object.keys(next).length) raw.linear = next;
+      else delete raw.linear;
+      if (before !== project) changes.push({ what: `${id} · proyecto del tracker`, from: before || 'ninguno', to: project || 'ninguno' });
     }
-  }
-
-  if (body.linear !== undefined) {
-    const name = body.linear === null ? '' : (str(body.linear) ?? '');
-    if (name && !linearKeyNames().includes(name)) throw new SettingsError(`${name} no está en .env.`);
-    const linear = raw.linear as { apiKeyEnv: string } | undefined;
-    const before = linear?.apiKeyEnv ?? '';
-    if (!name) delete raw.linear;
-    else if (linear) linear.apiKeyEnv = name;
-    else raw.linear = { apiKeyEnv: name };
-    if (before !== name) changes.push({ what: 'Linear', from: before || 'sin Linear', to: name || 'sin Linear' });
   }
 
   if (body.deploy !== undefined) {

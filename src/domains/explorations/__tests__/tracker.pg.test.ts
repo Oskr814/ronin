@@ -6,7 +6,13 @@ import { FakeIssues } from '@platform/integrations/fakes/issues.js';
 
 vi.mock('@platform/logger.js', () => ({ log: { info: vi.fn(), error: vi.fn(), warn: vi.fn() } }));
 const REPO = 'northwind/shoppingcart';
-vi.mock('@platform/agents/repo-context.js', () => ({ activeRepo: () => ({ productRepo: REPO, productRepoPath: '/repo' }) }));
+vi.mock('@platform/agents/repo-context.js', () => ({
+  activeRepo: () => ({
+    productRepo: REPO,
+    productRepoPath: '/repo',
+    linear: { explorationProject: { tienda: 'mejoras de la tienda', panel: 'Ya no existe' } },
+  }),
+}));
 const tracker = vi.hoisted(() => ({ issues: null as IssuesIntegration | null }));
 vi.mock('@platform/integrations/registry/registry.js', () => ({
   connectionRegistry: () => ({ resolve: async () => tracker.issues, forget: () => {} }),
@@ -70,6 +76,21 @@ describe.skipIf(!TEST_DATABASE_URL)('the issues of an exploration', () => {
   });
 
   const issue = { title: 'El total no suma el envío', body: 'Lo encontró la exploración', key: 'ronin-ficha:tienda/F-0003' };
+
+  it("goes to its app's project in the tracker, and without one when the tracker hasn't it", async () => {
+    const planning = { projects: [{ id: 'p1', name: 'Mejoras de la tienda', status: 'Backlog', statusType: 'backlog' }], cycles: [], people: [] };
+    fake = new FakeIssues({ connectionId: linear, capabilities: { planning: true }, planning });
+    tracker.issues = fake;
+
+    const placed = await openExplorationIssue({ ...issue, app: 'tienda' });
+    const loose = await openExplorationIssue({ ...issue, key: 'ronin-ficha:panel/F-0001', app: 'panel' });
+
+    const planned = await fake.plannedWorks!([String(placed.id), String(loose.id)]);
+    expect(planned.map((w) => [w.id, w.project?.name])).toEqual([
+      [placed.id, 'Mejoras de la tienda'],
+      [loose.id, undefined],
+    ]);
+  });
 
   it("in Linear, it's a work created once per key and handed to ronin, and the finding keeps its key", async () => {
     const opened = await openExplorationIssue({ ...issue, options: { finding: 'tienda/F-0003' } });

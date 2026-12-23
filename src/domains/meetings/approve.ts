@@ -1,6 +1,5 @@
 import { config } from '@platform/config/config.js';
-import { applyLinearSoon, queueLinearAssignment } from '@platform/linear/linear-assign.js';
-import { createProject, linearKey, teamContext, type LinearContext } from '@platform/linear/linear-api.js';
+import type { Planning } from '@platform/integrations/contract/issues.js';
 import { log } from '@platform/logger.js';
 import { withActiveRepo, type RepoEntry } from '@platform/agents/repo-context.js';
 import { tryLockResource, unlockResource } from '@platform/locks/locks.js';
@@ -17,9 +16,7 @@ import { otherTracker } from '@domains/model/tracker-work.js';
 // Someone approves what they chose of a meeting's proposals (#62), with
 // their edits: the issues and comments go to GitHub as them, through the
 // issues contract with the account they connected in «Mis cuentas» (like a
-// new issue, §15.11.1); a new project goes to Linear with
-// the repo's key, and its issues and their cycles get there through
-// linear-assign once the sync brings them. Each proposal's outcome is kept
+// new issue, §15.11.1). Each proposal's outcome is kept
 // as soon as it's known, so trying again never creates one twice.
 // With the workspace's issues in another tracker (Linear, #501 B7f), all of
 // it goes there through the issues contract — the issues, the comments, the
@@ -98,7 +95,7 @@ export function parseChoices(raw: unknown, meeting: Meeting): Choice[] {
   return choices;
 }
 
-function cycleId(ctx: Pick<LinearContext, 'cycles'> | null, cycle: ProposedCycle | '' | undefined): string | undefined {
+function cycleId(ctx: Pick<Planning, 'cycles'> | null, cycle: ProposedCycle | '' | undefined): string | undefined {
   if (!ctx || !cycle) return undefined;
   const current = ctx.cycles.find((c) => c.current);
   if (cycle === 'current') return current?.id;
@@ -144,17 +141,8 @@ async function approve(entry: RepoEntry, n: number, session: Session, raw: unkno
   const chosen = new Map(choices.map((c) => [c.id, c]));
   const p = meeting.proposals!;
   const tracker = await otherTracker(entry.productRepo);
-  const key = tracker ? null : linearKey(entry);
-  // GitHub Issues with a Linear key: its team is the one the sync brings
-  // this repo's issues to. None (a team chosen for Linear's own issues, and
-  // the workspace back on GitHub Issues, #998): no Linear planning, as when
-  // the meeting was read; the issues and comments still go to GitHub.
-  const ctx: Pick<LinearContext, 'projects' | 'cycles' | 'people'> | null = tracker
-    ? ((await tracker.issues.planning?.()) ?? null)
-    : key
-      ? await teamContext(entry, key)
-      : null;
-  if (key && !ctx) log.info(`reuniones: R-${n}: Linear no tiene issues de ${entry.productRepo}, sin proyectos ni ciclos`);
+  // Its projects and cycles, where it plans its issues; GitHub Issues doesn't.
+  const ctx: Planning | null = (await tracker?.issues.planning?.()) ?? null;
   // Once per proposal: the meeting's number and the proposal's id.
   const once = (id: string) => `meeting:R-${n}:${id}`;
   // The tracker's open issues, by key, for the comments: read once.
@@ -168,7 +156,6 @@ async function approve(entry: RepoEntry, n: number, session: Session, raw: unkno
   const results: Record<string, ProposalResult> = { ...meeting.results };
   let created = 0;
   let failed = 0;
-  let queued = false;
   const footer = origin(meeting, session.login);
   // GitHub Issues as the person: read once, when the first write needs it.
   let asPerson: Promise<GithubAs> | undefined;
@@ -219,36 +206,23 @@ async function approve(entry: RepoEntry, n: number, session: Session, raw: unkno
       { title: choice.title ?? proposal.title, body: `${choice.body ?? proposal.body}\n\n${footer}`, project: gh.project },
       as,
     );
-    const number = numberOf(made.key);
-    if (projectId || cycle) {
-      await queueLinearAssignment({ number, ...(projectId ? { projectId } : {}), ...(cycle ? { cycleId: cycle } : {}) });
-      queued = true;
-    }
-    return { ok: true as const, url: made.url, number };
+
+    return { ok: true as const, url: made.url, number: numberOf(made.key) };
   };
 
   for (const project of p.projects) {
     await each(project.id, async () => {
       const createIn = tracker?.issues.createProject?.bind(tracker.issues);
-      if (!ctx || (!key && !createIn)) throw new Error('El repositorio no usa Linear: no se pueden crear proyectos.');
+      if (!ctx || !createIn) throw new Error('El tracker del workspace no tiene proyectos: no se pueden crear.');
       const choice = chosen.get(project.id)!;
       const leadName = choice.lead ?? project.lead;
       const lead = leadName ? ctx.people.find((x) => x.name === leadName) : undefined;
       const description = choice.body ?? project.description;
-      if (createIn) {
-        const made = await createIn(
-          { name: choice.title ?? project.name, description, content: `${description}\n\n${footer}`, ...(lead ? { leadId: lead.id } : {}) },
-          once(project.id),
-        );
-        return { ok: true, url: made.url, projectId: made.id };
-      }
-      const made = await createProject(key!, {
-        name: choice.title ?? project.name,
-        description,
-        content: `${description}\n\n${footer}`,
-        teamId: (ctx as LinearContext).teamId,
-        ...(lead ? { leadId: lead.id } : {}),
-      });
+      const made = await createIn(
+        { name: choice.title ?? project.name, description, content: `${description}\n\n${footer}`, ...(lead ? { leadId: lead.id } : {}) },
+        once(project.id),
+      );
+
       return { ok: true, url: made.url, projectId: made.id };
     });
     const made = results[project.id];
@@ -263,7 +237,8 @@ async function approve(entry: RepoEntry, n: number, session: Session, raw: unkno
     await each(loose.id, async () => {
       const name = chosen.get(loose.id)!.project ?? loose.project;
       const projectId = name ? ctx?.projects.find((x) => x.name === name)?.id : undefined;
-      if (name && !projectId) throw new Error(`No existe el proyecto "${name}" en Linear.`);
+      // GitHub Issues has no projects: one proposed when it had (Linear's sync) is left out.
+      if (name && ctx && !projectId) throw new Error(`No existe el proyecto "${name}" en el tracker.`);
       return issue(loose, projectId);
     });
   }
@@ -283,14 +258,9 @@ async function approve(entry: RepoEntry, n: number, session: Session, raw: unkno
       const { github: gh, as } = await github();
       const ref = gh.ref(comment.issue);
       const posted = await gh.issues.commentAs(ref, body, as);
-      if (cycle) {
-        await queueLinearAssignment({ number: comment.issue, cycleId: cycle });
-        queued = true;
-      }
       return { ok: true, url: posted.url ?? '', number: comment.issue };
     });
   }
-  if (queued) applyLinearSoon(entry);
 
   const done = choices.every((c) => results[c.id]?.ok);
   const updated = await updateMeeting(n, (m) => {
