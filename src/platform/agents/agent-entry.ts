@@ -36,9 +36,13 @@ export async function entryWithAgent(
     connectionId
       ? db
           .selectFrom('connections')
-          .select(['id', 'integration', 'config'])
-          .where('id', '=', connectionId)
-          .where('integration', 'in', ['claude', 'codex'])
+          // Still one of the workspace's (#1302): one taken out of it runs as its default.
+          .innerJoin('workspace_agents', 'workspace_agents.connection_id', 'connections.id')
+          .select(['connections.id', 'connections.integration', 'connections.config'])
+          .where('connections.id', '=', connectionId)
+          .where('workspace_agents.workspace_id', '=', workspaceId)
+          .where('connections.integration', 'in', ['claude', 'codex'])
+          .where('connections.disabled_at', 'is', null)
           .executeTakeFirst()
       : null,
   ]);

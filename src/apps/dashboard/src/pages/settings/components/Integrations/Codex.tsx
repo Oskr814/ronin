@@ -4,6 +4,7 @@ import { CodexAccountSec } from './Codex/Account.js';
 import { AccountLevels } from '../Models/AccountLevels.js';
 import { useModelsPage } from '@apps/dashboard/src/pages/settings/WorkspaceModels.js';
 import { CodexUsage } from './Codex/Usage.js';
+import { CodexGateways } from './Codex/Gateways.js';
 import { DefaultAgent } from './DefaultAgent.js';
 import { Missing } from './Missing.js';
 
@@ -18,7 +19,9 @@ export function Codex({ data, slug }: { d: Page; data: Data; slug: string }) {
   const page = useModelsPage(slug);
   if (!w || !x) return <div className="empty">Leyendo…</div>;
 
-  const agent = w.agents.find((a) => a.integration === 'codex');
+  // Its account with a login; a gateway (#1302) is another connection, below.
+  const agent = w.agents.find((a) => a.integration === 'codex' && a.kind !== 'gateway');
+  const gateways = w.agents.some((a) => a.integration === 'codex' && a.kind === 'gateway');
   const mine = agent ? x.accounts.find((a) => a.account === agent.account) : undefined;
   const repos = (data.workspaces?.workspaces ?? []).filter((y) => mine?.workspaces.includes(y.slug)).flatMap((y) => y.repos);
   // Its levels (#1137): this account's, as Agente y modelos shows them.
@@ -27,12 +30,13 @@ export function Codex({ data, slug }: { d: Page; data: Data; slug: string }) {
   return (
     <>
       <p className="lead">
-        La cuenta de Codex que corre las tareas de {w.name}. Se inicia sesión aquí, con la cuenta de ChatGPT que lo paga; la sesión es de la instalación, y otro
-        workspace puede usar la misma cuenta.
+        Las conexiones de Codex de {w.name}: una cuenta, con la sesión de ChatGPT que la paga (es de la instalación, y otro workspace puede usar la misma), y
+        los gateways compatibles con la API de OpenAI.
       </p>
       {data.integrations ? <Missing x={data.integrations} /> : null}
       <CodexAccountSec key={mine?.account ?? ''} w={w} mine={mine} accounts={x.accounts} />
-      {mine ? <DefaultAgent data={data} slug={slug} /> : null}
+      <CodexGateways w={w} />
+      {mine || gateways ? <DefaultAgent data={data} slug={slug} /> : null}
       {mine && levels ? <AccountLevels integration="codex" account={mine.account} levels={levels} onSaved={() => page.refetch()} /> : null}
       {mine ? <CodexUsage a={mine} repos={repos} /> : null}
     </>

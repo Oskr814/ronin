@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { client, ok } from '@apps/dashboard/src/api.js';
 import { useShell } from '@apps/dashboard/src/shell/hooks.js';
@@ -8,14 +7,13 @@ import { Row, Sec, useChange } from '@apps/dashboard/src/pages/settings/parts.js
 import type { Data } from '@apps/dashboard/src/pages/settings/Settings.js';
 import { DefaultAgent } from './DefaultAgent.js';
 import { AccountLevels } from '../Models/AccountLevels.js';
-import { useAgentModels } from '../Models/useAgentModels.js';
-import { providerName } from '../Models/ModelSelect.js';
 import { useModelsPage } from '@apps/dashboard/src/pages/settings/WorkspaceModels.js';
 import { Missing } from './Missing.js';
 import { keyOf, queryOf } from './query.js';
 import { TokenField } from '@apps/dashboard/src/pages/settings/TokenField.js';
 import { GatewayRow } from './GatewayRow.js';
 import { AddConnection } from './AddConnection.js';
+import { NewGatewayLevels, usePendingGateway } from './NewGatewayLevels.js';
 
 // The workspace's Claude (#1302): its connections, each one a way to run
 // `claude`: the token of a subscription (the installation's, shared by every
@@ -25,7 +23,7 @@ export function Claude({ data, slug }: { d: Page; data: Data; slug: string }) {
   const shell = useShell();
   const change = useChange();
   const queryClient = useQueryClient();
-  const [adding, setAdding] = useState<string | null>(null);
+  const [adding, setAdding] = usePendingGateway(slug, 'claude');
   const w = data.workspaces?.workspaces.find((x) => x.slug === slug);
   // Its Claude connections only: a Codex one (#921) isn't this page's.
   const claude = w?.agents.filter((a) => a.integration === 'claude') ?? [];
@@ -118,6 +116,7 @@ export function Claude({ data, slug }: { d: Page; data: Data; slug: string }) {
       </Sec>
       {added?.account ? (
         <NewGatewayLevels
+          integration="claude"
           account={added.account}
           name={added.name}
           levels={levelsOf(added.account) ?? {}}
@@ -139,50 +138,6 @@ export function Claude({ data, slug }: { d: Page; data: Data; slug: string }) {
           />
         ))}
       {mine?.account ? <AccountCards d={data.accounts} only={[mine.account]} tokens={false} /> : null}
-    </>
-  );
-}
-
-// Paso 2 de 2: the gateway's models, and which one each level is.
-function NewGatewayLevels({
-  account,
-  name,
-  levels,
-  onSaved,
-  onDone,
-}: {
-  account: string;
-  name: string;
-  levels: Parameters<typeof AccountLevels>[0]['levels'];
-  onSaved: () => Promise<unknown>;
-  onDone: () => void;
-}) {
-  const models = useAgentModels('claude', account)?.models ?? [];
-  const missing = (['fast', 'balanced', 'advanced'] as const).filter((l) => !levels[l]);
-
-  return (
-    <>
-      <Sec title={`Paso 2 de 2 · Niveles de ${name}`}>
-        <Row
-          label={`El gateway tiene ${models.length} modelo${models.length === 1 ? '' : 's'}`}
-          desc="Elige cuál es cada nivel de ronin. Rápido, Equilibrado y Avanzado son obligatorios; Ultra, si queda vacío, es Avanzado."
-          wide={
-            <span className="conn-models">
-              {models.map((m) => (
-                <span key={m.value} className={m.provider && m.provider !== 'anthropic' ? 'other' : ''} title={providerName(m.provider ?? 'other')}>
-                  {m.value}
-                </span>
-              ))}
-            </span>
-          }
-          ctl={
-            <button className="btn-s primary" disabled={missing.length > 0} onClick={onDone} data-gwlevelsdone>
-              Listo
-            </button>
-          }
-        />
-      </Sec>
-      <AccountLevels integration="claude" account={account} name={name} title="Qué modelo es cada nivel" levels={levels} onSaved={onSaved} />
     </>
   );
 }

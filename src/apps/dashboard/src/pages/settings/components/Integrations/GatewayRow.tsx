@@ -6,7 +6,7 @@ import type { GatewayState, WorkspaceRow } from '@apps/dashboard/src/pages/setti
 import { Row, useChange } from '@apps/dashboard/src/pages/settings/parts.js';
 import { GatewayFields, type GatewayDraft } from './GatewayFields.js';
 
-// A workspace's Claude through a gateway (#1302), in its Conexiones: how it
+// A workspace's Claude or Codex through a gateway (#1302), in its Conexiones: how it
 // is now (asked to the gateway when the page opens), what its key has
 // spent when the gateway says, and Volver a probar, Editar and Quitar.
 
@@ -127,6 +127,7 @@ export function GatewayRow({ slug, agent, after }: { slug: string; agent: Agent;
         label={label}
         wide={
           <GatewayFields
+            agent={agent.integration}
             initial={{ name: agent.name, url: state?.baseUrl || agent.baseUrl || '', key: '' }}
             editing
             busy={busy}

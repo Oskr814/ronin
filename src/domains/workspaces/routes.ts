@@ -214,7 +214,7 @@ export function settingsRoutes() {
       .post('/workspaces/:slug/claude/remove', workspaces, onlyJson, async (c) =>
         c.json(await removeWorkspaceClaude(c.env.session.login, c.req.param('slug') ?? ''), 200),
       )
-      // A workspace's Claude through a gateway (#1302).
+      // A workspace's Claude or Codex through a gateway (#1302): `agent` says whose, Claude's without it.
       .post('/workspaces/:slug/gateways', workspaces, onlyJson, json(), anyObject(), async (c) => {
         const { id } = await connectWorkspaceGateway(c.env.session.login, c.req.param('slug') ?? '', c.req.valid('json'));
         // `connected`: the one added, for the page to ask its levels.

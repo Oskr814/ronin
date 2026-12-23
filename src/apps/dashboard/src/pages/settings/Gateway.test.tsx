@@ -62,7 +62,7 @@ beforeEach(() => {
       });
       if (path === '/api/settings/workspaces/default/gateways') {
         if (refuse) return json({ error: refuse }, 409);
-        agents = [CLAUDE, GATEWAY];
+        agents = [CLAUDE, body?.agent === 'codex' ? { ...GATEWAY, name: 'Codex · gateway del equipo', integration: 'codex' } : GATEWAY];
         return json(workspaces({ connected: '12' }));
       }
       if (path === '/api/settings/workspaces/default/gateways/12/check') return json({ ...state, state: 'ok' });
@@ -73,7 +73,9 @@ beforeEach(() => {
       if (path === '/api/settings/codex') return json({ accounts: [] });
       if (path === '/api/settings/models') {
         const at = new Date().toISOString();
-        return json({ lists: [{ integration: 'claude', account: 'gateway-12', models: MODELS, measuredAt: at, triedAt: at, error: null }] });
+        return json({
+          lists: ['claude', 'codex'].map((integration) => ({ integration, account: 'gateway-12', models: MODELS, measuredAt: at, triedAt: at, error: null })),
+        });
       }
       if (path === '/api/settings/workspaces/default/models')
         return json({
@@ -156,5 +158,29 @@ describe('Ajustes → a workspace → Claude → a gateway (#1302)', () => {
     await waitFor(() => expect(document.querySelector('.conn-models')!.textContent).toBe('claude-sonnet-4-5gpt-5'));
     const fast = screen.getByLabelText('Modelo de Rápido con Claude · gateway del equipo') as HTMLSelectElement;
     expect([...fast.querySelectorAll('optgroup')].map((g) => g.label)).toEqual(['Anthropic', 'OpenAI']);
+  });
+
+  it("connects Codex's from its own page, and asks for its levels with OpenAI's models first", async () => {
+    // Arrange
+    show({ integration: 'codex' });
+    fireEvent.click(await screen.findByText('Agregar un gateway'));
+    fireEvent.change(document.querySelector('[data-gwname]')!, { target: { value: 'Codex · gateway del equipo' } });
+    fireEvent.change(document.querySelector('[data-gwurl]')!, { target: { value: 'https://gateway.example.com' } });
+    fireEvent.change(document.querySelector('[data-gwkey]')!, { target: { value: 'sk-prueba' } });
+    const hint = document.querySelector('[data-gwform]')!.textContent;
+
+    // Act
+    fireEvent.click(document.querySelector('[data-gwsubmit]')!);
+
+    // Assert
+    expect(hint).toContain('Uno compatible con la API de OpenAI (Responses).');
+    await waitFor(() =>
+      expect(calls[0]).toEqual({
+        path: '/api/settings/workspaces/default/gateways',
+        body: { name: 'Codex · gateway del equipo', url: 'https://gateway.example.com', key: 'sk-prueba', agent: 'codex' },
+      }),
+    );
+    expect(await screen.findByText('Paso 2 de 2 · Niveles de Codex · gateway del equipo')).toBeTruthy();
+    await waitFor(() => expect([...document.querySelectorAll('.conn-models .other')].map((m) => m.textContent)).toEqual(['claude-sonnet-4-5']));
   });
 });

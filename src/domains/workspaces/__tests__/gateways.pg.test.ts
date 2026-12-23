@@ -11,7 +11,8 @@ vi.mock('../settings.js', async (original) => ({
 }));
 
 const { checkWorkspaceGateway, connectWorkspaceGateway, editWorkspaceGateway, removeWorkspaceGateway, workspaceGatewayState } = await import('../gateways.js');
-const { claudeGatewayOf } = await import('@platform/claude/claude-tokens.js');
+const { agentGatewayOf, claudeGatewayOf } = await import('@platform/claude/claude-tokens.js');
+const { codexAccountsView } = await import('../codex-accounts.js');
 const { agentModelsOf } = await import('@platform/agents/agent-models.js');
 const { quotaFor, recordQuota } = await import('@platform/quotas/quotas.js');
 
@@ -173,5 +174,24 @@ describe.skipIf(!TEST_DATABASE_URL)("a workspace's gateway", () => {
     // Assert
     expect(await db.selectFrom('workspace_agents').select('connection_id').execute()).toEqual([]);
     expect(await claudeGatewayOf(`gateway-${id}`)).toBeNull();
+  });
+
+  it("connects Codex's too: its models with Codex's efforts for OpenAI's, and not as an account to sign in to", async () => {
+    // Act
+    const { id } = await connectWorkspaceGateway('ana', 'tienda', { ...body, name: 'Codex · gateway del equipo', agent: 'codex' }, gateway());
+
+    // Assert
+    const connection = await db.selectFrom('connections').select(['integration', 'credential_kind']).where('id', '=', id).executeTakeFirstOrThrow();
+    expect(connection).toEqual({ integration: 'codex', credential_kind: 'gateway' });
+    expect(await agentGatewayOf('codex', `gateway-${id}`)).toEqual({ baseUrl: 'https://gateway.example.com', key: 'sk-prueba' });
+    expect(await claudeGatewayOf(`gateway-${id}`)).toBeNull();
+    const models = (await agentModelsOf('codex', `gateway-${id}`))?.models ?? [];
+    expect(models.map((m) => [m.value, m.efforts.length > 0])).toEqual([
+      ['claude-sonnet-4-5', false],
+      ['claude-haiku-4-5', false],
+      ['gpt-5', true],
+    ]);
+    expect((await codexAccountsView()).accounts.map((a) => a.account)).not.toContain(`gateway-${id}`);
+    expect(at.log.at(-1)?.what).toBe('Workspaces · tienda · Codex');
   });
 });

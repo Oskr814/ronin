@@ -25,10 +25,7 @@ import { LiveClaude } from './live.js';
 import { claudeModel, claudeSubagentModels } from './model-name.js';
 import { readClaudeModels } from './models.js';
 import { claudeGatewayOf } from '@platform/claude/claude-tokens.js';
-import { GATEWAY_LIMIT_PATTERN, gatewayModels } from './gateway.js';
-
-// A gateway gives no reset with its limit: the account is tried again after this.
-export const GATEWAY_RETRY_MS = 30 * 60_000;
+import { GATEWAY_LIMIT_PATTERN, GATEWAY_RETRY_MS, gatewayModels } from './gateway.js';
 
 // The Claude agent behind the agent role's contract (#501, §4): a Claude
 // account, a subscription, running `claude -p` (process.ts). Everything

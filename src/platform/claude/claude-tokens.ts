@@ -57,23 +57,8 @@ export async function removeClaudeAccountToken(account: string, by = 'tablero'):
 // The gateway an account runs through (#1302): its URL and its key, opened;
 // null when the account is a subscription's, or there's no database.
 export async function claudeGatewayOf(account: string): Promise<Gateway | null> {
-  let row;
-  try {
-    row = await getDb()
-      .selectFrom('connections')
-      .select(['config', 'credential_sealed'])
-      .where('integration', '=', 'claude')
-      .where('credential_kind', '=', GATEWAY_KIND)
-      .where(sql<string>`config->>'account'`, '=', account)
-      .executeTakeFirst();
-  } catch {
-    return null;
-  }
-  const baseUrl = typeof row?.config?.baseUrl === 'string' ? row.config.baseUrl : null;
-  if (!row || !baseUrl) return null;
-
-  const key = await openCredential(row.credential_sealed ?? null, config.connectionsKey);
-  if (!key) return null;
+  const gateway = await agentGatewayOf('claude', account);
+  if (!gateway) return null;
 
   // Its levels name Claude's aliases: Avanzado is opus, Equilibrado sonnet, Rápido haiku.
   const levels = await getDb()
@@ -88,7 +73,28 @@ export async function claudeGatewayOf(account: string): Promise<Gateway | null> 
     const model = levels.find((l) => l.level === level)?.model;
     return model && !/^(opus|sonnet|haiku)$/.test(model) ? model : undefined;
   };
-  const aliases = { opus: of('advanced'), sonnet: of('balanced'), haiku: of('fast') };
 
-  return { baseUrl, key, aliases };
+  return { ...gateway, aliases: { opus: of('advanced'), sonnet: of('balanced'), haiku: of('fast') } };
+}
+
+// The gateway an agent's account runs through (#1302): Claude's or Codex's.
+export async function agentGatewayOf(integration: string, account: string): Promise<Gateway | null> {
+  let row;
+  try {
+    row = await getDb()
+      .selectFrom('connections')
+      .select(['config', 'credential_sealed'])
+      .where('integration', '=', integration)
+      .where('credential_kind', '=', GATEWAY_KIND)
+      .where(sql<string>`config->>'account'`, '=', account)
+      .executeTakeFirst();
+  } catch {
+    return null;
+  }
+  const baseUrl = typeof row?.config?.baseUrl === 'string' ? row.config.baseUrl : null;
+  if (!row || !baseUrl) return null;
+
+  const key = await openCredential(row.credential_sealed ?? null, config.connectionsKey);
+
+  return key ? { baseUrl, key } : null;
 }

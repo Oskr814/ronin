@@ -1,11 +1,11 @@
 ---
 title: "Un gateway"
-description: "Conectar Claude a través de un gateway compatible con la API de Anthropic, como LiteLLM: qué pide ronin, cómo elige los niveles y qué pasa con el presupuesto."
+description: "Conectar Claude o Codex a través de un gateway, como LiteLLM: qué pide ronin, cómo elige los niveles y qué pasa con el presupuesto."
 ---
 
 import { Aside } from '@astrojs/starlight/components';
 
-Un workspace puede correr Claude a través de un **gateway**: un proxy que habla la API de Anthropic y reparte las llamadas entre los modelos que tiene, de Anthropic o de otros proveedores. Para ronin es una conexión más de Claude, junto a la de una suscripción: tiene sus niveles, su cuota y su lugar en el chat y al delegar.
+Un workspace puede correr Claude o Codex a través de un **gateway**: un proxy que reparte las llamadas entre los modelos que tiene, de Anthropic, de OpenAI o de otros proveedores. Para ronin es una conexión más del agente, junto a la de una suscripción o una cuenta: tiene sus niveles, su cuota y su lugar en el chat y al delegar. Claude se conecta en su página de Ajustes, con *Agregar una conexión*; Codex, en la suya, con *Agregar un gateway* (ver [Codex](#codex)).
 
 ## Qué pide ronin
 
@@ -28,11 +28,17 @@ En **Ajustes → Workspaces → *el workspace* → Claude**, *Agregar una conexi
 1. **La conexión:** un nombre (el que se ve en el chat y al delegar, por ejemplo *Claude · gateway del equipo*), la URL del gateway (`https://gateway.example.com`, sin `/v1`) y su clave. Con *Conectar*, ronin le pide sus modelos: si la clave no sirve, lo dice («El gateway respondió 401: la clave no es válida») y no guarda nada. La clave se guarda cifrada con `RONIN_CONNECTIONS_KEY` y no se vuelve a mostrar.
 2. **Los niveles:** qué modelo del gateway es Rápido, Equilibrado y Avanzado (los tres son obligatorios) y, si se quiere, Ultra. Los modelos se ven agrupados por proveedor. Elegir uno que no es de Anthropic se puede, con un aviso: `claude` está hecho para los modelos de Anthropic, y con otros las herramientas pueden fallar.
 
-Conectado, aparece en *Conexiones* con su estado. **Agente por defecto** puede ser él, y en el chat y al delegar se puede elegir como cualquier otra conexión.
+Conectado, aparece en *Conexiones* con su estado. **Agente por defecto** puede ser él, y en el chat y al delegar se puede elegir como cualquier otra conexión. Una conversación que pasa de la suscripción al gateway (o al revés) sigue la misma sesión mientras el modelo sea de Anthropic; con uno de otro proveedor, ronin le pasa lo que se dijo.
 
 ## Cómo corre
 
 Cada corrida con el gateway corre `claude` con `ANTHROPIC_BASE_URL` (la URL) y `ANTHROPIC_AUTH_TOKEN` (la clave), en una configuración propia de la corrida, sin el inicio de sesión de ninguna cuenta. Los niveles también le dicen a `claude` qué es cada alias: Avanzado es `opus`, Equilibrado es `sonnet` y Rápido es `haiku`, así que los subagentes y las llamadas propias de `claude` también caen en modelos que el gateway tiene.
+
+## Codex
+
+Un gateway de Codex habla la API de OpenAI: ronin lo prueba igual (`GET /v1/models`, y lo demás si lo tiene) y cada corrida escribe en su `config.toml` un proveedor de modelos con la URL del gateway (`<url>/v1`, con `wire_api = "responses"`), y la clave en una variable de entorno de la corrida (`RONIN_GATEWAY_KEY`), sin el inicio de sesión de ninguna cuenta. El gateway tiene que tener la API de Responses (`POST /v1/responses`), que es la que usa `codex`. Los modelos de OpenAI traen los esfuerzos de Codex; elegir uno de otro proveedor se puede, con el mismo aviso que en Claude.
+
+No es una cuenta de Codex: no aparece en *Cuenta* ni en el uso de la cuenta, y no se le inicia sesión. Su estado, su presupuesto y sus botones son los de cualquier gateway (abajo).
 
 ## El presupuesto y los límites
 
@@ -48,7 +54,7 @@ La fila de la conexión dice cómo está:
 
 ## Guía: LiteLLM
 
-[LiteLLM](https://docs.litellm.ai/) tiene un proxy que habla la API de Anthropic y reparte entre proveedores. Lo mínimo para usarlo con ronin:
+[LiteLLM](https://docs.litellm.ai/) tiene un proxy que habla la API de Anthropic y la de OpenAI (también la de Responses), y reparte entre proveedores: el mismo proxy sirve para un gateway de Claude y uno de Codex, cada uno con su clave. Lo mínimo para usarlo con ronin:
 
 1. **Sus modelos**, en el `config.yaml` del proxy. El `model_name` es el que ronin muestra:
 
