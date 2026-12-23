@@ -259,7 +259,7 @@ async function converse(
         acts: true,
         workspace: conversation.kind === 'workspace',
       }),
-    actions: { asking: acting.asking, news: (since) => chatActionNews(db, conversation.id, since) },
+    actions: { asking: acting.asking, news: (since) => chatActionNews(db, conversation.id, since, { heard: acting.heard }) },
     // A work's block is said in its own chat, never in the workspace's (#1083).
     ...(conversation.kind === 'item'
       ? {

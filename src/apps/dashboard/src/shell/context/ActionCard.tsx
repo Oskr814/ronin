@@ -7,10 +7,10 @@ import { useShell } from '../hooks.js';
 import { draftOf, NamedVars, type NamedValues } from '../vars/NamedVars.js';
 import { itemPath } from '../state/explorations.js';
 
-// What ronin asked for from the page in the chat (#1081): a card with what
-// will be done, whole what goes out in the person's name, and its notes.
-// Only who asked for it confirms or cancels it, with the page's own button;
-// the rest see it, and have the page's buttons. Once answered, how it ended.
+// What ronin did from the page in the chat (#1081): done at once (#1334), a
+// card with what was done, whole what went out in the person's name, and how
+// it ended, with Volver a intentar when it failed. Only the variables of a
+// preview (#1162) wait on it, for who asked for them to write them.
 
 const ENDED = new Set(['done', 'cancelled', 'replaced', 'stale', 'failed']);
 

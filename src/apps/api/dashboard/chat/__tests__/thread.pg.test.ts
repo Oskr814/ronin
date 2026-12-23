@@ -61,6 +61,7 @@ vi.mock('@apps/api/dashboard/items/service.js', () => ({
 const { chatRoutes } = await import('../routes.js');
 const { takeChatAction } = await import('../actions/take.js');
 const { confirmChatAction } = await import('../actions/confirm.js');
+const { chatActionView } = await import('../actions/view.js');
 const { askChatAction } = await import('@domains/chat/actions/store.js');
 
 const access: Access = { admin: false, repos: [{ repo: REPO, role: 'todo', perms: { notas: true, aprobar: true, acciones: true, desplegar: false } }] };
@@ -272,7 +273,7 @@ describe.skipIf(!TEST_DATABASE_URL)("a spec's chat", () => {
     );
   });
 
-  it('offers a change to the part in progress only from a closed one, and once confirmed asks for it there', async () => {
+  it('offers a change to the part in progress only from a closed one, and asks for it there at once, keeping its card', async () => {
     // Arrange
     const asked = await send(215, 'Agrega el total de cada pedido');
     await send(216, 'Otra cosa');
@@ -291,10 +292,10 @@ describe.skipIf(!TEST_DATABASE_URL)("a spec's chat", () => {
       askedBy: 'ana-dev',
     });
 
-    // Act
-    const left = await takeChatAction(card.id);
     const before = [texts(await read(215)), texts(await read(216))];
-    const done = await confirmChatAction(person, card.id);
+
+    // Act
+    const done = await takeChatAction(card.id);
     const again = await confirmChatAction(person, card.id);
     const view = await read(216);
     const from = await read(215);
@@ -305,9 +306,10 @@ describe.skipIf(!TEST_DATABASE_URL)("a spec's chat", () => {
       'Otra cosa': [],
       'Que respete el stock': [],
     });
-    expect(left).toMatchObject({ status: 'pending', card: { title: 'Cambio en la parte 2', button: 'Hacerlo en la parte 2' } });
+    expect(done).toMatchObject({ status: 'done', decidedBy: 'ana-dev', card: { title: 'Cambio en la parte 2', button: 'Hacerlo en la parte 2' } });
     expect(before).toEqual([['Agrega el total de cada pedido'], ['Otra cosa']]);
-    expect([done.status, done.view.status, done.view.outcome, again.status]).toEqual([200, 'done', 'Pedido en la parte 2', 409]);
+    expect(chatActionView(done!, 'ana-dev')).toMatchObject({ status: 'done', outcome: 'Pedido en la parte 2' });
+    expect(again.status).toBe(409);
     expect(view.messages.at(-1)).toMatchObject({ text: 'Agrega el total de cada pedido', part: '2', mode: 'change', login: 'ana-dev' });
     expect([view.messages.length, view.actions]).toEqual([2, []]);
     expect(from.actions).toMatchObject([{ id: card.id, conversation: asked.conversation, after: asked.n }]);

@@ -12,9 +12,11 @@ import { isVars, varsGiven } from './vars.js';
 import { checkIssuesAction, failedWith, isIssuesAction, retriedIssuesInput, runWorkspaceAction } from './workspace.js';
 import { chatActionView, type ChatActionView } from './view.js';
 
-// What the person does on a card (#1081, 3.3): confirm it, cancel it, or
-// try again one that failed or went stale. Only who asked for it, since it
-// goes in their name (doubt 4); the rest see it, and have the page's buttons.
+// What the person does on a card (#1081, 3.3): try again one that failed or
+// went stale, cancel an answer held for the changes, or give the variables a
+// preview asks for. What the chat asks for is done at once (#1334): a card
+// still pending was left before that, and is confirmed as it was. Only who
+// asked for it, since it goes in their name (doubt 4).
 
 export interface Answered {
   status: 200 | 409;
@@ -127,7 +129,7 @@ export async function cancelChatAction(person: Person, id: string): Promise<Answ
   return cancelled ? answered(cancelled, login) : asItIs(id, login, NOT_PENDING);
 }
 
-// A new card, with every check made again: it waits to be confirmed like the first.
+// Again, with every check made again: done at once, like the first (#1334).
 export async function retryChatAction(person: Person, id: string, wake?: Wake): Promise<Answered> {
   const db = getDb();
   const login = person.session.login;

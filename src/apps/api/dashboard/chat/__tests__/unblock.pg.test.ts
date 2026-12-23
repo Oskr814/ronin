@@ -9,7 +9,8 @@ import type { ActionView } from '@apps/api/dashboard/items/types.js';
 
 // A blocked work taken up again from the chat (#1085), on a real database:
 // the answer goes at once, as Destrabar; trying again, the spec, the writes
-// and the checks wait on a card; and none of it when the page doesn't offer it.
+// and the checks go at once too (#1334), each keeping its card as the record
+// of what was done; and none of it when the page doesn't offer it.
 
 const REPO = 'northwind/shoppingcart';
 const ISSUE = `${REPO}#12`;
@@ -49,7 +50,7 @@ const spec = vi.hoisted(() => ({ askSpec: vi.fn(async () => ({ id: 's1' })) }));
 vi.mock('@apps/api/dashboard/spec/ask.js', () => spec);
 
 const { takeChatAction } = await import('../actions/take.js');
-const { chatRoutes } = await import('../routes.js');
+const { chatActionView } = await import('../actions/view.js');
 
 const LABELS: Record<string, string> = {
   unblock: 'Destrabar',
@@ -101,15 +102,6 @@ describe.skipIf(!TEST_DATABASE_URL)('a blocked work, taken up again from the cha
     return (await getChatAction(db!, row.id))!;
   }
 
-  async function confirm(id: string) {
-    const res = await chatRoutes().request(`/actions/${id}/confirm`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }, {
-      session: { login: 'persona', token: 't' },
-      access: accessOf(),
-    } as never);
-
-    return { status: res.status, body: (await res.json()) as Record<string, unknown> };
-  }
-
   it('unblocks at once with the person’s answer, as Destrabar does from the questions', async () => {
     // Arrange
     const answer = 'Respuestas a las preguntas del issue:\n\n1. ¿El total muestra el IVA?\n   Respuesta: Sí, incluido en cada línea';
@@ -145,14 +137,13 @@ describe.skipIf(!TEST_DATABASE_URL)('a blocked work, taken up again from the cha
     ['work.spec', { text: 'Empieza por el total del carrito' }, 'Convertir el issue #12 en spec', 'Convertir en spec'],
     ['writes.retry', {}, 'Reintentar la escritura a GitHub', 'Reintentar la escritura a GitHub'],
     ['checks.rerun', {}, 'Relanzar los checks fallidos del pull request #27', 'Relanzar los checks fallidos en #27'],
-  ] as Array<[ChatActionName, Record<string, unknown>, string, string]>)('leaves %s as a card: «%s»', async (name, input, title, button) => {
+  ] as Array<[ChatActionName, Record<string, unknown>, string, string]>)('does %s at once and keeps its card: «%s»', async (name, input, title, button) => {
     // Act
     const row = await asked(name, input);
 
     // Assert
-    expect(row.status).toBe('pending');
+    expect(row).toMatchObject({ status: 'done', decidedBy: 'persona' });
     expect(row.card).toMatchObject({ title, button, notes: [`Ayuda de ${CHAT_ACTION_OF[name]!.action}.`] });
-    expect(Object.values(acts).every((fn) => fn.mock.calls.length === 0)).toBe(true);
   });
 
   it('shows whole on the spec’s card where it starts, in the person’s name', async () => {
@@ -163,15 +154,12 @@ describe.skipIf(!TEST_DATABASE_URL)('a blocked work, taken up again from the cha
     expect(row.card?.text).toEqual({ label: 'Por dónde empezar', value: 'Empieza por el total del carrito' });
   });
 
-  it('asks for the spec as the person who confirms it, on the only app there is', async () => {
-    // Arrange
-    const card = await asked('work.spec', { text: 'Empieza por el total del carrito' });
-
+  it('asks for the spec as the person who asked for it, on the only app there is', async () => {
     // Act
-    const confirmed = await confirm(card.id);
+    const row = await asked('work.spec', { text: 'Empieza por el total del carrito' });
 
     // Assert
-    expect(confirmed).toMatchObject({ status: 200, body: { status: 'done', outcome: 'Hecho.' } });
+    expect(chatActionView(row, 'persona')).toMatchObject({ status: 'done', outcome: 'Hecho.' });
     expect(spec.askSpec).toHaveBeenCalledExactlyOnceWith(db, expect.objectContaining({ login: 'persona' }), {
       item: ISSUE,
       text: 'Empieza por el total del carrito',
@@ -179,12 +167,9 @@ describe.skipIf(!TEST_DATABASE_URL)('a blocked work, taken up again from the cha
     });
   });
 
-  it('tries the writes and the checks again on the click, and takes the work up again without an answer', async () => {
-    // Arrange
-    const cards = [await asked('writes.retry'), await asked('checks.rerun'), await asked('work.retry')];
-
+  it('tries the writes and the checks again as the person, and takes the work up again without an answer', async () => {
     // Act
-    for (const card of cards) await confirm(card.id);
+    for (const name of ['writes.retry', 'checks.rerun', 'work.retry'] as ChatActionName[]) await asked(name);
 
     // Assert
     expect(acts.itemActionFor.mock.calls.map((call) => (call as unknown[])[2])).toEqual([
@@ -192,6 +177,12 @@ describe.skipIf(!TEST_DATABASE_URL)('a blocked work, taken up again from the cha
       { action: 'rerun-checks' },
       { action: 'unblock' },
     ]);
+    expect(acts.itemActionFor.mock.calls.map((call) => ((call as unknown[])[0] as { session: { login: string } }).session.login)).toEqual([
+      'persona',
+      'persona',
+      'persona',
+    ]);
+    expect(spec.askSpec).not.toHaveBeenCalled();
   });
 
   it.each(['work.answer', 'work.retry', 'work.spec', 'writes.retry', 'checks.rerun'] as ChatActionName[])(

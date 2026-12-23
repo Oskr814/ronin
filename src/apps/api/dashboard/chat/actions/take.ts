@@ -1,7 +1,7 @@
 import { CHAT_ACTION_OF, chatActionsFor, isChatAction } from '@platform/actions/catalog/chat.js';
 import { getDb, type Db } from '@platform/db/db.js';
 import { can } from '@domains/access/team.js';
-import { getChatAction, leaveCard, moveChatAction, type ChatAction } from '@domains/chat/actions/store.js';
+import { getChatAction, leaveCard, moveChatAction, type ChatAction, type ChatActionCard } from '@domains/chat/actions/store.js';
 import { filesContext, itemContext, offeredTo } from '@apps/api/dashboard/items/service.js';
 import type { Person } from '@apps/api/dashboard/items/service/acts.js';
 import type { Wake } from '@apps/api/dashboard/items/types.js';
@@ -11,7 +11,7 @@ import { unsentChatChanges } from '@domains/review/companion/chat-changes.js';
 import { checkChatAction, failureOf, GONE, NO_PERMISSION, personOf, type Checked } from './check.js';
 import { isAnalyze, runAnalyze } from './analyze.js';
 import { isMark, runMark } from './mark.js';
-import { isPartChange, partChangeCard } from './part-change.js';
+import { isPartChange, partChangeCard, runPartChange } from './part-change.js';
 import { isVars, varsCard } from './vars.js';
 import { READ_PREVIEW, readPreview } from './preview-read.js';
 import { runChatAction } from './execute.js';
@@ -21,9 +21,11 @@ import { checkIssuesAction, failedWith, isIssuesAction, issuesCard, madeOf, runW
 
 // What the API does with what a session of the chat asked for (#1081, 3.3):
 // it checks it for who wrote the message, refuses what the page doesn't
-// offer them, does at once what has no card, and leaves the rest as a card
-// for that person. Every step is conditional (store.ts): taken twice, by the
-// notice and by the sweep, it happens once.
+// offer them, and does the rest at once (#1334): what has a card keeps it,
+// as the record of what was done in that person's name. Only what asks the
+// person for something (the preview's variables) waits on its card. Every
+// step is conditional (store.ts): taken twice, by the notice and by the
+// sweep, it happens once.
 
 const NOT_A_CHAT_ACTION = 'Esa acción no es del chat.';
 
@@ -98,9 +100,9 @@ async function take(db: Db, asked: ChatAction, wake?: Wake): Promise<ChatAction 
   if (isIssuesAction(row)) {
     const checked = await checkIssuesAction(row, person, db);
     if (!checked.ok) return moveChatAction(db, row.id, ['asking'], 'refused', { error: checked.why });
-    if (of.card) return leaveCard(db, row.id, await issuesCard(db, checked, madeOf(row.input.made)), null);
+    const card = of.card ? { card: await issuesCard(db, checked, madeOf(row.input.made)) } : {};
 
-    return atOnce(db, row, () => runWorkspaceAction(person, row, checked, wake));
+    return atOnce(db, row, (running) => runWorkspaceAction(person, running, checked, wake), card);
   }
 
   // Analizar este PR (#1149): no button of the page offers it.
@@ -128,11 +130,22 @@ async function take(db: Db, asked: ChatAction, wake?: Wake): Promise<ChatAction 
     return 'why' in asked ? moveChatAction(db, row.id, ['asking'], 'refused', { error: asked.why }) : leaveCard(db, row.id, asked.card, null);
   }
 
-  // A change asked from a part that merged, for the one in progress (#1209).
+  // A change asked from a part that merged, made in the one in progress (#1209).
   if (isPartChange(row)) {
     const asked = await partChangeCard(row, person);
+    if ('why' in asked) return moveChatAction(db, row.id, ['asking'], 'refused', { error: asked.why });
 
-    return 'why' in asked ? moveChatAction(db, row.id, ['asking'], 'refused', { error: asked.why }) : leaveCard(db, row.id, asked.card, null);
+    return atOnce(
+      db,
+      row,
+      async (running) => {
+        const made = await runPartChange(running, person);
+        if ('why' in made) throw new Error(made.why);
+
+        return made.result;
+      },
+      { card: asked.card },
+    );
   }
 
   const checked = await checkChatAction(row, person);
@@ -142,31 +155,35 @@ async function take(db: Db, asked: ChatAction, wake?: Wake): Promise<ChatAction 
   if (checked.replies && row.input.after === 'send' && typeof row.input.commit !== 'string') return hold(db, row, checked);
 
   // Answers that all go into the person's pending review need no card: nothing goes out until they send it (#1080).
-  if (of.card && !(checked.replies && allPending(checked.replies))) {
-    const item = delegatedItem(row, checked.ctx.detail);
-    const card = await cardOf(db, row, {
-      repo: row.repo,
-      ref: checked.ctx.ref,
-      pr: checked.pr,
-      listed: checked.listed,
-      ...(checked.replies ? { text: { label: 'Respuestas', value: repliesText(checked.replies.replies) } } : {}),
-      ...(checked.comment ? { on: { issue: checked.comment.on === 'issue', number: checked.comment.number } } : {}),
-      ...(item ? { item } : {}),
-    });
+  const kept = of.card && !(checked.replies && allPending(checked.replies));
+  const item = kept ? delegatedItem(row, checked.ctx.detail) : undefined;
+  const card = kept
+    ? await cardOf(db, row, {
+        repo: row.repo,
+        ref: checked.ctx.ref,
+        pr: checked.pr,
+        listed: checked.listed,
+        ...(checked.replies ? { text: { label: 'Respuestas', value: repliesText(checked.replies.replies) } } : {}),
+        ...(checked.comment ? { on: { issue: checked.comment.on === 'issue', number: checked.comment.number } } : {}),
+        ...(item ? { item } : {}),
+      })
+    : undefined;
 
-    return leaveCard(db, row.id, card, checked.headSha);
-  }
+  // At once, with its card if it has one: what it did, and whole what went out in the person's name.
+  return atOnce(
+    db,
+    row,
+    async (running) => {
+      const done = await runChatAction(person, running, { wake, ...(checked.app ? { app: checked.app } : {}) });
+      if (row.name !== 'preview.up') return done;
 
-  // At once: what has no card can be undone and publishes no text.
-  return atOnce(db, row, async (running) => {
-    const done = await runChatAction(person, running, { wake, ...(checked.app ? { app: checked.app } : {}) });
-    if (row.name !== 'preview.up') return done;
+      // What read.preview says, once asked: on its way, or up already with its link.
+      const read = await readPreview(db, person, row).catch(() => null);
 
-    // What read.preview says, once asked: on its way, or up already with its link.
-    const read = await readPreview(db, person, row).catch(() => null);
-
-    return read && 'result' in read ? { ...done, ...read.result } : done;
-  });
+      return read && 'result' in read ? { ...done, ...read.result } : done;
+    },
+    card ? { card, headSha: checked.headSha } : {},
+  );
 }
 
 // Held, with a card without a button that says when it goes, and the
@@ -188,8 +205,14 @@ async function hold(db: Db, row: ChatAction, checked: Extract<Checked, { ok: tru
   return moveChatAction(db, row.id, ['asking'], 'held', { card: { ...card, notes: [HELD_NOTE] }, result: { pr, changes } });
 }
 
-async function atOnce(db: Db, row: ChatAction, run: (running: ChatAction) => Promise<Record<string, unknown>>): Promise<ChatAction | null> {
-  const running = await moveChatAction(db, row.id, ['asking'], 'running', { decidedBy: row.askedBy });
+// `kept`: its card, which stays in the conversation as what was done.
+async function atOnce(
+  db: Db,
+  row: ChatAction,
+  run: (running: ChatAction) => Promise<Record<string, unknown>>,
+  kept: { card?: ChatActionCard; headSha?: string | null } = {},
+): Promise<ChatAction | null> {
+  const running = await moveChatAction(db, row.id, ['asking'], 'running', { decidedBy: row.askedBy, ...kept });
   if (!running) return null;
   try {
     return await moveChatAction(db, row.id, ['running'], 'done', { result: await run(running) });

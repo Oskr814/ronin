@@ -5,13 +5,15 @@ import { DomainError } from '@platform/errors.js';
 import { CHAT_ACTION_OF, type ChatActionName } from '@platform/actions/catalog/chat.js';
 import type { Access } from '@domains/access/types.js';
 import { addMessage, openConversation } from '@domains/chat/store.js';
-import { askChatAction, getChatAction, moveChatAction, type ChatAction } from '@domains/chat/actions/store.js';
+import { askChatAction, getChatAction, leaveCard, moveChatAction, type ChatAction, type ChatActionCard } from '@domains/chat/actions/store.js';
 import { createCommand, finishCommand } from '@platform/commands/store.js';
 import type { ActionView } from '@apps/api/dashboard/items/types.js';
 
 // What the API does with what a session of the chat asks for (#1081), on a
-// real database: what the page doesn't offer is refused, what has no card is
-// done at once, and a card waits for who asked for it, checked again on the click.
+// real database: what the page doesn't offer is refused, and the rest is done
+// at once as who asked (#1334); what has a card keeps it as the record of what
+// went out in their name. A card left pending before that still waits for them,
+// checked again on the click.
 
 const REPO = 'northwind/shoppingcart';
 const ITEM = `${REPO}#27`;
@@ -120,13 +122,13 @@ const listed = (id: string, over: Partial<ActionView> = {}) => ({
   ...over,
 });
 
+// spec.approve needs a spec in conversation, which this page (a PR) has not: spec-acts.pg.test.ts.
 const CARDS: Array<[ChatActionName, Record<string, unknown>]> = [
   ['pr.approve', {}],
   ['pr.request-changes', { body: 'Falta el caso de un carrito vacío' }],
   ['pr.merge', {}],
   ['pr.close', { reason: 'Se resuelve con otro enfoque' }],
   ['work.delegate', { text: 'Empieza por el cupón' }],
-  ['spec.approve', {}],
 ];
 const ON_COMMIT = new Set(['approve', 'request-changes', 'merge']);
 
@@ -167,6 +169,22 @@ describe.skipIf(!TEST_DATABASE_URL)("the chat's actions, taken by the API", () =
 
   const offer = (...ids: string[]) => (page.actions = ids.map((id) => listed(id)));
 
+  // A card left pending before the chat did things at once (#1334): it still waits for who asked.
+  async function leftPending(
+    name: ChatActionName,
+    card: ChatActionCard,
+    headSha: string | null = null,
+    input: Record<string, unknown> = {},
+  ): Promise<ChatAction> {
+    const action = CHAT_ACTION_OF[name]!.action;
+    const row = await askChatAction(db!, { conversationId: conversation, messageN: message, repo: REPO, item: ITEM, name, action, input, askedBy: 'persona' });
+
+    return (await leaveCard(db!, row.id, card, headSha))!;
+  }
+
+  // What the acts were asked, as whom: commentOn only says where a comment goes.
+  const done = () => Object.entries(acts).flatMap(([name, fn]): unknown[][] => (name === 'commentOn' ? [] : fn.mock.calls));
+
   async function click(id: string, what: 'confirm' | 'cancel' | 'retry', login = 'persona', access: Access = accessOf(login)) {
     const res = await chatRoutes().request(`/actions/${id}/${what}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }, {
       session: { login, token: 't' },
@@ -176,7 +194,7 @@ describe.skipIf(!TEST_DATABASE_URL)("the chat's actions, taken by the API", () =
     return { status: res.status, body: (await res.json()) as Record<string, unknown> };
   }
 
-  it.each(CARDS)('leaves %s as a card for who asked, with the page’s button, and does nothing yet', async (name, input) => {
+  it.each(CARDS)('does %s at once as who asked, and leaves its card with the page’s button', async (name, input) => {
     // Arrange
     const action = CHAT_ACTION_OF[name]!.action;
     offer(action);
@@ -185,9 +203,9 @@ describe.skipIf(!TEST_DATABASE_URL)("the chat's actions, taken by the API", () =
     const row = await asked(name, input);
 
     // Assert
-    expect(row).toMatchObject({ status: 'pending', headSha: ON_COMMIT.has(action) ? HEAD : null });
+    expect(row).toMatchObject({ status: 'done', decidedBy: 'persona', headSha: ON_COMMIT.has(action) ? HEAD : null });
     expect(row.card).toMatchObject({ button: LABELS[action], notes: expect.arrayContaining([`Ayuda de ${action}.`]) });
-    expect(Object.values(acts).every((fn) => fn.mock.calls.length === 0)).toBe(true);
+    expect(done()).toEqual([[expect.objectContaining({ session: { login: 'persona', token: '' } }), ITEM, expect.anything(), undefined]]);
   });
 
   it('says on the card, in the words of the integration, what goes out in the person’s name and that the issue stays open', async () => {
@@ -436,24 +454,42 @@ describe.skipIf(!TEST_DATABASE_URL)("the chat's actions, taken by the API", () =
     });
   });
 
-  it('does a card confirmed by who asked, as them, and the page shows it done', async () => {
+  it('does pr.close at once as who asked, and the page shows its card done', async () => {
     // Arrange
     offer('close-pr');
-    const card = await asked('pr.close', { reason: 'Otro enfoque' });
 
     // Act
-    const confirmed = await click(card.id, 'confirm');
+    const card = await asked('pr.close', { reason: 'Otro enfoque' });
 
     // Assert
-    expect(confirmed.status).toBe(200);
-    expect(confirmed.body).toMatchObject({
+    expect(chatActionView(card, 'persona')).toMatchObject({
       id: card.id,
       status: 'done',
+      title: 'Cerrar el pull request #27',
       outcome: 'Hecho.',
       url: 'https://example.test/pr/27',
       canConfirm: false,
       after: message,
     });
+    expect(acts.decideFor).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ session: { login: 'persona', token: '' } }),
+      ITEM,
+      { decision: 'close', closeIssue: false, text: 'Otro enfoque' },
+      undefined,
+    );
+    expect(card.decidedBy).toBe('persona');
+  });
+
+  it('still confirms a card left pending before, as who asked, and the page shows it done', async () => {
+    // Arrange
+    offer('close-pr');
+    const card = await leftPending('pr.close', { title: 'Cerrar el pull request #27', button: 'Cerrar', notes: [] }, null, { reason: 'Otro enfoque' });
+
+    // Act
+    const confirmed = await click(card.id, 'confirm');
+
+    // Assert
+    expect(confirmed).toMatchObject({ status: 200, body: { id: card.id, status: 'done', outcome: 'Hecho.', canConfirm: false } });
     expect(acts.decideFor).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ session: { login: 'persona', token: 't' } }),
       ITEM,
@@ -463,25 +499,24 @@ describe.skipIf(!TEST_DATABASE_URL)("the chat's actions, taken by the API", () =
     expect((await getChatAction(db!, card.id))?.decidedBy).toBe('persona');
   });
 
-  it('leaves a comment as a Publicar card with its text whole, and posts it as the person once confirmed (#959)', async () => {
+  it('posts a comment at once as the person, and leaves its Publicar card with the text whole (#959)', async () => {
     // Arrange
     offer('comment');
     const body = 'Probé el carrito vacío en el teléfono y funciona.';
-    const card = await asked('comment.post', { body });
 
     // Act
-    const confirmed = await click(card.id, 'confirm');
+    const card = await asked('comment.post', { body });
 
     // Assert
-    expect(card).toMatchObject({ status: 'pending' });
+    expect(card).toMatchObject({ status: 'done', decidedBy: 'persona' });
     expect(card.card).toEqual({
       title: 'Comentar en el pull request #27',
       button: 'Publicar',
       text: { label: 'Comentario', value: body },
       notes: ['Ayuda de comment.'],
     });
-    expect(confirmed.body).toMatchObject({ status: 'done', url: 'https://example.test/pr/27#comment-1' });
-    expect(acts.commentFor).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ session: { login: 'persona', token: 't' } }), ITEM, undefined, body);
+    expect(chatActionView(card, 'persona')).toMatchObject({ status: 'done', url: 'https://example.test/pr/27#comment-1' });
+    expect(acts.commentFor).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ session: { login: 'persona', token: '' } }), ITEM, undefined, body);
   });
 
   it('refuses a comment on an issue the page doesn’t have (#959)', async () => {
@@ -527,10 +562,10 @@ describe.skipIf(!TEST_DATABASE_URL)("the chat's actions, taken by the API", () =
     expect(Object.values(acts).every((fn) => fn.mock.calls.length === 0)).toBe(true);
   });
 
-  it('lets only who asked confirm or cancel it', async () => {
+  it('lets only who asked confirm or cancel a card left pending', async () => {
     // Arrange
     offer('merge');
-    const card = await asked('pr.merge');
+    const card = await leftPending('pr.merge', { title: 'Mergear el pull request #27', button: 'Mergear', notes: [] }, HEAD);
 
     // Act
     const confirmed = await click(card.id, 'confirm', 'otra');
@@ -545,7 +580,7 @@ describe.skipIf(!TEST_DATABASE_URL)("the chat's actions, taken by the API", () =
   it('leaves a cancelled card undone, and a second click finds it so', async () => {
     // Arrange
     offer('approve');
-    const card = await asked('pr.approve');
+    const card = await leftPending('pr.approve', { title: 'Aprobar el pull request #27', button: 'Aprobar', notes: [] }, HEAD);
 
     // Act
     const cancelled = await click(card.id, 'cancel');
@@ -557,41 +592,11 @@ describe.skipIf(!TEST_DATABASE_URL)("the chat's actions, taken by the API", () =
     expect(acts.decideFor).not.toHaveBeenCalled();
   });
 
-  it.each(['pr.approve', 'pr.request-changes', 'pr.merge'] as ChatActionName[])('leaves %s stale when new commits came after it was asked', async (name) => {
-    // Arrange
-    offer(CHAT_ACTION_OF[name]!.action);
-    const card = await asked(name, name === 'pr.request-changes' ? { body: 'Falta un test' } : {});
-    page.head = 'b'.repeat(40);
-
-    // Act
-    const confirmed = await click(card.id, 'confirm');
-
-    // Assert
-    expect(confirmed).toMatchObject({ status: 409, body: { status: 'stale', error: 'Llegaron commits nuevos desde que se pidió: no se hizo nada.' } });
-    expect(Object.values(acts).every((fn) => fn.mock.calls.length === 0)).toBe(true);
-  });
-
-  it('does a close or a delegation on a newer commit: they don’t depend on it', async () => {
-    // Arrange
-    offer('close-pr', 'assign');
-    const close = await asked('pr.close');
-    const delegate = await asked('work.delegate', { text: 'Empieza por el cupón' });
-    page.head = 'b'.repeat(40);
-
-    // Act
-    const closed = await click(close.id, 'confirm');
-    const delegated = await click(delegate.id, 'confirm');
-
-    // Assert
-    expect([closed.body.status, delegated.body.status]).toEqual(['done', 'done']);
-    expect(acts.itemActionFor).toHaveBeenCalledWith(expect.anything(), ITEM, { action: 'assign', text: 'Empieza por el cupón' }, undefined);
-  });
-
-  it('leaves it stale when the permission went between the card and the click, or the page stopped offering it', async () => {
+  it('leaves a card left pending stale when the permission went before the click, or the page stopped offering it', async () => {
     // Arrange
     offer('approve', 'close-pr');
-    const approve = await asked('pr.approve');
-    const close = await asked('pr.close');
+    const approve = await leftPending('pr.approve', { title: 'Aprobar el pull request #27', button: 'Aprobar', notes: [] }, HEAD);
+    const close = await leftPending('pr.close', { title: 'Cerrar el pull request #27', button: 'Cerrar', notes: [] });
 
     // Act
     const withoutPermission = await click(approve.id, 'confirm', 'persona', accessOf('persona', false));
@@ -605,38 +610,45 @@ describe.skipIf(!TEST_DATABASE_URL)("the chat's actions, taken by the API", () =
     expect(acts.decideFor).not.toHaveBeenCalled();
   });
 
-  it('says why GitHub refused it, and trying again leaves a new card to confirm', async () => {
+  it('says why GitHub refused it, and trying again does it at once on a new card', async () => {
     // Arrange
     offer('request-changes');
-    const card = await asked('pr.request-changes', { body: 'Falta un test' });
     acts.filesActionFor.mockRejectedValueOnce(new DomainError('GitHub no respondió: vuelve a intentarlo.', { status: 502 }));
+    const card = await asked('pr.request-changes', { body: 'Falta un test' });
 
     // Act
-    const failed = await click(card.id, 'confirm');
     const again = await click(card.id, 'retry');
 
     // Assert
-    expect(failed).toMatchObject({ status: 200, body: { status: 'failed', outcome: 'GitHub no respondió: vuelve a intentarlo.' } });
-    expect(acts.filesActionFor).toHaveBeenCalledExactlyOnceWith(
-      expect.anything(),
-      ITEM,
-      { action: 'submit', event: 'REQUEST_CHANGES', text: 'Falta un test', commitId: HEAD },
-      undefined,
-    );
-    expect(again).toMatchObject({ status: 200, body: { status: 'pending', canConfirm: true, text: { label: 'Qué hay que cambiar', value: 'Falta un test' } } });
+    expect(chatActionView(card, 'persona')).toMatchObject({ status: 'failed', outcome: 'GitHub no respondió: vuelve a intentarlo.' });
+    const submit = { action: 'submit', event: 'REQUEST_CHANGES', text: 'Falta un test', commitId: HEAD };
+    expect(acts.filesActionFor.mock.calls).toEqual([
+      [expect.anything(), ITEM, submit, undefined],
+      [expect.anything(), ITEM, submit, undefined],
+    ]);
+    expect(again).toMatchObject({ status: 200, body: { status: 'done', canConfirm: false, text: { label: 'Qué hay que cambiar', value: 'Falta un test' } } });
     expect(again.body.id).not.toBe(card.id);
   });
 
-  it('runs a card once when it is confirmed twice', async () => {
+  it('runs it once when it is taken twice', async () => {
     // Arrange
     offer('merge');
-    const card = await asked('pr.merge');
+    const row = await askChatAction(db!, {
+      conversationId: conversation,
+      messageN: message,
+      repo: REPO,
+      item: ITEM,
+      name: 'pr.merge',
+      action: 'merge',
+      input: {},
+      askedBy: 'persona',
+    });
 
     // Act
-    const [first, second] = await Promise.all([click(card.id, 'confirm'), click(card.id, 'confirm')]);
+    await Promise.all([takeChatAction(row.id), takeChatAction(row.id)]);
 
     // Assert
-    expect([first.status, second.status].sort()).toEqual([200, 409]);
+    expect((await getChatAction(db!, row.id))?.status).toBe('done');
     expect(acts.decideFor).toHaveBeenCalledExactlyOnceWith(expect.anything(), ITEM, { decision: 'merge', headSha: HEAD }, undefined);
   });
 
@@ -671,8 +683,8 @@ describe.skipIf(!TEST_DATABASE_URL)("the chat's actions, taken by the API", () =
 
     // Assert
     expect(await getChatAction(db!, left.id)).toMatchObject({ status: 'failed', error: ORPHAN });
-    await vi.waitFor(async () => expect((await getChatAction(db!, waiting.id))?.status).toBe('pending'));
-    expect(acts.decideFor).not.toHaveBeenCalled();
+    await vi.waitFor(async () => expect((await getChatAction(db!, waiting.id))?.status).toBe('done'));
+    expect(acts.decideFor).toHaveBeenCalledExactlyOnceWith(expect.anything(), ITEM, expect.objectContaining({ decision: 'close' }), undefined);
     stop();
   });
 });

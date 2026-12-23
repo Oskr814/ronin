@@ -18,7 +18,7 @@ export function placeText(thread: SpecThread, here: SpecPart): string {
   const page =
     here.position === null ? 'la página del spec, ya aprobado' : `la página de ${named(here)} de ${thread.total}, «${here.title}» (${partSays(here)})`;
   const from = `${where} Quien te escribe está en ${page}: de eso habla, salvo que diga otra cosa.`;
-  const unclear = 'Si no queda claro si pregunta o pide un cambio, responde y pregúntale si quiere el cambio, sin pedir una tarjeta.';
+  const unclear = 'Si no queda claro si pregunta o pide un cambio, responde y pregúntale si quiere el cambio, sin pedirlo.';
 
   if (isClosed(here)) {
     const toCurrent =
@@ -26,7 +26,7 @@ export function placeText(thread: SpecThread, here: SpecPart): string {
         ? `Si tiene que ver con ${named(current)}, «${current.title}», que está en curso, pide \`part.change\`; si es otra cosa, \`issues.create\`, con un solo issue.`
         : 'Pide `issues.create`, con un solo issue: ahora no hay una parte con una rama donde hacerlo.';
 
-    return `${from} Su código ya está en la rama principal. Si pregunta algo, respóndelo y nada más: no pidas una tarjeta ni ofrezcas el cambio. Si pide un cambio, no lo haces aquí: ${toCurrent} Deja una tarjeta que la persona confirma; di en una línea por qué no va en esta parte. ${unclear}`;
+    return `${from} Su código ya está en la rama principal. Si pregunta algo, respóndelo y nada más: no pidas nada ni ofrezcas el cambio. Si pide un cambio, no lo haces aquí: ${toCurrent} Se pide en el momento y queda una tarjeta con lo que se pidió; di en una línea por qué no va en esta parte. ${unclear}`;
   }
   if (here.open) return `${from} Lo que pida de ella se hace en su rama.`;
 

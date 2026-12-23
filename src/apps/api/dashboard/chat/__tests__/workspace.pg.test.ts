@@ -7,9 +7,10 @@ import type { Access } from '@domains/access/types.js';
 import { addMessage, startConversation } from '@domains/chat/store.js';
 import { askChatAction, getChatAction, type ChatAction } from '@domains/chat/actions/store.js';
 
-// The workspace's chat (#1083), on a real database: issues start there on
-// one card, created as Nuevo issue does in the person's name, with the spec
-// ronin interviewed for; and what needs someone, only of what they see.
+// The workspace's chat (#1083), on a real database: issues start there,
+// created at once as Nuevo issue does in the person's name (#1334), with
+// the spec ronin interviewed for, and one card that stays as the record of
+// them; and what needs someone, only of what they see.
 
 const SHOP = 'northwind/shoppingcart';
 const ADMIN = 'northwind/backoffice';
@@ -89,6 +90,7 @@ vi.mock('@apps/api/dashboard/spec/ask.js', () => spec);
 
 const { takeChatAction } = await import('../actions/take.js');
 const { chatRoutes } = await import('../routes.js');
+const { chatActionView } = await import('../actions/view.js');
 const { workspaceItem, workspaceOffered } = await import('../workspace.js');
 
 describe.skipIf(!TEST_DATABASE_URL)("the workspace's chat", () => {
@@ -142,8 +144,8 @@ describe.skipIf(!TEST_DATABASE_URL)("the workspace's chat", () => {
     return (await getChatAction(db!, row.id))!;
   }
 
-  async function answer(id: string, what: 'confirm' | 'retry') {
-    const res = await chatRoutes().request(`/actions/${id}/${what}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }, {
+  async function retry(id: string) {
+    const res = await chatRoutes().request(`/actions/${id}/retry`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }, {
       session: { login: 'persona', token: 't' },
       access: accessOf(),
     } as never);
@@ -151,8 +153,8 @@ describe.skipIf(!TEST_DATABASE_URL)("the workspace's chat", () => {
     return { status: res.status, body: (await res.json()) as Record<string, unknown> };
   }
 
-  const confirm = (id: string) => answer(id, 'confirm');
-  const retry = (id: string) => answer(id, 'retry');
+  // What the page shows of a card: its outcome and links.
+  const view = (row: ChatAction) => chatActionView(row, 'persona');
   // The tracker's key of the card's issue at `index`: the first card's, on every retry.
   const keyOf = (card: string, index: number) => `chat-${card}-${index}`;
 
@@ -170,16 +172,16 @@ describe.skipIf(!TEST_DATABASE_URL)("the workspace's chat", () => {
     ]);
   });
 
-  it('leaves the issues on one card, whole, in the only repo where the person may create', async () => {
+  it('creates the issues at once in the only repo where the person may create, and keeps them on one card, whole', async () => {
     // Act
     const row = await asked('issues.create', { issues: [issue('Envío gratis'), issue('Envío por zona'), issue('Retiro en tienda')] });
 
     // Assert
-    expect(row.status).toBe('pending');
+    expect(row).toMatchObject({ status: 'done', decidedBy: 'persona' });
     expect(row.card).toMatchObject({ title: 'Crear 3 issues', button: 'Crear', notes: ['Se crean a tu nombre.'] });
     expect(row.card?.text?.value).toContain('**1. Envío gratis**');
     expect(row.card?.text?.value).toContain('Contexto de retiro en tienda.');
-    expect(made.createIssueFor).not.toHaveBeenCalled();
+    expect(made.createIssueFor).toHaveBeenCalledTimes(3);
   });
 
   it.each([
@@ -191,28 +193,24 @@ describe.skipIf(!TEST_DATABASE_URL)("the workspace's chat", () => {
 
     // Assert
     expect(row).toMatchObject({ status: 'refused', error: why });
+    expect(made.createIssueFor).not.toHaveBeenCalled();
   });
 
-  it('creates them on confirming, in the person’s name, starts the spec ronin interviewed for, and links each one', async () => {
-    // Arrange
+  it('creates them in the person’s name, starts the spec ronin interviewed for, and links each one', async () => {
+    // Act
     const row = await asked('issues.create', {
       issues: [issue('Envío gratis'), issue('Tarifas por zona', { spec: true, start: 'Cada zona con su tarifa, editable.' })],
     });
 
-    // Act
-    const confirmed = await confirm(row.id);
-
     // Assert
-    expect(confirmed).toMatchObject({
-      status: 200,
-      body: {
-        status: 'done',
-        outcome: 'Hecho.',
-        links: [
-          { id: `${SHOP}#41`, label: 'Seguir en #41 →' },
-          { id: `${SHOP}#42`, label: 'Seguir en #42 →' },
-        ],
-      },
+    expect(view(row)).toMatchObject({
+      status: 'done',
+      outcome: 'Hecho.',
+      links: [
+        { id: `${SHOP}#41`, label: 'Seguir en #41 →' },
+        { id: `${SHOP}#42`, label: 'Seguir en #42 →' },
+      ],
+      canConfirm: false,
     });
     expect(made.createIssueFor.mock.calls.map(([session, entry, raw]) => [(session as { login: string }).login, entry.productRepo, raw])).toEqual([
       ['persona', SHOP, { title: 'Envío gratis', body: 'Contexto de envío gratis.', after: 'none', key: keyOf(row.id, 0) }],
@@ -226,20 +224,17 @@ describe.skipIf(!TEST_DATABASE_URL)("the workspace's chat", () => {
   });
 
   it('asks for the spike of the one created with it, with what to look into, and says so on the card (#1146)', async () => {
-    // Arrange
+    // Act
     const row = await asked('issues.create', {
       issues: [issue('Envío gratis'), issue('Retiro en tienda', { spike: true, start: 'Los horarios de cada tienda.' })],
     });
-
-    // Act
-    const confirmed = await confirm(row.id);
 
     // Assert
     expect(row.card?.notes).toEqual([
       'Se crean a tu nombre.',
       'Al crear «Retiro en tienda», ronin lo investiga en web en solo lectura y agrega una sección de contexto al issue.',
     ]);
-    expect(confirmed.body).toMatchObject({ status: 'done' });
+    expect(row.status).toBe('done');
     expect(made.createIssueFor.mock.calls.map(([, , raw]) => raw)).toEqual([
       { title: 'Envío gratis', body: 'Contexto de envío gratis.', after: 'none', key: keyOf(row.id, 0) },
       {
@@ -292,19 +287,16 @@ describe.skipIf(!TEST_DATABASE_URL)("the workspace's chat", () => {
     });
 
     it('creates it as the type the person said, matched by its name, and shows each one’s on the card', async () => {
-      // Arrange
+      // Act
       const row = await asked('issues.create', {
         issues: [issue('Envío gratis', { type: 'historia' }), issue('Limpiar tarifas', { type: 'DEUDA TECNICA' }), issue('Retiro')],
       });
-
-      // Act
-      const confirmed = await confirm(row.id);
 
       // Assert
       expect(row.card?.text?.value).toContain('**1. Envío gratis** · Historia');
       expect(row.card?.text?.value).toContain('**2. Limpiar tarifas** · Deuda técnica');
       expect(row.card?.text?.value).toContain('**3. Retiro** · Tarea');
-      expect(confirmed.status).toBe(200);
+      expect(row.status).toBe('done');
       expect(made.createIssueFor.mock.calls.map(([, , raw]) => (raw as { type?: string }).type)).toEqual(['10002', '10004', undefined]);
     });
 
@@ -331,28 +323,26 @@ describe.skipIf(!TEST_DATABASE_URL)("the workspace's chat", () => {
   it('starts a spec without an app in a repo with no manifest yet', async () => {
     // Arrange
     manifest.repoApps.mockResolvedValue([]);
-    const row = await asked('issues.create', { issues: [{ ...issue('Tarifas por zona'), spec: true, app: 'inventada' }] });
 
     // Act
-    const confirmed = await confirm(row.id);
+    const row = await asked('issues.create', { issues: [{ ...issue('Tarifas por zona'), spec: true, app: 'inventada' }] });
     manifest.repoApps.mockResolvedValue(['web']);
 
     // Assert
-    expect(confirmed.body).toMatchObject({ status: 'done' });
+    expect(row.status).toBe('done');
     expect(made.createIssueFor.mock.calls[0]![2]).not.toHaveProperty('app');
     expect(spec.askSpec).toHaveBeenCalledExactlyOnceWith(db, expect.objectContaining({ login: 'persona' }), { item: `${SHOP}#41`, app: null });
   });
 
   it('fails keeping the ones made when one fails, and says which', async () => {
     // Arrange
-    const row = await asked('issues.create', { issues: [issue('Envío gratis'), issue('Retiro en tienda')] });
     made.createIssueFor.mockImplementationOnce(made.createIssueFor.getMockImplementation()!).mockRejectedValueOnce(new DomainError('GitHub no responde.'));
 
     // Act
-    const confirmed = await confirm(row.id);
+    const row = await asked('issues.create', { issues: [issue('Envío gratis'), issue('Retiro en tienda')] });
 
     // Assert
-    expect(confirmed.body).toMatchObject({
+    expect(view(row)).toMatchObject({
       status: 'failed',
       outcome: 'No se pudo crear «Retiro en tienda»: GitHub no responde.',
       links: [{ id: `${SHOP}#41`, label: 'Seguir en #41 →' }],
@@ -361,16 +351,14 @@ describe.skipIf(!TEST_DATABASE_URL)("the workspace's chat", () => {
 
   it('retries only what is left after a partial failure, with the same keys (#959)', async () => {
     // Arrange
-    const row = await asked('issues.create', { issues: [issue('Envío gratis'), issue('Retiro en tienda')] });
     made.createIssueFor.mockImplementationOnce(made.createIssueFor.getMockImplementation()!).mockRejectedValueOnce(new DomainError('GitHub no responde.'));
-    await confirm(row.id);
+    const row = await asked('issues.create', { issues: [issue('Envío gratis'), issue('Retiro en tienda')] });
 
     // Act
     const again = await retry(row.id);
-    const confirmed = await confirm(again.body.id as string);
 
     // Assert
-    expect(again.body).toMatchObject({ status: 'pending', title: 'Crear el issue' });
+    expect(again.body).toMatchObject({ status: 'done', title: 'Crear el issue' });
     expect(again.body.notes).toContain('Ya se crearon: #41 «Envío gratis». No se crean otra vez.');
     expect(again.body.text).toMatchObject({ value: expect.not.stringContaining('Envío gratis') });
     expect(made.createIssueFor.mock.calls.map(([, , raw]) => (raw as { title: string }).title)).toEqual([
@@ -380,8 +368,7 @@ describe.skipIf(!TEST_DATABASE_URL)("the workspace's chat", () => {
     ]);
     expect(made.createIssueFor.mock.calls[2]![2]).toMatchObject({ key: keyOf(row.id, 1) });
     expect(made.createIssueFor.mock.calls[2]![4]).toEqual(new Date(row.createdAt));
-    expect(confirmed.body).toMatchObject({
-      status: 'done',
+    expect(again.body).toMatchObject({
       links: [
         { id: `${SHOP}#41`, label: 'Seguir en #41 →' },
         { id: `${SHOP}#43`, label: 'Seguir en #43 →' },
@@ -391,53 +378,48 @@ describe.skipIf(!TEST_DATABASE_URL)("the workspace's chat", () => {
 
   it('retries a failure that came after making the issue with its key and since when, for the tracker or GitHub to find it (#959)', async () => {
     // Arrange
-    const row = await asked('issues.create', { issues: [issue('Envío gratis')] });
     made.createIssueFor.mockRejectedValueOnce(new DomainError('Se cortó la conexión.'));
-    const failed = await confirm(row.id);
+    const row = await asked('issues.create', { issues: [issue('Envío gratis')] });
 
     // Act
     const again = await retry(row.id);
-    await confirm(again.body.id as string);
     const twice = await retry(again.body.id as string);
 
     // Assert
-    expect(failed.body).toMatchObject({ status: 'failed', outcome: 'No se pudo crear «Envío gratis»: Se cortó la conexión.' });
-    expect(failed.body.links).toBeUndefined();
+    expect(view(row)).toMatchObject({ status: 'failed', outcome: 'No se pudo crear «Envío gratis»: Se cortó la conexión.' });
+    expect(view(row).links).toBeUndefined();
+    expect(again.body).toMatchObject({ status: 'done' });
     const [first, second] = made.createIssueFor.mock.calls;
     expect(first![2]).toMatchObject({ key: keyOf(row.id, 0) });
     expect(first![4]).toBeUndefined();
     expect(second![2]).toMatchObject({ key: keyOf(row.id, 0) });
     expect(second![4]).toEqual(new Date(row.createdAt));
-    expect(twice.body).toMatchObject({ status: 'done' });
+    expect(twice).toMatchObject({ status: 409, body: { status: 'done' } });
+    expect(made.createIssueFor).toHaveBeenCalledTimes(2);
   });
 
   it('starts again only the spec that failed, without making its issue again (#959)', async () => {
     // Arrange
-    const row = await asked('issues.create', { issues: [issue('Tarifas por zona', { spec: true })] });
     spec.askSpec.mockRejectedValueOnce(new DomainError('El spec no arrancó.'));
-    const failed = await confirm(row.id);
+    const row = await asked('issues.create', { issues: [issue('Tarifas por zona', { spec: true })] });
 
     // Act
     const again = await retry(row.id);
-    const confirmed = await confirm(again.body.id as string);
 
     // Assert
-    expect(failed.body).toMatchObject({ status: 'failed', outcome: 'No se pudo empezar el spec de «Tarifas por zona»: El spec no arrancó.' });
+    expect(view(row)).toMatchObject({ status: 'failed', outcome: 'No se pudo empezar el spec de «Tarifas por zona»: El spec no arrancó.' });
     expect(made.createIssueFor).toHaveBeenCalledTimes(1);
     expect(spec.askSpec).toHaveBeenCalledTimes(2);
-    expect(confirmed.body).toMatchObject({ status: 'done', links: [{ id: `${SHOP}#41`, label: 'Seguir en #41 →' }] });
+    expect(again.body).toMatchObject({ status: 'done', links: [{ id: `${SHOP}#41`, label: 'Seguir en #41 →' }] });
   });
 
-  it("proposes from an item's chat the same card, saying where it comes from, and links the new issue (#1086)", async () => {
-    // Arrange
+  it("creates it from an item's chat with the same card, saying where it comes from, and links the new issue (#1086)", async () => {
+    // Act
     const row = await asked(
       'issues.create',
       { issues: [issue('Puntos por compra', { spec: true, start: 'Un punto por cada compra.' })] },
       { item: `${SHOP}#27` },
     );
-
-    // Act
-    const confirmed = await confirm(row.id);
 
     // Assert
     expect(row.card).toMatchObject({
@@ -445,7 +427,7 @@ describe.skipIf(!TEST_DATABASE_URL)("the workspace's chat", () => {
       notes: ['Se crean a tu nombre.', 'Al crear «Puntos por compra», ronin empieza su spec en web.'],
     });
     expect(row.card?.text?.value).toBe('**Puntos por compra**\n\nSale de #27.\n\nContexto de puntos por compra.');
-    expect(confirmed.body).toMatchObject({ status: 'done', links: [{ id: `${SHOP}#41`, label: 'Seguir en #41 →' }] });
+    expect(view(row)).toMatchObject({ status: 'done', links: [{ id: `${SHOP}#41`, label: 'Seguir en #41 →' }] });
     expect(made.createIssueFor.mock.calls.map(([, entry, raw]) => [entry.productRepo, raw])).toEqual([
       [SHOP, { title: 'Puntos por compra', body: 'Sale de #27.\n\nContexto de puntos por compra.', after: 'spec', app: 'web', key: keyOf(row.id, 0) }],
     ]);
