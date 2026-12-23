@@ -113,6 +113,8 @@ export async function cardOf(db: Db, row: Pick<ChatAction, 'action' | 'input'>, 
   const asked = TEXTS[row.action];
   const value = asked ? row.input[asked.field] : undefined;
   const notes = [listed.help];
+  // Where it's worked, always: a workspace may have several repositories.
+  if (row.action === 'assign') notes.unshift(`Se trabaja en ${repo}.`);
   // Delegated on another branch (#1040): which one it starts from.
   if (row.action === 'assign' && typeof row.input.base === 'string' && row.input.base) notes.push(`Parte de la rama ${row.input.base}.`);
   // On another tracker the context is commented with the connection's account, not the person's.

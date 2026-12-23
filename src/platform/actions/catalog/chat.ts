@@ -202,15 +202,15 @@ export const CHAT_ACTIONS = {
     summary: 'Baja la preview del pull request. Se hace en el momento.',
     input: z.object({ app: app.optional() }).strict(),
   },
-  // From the workspace's chat too, naming the issue as read.item does.
   'work.delegate': {
     summary:
-      'Pide delegarle a ronin un issue que ya existe, con un contexto opcional, como Delegar a ronin en su página. En el chat de un ítem, el de la página; en el del workspace, el que nombra `item`. Con `base`, parte de esa rama, como al elegirla en Delegar a ronin. Queda una tarjeta que la persona confirma.',
+      'Pide delegarle a ronin un issue que ya existe, con un contexto opcional, como Delegar a ronin en su página. En el chat de un ítem, el de la página; en el del workspace, el que nombra `item`. Con `repo`, se trabaja en ese repositorio del workspace. Con `base`, parte de esa rama, como al elegirla en Delegar a ronin. Queda una tarjeta que la persona confirma.',
     input: z
       .object({
         item: readRef
           .optional()
           .describe('En el chat del workspace, el issue: la clave de Jira o Linear (PROJ-12) o dueño/nombre#27. En el chat de un ítem, no va'),
+        repo: repoName.optional().describe('Dónde se trabaja un issue de Jira o Linear (dueño/nombre): va si el workspace tiene varios repositorios'),
         text: agreed.optional(),
         base: z
           .string()

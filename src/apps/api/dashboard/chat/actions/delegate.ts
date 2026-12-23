@@ -1,10 +1,11 @@
 import type { Db } from '@platform/db/db.js';
 import { isTrackerKey, isWorkspaceItem } from '@platform/actions/catalog/chat.js';
+import { can } from '@domains/access/team.js';
 import { visibleRepos } from '@domains/access/visible.js';
 import { moveChatAction, type ChatAction } from '@domains/chat/actions/store.js';
-import { itemRef } from '@apps/api/dashboard/items/service.js';
+import { itemRef, type itemContext } from '@apps/api/dashboard/items/service.js';
 import type { Person } from '@apps/api/dashboard/items/service/acts.js';
-import type { ItemDetail } from '@apps/api/dashboard/items/types.js';
+import type { ItemDetail, ItemRef } from '@apps/api/dashboard/items/types.js';
 import { workspaceActionsOf, workspaceIdOf } from '../workspace.js';
 
 // Delegar a ronin from the workspace's chat: `work.delegate` names an issue
@@ -13,12 +14,20 @@ import { workspaceActionsOf, workspaceIdOf } from '../workspace.js';
 // aimed at that issue, and from there it's the item's own: its list for that
 // person, its card, its confirmation and its button (check.ts, execute.ts).
 // An item's chat delegates its page's issue, and no other.
+//
+// An issue of Jira or Linear that ronin doesn't have yet has no repo of its
+// own: with several in its workspace, `repo` says which, and without it it's
+// refused, for ronin to pick it from the conversation or ask. Never the first one.
 
 export const NO_ITEM = 'Falta el issue que se delega: su clave (PROJ-12) o dueño/nombre#27.';
 
 export const NOT_SEEN = 'Ese issue no existe, o no está entre lo que ves en ronin.';
 
 export const ONLY_THIS = 'Desde aquí se delega el issue de esta página. Otro se delega desde el chat del workspace.';
+
+export const whichRepo = (item: string, repos: string[]) => `Falta en qué repositorio se trabaja ${item}. Puede ser ${repos.join(', ')}.`;
+
+export const notItsRepo = (repo: string, repos: string[]) => `${repo} no es un repositorio donde se pueda delegar ese issue. Puede ser ${repos.join(', ')}.`;
 
 const NOT_OFFERED = 'Aquí no se ofrece eso.';
 
@@ -42,8 +51,21 @@ async function trackerSlugs(db: Db, workspace: string, person: Person): Promise<
   return [...new Set(ours.map((r) => r.slug))];
 }
 
+interface Target {
+  item: string;
+  repo: string;
+  // The repos it can be delegated in, when ronin doesn't have it yet.
+  pending?: string[];
+}
+
+const targetOf = (item: string, ctx: { entry: { productRepo: string }; ref: ItemRef }): Target => ({
+  item,
+  repo: ctx.entry.productRepo,
+  ...(ctx.ref.kind === 'work' && ctx.ref.pending ? { pending: ctx.ref.pending.repos } : {}),
+});
+
 // The issue's dashboard id and its repo, or null when the person doesn't see it.
-async function found(db: Db, workspace: string, given: string, person: Person): Promise<{ item: string; repo: string } | null> {
+async function found(db: Db, workspace: string, given: string, person: Person): Promise<Target | null> {
   const ids = GITHUB_REF.test(given)
     ? [given]
     : isTrackerKey(given)
@@ -51,7 +73,7 @@ async function found(db: Db, workspace: string, given: string, person: Person): 
       : [];
   for (const id of ids) {
     const ctx = await itemRef(person.access, id);
-    if (ctx) return { item: id, repo: ctx.entry.productRepo };
+    if (ctx) return targetOf(id, ctx);
   }
 
   return null;
@@ -65,6 +87,17 @@ function isOwn(row: Pick<ChatAction, 'item' | 'repo'>, given: string): boolean {
   return id.toLowerCase() === item || (isTrackerKey(given) && item.endsWith(`/${given.toLowerCase()}`));
 }
 
+// The repo it's worked in: the one named, or the only one there is.
+function repoOf(target: Target, named: unknown, person: Person): { repo: string } | { why: string } {
+  const all = target.pending ?? [target.repo];
+  if (typeof named === 'string') return all.includes(named) ? { repo: named } : { why: notItsRepo(named, all) };
+
+  const own = all.filter((repo) => can(person.access, repo, 'acciones'));
+  if (own.length > 1) return { why: whichRepo(target.item.split('/').pop()!, own) };
+
+  return { repo: own[0] ?? target.repo };
+}
+
 const givenOf = (row: ChatAction) => (typeof row.input.item === 'string' ? row.input.item.trim() : '');
 
 // The row aimed at the issue it delegates, or why not. Null when it isn't
@@ -73,7 +106,15 @@ export async function aimDelegate(db: Db, row: ChatAction, person: Person): Prom
   if (row.action !== 'assign') return { row };
 
   const given = givenOf(row);
-  if (!isWorkspaceItem(row.item)) return !given || isOwn(row, given) ? { row } : { why: ONLY_THIS };
+  if (!isWorkspaceItem(row.item)) {
+    if (given && !isOwn(row, given)) return { why: ONLY_THIS };
+    // A GitHub issue is in its own repo: there's nothing to read.
+    if (GITHUB_REF.test(row.item)) return aimAt(db, row, { item: row.item, repo: row.repo }, person);
+    const ctx = await itemRef(person.access, row.item);
+
+    // Gone: its check says so.
+    return ctx ? aimAt(db, row, targetOf(row.item, ctx), person) : { row };
+  }
   if (!given) return { why: NO_ITEM };
 
   const workspace = workspaceIdOf(row.item);
@@ -83,9 +124,37 @@ export async function aimDelegate(db: Db, row: ChatAction, person: Person): Prom
   if (!target) return { why: NOT_SEEN };
 
   // `from` keeps where it was asked, for its card and its retries: the agent can't pass it (the schema is strict).
-  const aimed = await moveChatAction(db, row.id, ['asking'], 'asking', { ...target, input: { ...row.input, from: FROM_WORKSPACE } });
+  return aimAt(db, row, target, person, { from: FROM_WORKSPACE });
+}
+
+// `repo` stays in what it's asked with only when there was one to pick: the page's button takes it then.
+async function aimAt(
+  db: Db,
+  row: ChatAction,
+  target: Target,
+  person: Person,
+  more: Record<string, unknown> = {},
+): Promise<{ row: ChatAction } | { why: string } | null> {
+  const picked = repoOf(target, row.input.repo, person);
+  if ('why' in picked) return picked;
+
+  const { repo: _, ...asked } = row.input;
+  const input = { ...asked, ...more, ...(target.pending ? { repo: picked.repo } : {}) };
+  const aimed = await moveChatAction(db, row.id, ['asking'], 'asking', { item: target.item, repo: picked.repo, input });
 
   return aimed && { row: aimed };
+}
+
+type ItemContext = NonNullable<Awaited<ReturnType<typeof itemContext>>>;
+
+// The issue in the repo it's delegated in: its page's is the first of its
+// workspace's while ronin doesn't have it. Null when it's not one of its.
+export async function inItsRepo(ctx: ItemContext, row: ChatAction, person: Person): Promise<ItemContext | null> {
+  if (ctx.entry.productRepo === row.repo) return ctx;
+  if (row.action !== 'assign' || ctx.ref.kind !== 'work' || !ctx.ref.pending?.repos.includes(row.repo)) return null;
+  const entry = (await visibleRepos(person.access)).find((r) => r.productRepo === row.repo);
+
+  return entry ? { ...ctx, entry } : null;
 }
 
 const FROM_WORKSPACE = 'workspace';
