@@ -189,7 +189,7 @@ function listenLive() {
       if (openIn(command.repo)) reloadItem(S.sel!);
     }
   });
-  // Something changed on GitHub that the probe saw, without webhooks (#641):
+  // Something changed on GitHub that the periodic queries saw (#641, #1293):
   // the item open, if it's of that repo. The sidebar, on its next read, or
   // now if ronin merged something (#1171).
   stream.addEventListener('github', (event) => {
@@ -206,6 +206,11 @@ function listenLive() {
   stream.addEventListener('page', (event) => {
     const page = JSON.parse((event as MessageEvent<string>).data) as { repo?: string };
     if (openIn(page.repo)) void loadDetail(S.sel!);
+  });
+  // What changed in Linear or JIRA (#1293): the issue open, if it's one of them.
+  stream.addEventListener('tracker', (event) => {
+    const change = JSON.parse((event as MessageEvent<string>).data) as { items?: string[] };
+    if (S.sel && change.items?.includes(S.sel)) reloadItem(S.sel);
   });
   // A finding decided by someone (#446): the open exploration PR's findings.
   stream.addEventListener('ficha', (event) => {

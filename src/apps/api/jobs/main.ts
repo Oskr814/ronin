@@ -8,6 +8,7 @@
 import { getDb } from '@platform/db/db.js';
 import { migrateToLatest } from '@platform/db/migrate.js';
 import { bootCredentials, watchGithubToken } from '@platform/integrations/registry/boot.js';
+import { startCallCounter } from '@platform/integrations/calls.js';
 import { log } from '@platform/logger.js';
 import { drainOnSignals } from './stop.js';
 import { startRunner } from './runner.js';
@@ -27,6 +28,7 @@ try {
 await bootCredentials(db).catch((error) => log.error('integraciones: no se pudieron leer las credenciales', error));
 
 const stopScheduler = startScheduler(db);
+const stopCounting = startCallCounter(db);
 const stopToken = watchGithubToken(db);
 const stopRunner = startRunner(db);
 // Keeps the process up: the timers above don't.
@@ -36,5 +38,6 @@ drainOnSignals('runner', async () => {
   stopScheduler();
   stopToken();
   await stopRunner();
+  await stopCounting();
   clearInterval(alive);
 });

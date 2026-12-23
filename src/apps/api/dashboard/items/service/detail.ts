@@ -12,12 +12,13 @@ import { ActionError, askReasonForRequest, listActions } from '../actions.js';
 import { refusalOf, type ActionPerson, type DecideId } from '../actions/decide.js';
 import { specIssueOf } from '../actions/list.js';
 import { lastSessionOf } from '@domains/spec/store.js';
-import { refIssue } from '../detail.js';
+import { refIssue, refNumbers } from '../detail.js';
 import { personOf } from '../files.js';
 import type { ActionView, ItemRef } from '../types.js';
 import { repoAppPaths } from '@domains/runtime/manifest.js';
 import { workOfChange } from '../works.js';
 import type { MergeReadiness } from '@domains/develop/merge.js';
+import { touchViewing } from '@apps/api/jobs/watch/store.js';
 import { itemContext } from './context.js';
 import { readinessOf } from './merge.js';
 
@@ -113,6 +114,10 @@ export async function detail(access: Access, id: string, login: string) {
   // own, who writes from it too. `exploration`:
   // an exploration PR, whose page has its findings to review (#93).
   const ref = ctx.ref;
+  touchViewing(
+    getDb(),
+    refNumbers(ref).map((n) => `${ctx.entry.productRepo}#${n}`),
+  );
   const pr = ref.kind === 'pr' ? ctx.gh?.prs.find((p) => p.number === ref.number) : undefined;
   return {
     ref: ctx.ref,

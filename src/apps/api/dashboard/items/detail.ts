@@ -244,6 +244,11 @@ export function expireDetails(repo: string, number?: number, { wait = false }: {
   cache.expire(number === undefined ? repo : `${repo}#${number}`, { wait });
 }
 
+// The page of another tracker's issue, by its id in the dashboard (`<workspace>/ENG-12`).
+export function expireWorkDetails(id: string): void {
+  cache.expire(id, { wait: true });
+}
+
 // A comment just posted from the dashboard, on the pages that show `number`:
 // there before the read that follows lands.
 export function addDetailComment(repo: string, number: number, comment: Discussion['comments'][number]): void {

@@ -1,4 +1,5 @@
 import { IntegrationError, type IntegrationErrorCode } from '../contract/errors.js';
+import { countCall } from '../calls.js';
 import { timedGithub } from '@platform/timing.js';
 import { PRIMARY_RATE_LIMIT_RE, UNKNOWN_GITHUB_RESET_MS, readRateLimit, type RateLimitReading } from './rate-limit-headers.js';
 
@@ -183,7 +184,7 @@ export class GithubClient {
     // Counted in the tick's and the API's github (timing.ts), as githubFetch's
     // are: without it, a tick of GraphQL listings said 0 calls.
     try {
-      return await timedGithub(() =>
+      const response = await timedGithub(() =>
         fetch(url, {
           method,
           headers: {
@@ -198,6 +199,9 @@ export class GithubClient {
           signal: AbortSignal.timeout(this.timeoutMs),
         }),
       );
+      countCall('github', response.status === 304);
+
+      return response;
     } catch (error) {
       throw networkError(label, error);
     }

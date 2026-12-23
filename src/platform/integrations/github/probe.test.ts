@@ -1,12 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { GithubClient } from './client.js';
-import { NO_PROBE, probeRepo, type ProbeState } from './probe.js';
+import { NOTHING_SEEN, probeChange, probeList, type ChangeSeen } from './probe.js';
 import { startGithubSimulator, type RunningSimulator } from './simulator/server.js';
 
-// Whether something changed in a repo, without webhooks (#503), against the
-// simulated GitHub over HTTP.
-describe('the probe of a repo', () => {
+// Whether something changed in a repository, without webhooks (#503, #1293),
+// against the simulated GitHub over HTTP.
+describe('the probes of a repository', () => {
   const REPO = 'contoso/contoso';
+  const BRANCH = 'ronin/1/slice-1';
   let gh: RunningSimulator;
   let client: GithubClient;
   let readings: number[];
@@ -22,81 +23,112 @@ describe('the probe of a repo', () => {
 
   afterEach(async () => gh.stop());
 
-  // A ronin PR whose checks are running.
-  const roninPr = () => {
-    gh.sim.push(REPO, 'ronin/1/slice-1');
-    const pr = gh.sim.createPull(REPO, gh.sim.user('ana'), { title: 'El total', head: 'ronin/1/slice-1', base: 'main' });
-    gh.sim.setCheck(REPO, 'ronin/1/slice-1', { name: 'test', status: 'in_progress' });
-    return pr;
+  // A pull request of ronin's whose checks are running.
+  const openPull = () => {
+    gh.sim.push(REPO, BRANCH);
+    const pr = gh.sim.createPull(REPO, gh.sim.user('ana'), { title: 'El total', head: BRANCH, base: 'main' });
+    gh.sim.setCheck(REPO, BRANCH, { name: 'test', status: 'in_progress' });
+    return pr.number;
   };
 
-  const probe = (last: ProbeState, prs = false, linked: number[] = []) => probeRepo(client, REPO, last, { prs, linked });
+  describe('its list', () => {
+    const list = (last: string | null, kind: 'issues' | 'pulls' = 'issues') => probeList(client, REPO, last, kind);
 
-  it('only takes the picture the first time', async () => {
-    const first = await probe(NO_PROBE, true);
+    it('only takes the picture the first time', async () => {
+      const first = await list(null);
 
-    expect(first.changed).toBe(false);
-    expect(first.next.etag).toMatch(/^W\//);
-    expect(first.next.prs).toBe('');
+      expect(first).toEqual({ changed: false, numbers: [], etag: expect.stringMatching(/^W\//) });
+    });
+
+    it('spends nothing when nothing changed: GitHub answers 304', async () => {
+      const { etag } = await list(null);
+
+      const again = await list(etag);
+
+      expect(again).toEqual({ changed: false, numbers: [], etag });
+      expect(readings.at(-1)).toEqual(readings.at(-2));
+    });
+
+    it('sees an issue that changed, and not when only its pull requests are asked for', async () => {
+      const [issues, pulls] = [await list(null), await list(null, 'pulls')];
+      gh.sim.advance(1000);
+      gh.sim.setLabels(gh.sim.item(REPO, 1), ['ronin:blocked']);
+
+      const [byIssues, byPulls] = [await list(issues.etag), await list(pulls.etag, 'pulls')];
+
+      expect(byIssues).toMatchObject({ changed: true, numbers: [1] });
+      expect(byPulls.changed).toBe(false);
+    });
   });
 
-  it('spends nothing when nothing changed: GitHub answers 304', async () => {
-    const { next } = await probe(NO_PROBE);
-    const spent = gh.sim.requests.length;
+  describe('a pull request', () => {
+    const look = (number: number, last: ChangeSeen = NOTHING_SEEN, checks = false) => probeChange(client, REPO, number, last, { checks });
 
-    const again = await probe(next);
+    it('only takes the picture the first time, with its checks', async () => {
+      const first = await look(openPull());
 
-    expect(again).toEqual({ changed: false, numbers: [], next });
-    expect(gh.sim.requests.length).toBe(spent + 1);
-    expect(readings.at(-1)).toEqual(readings.at(-2));
-  });
+      expect(first).toMatchObject({ changed: false, decides: false, open: true, checks: 'pending' });
+    });
 
-  it('sees an issue that changed: a label, a comment, a close', async () => {
-    const { next } = await probe(NO_PROBE);
-    gh.sim.advance(1000);
-    gh.sim.setLabels(gh.sim.item(REPO, 1), ['ronin:blocked']);
+    it('spends nothing while nothing moves', async () => {
+      const number = openPull();
+      // The first read makes GitHub compute whether it merges.
+      const { seen } = await look(number, (await look(number)).seen);
+      const spent = readings.at(-1);
 
-    const after = await probe(next);
+      const again = await look(number, seen);
 
-    expect(after.changed).toBe(true);
-    expect(after.numbers).toEqual([1]);
-  });
+      expect(again).toMatchObject({ changed: false, decides: false });
+      expect(readings.at(-1)).toBe(spent);
+    });
 
-  it("sees a check of a ronin PR that ended, which doesn't touch the PR", async () => {
-    const pr = roninPr();
-    const { next } = await probe(NO_PROBE, true);
-    gh.sim.setCheck(REPO, 'ronin/1/slice-1', { name: 'test', conclusion: 'failure' });
+    it("sees its checks end, which doesn't touch the pull request", async () => {
+      const number = openPull();
+      const { seen } = await look(number);
+      gh.sim.setCheck(REPO, BRANCH, { name: 'test', conclusion: 'failure' });
 
-    const after = await probe(next, true);
+      const after = await look(number, seen);
 
-    expect(after.changed).toBe(true);
-    expect(after.numbers).toEqual([pr.number]);
-    expect(after.next.etag).toBe(next.etag);
-  });
+      expect(after).toMatchObject({ changed: true, decides: true, checks: 'failure' });
+    });
 
-  it('leaves out the PRs that are not ronin, and the PRs when nothing waits for them', async () => {
-    gh.sim.push(REPO, 'feature/export');
-    gh.sim.createPull(REPO, gh.sim.user('ana'), { title: 'Exportar', head: 'feature/export', base: 'main' });
-    roninPr();
-    const { next } = await probe(NO_PROBE, true);
-    gh.sim.setCheck(REPO, 'feature/export', { name: 'test', conclusion: 'failure' });
-    gh.sim.setCheck(REPO, 'ronin/1/slice-1', { name: 'test', conclusion: 'success' });
+    it('tells one check that ended from all of them: the planner waits for all', async () => {
+      const number = openPull();
+      gh.sim.setCheck(REPO, BRANCH, { name: 'lint', status: 'in_progress' });
+      const { seen } = await look(number);
+      gh.sim.setCheck(REPO, BRANCH, { name: 'lint', conclusion: 'success' });
 
-    const theirs = await probe(next, false);
+      const after = await look(number, seen);
 
-    expect(theirs.changed).toBe(false);
-    expect(gh.sim.requests.filter((r) => r.operation === 'PullRequestsByUpdated')).toHaveLength(1);
-  });
+      expect(after).toMatchObject({ changed: true, decides: false, checks: 'pending' });
+    });
 
-  it('follows a PR linked by hand to an issue as one of ronin, though its branch is not (#955)', async () => {
-    gh.sim.push(REPO, 'feature/export');
-    const pr = gh.sim.createPull(REPO, gh.sim.user('ana'), { title: 'Exportar', head: 'feature/export', base: 'main' });
-    const { next } = await probe(NO_PROBE, true, [pr.number]);
-    gh.sim.setCheck(REPO, 'feature/export', { name: 'test', conclusion: 'failure' });
+    it('stops asking for checks that ended, unless told to', async () => {
+      const number = openPull();
+      gh.sim.setCheck(REPO, BRANCH, { name: 'test', conclusion: 'success' });
+      const { seen } = await look(number, (await look(number)).seen);
+      const asked = () => gh.sim.requests.length;
+      const before = asked();
 
-    const after = await probe(next, true, [pr.number]);
+      const { seen: same } = await look(number, seen);
+      const alone = asked() - before;
+      await look(number, same, true);
 
-    expect(after.changed).toBe(true);
-    expect(after.numbers).toEqual([pr.number]);
+      expect(alone).toBe(1);
+      expect(asked() - before - alone).toBe(3);
+    });
+
+    it('sees a push, and asks for the checks of the new commit', async () => {
+      const number = openPull();
+      gh.sim.setCheck(REPO, BRANCH, { name: 'test', conclusion: 'success' });
+      const { seen } = await look(number);
+      gh.sim.advance(1000);
+      gh.sim.push(REPO, BRANCH);
+
+      const after = await look(number, seen);
+
+      expect(after).toMatchObject({ changed: true, decides: true, checks: 'none' });
+      expect(after.seen.sha).not.toBe(seen.sha);
+    });
   });
 });

@@ -1,105 +1,164 @@
 import type { GithubClient } from './client.js';
-import { roninBranchOf } from '@platform/git/ronin-branch.js';
 
-// Whether something changed in a repo, as cheap as GitHub lets ask it (#503):
-// for an installation without webhooks, which can't read every issue and PR
-// every few minutes with the dev's own token.
+// Whether something changed in a repository, as cheap as GitHub lets ask it
+// (#503, #1293). Every question goes with the ETag of its last answer: when
+// nothing changed, GitHub answers 304, which doesn't count against the limit.
 //
-// - The issues and PRs: the first page of the repo's issues by updated
-//   (pull requests included), asked with the ETag of the last answer. An
-//   issue or PR that changes (a label, a comment, a push, a close) changes
-//   it; when nothing did, GitHub answers 304, which doesn't count against
-//   the limit.
-// - What doesn't touch a PR's updatedAt: a check that ends, a review's
-//   decision, a conflict. Only when asked (some work waits for one): one
-//   GraphQL query with every open PR of ronin (its branch, ronin/…), its
-//   head, the state of its checks, its review decision and whether it
-//   merges. One point of the 5000 an hour. The PRs linked by hand to an
-//   issue (#945) go in the same print, though their branch isn't ronin's:
-//   a push from the person's own machine moves them (#955).
+// - The list: the first page of the repository's issues by updated (pull
+//   requests included), or only of its pull requests when its issues are in
+//   another tracker. Whatever changes one of them (a comment, a push, a
+//   close) changes it.
+// - An open pull request of the model: itself (a review, a merge, a
+//   conflict) and the checks of its last commit, which don't touch it.
+//
+// What a probe says is only that something moved: whoever shows it reads it whole.
 
-export interface ProbeState {
-  // The ETag of the last first page of issues.
-  etag: string | null;
-  // What ronin's open PRs looked like, null before the first look.
-  prs: string | null;
-}
-
-export const NO_PROBE: ProbeState = { etag: null, prs: null };
-
-export interface Probed {
-  // Whether something changed since `last`. Never on the first probe: that
-  // one only takes the picture.
+export interface ListProbe {
+  // Whether it changed since `last`. Never the first time: there's nothing to compare with.
   changed: boolean;
-  // What changed, as far as the probe can tell: the issue or PR at the top
-  // of the first page, and ronin's PRs whose line moved. For the dashboard,
-  // which reads them again (#641); the tick looks at the whole repo anyway.
+  // The one at the top: the last one changed.
   numbers: number[];
-  next: ProbeState;
+  etag: string | null;
 }
 
-const ISSUES = (repo: string) => `/repos/${repo}/issues?state=all&sort=updated&direction=desc&per_page=1`;
+const LIST = (repo: string, kind: 'issues' | 'pulls') => `/repos/${repo}/${kind}?state=all&sort=updated&direction=desc&per_page=1`;
 
-const OPEN_PRS = `query PullRequestsByUpdated($owner: String!, $name: String!, $first: Int!, $states: [PullRequestState!]) {
-  repository(owner: $owner, name: $name) {
-    pullRequests(first: $first, states: $states, orderBy: { field: UPDATED_AT, direction: DESC }) {
-      nodes {
-        number
-        headRefName
-        headRefOid
-        mergeable
-        reviewDecision
-        commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }
-      }
-    }
+export async function probeList(client: GithubClient, repo: string, last: string | null, kind: 'issues' | 'pulls'): Promise<ListProbe> {
+  const page = await client.conditional<Array<{ number?: number }>>(LIST(repo, kind), last);
+  if (!page || page.etag === last) return { changed: false, numbers: [], etag: last };
+
+  const changed = last !== null;
+  const numbers = changed ? page.data.flatMap((item) => (typeof item.number === 'number' ? [item.number] : [])) : [];
+
+  return { changed, numbers, etag: page.etag };
+}
+
+// What was last seen of something: its ETag, and what of it matters.
+interface Seen {
+  etag: string | null;
+  print: string;
+}
+
+export type CheckState = 'none' | 'pending' | 'success' | 'failure';
+
+export interface ChangeSeen {
+  pull: Seen | null;
+  sha: string | null;
+  runs: (Seen & { state: CheckState; startedAt: number | null; endedAt: number | null }) | null;
+  statuses: (Seen & { state: CheckState }) | null;
+}
+
+export const NOTHING_SEEN: ChangeSeen = { pull: null, sha: null, runs: null, statuses: null };
+
+export interface ChangeProbe {
+  // Anything of it the dashboard shows moved.
+  changed: boolean;
+  // What the planner waits for moved: the pull request, or its checks as a whole.
+  decides: boolean;
+  open: boolean;
+  checks: CheckState;
+  seen: ChangeSeen;
+}
+
+interface PullAnswer {
+  state: string;
+  merged?: boolean;
+  draft?: boolean;
+  title: string;
+  mergeable?: boolean | null;
+  mergeable_state?: string;
+  updated_at: string;
+  head: { sha: string };
+  base: { ref: string };
+}
+
+interface RunsAnswer {
+  check_runs: Array<{ name: string; status: string; conclusion: string | null; started_at?: string | null; completed_at?: string | null }>;
+}
+
+interface StatusAnswer {
+  statuses: Array<{ context: string; state: string }>;
+}
+
+const PASSED = new Set(['success', 'neutral', 'skipped']);
+
+const pullPrint = (pr: PullAnswer) =>
+  JSON.stringify([pr.state, pr.merged ?? false, pr.draft ?? false, pr.title, pr.mergeable ?? null, pr.mergeable_state ?? '', pr.updated_at, pr.base.ref]);
+
+function runsSeen(data: RunsAnswer, etag: string | null): NonNullable<ChangeSeen['runs']> {
+  const runs = data.check_runs;
+  const times = (at: 'started_at' | 'completed_at') => runs.flatMap((r) => (r[at] ? [Date.parse(r[at])] : []));
+  const pending = runs.some((r) => r.status !== 'completed');
+  const state = !runs.length ? 'none' : pending ? 'pending' : runs.every((r) => PASSED.has(r.conclusion ?? '')) ? 'success' : 'failure';
+  const [started, ended] = [times('started_at'), times('completed_at')];
+
+  return {
+    etag,
+    print: runs
+      .map((r) => `${r.name}:${r.status}:${r.conclusion ?? ''}`)
+      .sort()
+      .join('\n'),
+    state,
+    startedAt: started.length ? Math.min(...started) : null,
+    endedAt: !pending && ended.length ? Math.max(...ended) : null,
+  };
+}
+
+function statusesSeen(data: StatusAnswer, etag: string | null): NonNullable<ChangeSeen['statuses']> {
+  const states = data.statuses.map((s) => s.state);
+  const state = !states.length ? 'none' : states.includes('pending') ? 'pending' : states.every((s) => s === 'success') ? 'success' : 'failure';
+
+  return {
+    etag,
+    print: data.statuses
+      .map((s) => `${s.context}:${s.state}`)
+      .sort()
+      .join('\n'),
+    state,
+  };
+}
+
+function together(states: CheckState[]): CheckState {
+  for (const state of ['pending', 'failure', 'success'] as const) if (states.includes(state)) return state;
+
+  return 'none';
+}
+
+export const checksOf = (seen: ChangeSeen): CheckState => together([seen.runs?.state ?? 'none', seen.statuses?.state ?? 'none']);
+
+// One open pull request. Its checks are asked for while they may still move:
+// on a new commit, until they end, and once more whenever the pull request
+// itself moves (one run again).
+export async function probeChange(client: GithubClient, repo: string, number: number, last: ChangeSeen, opts: { checks?: boolean } = {}): Promise<ChangeProbe> {
+  const answer = await client.conditional<PullAnswer>(`/repos/${repo}/pulls/${number}`, last.pull?.etag ?? null);
+  const pull = answer ? { etag: answer.etag, print: pullPrint(answer.data) } : last.pull;
+  const sha = answer ? answer.data.head.sha : last.sha;
+  const open = answer ? answer.data.state === 'open' : true;
+  const pushed = sha !== last.sha;
+  const had = pushed ? { runs: null, statuses: null } : last;
+  const moving = pushed || Boolean(answer) || ['pending', 'none'].includes(checksOf(last)) || opts.checks === true;
+
+  let { runs, statuses } = had;
+  if (open && sha && moving) {
+    const at = `/repos/${repo}/commits/${sha}`;
+    const [newRuns, newStatuses] = await Promise.all([
+      client.conditional<RunsAnswer>(`${at}/check-runs?per_page=100`, had.runs?.etag ?? null),
+      client.conditional<StatusAnswer>(`${at}/status?per_page=100`, had.statuses?.etag ?? null),
+    ]);
+    if (newRuns) runs = runsSeen(newRuns.data, newRuns.etag);
+    if (newStatuses) statuses = statusesSeen(newStatuses.data, newStatuses.etag);
   }
-}`;
 
-interface PrNode {
-  number: number;
-  headRefName: string;
-  headRefOid: string;
-  mergeable: string | null;
-  reviewDecision: string | null;
-  commits: { nodes: Array<{ commit: { statusCheckRollup: { state: string } | null } }> };
-}
+  const seen: ChangeSeen = { pull, sha, runs, statuses };
+  const known = last.pull !== null;
+  const pullMoved = pushed || pull?.print !== last.pull?.print;
+  const checksMoved = runs?.print !== last.runs?.print || statuses?.print !== last.statuses?.print;
 
-export async function probeRepo(client: GithubClient, repo: string, last: ProbeState, opts: { prs: boolean; linked?: number[] }): Promise<Probed> {
-  const page = await client.conditional<Array<{ number?: number }>>(ISSUES(repo), last.etag);
-  const etag = page ? page.etag : last.etag;
-  const prs = opts.prs ? await openPrsPrint(client, repo, new Set(opts.linked ?? [])) : last.prs;
-
-  const first = last.etag === null && last.prs === null;
-  const issuesMoved = page !== null && last.etag !== null && etag !== last.etag;
-  const prsMoved = opts.prs && last.prs !== null && prs !== last.prs;
-
-  const changed = !first && (issuesMoved || prsMoved);
-  const top = issuesMoved && page ? page.data.flatMap((item) => (typeof item.number === 'number' ? [item.number] : [])) : [];
-  const moved = prsMoved ? movedPrs(last.prs ?? '', prs ?? '') : [];
-  const numbers = changed ? [...new Set([...top, ...moved])].sort((a, b) => a - b) : [];
-
-  return { changed, numbers, next: { etag, prs } };
-}
-
-// The PRs whose line isn't the same in both prints: changed, opened or gone.
-function movedPrs(before: string, after: string): number[] {
-  const lines = (print: string) => new Set(print.split('\n').filter(Boolean));
-  const was = lines(before);
-  const is = lines(after);
-  const differ = [...[...was].filter((line) => !is.has(line)), ...[...is].filter((line) => !was.has(line))];
-
-  return differ.map((line) => Number(line.split(':')[0]));
-}
-
-// ronin's open PRs and the linked ones, in a line each: what the planner
-// waits on in them.
-async function openPrsPrint(client: GithubClient, repo: string, linked: Set<number>): Promise<string> {
-  const [owner, name] = repo.split('/');
-  const data = await client.graphql<{ repository: { pullRequests: { nodes: PrNode[] } } }>(OPEN_PRS, { owner, name, first: 100, states: ['OPEN'] });
-
-  return data.repository.pullRequests.nodes
-    .filter((pr) => roninBranchOf(pr.headRefName, repo).startsWith('ronin/') || linked.has(pr.number))
-    .map((pr) => [pr.number, pr.headRefOid, pr.commits.nodes[0]?.commit.statusCheckRollup?.state ?? '', pr.reviewDecision ?? '', pr.mergeable ?? ''].join(':'))
-    .sort()
-    .join('\n');
+  return {
+    changed: known && (pullMoved || checksMoved),
+    decides: known && (pullMoved || checksOf(seen) !== checksOf(last)),
+    open,
+    checks: checksOf(seen),
+    seen,
+  };
 }

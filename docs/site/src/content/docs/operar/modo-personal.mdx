@@ -95,7 +95,7 @@ No lo publiques en la red local: el tablero es http, sin TLS, y por ahí viajar�
 
 ## Cómo trabaja
 
-El modo personal es un preajuste (`RONIN_PRESET=personal`, que pone `local.sh`): una persona, con su propia cuenta de GitHub, que toma solo lo delegado, sin webhooks y con la sonda, y con las previews en esta máquina. Cada uno de esos ajustes se puede cambiar por separado ([Los ajustes de la instalación](/ronin/referencia/entorno/#los-ajustes-de-la-instalación)).
+El modo personal es un preajuste (`RONIN_PRESET=personal`, que pone `local.sh`): una persona, con su propia cuenta de GitHub, que toma solo lo delegado, sin webhooks y con las consultas periódicas, y con las previews en esta máquina. Cada uno de esos ajustes se puede cambiar por separado ([Los ajustes de la instalación](/ronin/referencia/entorno/#los-ajustes-de-la-instalación)).
 
 - **Como tú:** los pull requests, los commits y los comentarios salen de tu cuenta. Para que se distinga qué es de ronin, todo lo suyo lleva una firma: un pie «🤖 ronin, a pedido de @tu-usuario» en sus comentarios, reviews, pull requests e issues, y la línea `Ronin-Run: <id>` al final de cada commit de un agente.
 - **Solo lo que delegas:** ronin no toma los issues asignados a tu cuenta ni lee órdenes en comentarios. Si alguien te menciona, no le está pidiendo nada a ronin. Todo se pide desde el tablero.
