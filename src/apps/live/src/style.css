@@ -277,11 +277,13 @@ textarea::placeholder {
   overflow: auto;
   padding: var(--s-3);
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   align-content: start;
   gap: var(--s-3);
 }
 .lc .chat {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--s-4);
 }
 .lc .chat-mark {
@@ -302,6 +304,7 @@ textarea::placeholder {
 }
 .lc .chat .msg > .body {
   display: grid;
+  grid-template-columns: minmax(0, 100%);
   justify-items: start;
   min-width: 0;
 }
@@ -500,6 +503,8 @@ textarea::placeholder {
 /* ronin's cards */
 .lc .cv-card {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
   gap: var(--s-2);
   padding: 10px var(--s-3);
   border: 1px solid var(--rule);
