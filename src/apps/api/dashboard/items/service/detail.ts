@@ -10,7 +10,7 @@ import { log } from '@platform/logger.js';
 import { codeOf } from '@platform/integrations/registry/code-of.js';
 import { ActionError, askReasonForRequest, listActions } from '../actions.js';
 import { refusalOf, type ActionPerson, type DecideId } from '../actions/decide.js';
-import { specIssueOf } from '../actions/list.js';
+import { REFRESH, specIssueOf } from '../actions/list.js';
 import { lastSessionOf } from '@domains/spec/store.js';
 import { refIssue, refNumbers } from '../detail.js';
 import { personOf } from '../files.js';
@@ -74,7 +74,9 @@ async function listFor(ctx: ListedItem, person: ActionPerson, merge: MergeReadin
 export async function actionsOf(ctx: ListedItem, viewer: Viewer): Promise<ActionView[]> {
   const [person, merge] = await Promise.all([personIn(ctx, viewer), readinessOf(ctx)]);
 
-  return listFor(ctx, person, merge);
+  const listed = await listFor(ctx, person, merge);
+
+  return person.can ? [...listed, REFRESH] : listed;
 }
 
 const DECIDED = new Set<string>(['approve', 'approve-spec', 'request-changes', 'merge', 'close-pr', 'resolve-thread', 'reply-comment']);

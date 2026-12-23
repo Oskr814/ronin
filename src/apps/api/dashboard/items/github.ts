@@ -339,6 +339,11 @@ export function updateGithub(repo: string, change: (github: GithubRead) => Githu
   cache.update(repo, change);
 }
 
+// The same before the write is done (optimistic.ts): returns how to take it back.
+export function patchGithub(repo: string, change: (github: GithubRead) => GithubRead): () => void {
+  return cache.patch(repo, change);
+}
+
 // Pull requests known to be merged (#1171): so in what's kept, before the
 // read that follows lands. Out of the open ones, whichever read they're in.
 export function mergedOnGithub(repo: string, numbers: number[]): void {

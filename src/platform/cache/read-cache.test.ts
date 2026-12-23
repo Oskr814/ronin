@@ -174,6 +174,29 @@ describe("the dashboard's read cache (#368)", () => {
     expect(cache.has('b')).toBe(false);
   });
 
+  it('takes back what a write that failed had shown, unless something newer was read (#1293)', async () => {
+    // Arrange
+    const cache = newCache();
+    let v = 1;
+    const read = async () => ({ v });
+    const now = () => cache.get('k', read, { tags: ['acme/tienda'] });
+    await now();
+
+    // Act
+    const back = cache.patch('acme/tienda', () => ({ v: 9 }));
+    const shown = await now();
+    back();
+    const taken = await now();
+    const late = cache.patch('acme/tienda', () => ({ v: 9 }));
+    v = 3;
+    cache.expire('acme/tienda', { wait: true });
+    await now();
+    late();
+
+    // Assert
+    expect([shown, taken, await now()]).toEqual([{ v: 9 }, { v: 1 }, { v: 3 }]);
+  });
+
   describe('with a store in the base (#1293)', () => {
     const stored = (had: { v: number } | null) => {
       const store = { load: vi.fn(async () => had), save: vi.fn(async (_key: string, _data: { v: number }) => undefined), caughtUp: vi.fn() };

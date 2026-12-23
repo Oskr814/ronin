@@ -204,7 +204,9 @@ function listenLive() {
   // The page of an issue or a pull request, shown from what was kept, was
   // read again (#1293): the one open, if it's of that repo.
   stream.addEventListener('page', (event) => {
-    const page = JSON.parse((event as MessageEvent<string>).data) as { repo?: string };
+    const page = JSON.parse((event as MessageEvent<string>).data) as { repo?: string; list?: boolean };
+    // Something just done from the dashboard, or taken back: the sidebar too.
+    if (page.list) void refresh();
     if (openIn(page.repo)) void loadDetail(S.sel!);
   });
   // What changed in Linear or JIRA (#1293): the issue open, if it's one of them.

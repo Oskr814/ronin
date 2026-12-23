@@ -6,6 +6,7 @@ import type { RepoEntry } from '@platform/agents/repo-context.js';
 import { ReadCache } from '@platform/cache/read-cache.js';
 import { resolveIntegration } from '@platform/integrations/registry/registry.js';
 import { getDb } from '@platform/db/db.js';
+import { sameLogin } from '@platform/integrations/contract/login.js';
 import { publishQuietly } from '@platform/events/bus.js';
 import { loadItemDoc, saveItemDoc } from './doc-store.js';
 import type { Discussion, RepoGithub, ItemRef, GithubItemRef, WorkItemRef, ItemDetail, IssueView, SliceIssue, WorkSlice } from './types.js';
@@ -247,6 +248,21 @@ export function expireDetails(repo: string, number?: number, { wait = false }: {
 // The page of another tracker's issue, by its id in the dashboard (`<workspace>/ENG-12`).
 export function expireWorkDetails(id: string): void {
   cache.expire(id, { wait: true });
+}
+
+// A write shown before it's done (optimistic.ts), on the pages that show
+// `number`: returns how to take it back.
+export function patchDetails(repo: string, number: number, change: (detail: ItemDetail) => ItemDetail): () => void {
+  return cache.patch(`${repo}#${number}`, change);
+}
+
+// The pull request with someone's review: where they stand now, and the
+// verdict, unless someone else asks for changes.
+export function addReviewDecision(pr: Discussion, author: string, state: 'APPROVED' | 'CHANGES_REQUESTED'): Discussion {
+  const others = (pr.decisions ?? []).filter((d) => !sameLogin(d.author, author));
+  const reviewDecision = others.some((d) => d.state === 'CHANGES_REQUESTED') ? 'CHANGES_REQUESTED' : state;
+
+  return { ...pr, reviewDecision, decisions: [...others, { author, state }] };
 }
 
 // A comment just posted from the dashboard, on the pages that show `number`:

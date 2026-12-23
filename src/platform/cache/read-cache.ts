@@ -146,6 +146,28 @@ export class ReadCache<T> {
     }
   }
 
+  // The same before the write is done (#1293). Returns how to take it back,
+  // where nothing newer was read meanwhile.
+  patch(tag: string, change: (data: T) => T): () => void {
+    const undo: Array<() => void> = [];
+    for (const [key, entry] of this.entries) {
+      const before = entry.data;
+      if (!entry.tags.includes(tag) || before === undefined) continue;
+
+      const after = change(before);
+      if (after === before) continue;
+      entry.data = after;
+      this.save(key, entry);
+      undo.push(() => {
+        if (entry.data !== after) return;
+        entry.data = before;
+        this.save(key, entry);
+      });
+    }
+
+    return () => undo.forEach((back) => back());
+  }
+
   // Drops everything tagged `tag`: its next request reads it from scratch,
   // and waits for it (what it's read with changed, like a repo's settings).
   forget(tag: string): void {
