@@ -4,6 +4,7 @@ import { getInternalReviews, seedInternalReviews, setInternalReview } from '@pla
 import { log } from '@platform/logger.js';
 import { reviewTask } from './prompts.js';
 import { reviewPr } from './publish.js';
+import { isCancelled, isRunCut } from '@platform/agents/errors.js';
 import { isQuotaWait, postQuotaWait, quotaWait } from '@platform/quotas/gate.js';
 import { reviewCode, setReviewStatus } from './code.js';
 import { isRoninBranch } from '@platform/git/ronin-branch.js';
@@ -161,6 +162,11 @@ export async function runInternalReview(issue: ReviewedWork, pr: ReviewedPr): Pr
       await postQuotaWait(pr.number, error, { sha: head, context: STATUS_CONTEXT });
       throw error;
     }
+    // Cancelled (#1192): it isn't one that failed, and runs again once the work is resumed.
+    if (isCancelled(error)) {
+      await setReviewStatus(pr.number, 'pending', CANCELLED, { sha: head, context: STATUS_CONTEXT });
+      throw error;
+    }
 
     // Not a failure of the code (#491): the commit isn't marked failed and
     // auto-merge doesn't wait for it. The tablero says it didn't run and
@@ -177,6 +183,7 @@ const toAttendOf = (findings: ReviewFinding[]) => findings.filter((f) => f.sever
 const summaryOf = (attended: number) =>
   attended === 0 ? 'Sin hallazgos para atender' : `${attended} ${attended === 1 ? 'hallazgo atendido' : 'hallazgos atendidos'}`;
 
+const CANCELLED = 'Se canceló: ronin la vuelve a correr al reanudar el trabajo';
 const NOT_RUN = 'La review interna no corrió: se puede pedir de nuevo desde el tablero';
 
 // On a published pull request while ronin reviews what it'll push (#1256).
@@ -254,7 +261,7 @@ export async function reviewStaged(issue: ReviewedWork, staged: StagedChange): P
       ...(resolved.length ? { resolved } : {}),
     });
   } catch (error) {
-    if (isQuotaWait(error)) throw error;
+    if (isRunCut(error)) throw error;
 
     log.error(`review interna de ${staged.branch} antes de publicarla`, error);
     await markStagedReview(getDb(), staged.taskId, { sha: await stagedSha(staged), failed: true, note: NOT_RUN });

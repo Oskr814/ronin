@@ -7,6 +7,7 @@ export type CodexChild = ChildProcessWithoutNullStreams;
 // One without stdin, as the login runs (login.ts).
 export type CodexProcessHandle = ChildProcess;
 import { relative } from 'node:path';
+import { stopOnAbort } from '../stop-child.js';
 import { log } from '@platform/logger.js';
 import { sealedAgentEnv } from '@platform/agents/sealed-env.js';
 import type { AgentRunUser, AgentStats, AgentStep } from '../contract/agent.js';
@@ -148,6 +149,8 @@ export interface CodexProcess {
   timeoutMs: number;
   runAs?: Pick<AgentRunUser, 'uid' | 'gid'>;
   onSpawn?: (pid: number) => void;
+  // Aborted when the run is cancelled (#1192).
+  signal?: AbortSignal;
   onStep?: (step: AgentStep) => void;
   onStats?: (stats: AgentStats) => void;
   // What the session it goes on with had used before: codex counts a
@@ -201,6 +204,7 @@ export function spawnCodex(run: CodexProcess): Promise<CodexOutcome> {
       timedOut = true;
       child.kill('SIGTERM');
     }, run.timeoutMs);
+    const letGo = stopOnAbort(child, run.signal);
     const noteLimit = (text: string) => {
       if (CODEX_LIMIT_PATTERN.test(text)) limit = text;
       else if (CODEX_LOGIN_PATTERN.test(text)) login = text;
@@ -252,11 +256,14 @@ export function spawnCodex(run: CodexProcess): Promise<CodexOutcome> {
     child.stderr.on('data', makeLineBuffer(onStderr));
     child.on('error', (error) => {
       clearTimeout(timer);
+      letGo();
       reject(error);
     });
     child.on('close', (code) => {
       clearTimeout(timer);
-      if (timedOut) resolve({ kind: 'timed_out', output, message: `${command} timed out after ${run.timeoutMs}ms` });
+      letGo();
+      if (run.signal?.aborted) resolve({ kind: 'failed', output, message: `${command} was cancelled` });
+      else if (timedOut) resolve({ kind: 'timed_out', output, message: `${command} timed out after ${run.timeoutMs}ms` });
       else if (limit !== null) {
         const resetAt = codexLimitReset(limit);
         resolve({ kind: 'limit', output, ...(resetAt ? { resetAt } : {}), message: `${command} hit its usage limit` });

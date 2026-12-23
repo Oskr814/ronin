@@ -282,13 +282,33 @@ export function Item({ id }: { id: string }) {
 
   if (!v) return null;
   if (v.view === 'history') return <History v={v} />;
-  if (v.view === 'tx') return <Transcript v={v} />;
   const hosted = v.item.kind === 'issue' ? v.detail?.data?.pr?.number : undefined;
   const actions = menuActions(v.detail?.data?.actions, hosted, v.doc);
   const can = session.can(v.item.repo, 'acciones');
   const menuEl = actions?.length && can ? <ActionsMenu actions={actions} open={menu} setOpen={setMenu} pick={pick} /> : null;
   // A spec going on (#1086): opening its pull request, next to Acciones.
   const specHead = can ? specHeadActions(v.detail?.data) : [];
+  const cancel = can ? v.detail?.data?.actions?.find((a) => a.id === 'cancel-run') : undefined;
+  const dialog = asked && (
+    <ActionDialog
+      key={asked.retry ? `retry:${asked.retry.error}` : 'ask'}
+      v={v}
+      asked={asked}
+      busy={dialogBusy}
+      close={() => setAsked(null)}
+      reopen={(again) => {
+        // Only on the item it was about: elsewhere, the toast says it.
+        if (live.current.v?.item.id === again.item) setAsked(again);
+      }}
+    />
+  );
+  if (v.view === 'tx')
+    return (
+      <>
+        <Transcript v={v} cancel={cancel} pick={pick} />
+        {dialog}
+      </>
+    );
   const headEl =
     specHead.length > 0 ? (
       <>
@@ -338,20 +358,10 @@ export function Item({ id }: { id: string }) {
         rest say it in the head's chip and in Corridas (#518, #1078). */}
       {v.item.kind === 'other' && <Activity v={v} />}
       <Questions key={id} v={v} />
-      {v.item.kind !== 'other' && <Tab v={v} files={files.q} review={review} keys={filesKeys} ask={setFasked} fichaKeys={fichaKeys} />}
-      {asked && (
-        <ActionDialog
-          key={asked.retry ? `retry:${asked.retry.error}` : 'ask'}
-          v={v}
-          asked={asked}
-          busy={dialogBusy}
-          close={() => setAsked(null)}
-          reopen={(again) => {
-            // Only on the item it was about: elsewhere, the toast says it.
-            if (live.current.v?.item.id === again.item) setAsked(again);
-          }}
-        />
+      {v.item.kind !== 'other' && (
+        <Tab v={v} files={files.q} review={review} keys={filesKeys} ask={setFasked} fichaKeys={fichaKeys} cancel={cancel} pick={pick} />
       )}
+      {dialog}
       {fasked && (
         <Suspense fallback={null}>
           <FichaDialog key={`${fasked.action}:${fasked.ficha?.key ?? ''}`} v={v} asked={fasked} busy={fichaBusy} close={() => setFasked(null)} />

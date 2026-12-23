@@ -3,6 +3,7 @@ import { modelWrites } from '@domains/model/writes.js';
 import type { RunChoice } from '@domains/model/work-run.js';
 import type { ClosedAs, WorkTarget } from '@domains/model/types.js';
 import { InvalidMoveError } from '@domains/model/work/states.js';
+import { askCancel } from '@platform/agents/runs-store.js';
 import { log } from '@platform/logger.js';
 import { getDb } from '@platform/db/db.js';
 import { withActiveRepo, type RepoEntry } from '@platform/agents/repo-context.js';
@@ -45,6 +46,23 @@ export async function pauseWork(target: WorkTarget, login: string, name: string,
   } catch (error) {
     log.error(`tablero: no se pudo ${pause ? 'pausar' : 'reanudar'} ${name} en el modelo`, error);
     throw new ActionError(`No se pudo ${pause ? 'pausar' : 'reanudar'} ${name}: el modelo no lo anotó. Vuelve a intentarlo.`);
+  }
+}
+
+// What runs now for a work, cancelled by a person (#1192). Paused first, so
+// that nothing starts in its place; one paused already keeps who paused it
+// and why. The run's own process sees it and cuts its agent (agents/cancel.ts).
+export async function cancelRuns(target: WorkTarget, runs: string[], login: string, name: string, pause: { reason?: string }): Promise<void> {
+  const already = await modelWrites('dashboard')
+    .paused(target)
+    .catch(() => null);
+  if (!already) await pauseWork(target, login, name, pause);
+
+  try {
+    await askCancel(getDb(), runs, login);
+  } catch (error) {
+    log.error(`tablero: no se pudo cancelar la corrida de ${name}`, error);
+    throw new ActionError(`No se pudo cancelar la corrida de ${name}, que queda pausado. Vuelve a intentarlo.`);
   }
 }
 

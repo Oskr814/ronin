@@ -14,7 +14,7 @@ import { Slices } from '@apps/dashboard/src/pages/item/components/Doc/Slices.js'
 import { SpecDraft } from '@apps/dashboard/src/pages/item/SpecDraft.js';
 import { CommitFiles } from '@apps/dashboard/src/pages/item/files/CommitFiles.js';
 import { takeAddressCommit, useChosenCommit, useCommits } from '@apps/dashboard/src/pages/item/files/commits.js';
-import type { ItemPage } from '@apps/dashboard/src/pages/item/model.js';
+import type { Action, ItemPage } from '@apps/dashboard/src/pages/item/model.js';
 import { History } from '@apps/dashboard/src/pages/item/components/Runs/History.js';
 import { RunSummary } from '@apps/dashboard/src/pages/item/components/Runs/RunSummary.js';
 import type { Review } from '@apps/dashboard/src/pages/item/Review.js';
@@ -35,6 +35,8 @@ export function Tab({
   keys,
   ask,
   fichaKeys,
+  cancel,
+  pick,
 }: {
   v: ItemPage;
   files: UseQueryResult<FilesRead>;
@@ -42,6 +44,9 @@ export function Tab({
   keys: MutableRefObject<FilesKeys | null>;
   ask: (asked: FichaAsked) => void;
   fichaKeys: FichaKeys;
+  // Cancelar la corrida, in Corridas (#1192).
+  cancel?: Action;
+  pick: (action: Action) => void;
 }) {
   const d = v.detail?.data;
   // A live edit session's changes (#752), or the PR's.
@@ -91,7 +96,7 @@ export function Tab({
   else if (cur === 'corridas' && !v.exploration)
     body = (
       <div className="doc" id="doc" key={cur}>
-        <History v={v} tab />
+        <History v={v} tab cancel={cancel} pick={pick} />
       </div>
     );
   else if ((cur === 'corridas' || cur === 'inventario') && v.exploration) {

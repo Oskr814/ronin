@@ -3,13 +3,15 @@ import { type ItemView, showRun, showRuns } from '@apps/dashboard/src/shell/hook
 import { hhmm, isMobile } from '@apps/dashboard/src/lib/format.js';
 import { duration, Ending, RUN_STATE, RunDot, Since, Skeleton, Steps, typeName } from '@apps/dashboard/src/lib/runs.js';
 import { entryRun, runEntries, runsOf, runNames } from '@apps/dashboard/src/pages/item/model.js';
+import type { Action } from '@apps/dashboard/src/pages/item/model.js';
+import { CancelRun } from './CancelRun.js';
 import { SHOWN } from './model.js';
 import { runModelText } from '@apps/dashboard/src/lib/levels.js';
 
 // One run's transcript, with the item's runs to pick another (a group's
 // steps under its pill). Whoever was reading further up stays there,
 // whoever was at the bottom of a run still going follows it.
-export function Transcript({ v }: { v: ItemView }) {
+export function Transcript({ v, cancel, pick }: { v: ItemView; cancel?: Action; pick?: (action: Action) => void }) {
   const { item } = v;
   const runs = runsOf(v);
   const tx = useRef<HTMLDivElement>(null);
@@ -103,6 +105,7 @@ export function Transcript({ v }: { v: ItemView }) {
               <>
                 <span className="w">● Trabajando</span>
                 <Since at={loaded.summary.startedAt} />
+                <CancelRun runId={loaded.runId} cancel={cancel} pick={pick} />
               </>
             ) : (
               <span>{RUN_STATE[loaded.summary.state]?.[2] ?? loaded.summary.state}</span>

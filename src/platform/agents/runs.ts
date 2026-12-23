@@ -6,7 +6,7 @@ import { config } from '@platform/config/config.js';
 import { getDb, type Db } from '@platform/db/db.js';
 import { overBudget, tickMetricsOf, type SlowTicks } from '@platform/timing-report.js';
 import { pidAlive } from '@platform/workers/process.js';
-import { lastRunDb, listRunsDb, putRun, thisHost, type IndexedRun, type RunOf } from '@platform/agents/runs-store.js';
+import { lastRunDb, listRunsDb, putRun, thisHost, workRunsGoing, type IndexedRun, type RunningOf, type RunOf } from '@platform/agents/runs-store.js';
 import { stepText, type RunLine, type RunOutcome, type RunSummary } from '@platform/agents/run-record.js';
 
 // What the dashboard reads from this runner's own files (#65): the per-run
@@ -113,10 +113,20 @@ export async function lastRunOf(db: Db, of: RunOf, now = new Date()): Promise<Ru
   const found = await lastRunDb(db, of);
   if (!found) return null;
 
-  const run = await asItIs(db, found);
+  return unlessOverdue(await asItIs(db, found), now);
+}
+
+function unlessOverdue(run: RunSummary, now: Date): RunSummary {
   const overdue = now.getTime() - Date.parse(run.startedAt) > 2 * config.agentTaskTimeoutMs;
 
   return run.state === 'running' && overdue ? { ...run, state: 'cut' } : run;
+}
+
+// A work's own runs that are really going now: what cancelling cuts (#1192).
+export async function runningOf(db: Db, of: RunningOf, now = new Date()): Promise<RunSummary[]> {
+  const found = await Promise.all((await workRunsGoing(db, of)).map((run) => asItIs(db, run)));
+
+  return found.map((run) => unlessOverdue(run, now)).filter((run) => run.state === 'running');
 }
 
 // What the dashboard calls an item: the issue or PR a run was about, or —

@@ -12,7 +12,8 @@ import {
   removeAgentPrClone,
 } from '../git/worktree.js';
 import { requireAgentQuota } from '../quotas/gate.js';
-import { AgentTimeoutError, AgentQuotaError } from './errors.js';
+import { AgentTimeoutError, AgentQuotaError, isCancelled } from './errors.js';
+import { cancelledError, leftBehind, watchCancel } from './cancel.js';
 import { repoAccount, repoAgent } from './repo-agent.js';
 import type { AgentIntegration, AgentTask as ContractTask, AgentWorkspace } from '../integrations/contract/agent.js';
 import { isIntegrationError } from '../integrations/contract/errors.js';
@@ -74,6 +75,7 @@ async function tableroContext(task: Pick<AgentTask, 'issueNumber' | 'prNumber'>,
 
 function runOutcome(error: unknown): RunOutcome {
   if (error instanceof AgentQuotaError) return 'usage_limit';
+  if (isCancelled(error)) return 'cancelled';
   if (error instanceof AgentTimeoutError) return 'timeout';
   return 'error';
 }
@@ -281,6 +283,8 @@ async function runPrepared(task: AgentTask, preparedTask: PreparedTask, as: Agen
   const trailer = install().ownAccount ? `Ronin-Run: ${record.runId}` : undefined;
   // What the agent starts carries it: what it leaves running goes when the run ends (#1066).
   const mark = agentRunMark(record.runId);
+  // A person may cancel it from the dashboard (#1192).
+  const cancel = watchCancel(record.runId, mark);
   let server: ActionsServer | null = null;
   let services: RunServices | null = null;
   let sessionId: string | undefined;
@@ -329,6 +333,7 @@ async function runPrepared(task: AgentTask, preparedTask: PreparedTask, as: Agen
       },
       ...(as ? { runAs: as } : {}),
       ...(server ? { onSpawn: server.bind } : {}),
+      signal: cancel.signal,
     };
     const result = await runOn(
       agent,
@@ -375,7 +380,9 @@ async function runPrepared(task: AgentTask, preparedTask: PreparedTask, as: Agen
     await record.end('ok');
     log.info(`finished ${task.type} for ${label}`);
     return status ? `${result}\nRONIN_STATUS: ${status}` : result;
-  } catch (error) {
+  } catch (failed) {
+    const by = cancel.by();
+    const error = by ? cancelledError(by, await leftBehind(worktreeDir, activeRepo().productRepoPath, branch, as)) : failed;
     // A run cut by the quota or its time goes on, in the next, from its session (#950).
     if (conversation && sessionId && (error instanceof AgentQuotaError || error instanceof AgentTimeoutError))
       await conversation.onSession(sessionId).catch((e) => log.error(`${task.type} for ${label}: no se pudo guardar la sesión del agente`, e));
@@ -383,7 +390,8 @@ async function runPrepared(task: AgentTask, preparedTask: PreparedTask, as: Agen
     recordAgentRun(durationMs);
     log.metric('agent_run', { taskType: task.type, issueNumber, prNumber, durationMs, success: false });
     await record.end(runOutcome(error), error);
-    log.error(`${task.type} for ${label} failed`, error);
+    if (by) log.info(`${task.type} for ${label}: ${(error as Error).message}`);
+    else log.error(`${task.type} for ${label} failed`, error);
     throw error;
   } finally {
     // Success or failure, this checkout has no reason to survive the run —
@@ -392,6 +400,7 @@ async function runPrepared(task: AgentTask, preparedTask: PreparedTask, as: Agen
     // detached worktree per external PR ever reviewed. Best-effort and
     // fully swallowed: a cleanup failure must never mask the real error nor
     // turn a successful review into a failed task.
+    cancel.stop();
     await server?.close();
     // Answers held for a commit the run never made go out now (#1256).
     await stage?.finish?.().catch((error) => log.error(`${task.type} for ${label}: no se pudieron enviar sus respuestas`, error));

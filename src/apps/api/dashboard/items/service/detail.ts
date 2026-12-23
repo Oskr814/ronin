@@ -6,6 +6,7 @@ import { requestBehind } from '@domains/portal/close-note.js';
 import { roninIsPerson } from '@domains/workspaces/integrations.js';
 import { isExplorationPr } from '@domains/explorations/review.js';
 import { can } from '@domains/access/team.js';
+import { runningOf } from '@platform/agents/runs.js';
 import { log } from '@platform/logger.js';
 import { codeOf } from '@platform/integrations/registry/code-of.js';
 import { ActionError, askReasonForRequest, listActions } from '../actions.js';
@@ -61,9 +62,28 @@ async function personIn({ entry, detail: { pr } }: ListedItem, viewer: Viewer): 
 
 const isExploration = ({ detail: { pr } }: ListedItem) => isExplorationPr({ headRefName: pr?.headRefName ?? '' });
 
+// The runs of its work going now (#1192). Unreadable, cancelling isn't offered.
+async function runningIn({ entry, ref, gh }: ListedItem): Promise<string[]> {
+  const work = gh?.issues.find((i) => (ref.kind === 'work' ? i.id === ref.id : ref.kind === 'issue' && i.number === ref.number));
+  if (!work) return [];
+
+  const of = {
+    repo: entry.productRepo,
+    ...(work.workId ? { workId: work.workId } : {}),
+    ...(work.number !== undefined ? { issueNumber: work.number } : {}),
+  };
+  try {
+    return (await runningOf(getDb(), of)).map((run) => run.runId);
+  } catch (error) {
+    log.error(`tablero: no se pudo ver qué corre en ${ref.kind === 'work' ? ref.id : `${entry.productRepo}#${ref.number}`}`, error);
+
+    return [];
+  }
+}
+
 async function listFor(ctx: ListedItem, person: ActionPerson, merge: MergeReadiness | null): Promise<ActionView[]> {
-  const [apps, request] = await Promise.all([repoAppPaths(ctx.entry), requestBehind(ctx.entry.productRepo, closingRef(ctx.ref))]);
-  const actions = listActions({ ref: ctx.ref, gh: ctx.gh, detail: ctx.detail, apps, person, exploration: isExploration(ctx), merge });
+  const [apps, request, running] = await Promise.all([repoAppPaths(ctx.entry), requestBehind(ctx.entry.productRepo, closingRef(ctx.ref)), runningIn(ctx)]);
+  const actions = listActions({ ref: ctx.ref, gh: ctx.gh, detail: ctx.detail, apps, person, exploration: isExploration(ctx), merge, running });
 
   return request ? askReasonForRequest(actions) : actions;
 }
