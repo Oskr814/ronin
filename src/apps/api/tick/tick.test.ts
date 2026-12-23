@@ -74,6 +74,8 @@ const setReviewStatus = vi.fn();
 // repo-code.ts and repo-issues.ts, tested with the fake on their own).
 const openRoninPrs = vi.fn(async (): Promise<unknown[]> => []);
 const openChangeNumbers = vi.fn(async (): Promise<number[]> => []);
+// A part that starts is held in the model (#1241): plan-change.pg.test.ts.
+vi.mock('@domains/model/plan-parts.js', () => ({ startPart: async () => true, partStopped: async () => {} }));
 vi.mock('@domains/model/open-changes.js', () => ({ openChangeNumbers: () => openChangeNumbers() }));
 const readPrStatus = vi.fn();
 const retargetDependents = vi.fn();

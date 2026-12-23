@@ -30,6 +30,8 @@ export { listedProjects, projectById, projectItemId, staleProjects, touchOpened 
 export type { StoredProject } from './projects/store.js';
 export { followProjects, readProject, searchProjects } from './projects/sync.js';
 export type { ResolveIssues } from './projects/sync.js';
+export { changePlan, edited, partStopped, planMark, planOf, refusedChange, startPart } from './plan-parts.js';
+export type { Plan, PlanChange } from './plan-parts.js';
 export { settleModelBlocks, settleQuotaBlocks } from './quota-blocks.js';
 export { Recorder } from './recorder.js';
 export { recordRelease, releasesOfPrs, requestsInRelease, settleRelease } from './releases.js';

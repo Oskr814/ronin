@@ -56,7 +56,12 @@ export type ActionId =
   | 'mark'
   // The variables its preview lacks (#1162): the chat asks for them on a card, by name.
   | 'preview-vars'
-  | 'part-change';
+  | 'part-change'
+  // The parts of the work's plan (#1241): only the chat asks for them.
+  | 'plan-edit-part'
+  | 'plan-add-part'
+  | 'plan-remove-part'
+  | 'plan-read';
 
 export interface ActionView {
   id: ActionId;

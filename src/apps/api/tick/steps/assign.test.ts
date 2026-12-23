@@ -9,6 +9,8 @@ vi.mock('@domains/chat/parts-talk.js', () => ({ askedOfPart: (...args: unknown[]
 vi.mock('@platform/db/db.js', () => ({ getDb: () => ({}) }));
 // A part starts once what the one before left is out (#1220): nothing kept here.
 vi.mock('./publish.js', () => ({ publishWork: async () => true }));
+const plan = vi.hoisted(() => ({ same: true, stopped: vi.fn(async () => {}) }));
+vi.mock('@domains/model/plan-parts.js', () => ({ startPart: async () => plan.same, partStopped: plan.stopped }));
 vi.mock('@platform/agents/repo-context.js', () => ({ activeRepo: () => ({ productRepo: 'northwind/shoppingcart' }) }));
 vi.mock('@platform/agents/agent-task.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@platform/agents/agent-task.js')>()),
@@ -38,6 +40,18 @@ describe('a part that starts', () => {
     expect(askedOfPart).toHaveBeenCalledWith({}, 'northwind/shoppingcart', 'northwind/shoppingcart#14', 3);
     expect(prompt).toMatch(/^Implementa la parte\.[\s\S]*CHAT[\s\S]*Que respete el stock/);
     expect(ran[0]!.onReport).toBeTypeOf('function');
+  });
+
+  it("doesn't start when the plan changed and that number is another part's (#1241)", async () => {
+    // Arrange
+    plan.same = false;
+
+    // Act
+    await startSlice(issue, 2, 'Exportar');
+    plan.same = true;
+
+    // Assert
+    expect(ran).toEqual([]);
   });
 
   it('starts the same when nothing was asked, or it could not be read', async () => {
