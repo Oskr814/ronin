@@ -49,24 +49,26 @@ export async function trackerQueues(repos: RepoEntry[]): Promise<TrackerQueue[]>
 
 // One of those issues by its key, for its page (#699): where it'd be
 // delegated, and its issue in the tracker. Null when the model has it
-// already, it's closed, or it isn't the person's to see.
+// already, or it isn't the person's to see. A closed one can only be imported (#1292).
 export async function pendingTrackerIssue(
   repos: RepoEntry[],
   workspace: string,
   key: string,
-): Promise<{ tracker: ExternalRef; key: string; repos: string[] } | null> {
+): Promise<{ tracker: ExternalRef; key: string; repos: string[]; closed: boolean } | null> {
   const queue = (await readQueues(repos)).find((q) => q.workspace === workspace);
   if (!queue) return null;
-  const issue = queue.issues.find((i) => i.key === key) ?? (await searchByKey(queue.connectionId, key));
+  const listed = queue.issues.find((i) => i.key === key);
+  const found = listed ? { ...listed, closed: false } : await searchByKey(queue.connectionId, key);
+  if (!found) return null;
 
-  return issue ? { tracker: { connectionId: queue.connectionId, kind: 'work', id: issue.id }, key: issue.key, repos: queue.repos } : null;
+  return { tracker: { connectionId: queue.connectionId, kind: 'work', id: found.id }, key: found.key, repos: queue.repos, closed: found.closed };
 }
 
 // One not in the sidebar (not assigned, or past the first ones): by its key,
-// in the tracker, if it's open and the model doesn't have it.
-async function searchByKey(connectionId: string, key: string): Promise<TrackerIssue | null> {
+// in the tracker, if the model doesn't have it.
+async function searchByKey(connectionId: string, key: string): Promise<(TrackerIssue & { closed: boolean }) | null> {
   const issues = await connectionRegistry().resolve(connectionId, 'issues');
-  const found = (await issues.search(key, { first: 5 })).find((w) => w.key.toLowerCase() === key.toLowerCase() && w.status === 'open');
+  const found = (await issues.search(key, { first: 5 })).find((w) => w.key.toLowerCase() === key.toLowerCase());
   if (!found) return null;
   const had = await getDb()
     .selectFrom('external_refs')
@@ -76,7 +78,7 @@ async function searchByKey(connectionId: string, key: string): Promise<TrackerIs
     .where('external_id', '=', found.ref.id)
     .executeTakeFirst();
 
-  return had ? null : issueOf(found);
+  return had ? null : { ...issueOf(found), closed: found.status === 'closed' };
 }
 
 // What's done with one of them from its page (#699): delegated, a spec or

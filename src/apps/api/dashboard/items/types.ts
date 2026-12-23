@@ -209,7 +209,7 @@ export interface WorkItemRef {
   pr?: number;
   // One the model doesn't have yet (#699): an open issue of the workspace's
   // tracker, its page offering to delegate it, in one of `repos`.
-  pending?: { workspace: string; repos: string[] };
+  pending?: { workspace: string; repos: string[]; closed?: boolean };
 }
 
 // A work of another tracker as its page shows it (#501, B5b): read by the
@@ -251,6 +251,11 @@ export interface ItemDetail {
   // try it. Read apart (service.ts), with the item, to whoever can see it:
   // never in the snapshot everyone gets.
   preview?: PreviewDetail;
+  // Its tracker has it and ronin doesn't (#1292): its head offers Importar.
+  importable?: boolean;
+  // The pull requests of several issues that wait for someone to say whose
+  // they are (#1292). Both read apart, from the model.
+  unsurePrs?: Array<{ repo: string; number: number; title: string; url: string; issues: string[] }>;
   // The writes about the issue or its PR that didn't go out (#501, §7):
   // the page says which and offers sending them again or discarding them.
   // Read apart (service.ts), from the model.

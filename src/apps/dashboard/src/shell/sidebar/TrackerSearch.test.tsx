@@ -46,24 +46,23 @@ describe('TrackerResults', () => {
 
     // Assert
     expect(screen.getByText('En JIRA · KAN')).toBeTruthy();
-    expect([...document.querySelectorAll('.item.trk')].map((b) => b.textContent)).toEqual(['Caja 31KAN-31, En curso, asignado a luis']);
+    expect([...document.querySelectorAll('.item.trk')].map((b) => b.textContent)).toEqual(['Caja 31KAN-31, sin importar, En curso, asignado a luis']);
     expect(screen.getByText('Hay más: escribe algo más preciso.')).toBeTruthy();
   });
 
-  it("opens an open one's page, and a closed one ronin never had in the tracker", () => {
+  it("opens its page, also a closed one ronin never had, and marks what isn't imported (#1292)", () => {
     // Arrange
-    const opened = vi.spyOn(window, 'open').mockReturnValue(null);
-    render(<TrackerResults {...props} groups={[group({ hits: [hit(31), hit(5, { open: false, state: 'Finalizada' })] })]} />);
+    const hits = [hit(31), hit(5, { open: false, state: 'Finalizada' }), hit(6, { inRonin: true })];
+    render(<TrackerResults {...props} groups={[group({ hits })]} />);
 
     // Act
     fireEvent.click(screen.getByText('Caja 31'));
     fireEvent.click(screen.getByText('Caja 5'));
 
     // Assert
-    expect(state.select).toHaveBeenCalledWith('tienda/KAN-31');
+    expect(state.select.mock.calls.map(([id]) => id)).toEqual(['tienda/KAN-31', 'tienda/KAN-5']);
     expect(state.S.extra['tienda/KAN-31']).toMatchObject({ repo: REPO, key: 'KAN-31', title: 'Caja 31' });
-    expect(opened).toHaveBeenCalledWith('https://contoso.atlassian.net/browse/KAN-5', '_blank', 'noopener');
-    expect(state.select).toHaveBeenCalledTimes(1);
+    expect([...document.querySelectorAll('.item.trk')].map((row) => Boolean(row.querySelector('.noimp')))).toEqual([true, true, false]);
   });
 
   it('lists the projects it found first, with what its tracker calls them, and opens one', () => {
@@ -87,7 +86,7 @@ describe('TrackerResults', () => {
     // Assert
     expect([...document.querySelectorAll('.item.trk')].map((b) => b.textContent)).toEqual([
       'ÉpicoPagos en líneaÉpico · KAN-20, En curso, 5 issues',
-      'Caja 31KAN-31, En curso, sin asignar',
+      'Caja 31KAN-31, sin importar, En curso, sin asignar',
     ]);
     expect(state.openProject).toHaveBeenCalledWith('project:7');
   });

@@ -29,6 +29,8 @@ export interface LinkedPr {
   draft: boolean;
   headSha?: string | null;
   author?: string | null;
+  // How it stands: open, unless an import brings one that ended (#1292).
+  state?: 'open' | 'merged' | 'closed';
 }
 
 const source = 'dashboard';
@@ -92,17 +94,21 @@ async function attach(trx: Querier, ctx: EventContext, work: WorkRef & { project
   if (existing?.work_id && existing.work_id !== work.id) throw new LinkError(`#${pr.number} ya es el pull request de otro issue.`);
 
   const now = new Date().toISOString();
+  const state = pr.state ?? 'open';
   const changeId = existing
     ? existing.id
     : (
         await trx
           .insertInto('changes')
-          .values({ project_id: work.projectId!, work_id: work.id, branch: pr.branch, state: 'open', draft: pr.draft, head_sha: pr.headSha ?? null })
+          .values({ project_id: work.projectId!, work_id: work.id, branch: pr.branch, state, draft: pr.draft, head_sha: pr.headSha ?? null })
           .returning('id')
           .executeTakeFirstOrThrow()
       ).id;
-  if (existing) await moveChange(trx, ctx, changeId, 'open');
-  else
+  if (existing) {
+    // Closed, it only merges open.
+    if (existing.state === 'closed' && state === 'merged') await moveChange(trx, ctx, changeId, 'open');
+    await moveChange(trx, ctx, changeId, state);
+  } else
     await trx
       .insertInto('external_refs')
       .values({
@@ -120,7 +126,8 @@ async function attach(trx: Querier, ctx: EventContext, work: WorkRef & { project
     .where('id', '=', changeId)
     .execute();
   await recordEvent(trx, ctx, { entity: { type: 'change', id: changeId }, kind: 'change.linked', payload: { work: work.id, pr: pr.number, by: login } });
-  await enqueueLinkChange(trx, work, { number: pr.number, url: pr.url }, pr.title);
+  // One that ended is history: the tracker isn't written to for it.
+  if (state === 'open') await enqueueLinkChange(trx, work, { number: pr.number, url: pr.url }, pr.title);
 }
 
 // Its pull request out of the issue, and its link out of the tracker. Only

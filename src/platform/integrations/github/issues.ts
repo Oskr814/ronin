@@ -145,7 +145,12 @@ export class GithubIssues implements IssuesIntegration, GithubIssuesCore {
       ...(opts.writable ?? []).map(repoOf).filter((r) => !this.repos.some((own) => own.fullName.toLowerCase() === r.fullName.toLowerCase())),
     ];
     this.pageSize = opts.pageSize ?? DEFAULT_PAGE_SIZE;
-    this.projects = new GithubProjects({ connectionId: this.connectionId, client: this.client, repos: this.repos });
+    this.projects = new GithubProjects({
+      connectionId: this.connectionId,
+      client: this.client,
+      repos: this.repos,
+      toWork: (repo, issue) => this.view(repo, issue),
+    });
   }
 
   // With a user's token (a service account, the dev's), the identity is

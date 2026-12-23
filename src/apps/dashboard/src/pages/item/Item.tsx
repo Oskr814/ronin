@@ -1,6 +1,6 @@
 import { Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { lazyNamed } from '@apps/dashboard/src/shell/lazy.js';
-import { railKey, shellLayer, showDoc, undoRailKey, useSession, useShell } from '@apps/dashboard/src/shell/hooks.js';
+import { railKey, reread, shellLayer, showDoc, undoRailKey, useSession, useShell } from '@apps/dashboard/src/shell/hooks.js';
 import { ActionDialog, ActionsMenu, menuKey, type Asked } from './Actions.js';
 import { decideAction, decideKey, useDecide, type DecideKind } from './Decide.js';
 import type { FilesKeys } from './files/Files.js';
@@ -17,6 +17,9 @@ import { Activity, History, RunChip, Transcript } from './Runs.js';
 import { PreviewChip } from './components/Head/PreviewChip.js';
 import { Notices } from './components/Item/Notices.js';
 import { Tab } from './components/Item/Tab.js';
+import { shortKey } from '@apps/dashboard/src/lib/projects.js';
+import { ImportButton } from '@apps/dashboard/src/pages/imports/ImportButton.js';
+import { UnsureNotice } from '@apps/dashboard/src/pages/imports/UnsureNotice.js';
 import { menuActions } from './components/Actions/menu.js';
 import { specHeadActions, specOwnFiles } from '@apps/dashboard/src/lib/item.js';
 
@@ -289,14 +292,29 @@ export function Item({ id }: { id: string }) {
   const menuEl = actions?.length && can ? <ActionsMenu actions={actions} open={menu} setOpen={setMenu} pick={pick} /> : null;
   // A spec going on (#1086): opening its pull request, next to Acciones.
   const specHead = can ? specHeadActions(v.detail?.data) : [];
+  // Its tracker has it and ronin doesn't (#1292).
+  const importIt =
+    can && v.detail?.data?.importable ? (
+      <ImportButton
+        what={{
+          item: v.item.id,
+          name: v.item.key ? shortKey(v.item.key) : `#${v.item.number}`,
+          repo: v.item.repo,
+          tracker: v.detail.data.work?.tracker ?? 'GitHub',
+        }}
+        onDone={() => void reread(v.item.id)}
+      />
+    ) : null;
+  const unsure = v.detail?.data?.unsurePrs ?? [];
   const headEl =
-    specHead.length > 0 ? (
+    specHead.length > 0 || importIt ? (
       <>
         {specHead.map((a) => (
           <button key={a.id} className="btn-s primary" data-action={a.id} title={a.help} onClick={() => pick(a)}>
             {a.label}
           </button>
         ))}
+        {importIt}
         {menuEl}
       </>
     ) : (
@@ -333,6 +351,7 @@ export function Item({ id }: { id: string }) {
           </button>
         </div>
       )}
+      {unsure.length > 0 && <UnsureNotice item={v.item} prs={unsure} can={can} />}
       <Notices item={v.item} unblock={unblock} resume={resume} pick={pick} />
       {/* What has no tabs (a release's entry) keeps its activity line; the
         rest say it in the head's chip and in Corridas (#518, #1078). */}

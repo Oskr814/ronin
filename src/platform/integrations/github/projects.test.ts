@@ -65,7 +65,17 @@ function setup() {
     throw new Error('consulta inesperada');
   };
 
-  return new GithubProjects({ connectionId: 'conn-gh', client: { graphql } as never, repos: [repoOf(REPO)] });
+  // The REST lists an import reads whole: a milestone's come with its pull requests.
+  const rest = (n: number, repo = REPO) => ({ number: n, title: `Issue ${n}`, html_url: `https://github.com/${repo}/issues/${n}` });
+  const paginate = async (path: string) =>
+    path.endsWith('/issues/20/sub_issues')
+      ? [rest(21), rest(7, 'northwind/api')]
+      : path.includes('milestone=3&state=all')
+        ? [rest(24), { ...rest(41), pull_request: {} }]
+        : [];
+  const toWork = (repo: { fullName: string }, issue: { number: number }) => ({ key: `${repo.fullName}#${issue.number}` }) as never;
+
+  return new GithubProjects({ connectionId: 'conn-gh', client: { graphql, paginate } as never, repos: [repoOf(REPO)], toWork });
 }
 
 describe('GitHub projects', () => {
@@ -103,6 +113,20 @@ describe('GitHub projects', () => {
     expect(byName.map((p) => [p.kind, p.ref.id, p.key])).toEqual([['milestone', `${REPO}/milestone/3`, null]]);
     expect(byMilestoneLink.map((p) => p.ref.id)).toEqual([`${REPO}/milestone/3`]);
     expect(lone).toEqual([]);
+  });
+
+  it('gives all of its issues to import: each in its own repo, without the pull requests a milestone lists', async () => {
+    // Arrange
+    const projects = setup();
+    const ref = (id: string) => ({ connectionId: 'conn-gh', kind: 'project' as const, id });
+
+    // Act
+    const parent = await projects.works(ref(`${REPO}#20`));
+    const milestone = await projects.works(ref(`${REPO}/milestone/3`));
+
+    // Assert
+    expect(parent.map((w) => w.key)).toEqual([`${REPO}#21`, 'northwind/api#7']);
+    expect(milestone.map((w) => w.key)).toEqual([`${REPO}#24`]);
   });
 
   it('tells the one an issue is in: its parent first, then its milestone', async () => {

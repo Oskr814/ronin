@@ -55,6 +55,20 @@ describe('Linear projects', () => {
     expect(read.children[0]!.changes).toEqual([{ url: 'https://github.com/northwind/shoppingcart/pull/31', number: 31, state: 'open', author: null }]);
   });
 
+  it('gives all of its issues to import, past the first page', async () => {
+    // Arrange
+    const { issues, project, kid } = setup();
+    for (let i = 0; i < 103; i++) kid(`Paso ${i + 1}`, i === 0 ? 'completed' : 'unstarted');
+
+    // Act
+    const works = await issues.projects.works({ connectionId: 'conn-linear', kind: 'project', id: project.id });
+
+    // Assert
+    expect(works).toHaveLength(103);
+    expect(new Set(works.map((w) => w.key)).size).toBe(103);
+    expect(works[0]).toMatchObject({ key: 'SAN-1', status: 'closed', closedReason: 'completed' });
+  });
+
   it('finds one by its name, and by its link pasted whole', async () => {
     // Arrange
     const { issues, project, kid } = setup();
