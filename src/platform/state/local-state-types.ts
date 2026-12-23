@@ -52,10 +52,6 @@ export interface LocalState {
   // email and to the log. Shown only while the work is blocked in the model, so
   // unblocking doesn't need to clear it; old entries are pruned by age.
   blocks: Record<string, BlockRecord>;
-  // Issues ronin or the dashboard created that still have to be put in a
-  // Linear project or cycle, once the sync creates them there (#101,
-  // platform/linear/linear-assign.ts).
-  linearPending: LinearPending[];
   // Slice PRs that already got auto-merge by default (auto-merge.ts's
   // autoMergeNewSlicePrs), so taking it off sticks. Undefined means "never
   // seeded": the PRs open then are recorded without it, so turning
@@ -94,19 +90,6 @@ export interface AutoDeployState {
   // The PRs it left out, each with the last release it didn't apply on
   // (`<pr>@<tag>`): the team hears of each once (#838).
   skipped?: string[];
-}
-
-export interface LinearPending {
-  number: number;
-  // Set whatever the Linear issue already has (a choice made in the dashboard)…
-  projectId?: string;
-  cycleId?: string;
-  // …or only if it has no project yet: the exploration's (name or id, from
-  // repos.json), or the one of the issue it came from.
-  projectName?: string;
-  fromIssue?: number;
-  since: string;
-  attempts?: number;
 }
 
 export interface BlockRecord {

@@ -199,7 +199,7 @@ async function changeOf(prNumber: number): Promise<ExternalChange> {
 // How many issues one run may open (#458): a mention asks for one or two;
 // more is the agent getting carried away.
 export const NEW_ISSUES_MAX = 3;
-const newIssuesScope = (asked: { fromIssue?: number } | undefined) => (asked ? { newIssues: { max: NEW_ISSUES_MAX, ...asked } } : {});
+const newIssuesScope = (asked: boolean | undefined) => (asked ? { newIssues: { max: NEW_ISSUES_MAX } } : {});
 
 // What a person asked on a PR, through the fix-findings skill and ronin's
 // actions (#836): their requests from the tablero, each answered where it
@@ -222,7 +222,7 @@ async function personFindings(task: {
   selfReview: boolean;
   // A person may ask in them for new issues (#458): issue.create, with the
   // issue the PR is for, if any.
-  newIssues?: { fromIssue?: number };
+  newIssues?: boolean;
   // On ronin's own (#1256): its push waits for the review, staged.
   stage?: RunStage | null;
 }): Promise<PreparedTask> {
@@ -380,7 +380,7 @@ async function buildReviewTask(task: ReviewTask): Promise<PreparedTask> {
           allowUpdateBody: false,
           // Not ronin's PR: no internal review goes over it.
           selfReview: true,
-          newIssues: {},
+          newIssues: true,
         });
       }
 
@@ -396,7 +396,7 @@ async function buildReviewTask(task: ReviewTask): Promise<PreparedTask> {
         ],
         allowUpdateBody: true,
         selfReview: selfReviewsOwnPr(pr),
-        newIssues: task.issueNumber !== null ? { fromIssue: task.issueNumber } : {},
+        newIssues: true,
         stage: await stageForPr(task.prNumber, pr.base),
       });
     }

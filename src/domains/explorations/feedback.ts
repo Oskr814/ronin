@@ -2,7 +2,6 @@ import { join } from 'node:path';
 import { isProcessed } from '@platform/state/processed-comments.js';
 import { config } from '@platform/config/config.js';
 import { log } from '@platform/logger.js';
-import { queueExplorationProject } from '@platform/linear/linear-assign.js';
 import { runAgentTask } from '@platform/agents/agent-task.js';
 import { replyToAsker } from '@platform/commands/mentions.js';
 import { host } from '@platform/host/host.js';
@@ -229,11 +228,11 @@ export async function applyFeedback(pr: ExplorationChange, batch: string, fileCo
       title: clean(action.issue.titulo.trim()).slice(0, 200),
       body: `${clean(action.issue.cuerpo?.trim() ?? '')}\n\n${ref}`,
       key: `exploration-comment:${pr.number}:${action.commentId}`,
+      ...(app ? { app } : {}),
     }).catch((error) => {
       log.error(`exploración: no se pudo crear el issue pedido en el comentario ${action.commentId}`, error);
       return undefined;
     });
-    if (created && app && typeof created.id === 'number') await queueExplorationProject(app, created.id);
     return created
       ? `${reply}\n\nAbrí ${issueRef(created.id)} y me lo asigné.`.trim()
       : `${reply}\n\nNo pude abrir el issue; el detalle está en el log del runner.`.trim();

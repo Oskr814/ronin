@@ -24,13 +24,18 @@ useTestDb([
 // what ronin gives the agent and what it makes of its answer.
 const runAgentTask = vi.fn();
 vi.mock('@platform/agents/agent-task.js', () => ({ runAgentTask: (task: unknown) => runAgentTask(task) }));
-// The workspace's tracker is GitHub Issues: its open works, keyed owner/repo#N.
+// The workspace's tracker, with its open works: GitHub Issues (keyed
+// owner/repo#N, no planning) or Linear.
 const openWorks = vi.fn();
-vi.mock('@platform/integrations/registry/issues-of.js', () => ({
-  issuesOf: async (repo: string) => ({ integration: 'github', project: { repo }, issues: { openWorks: (opts: unknown) => openWorks(opts) } }),
-}));
 const teamContext = vi.fn();
-vi.mock('@platform/linear/linear-api.js', () => ({ linearKey: (e: RepoEntry) => (e.linear ? 'lin_key' : null), teamContext: () => teamContext() }));
+let integration = 'linear';
+vi.mock('@platform/integrations/registry/issues-of.js', () => ({
+  issuesOf: async (repo: string) => ({
+    integration,
+    project: { repo },
+    issues: { openWorks: (opts: unknown) => openWorks(opts), ...(integration === 'linear' ? { planning: () => teamContext() } : {}) },
+  }),
+}));
 const sendMail = vi.fn();
 vi.mock('@platform/notify/notifier.js', () => ({ sendMail: (...args: unknown[]) => sendMail(...args) }));
 vi.mock('@platform/git/worktree.js', () => ({ removeWorktreeDir: async () => {} }));
@@ -51,7 +56,6 @@ const SC = 'northwind/shoppingcart';
 const ENTRY = {
   productRepo: SC,
   productRepoPath: '/tmp/sc',
-  linear: { apiKeyEnv: 'X' },
   portal: { name: 'Northwind', apps: {}, notifyTo: ['equipo@example.com'] },
 } as unknown as RepoEntry;
 const NOTES = [
@@ -74,7 +78,7 @@ const ANSWER = {
     },
   ],
   issues: [{ titulo: 'Exportar pedidos a Excel', descripcion: 'Un botón.', por_que: 'Nuevo.', citas: [3], ciclo: 'proximo' }],
-  comentarios: [{ issue: 915, comentario: 'Prioridad acordada.', por_que: 'Ya existe.', citas: [4] }],
+  comentarios: [{ issue: 'ENG-915', comentario: 'Prioridad acordada.', por_que: 'Ya existe.', citas: [4] }],
   descartado: [{ tema: 'Precios', motivo: 'No es un cambio en la aplicación.', citas: [5] }],
 };
 
@@ -89,7 +93,8 @@ const read = (n: number, entry = ENTRY) => withActiveRepo(entry, () => readMeeti
 beforeEach(async () => {
   await rm(config.meetings.dataDir, { recursive: true, force: true });
   vi.clearAllMocks();
-  openWorks.mockResolvedValue([{ key: `${SC}#915`, title: 'Buscar sin tilde no encuentra clientes' }]);
+  integration = 'linear';
+  openWorks.mockResolvedValue([{ key: 'ENG-915', title: 'Buscar sin tilde no encuentra clientes' }]);
   teamContext.mockResolvedValue({
     team: 'ENG',
     projects: [{ id: 'p', name: 'Mejoras del checkout', status: 'In Progress', statusType: 'started' }],
@@ -116,7 +121,7 @@ describe('readMeeting', () => {
       '[5] Precios de llantas con el proveedor.',
     ]);
     expect(seen!.context).toEqual({
-      openIssues: [{ number: 915, title: 'Buscar sin tilde no encuentra clientes' }],
+      openIssues: [{ key: 'ENG-915', title: 'Buscar sin tilde no encuentra clientes' }],
       linear: {
         projects: [{ name: 'Mejoras del checkout', status: 'In Progress', statusType: 'started' }],
         cycles: [{ number: 17, startsAt: '', endsAt: '', current: true }],
@@ -124,8 +129,7 @@ describe('readMeeting', () => {
       },
       pending: [],
     });
-    // As many of GitHub's as it read before the contract.
-    expect(openWorks).toHaveBeenCalledWith({ first: 500, project: { repo: SC } });
+    expect(openWorks).toHaveBeenCalledWith({ first: 150, project: { repo: SC } });
     expect(seen!.task).toMatchObject({ type: 'meeting-read', meetingNumber: m.number, title: 'Seguimiento', linear: true });
     // A detached checkout of the base branch.
     expect(git).toHaveBeenCalledWith('git', 'worktree', 'add', '--detach', expect.stringContaining(`meeting-R-${m.number}`), 'origin/main');
@@ -137,7 +141,7 @@ describe('readMeeting', () => {
       summary: 'Devoluciones y un reporte para bodega.',
       projects: [{ name: 'Devoluciones', issues: [{ title: 'Modelo de devolución' }] }],
       issues: [{ title: 'Exportar pedidos a Excel', cycle: 'next' }],
-      comments: [{ issue: 915, issueTitle: 'Buscar sin tilde no encuentra clientes' }],
+      comments: [{ issue: 'ENG-915', issueTitle: 'Buscar sin tilde no encuentra clientes' }],
       discarded: [{ topic: 'Precios' }],
     });
     expect(after.events.map((e) => e.kind)).toEqual(['uploaded', 'read', 'mail']);
@@ -156,7 +160,7 @@ describe('readMeeting', () => {
     expect(mail.to).toBe('equipo@example.com');
     expect(mail.subject).toBe('[ronin] Reunión "Seguimiento": 1 proyecto, 2 issues y 1 comentario por revisar');
     expect(mail.text).toContain('- Devoluciones, con 1 issue');
-    expect(mail.text).toContain('- #915 Buscar sin tilde no encuentra clientes');
+    expect(mail.text).toContain('- ENG-915 Buscar sin tilde no encuentra clientes');
     expect(mail.text).toContain('- Precios: No es un cambio en la aplicación.');
     expect(mail.text).not.toContain('ERP');
   });
@@ -186,19 +190,22 @@ describe('readMeeting', () => {
         meeting: `R-${one.number}`,
         projects: [{ name: 'Devoluciones', issues: ['Modelo de devolución'] }],
         issues: ['Exportar pedidos a Excel'],
-        comments: ['#915'],
+        comments: ['ENG-915'],
       },
     ]);
   });
 
-  it('without Linear, reads it without projects', async () => {
+  it('with GitHub Issues, reads it by number and without projects', async () => {
+    integration = 'github';
+    openWorks.mockResolvedValue([{ key: `${SC}#915`, title: 'Buscar sin tilde no encuentra clientes' }]);
     const m = await createMeeting({ repo: SC, by: 'a', notes: extractPasted(NOTES) });
     let task: { linear?: boolean; contextPath?: string } = {};
     runAgentTask.mockImplementation(async (t: { linear: boolean; contextPath: string; outputPath: string }) => {
       task = { linear: t.linear, contextPath: JSON.parse(await readFile(t.contextPath, 'utf8')).linear };
       await writeFile(t.outputPath, JSON.stringify(ANSWER));
     });
-    await read(m.number, { ...ENTRY, linear: undefined } as RepoEntry);
+    await read(m.number);
+    expect(openWorks).toHaveBeenCalledWith({ first: 500, project: { repo: SC } });
     expect(task).toEqual({ linear: false, contextPath: undefined });
     expect(teamContext).not.toHaveBeenCalled();
     const proposals = (await getMeeting(m.number))!.proposals!;

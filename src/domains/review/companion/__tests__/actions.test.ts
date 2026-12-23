@@ -9,7 +9,6 @@ const h = vi.hoisted(() => ({
     number: 40,
     url: 'https://github.com/northwind/shoppingcart/issues/40',
   })),
-  linear: vi.fn(async () => {}),
 }));
 
 vi.mock('@platform/actions/server.js', () => ({
@@ -23,7 +22,6 @@ vi.mock('@platform/agents/repo-context.js', () => ({
   activeRepo: () => ({ productRepo: 'northwind/shoppingcart' }),
   withActiveRepo: (_: unknown, fn: () => unknown) => fn(),
 }));
-vi.mock('@platform/linear/linear-assign.js', () => ({ queueLinearAssignment: h.linear }));
 vi.mock('@platform/logger.js', () => ({ log: { info: vi.fn(), error: vi.fn() } }));
 vi.mock('@domains/model/run-issue.js', () => ({ openRunIssue: h.openIssue }));
 vi.mock('@domains/runtime/services.js', () => ({ appStack: (dir: string) => ({ exec: (...args: unknown[]) => (h.exec as any)(dir, ...args) }) }));
@@ -40,8 +38,7 @@ const { issueFooter, startCompanionActions } = await import('../actions.js');
 
 const sql = { name: 'app.exec', input: { service: 'db', command: 'psql -c "update x"', oneOff: false } } as never;
 const issue = (assignRonin = false) => ({ name: 'issue.create', input: { title: 'Carrito: redondeo', body: 'El total redondea mal.', assignRonin } }) as never;
-const start = (fromIssue?: () => Promise<number | undefined>) =>
-  startCompanionActions({ pr: 12, workshop: WORKSHOP, label: 'compañero #12', ...(fromIssue ? { fromIssue } : {}) });
+const start = () => startCompanionActions({ pr: 12, workshop: WORKSHOP, label: 'compañero #12' });
 
 describe("the companion's actions", () => {
   beforeEach(() => {
@@ -140,9 +137,9 @@ describe("the companion's actions", () => {
     expect(h.openIssue).toHaveBeenCalledTimes(4);
   });
 
-  it('hands it to ronin only when asked, and gives it the Linear project of the PR issue', async () => {
+  it('hands it to ronin only when asked', async () => {
     // Arrange
-    const actions = await start(async () => 7);
+    const actions = await start();
     actions.asking(ASKED);
 
     // Act
@@ -150,7 +147,6 @@ describe("the companion's actions", () => {
 
     // Assert
     expect(h.openIssue).toHaveBeenCalledWith(expect.objectContaining({ assignRonin: true }), 'persona');
-    expect(h.linear).toHaveBeenCalledWith({ number: 40, fromIssue: 7 });
   });
 });
 

@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { afterEach, describe, it, expect, vi, beforeEach } from 'vitest';
 import { useTestDb } from '@platform/db/use-test-db.js';
 
 // Ajustes, their record and the team, in the database (#831).
@@ -27,28 +27,30 @@ vi.mock('@platform/config/config.js', () => ({
   taskDefaultEffort: (t: string) => (t === 'portal-interview' ? 'low' : undefined),
 }));
 vi.mock('@platform/logger.js', () => ({ log: { info: vi.fn(), error: vi.fn() } }));
-const teamPeople = vi.fn();
-vi.mock('@platform/linear/linear-api.js', () => ({
-  linearKey: (entry: { linear?: unknown }) => (entry.linear ? 'lin_key' : null),
-  teamPeople: (...a: unknown[]) => teamPeople(...a),
+// The workspace's Linear, by the issues contract.
+const planning = vi.fn();
+vi.mock('@platform/integrations/registry/registry.js', async (original) => ({
+  ...(await original<object>()),
+  connectionRegistry: () => ({ resolve: async () => ({ planning: () => planning() }) }),
 }));
 
+const { getDb } = await import('@platform/db/db.js');
 const { SettingsError, settingsPageView, linearTeams, readSettingsLog, setValue } = await import('../settings.js');
 const { saveNotifications, saveProfile } = await import('@domains/access/profile.js');
 const { seedTeam } = await import('@domains/access/testing.js');
 const { readSettings } = await import('@platform/config/settings-store.js');
 
-const SC = { productRepo: 'northwind/shoppingcart', productRepoPath: '/tmp/sc', linear: { apiKeyEnv: 'LINEAR_API_KEY_X' } };
+const SC = { productRepo: 'northwind/shoppingcart', productRepoPath: '/tmp/sc' };
 const BM = { productRepo: 'Contoso/contoso', productRepoPath: '/tmp/bm' };
 
 beforeEach(() => {
   config.portal.dailyLimit = 5;
-  teamPeople.mockResolvedValue({
-    team: 'ENG',
-    workspace: 'northwind',
+  planning.mockResolvedValue({
+    projects: [],
+    cycles: [],
     people: [
-      { id: 'u1', name: 'Ana Rivera' },
       { id: 'u2', name: 'Luis Castro' },
+      { id: 'u1', name: 'Ana Rivera' },
     ],
   });
 });
@@ -86,23 +88,62 @@ describe('setValue', () => {
 });
 
 describe('saveProfile', () => {
+  // SC's workspace has its Linear team chosen; the other repo isn't in one.
+  beforeEach(async () => {
+    const db = getDb();
+    const { id: connectionId } = await db
+      .insertInto('connections')
+      .values({ integration: 'linear', name: 'Linear · Northwind', roles: ['issues'], credential_kind: 'api_key', config: '{"org":"northwind"}' })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    const { id: workspace } = await db
+      .insertInto('workspaces')
+      .values({
+        slug: 'northwind',
+        name: 'Northwind',
+        issues_scope: JSON.stringify({ linear: { connectionId, teamId: 't1', teamKey: 'ENG', teamName: 'Ingeniería' } }),
+      })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    await db.insertInto('projects').values({ workspace_id: workspace, repo: SC.productRepo, config: '{}' }).execute();
+  });
+
+  afterEach(async () => {
+    const db = getDb();
+    await db.deleteFrom('projects').where('repo', '=', SC.productRepo).execute();
+    await db.deleteFrom('workspaces').where('slug', '=', 'northwind').execute();
+    await db.deleteFrom('connections').where('name', '=', 'Linear · Northwind').execute();
+  });
+
   it("saves the person's name and who they are in Linear, never their email: an admin changes it (#663)", async () => {
     const teams = await linearTeams([SC, BM]);
-    expect(teams).toEqual([expect.objectContaining({ key: SC.productRepo, repos: [SC.productRepo], team: 'ENG' })]);
+    expect(teams).toEqual([
+      {
+        key: 'northwind',
+        name: 'Northwind',
+        repos: [SC.productRepo],
+        team: 'ENG',
+        workspace: 'northwind',
+        people: [
+          { id: 'u1', name: 'Ana Rivera' },
+          { id: 'u2', name: 'Luis Castro' },
+        ],
+      },
+    ]);
 
-    await saveProfile('ana-dev', { name: ' Ana Rivera ', linear: { key: SC.productRepo, id: 'u1' } }, teams);
+    await saveProfile('ana-dev', { name: ' Ana Rivera ', linear: { key: 'northwind', id: 'u1' } }, teams);
     const refused = saveProfile('ana-dev', { email: 'persona@gmail.com' }, teams);
 
     await expect(refused).rejects.toThrow(/lo cambia un administrador/);
     const view = (await settingsPageView('ana-dev', false, [SC])) as { perfil: unknown; valores?: unknown };
-    expect(view.perfil).toEqual({ name: 'Ana Rivera', linear: { [SC.productRepo]: { id: 'u1', name: 'Ana Rivera' } } });
+    expect(view.perfil).toEqual({ name: 'Ana Rivera', linear: { northwind: { id: 'u1', name: 'Ana Rivera' } } });
     expect(view.valores).toBeUndefined();
-    expect((await readSettingsLog()).map((e) => e.what)).toEqual([`Perfil · Linear de ${SC.productRepo}`, 'Perfil · nombre']);
+    expect((await readSettingsLog()).map((e) => e.what)).toEqual(['Perfil · Linear de Northwind', 'Perfil · nombre']);
   });
 
   it("refuses a bad email, or someone who isn't in the team", async () => {
     const teams = await linearTeams([SC]);
-    await expect(saveProfile('ana-dev', { linear: { repo: SC.productRepo, id: 'u9' } }, teams)).rejects.toThrow(/equipo de Linear/);
+    await expect(saveProfile('ana-dev', { linear: { key: 'northwind', id: 'u9' } }, teams)).rejects.toThrow(/equipo de Linear/);
     await expect(saveProfile('ana-dev', { linear: { repo: BM.productRepo, id: 'u1' } }, teams)).rejects.toThrow(/no tiene Linear/);
   });
 

@@ -1,4 +1,4 @@
-import type { LinearPlanning } from '@apps/dashboard/src/shell/hooks.js';
+import type { Planning } from '@platform/integrations/contract/issues.js';
 import { created, editable, type Detail, type Field, type Form } from '@apps/dashboard/src/pages/meetings/model.js';
 
 // What a proposal's notes have open, and how it shows a line in them.
@@ -18,7 +18,7 @@ export interface Ctx {
   f: Form;
   cites: Cites;
   // The repo's Linear team, if it has one.
-  planning: LinearPlanning | null;
+  planning: Planning | null;
   setOn(id: string, on: boolean): void;
   setField(field: Field, id: string, value: string): void;
 }

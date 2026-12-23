@@ -29,7 +29,9 @@ export function meetingMail(meeting: Meeting, to: string, dashboardUrl: string):
       ? `Proyectos nuevos en Linear:\n${p.projects.map((x) => `- ${x.name}, con ${plural(x.issues.length, 'issue', 'issues')}`).join('\n')}`
       : null,
     p.issues.length ? `Issues:\n${p.issues.map((x) => `- ${x.title}`).join('\n')}` : null,
-    p.comments.length ? `En issues que ya existen:\n${p.comments.map((x) => `- #${x.issue} ${x.issueTitle}`).join('\n')}` : null,
+    p.comments.length
+      ? `En issues que ya existen:\n${p.comments.map((x) => `- ${typeof x.issue === 'number' ? `#${x.issue}` : x.issue} ${x.issueTitle}`).join('\n')}`
+      : null,
     p.discarded.length ? `Descartado:\n${p.discarded.map((x) => `- ${x.topic}: ${x.why}`).join('\n')}` : null,
     `Nada se crea hasta que alguien lo apruebe${link ? `: ${link}` : ' en el tablero, en Reuniones.'}`,
   ]

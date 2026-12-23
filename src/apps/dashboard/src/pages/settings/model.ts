@@ -307,7 +307,7 @@ export interface Repo {
   baseRef?: string;
   portal: { name: string; notifyTo: string[] } | null;
   apps: RepoApp[];
-  linear: { apiKeyEnv: string; connected: boolean; projects: string[] } | null;
+  linear: { projects: string[] } | null;
   deploy: { prerelease: boolean; selective: boolean; auto: string | null } | null;
   autoMerge: boolean;
   mergeAsAdmin: boolean;
@@ -320,7 +320,6 @@ export interface Repo {
 // A version of the manifest: who made it (`ronin`, or a person), why and when.
 export type ManifestVersion = { text: string; by: string; at: string; why?: string };
 export interface Repos {
-  linearKeys: string[];
   models: string[];
   efforts: string[];
   defaults: { baseRef: string; model: string; effort: string; concurrency: number };

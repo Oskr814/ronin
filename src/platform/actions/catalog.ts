@@ -76,7 +76,7 @@ export interface RunScope {
   // New issues a person asked for in the run's mentions or comments
   // (#458): how many at most, and the issue the PR is for, whose Linear
   // project they get.
-  newIssues?: { max: number; fromIssue?: number };
+  newIssues?: { max: number };
   threads: ScopeThread[];
   // The comments that asked for the run: a review comment is answered in
   // its thread (pr.reply), a general one or a review's own text with

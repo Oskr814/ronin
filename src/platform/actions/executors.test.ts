@@ -29,9 +29,6 @@ const change = (number: number) => code.changeRef({ repo: REPO }, number);
 const DEV = { id: 'u-dev', login: 'dev' };
 const conversation = async (number: number) => (await code.discussion(change(number))).comments.map((c) => c.body);
 
-const queueLinearAssignment = vi.fn(async (..._args: unknown[]) => {});
-vi.mock('../linear/linear-assign.js', () => ({ queueLinearAssignment: (...args: unknown[]) => queueLinearAssignment(...args) }));
-
 const answerTableroMention = vi.fn();
 vi.mock('../commands/mentions.js', () => ({ answerTableroMention: (...args: unknown[]) => answerTableroMention(...args) }));
 
@@ -603,7 +600,7 @@ describe('issue.create (#458)', () => {
     prNumber: 42,
     threads: [],
     triggers: [{ id: 300, kind: 'review' }],
-    newIssues: { max: 2, fromIssue: 40 },
+    newIssues: { max: 2 },
     allowed: ['issue.create'],
     ...over,
   });
@@ -619,7 +616,7 @@ describe('issue.create (#458)', () => {
     return { ...issue, key: `#${issue.number}` };
   });
 
-  it('opens it as ronin, saying which PR and comment it came from, into the Linear project of the PR’s issue', async () => {
+  it('opens it as ronin, saying which PR and comment it came from', async () => {
     const opened = await run(scope());
 
     const [work] = await issues.openWorks({ project: { repo: REPO } });
@@ -630,7 +627,6 @@ describe('issue.create (#458)', () => {
       body: 'Contexto\n\n---\nSurgió en [#42](https://github.com/northwind/shoppingcart/pull/42), en [este comentario](https://github.com/northwind/shoppingcart/pull/42#discussion_r300).',
       author: issues.actor.identity,
     });
-    expect(queueLinearAssignment).toHaveBeenLastCalledWith({ number: 1, fromIssue: 40 });
   });
 
   it('passes on whether ronin takes it; one asked for from the tablero has no comment on GitHub', async () => {
@@ -646,14 +642,12 @@ describe('issue.create (#458)', () => {
     expect(openIssue.mock.calls.map(([issue]) => issue.assignRonin)).toEqual([false, true]);
   });
 
-  it('gives the key of one opened in another tracker, which has no number for the old sync', async () => {
-    queueLinearAssignment.mockClear();
+  it('gives the key of one opened in another tracker', async () => {
     openIssue.mockResolvedValueOnce({ key: 'ENG-12', url: 'https://linear.app/x/issue/ENG-12' } as never);
 
     const opened = await run(scope());
 
     expect(opened).toEqual({ issue: 'ENG-12', url: 'https://linear.app/x/issue/ENG-12' });
-    expect(queueLinearAssignment).not.toHaveBeenCalled();
   });
 
   it('stops at the run’s limit', async () => {

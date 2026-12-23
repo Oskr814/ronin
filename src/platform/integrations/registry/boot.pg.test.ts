@@ -3,7 +3,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { config } from '@platform/config/config.js';
 import type { Db } from '@platform/db/db.js';
 import { TEST_DATABASE_URL, testDb } from '@platform/db/testing.js';
-import { applyLinearKeys, bootCredentials, refreshGithubToken } from './boot.js';
+import { bootCredentials, refreshGithubToken } from './boot.js';
 import { codeCredential, removeConnectionCredential, setConnectionCredential, setGithubApp, setGithubToken } from './credentials.js';
 import { installationTokens } from '@platform/integrations/github/app.js';
 
@@ -103,41 +103,6 @@ describe.skipIf(!TEST_DATABASE_URL)('bootCredentials', () => {
     const row = await db.selectFrom('connections').select('credential_sealed').where('id', '=', github).executeTakeFirstOrThrow();
     expect(row.credential_sealed).toBeNull();
     expect(process.env.RONIN_GITHUB_TOKEN).toBe('ghp_de_env');
-  });
-
-  it('puts each sealed Linear key where repos.json says, and nothing when it is already there', async () => {
-    const linear = (
-      await db
-        .insertInto('connections')
-        .values({ integration: 'linear', name: 'Linear', roles: ['issues'], credential_kind: 'api_key', config: '{"apiKeyEnv":"LINEAR_API_KEY_PRUEBA"}' })
-        .returning('id')
-        .executeTakeFirstOrThrow()
-    ).id;
-    await setConnectionCredential(db, linear, 'lin_sellada', KEY, 'test');
-    delete process.env.LINEAR_API_KEY_PRUEBA;
-
-    const [first, again] = [await applyLinearKeys(db), await applyLinearKeys(db)];
-
-    expect([first, again, process.env.LINEAR_API_KEY_PRUEBA]).toEqual([1, 0, 'lin_sellada']);
-    delete process.env.LINEAR_API_KEY_PRUEBA;
-  });
-
-  // #713: a key given in Ajustes, with no variable named, goes to one of its own.
-  it("puts a Linear key made in Ajustes in a variable of its connection's own", async () => {
-    const linear = (
-      await db
-        .insertInto('connections')
-        .values({ integration: 'linear', name: 'Linear', roles: ['issues'], credential_kind: 'api_key', config: '{}' })
-        .returning('id')
-        .executeTakeFirstOrThrow()
-    ).id;
-    await setConnectionCredential(db, linear, 'lin_de_ajustes', KEY, 'ana-dev');
-    const env = `LINEAR_API_KEY_CONNECTION_${linear}`;
-
-    await applyLinearKeys(db);
-
-    expect(process.env[env]).toBe('lin_de_ajustes');
-    delete process.env[env];
   });
 
   it('picks up a token changed in Integraciones while it runs, and nothing when it is the same', async () => {

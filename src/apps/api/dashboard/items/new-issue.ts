@@ -1,4 +1,3 @@
-import { applyLinearSoon, queueLinearAssignment } from '@platform/linear/linear-assign.js';
 import { withActiveRepo, type RepoEntry } from '@platform/agents/repo-context.js';
 import type { Session } from '@domains/access/types.js';
 import { DomainError } from '@platform/errors.js';
@@ -15,13 +14,12 @@ import { workItemId } from '@domains/model/keys.js';
 import type { RunChoice } from '@domains/model/work-run.js';
 
 // The dashboard's "Nuevo issue" (#100): an issue created on GitHub as
-// whoever is logged in (#93), by the issues contract (#970), never through Linear — with the two-way sync
-// it shows up there too, and the button keeps working if Linear goes. Then,
+// whoever is logged in (#93), by the issues contract (#970). Then,
 // if asked: delegated to ronin (the route's `delegate`, items/actions.ts's
 // delegateIssue, in every mode since B5c), or a spike or a spec asked of
 // ronin as from the issue's Acciones (#831: nothing is asked in a comment).
-// With Linear (#101), a project and a cycle can be chosen: applied once the
-// sync creates the issue there (platform/linear/linear-assign.ts).
+// In a tracker that plans its issues (Linear, #101), a project and a cycle
+// can be chosen.
 //
 // In personal mode (#503) a spike or a spec isn't offered: a spike is asked
 // from the issue's Acciones.
@@ -39,7 +37,7 @@ export interface NewIssue {
   after: AfterCreate;
   app?: string;
   instruction?: string;
-  // Linear's ids, from the repo's planning.
+  // The tracker's ids, from its planning.
   projectId?: string;
   cycleId?: string;
   // The tracker's type (JIRA's issue types, #1022), from its workTypes.
@@ -141,16 +139,6 @@ export async function createFromDashboard(
     await wake(entry.productRepo, [issueResource(created.number)], ['issue-commands']).catch((error) =>
       log.error(`tablero: no se pudo despertar #${created.number}; lo toma el próximo tick`, error),
     );
-  }
-  if (issue.projectId || issue.cycleId) {
-    await withActiveRepo(entry, () =>
-      queueLinearAssignment({
-        number: created.number,
-        ...(issue.projectId ? { projectId: issue.projectId } : {}),
-        ...(issue.cycleId ? { cycleId: issue.cycleId } : {}),
-      }),
-    );
-    applyLinearSoon(entry);
   }
   return { id: `${entry.productRepo}#${created.number}`, ...created };
 }
