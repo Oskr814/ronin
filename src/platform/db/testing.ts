@@ -36,9 +36,27 @@ export async function testDb(): Promise<{ db: Db; url: string; drop: () => Promi
     url,
     drop: async () => {
       await db.destroy();
+      await disconnected(name);
       await admin(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`);
     },
   };
+}
+
+// A pool says it's closed before the server has let go of its connections,
+// and forcing the DROP then fails the run with an error nobody listens to
+// (57P01). What is still connected after a second is forced, as before.
+async function disconnected(database: string): Promise<void> {
+  const client = new pg.Client({ connectionString: TEST_DATABASE_URL });
+  await client.connect();
+  try {
+    for (const until = Date.now() + 1000; Date.now() < until;) {
+      const { rowCount } = await client.query('SELECT 1 FROM pg_stat_activity WHERE datname = $1', [database]);
+      if (!rowCount) return;
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+  } finally {
+    await client.end();
+  }
 }
 
 // A test that changes its schema itself (a migration's down and up). Each
