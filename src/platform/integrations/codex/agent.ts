@@ -167,6 +167,7 @@ export class CodexAgent implements AgentIntegration {
             ...(usedBefore ? { usedBefore } : {}),
             ...(workspace.runAs ? { runAs: workspace.runAs } : {}),
             ...(workspace.onSpawn ? { onSpawn: workspace.onSpawn } : {}),
+            ...(workspace.signal ? { signal: workspace.signal } : {}),
             onStep: (step) => task.onStep?.(step),
             onStats: (s) => {
               Object.assign(stats, s);

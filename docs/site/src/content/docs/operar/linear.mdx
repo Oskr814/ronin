@@ -3,12 +3,10 @@ title: "Linear"
 description: "Linear como la integración de issues de un workspace, o los issues de GitHub sincronizados con Linear."
 ---
 
-import { Aside } from '@astrojs/starlight/components';
-
 Hay dos maneras de trabajar con Linear:
 
 - **Linear como la integración de issues del workspace:** el trabajo sale de los issues de un equipo de Linear, sin un issue en GitHub. Ver abajo, [Los issues de un equipo de Linear](#los-issues-de-un-equipo-de-linear).
-- **Los issues de GitHub, sincronizados con Linear:** GitHub sigue siendo la fuente de verdad, ronin nunca crea un issue en Linear (la sincronización lo hace), y ronin y el tablero aprovechan lo que Linear sabe de cada uno.
+- **Los issues de GitHub, sincronizados con Linear:** GitHub sigue siendo la fuente de verdad, y ronin nunca crea un issue en Linear (la sincronización lo hace). ronin solo enlaza cada pull request con su issue de Linear.
 
 ## Los issues de un equipo de Linear
 
@@ -26,6 +24,9 @@ En [Ajustes → Workspaces](/ronin/operar/ajustes/#integraciones), en la página
 - **Los issues de las exploraciones** (los de cada ficha aprobada, los que se piden aparte desde el pull request de exploración) se crean en el equipo de Linear, delegados a ronin. Si se rechaza la ficha, su issue se cierra como cancelado.
 - **Los pedidos del portal** de un repositorio del workspace se vuelven issues del equipo de Linear en vez de issues de GitHub. Un pedido aprobado queda delegado a ronin, y uno grande queda para el equipo, sin delegar. Las capturas (el prototipo, la reproducción y las de la persona) suben como archivos de Linear: solo las ve la gente de la organización. Si la persona lo cancela, o alguien del equipo lo cierra con **Cerrar pedido**, el issue se cierra como cancelado, con un comentario. Ese comentario lo escribe la key del workspace y termina con «A pedido de @persona». Para cerrarlo así no hace falta tu sesión de GitHub. Ver [Pedidos del portal](/ronin/guias/pedidos-del-portal/).
 - **Las reuniones** se leen contra los issues abiertos del equipo y sus proyectos, ciclos y gente. Al aprobarlas, los issues, los comentarios (en un issue nombrado por su clave, `ENG-12`) y los proyectos se crean en Linear, con el pie que dice quién lo aprobó. Ver [Reuniones](/ronin/guias/reuniones/).
+- **El proyecto y el ciclo** de cada issue se ven en la lista y en la ficha. Ahí, el ▾ junto a **Linear ENG-n ↗** suma su estado y a quién está asignado. A la izquierda hay un filtro **Ciclo N / Todos** y otro por proyecto, y **Nuevo issue** deja elegir los dos.
+- **Hoy** suma el ciclo actual del equipo: cuántos issues están hechos, en review, bloqueados o sin empezar, el avance día por día, el desglose por proyecto y quién tiene lo que falta. Si no alcanzan los lugares para agentes, ronin toma primero los issues del ciclo actual.
+- **El proyecto de cada exploración** es opcional: en Ajustes → Repositorios, cada aplicación elige a qué proyecto del equipo van los issues que abre su exploración.
 - **Comentar desde el tablero** en un issue de Linear todavía no se puede ([#617](https://github.com/Oskr814/ronin/issues/617)): se comenta en Linear.
 
 La key es personal: lo que ronin escribe en Linear sale a nombre de quien la creó.
@@ -36,29 +37,8 @@ El plan gratis de Linear admite 250 issues sin archivar en todo el workspace. Al
 
 Se destraba archivando los issues cerrados o cambiando de plan. Para que no vuelva a pasar, conviene que el equipo archive solo lo cerrado: en Linear, **Settings → el equipo → Issue statuses & automations → Auto-archive**. Con un mes, ronin todavía ve los issues que se cerraron en el último mes.
 
-## Los issues de GitHub, sin configurar nada
+## Los issues de GitHub sincronizados con Linear
 
-Cada pull request de una parte lleva `Part of ENG-n` (o `Fixes ENG-n` en la última), así Linear lo muestra en su issue y lo mueve de estado. La ficha del tablero muestra `ENG-n ↗`.
+Cada pull request de una parte lleva `Part of ENG-n` (o `Fixes ENG-n` en la última), así Linear lo muestra en su issue y lo mueve de estado. La ficha del tablero muestra `ENG-n ↗`. No hace falta una API key.
 
-## Los issues de GitHub, con una API key del workspace
-
-Con [la base de datos](/ronin/operar/base-de-datos/), Linear es del workspace: en [Ajustes → Workspaces](/ronin/operar/ajustes/#integraciones), la página de **Linear** de un workspace conecta la key y elige su equipo, y desde ahí todos sus repositorios la usan, sin nombrarla en cada uno. La [configuración del repositorio](/ronin/referencia/repositorio/) también puede nombrar su key:
-
-```json
-"linear": { "apiKeyEnv": "LINEAR_API_KEY_ACME" }
-```
-
-y la key en `.env` (*Linear → Settings → Security & access → Personal API keys*). Con [la base de datos](/ronin/operar/base-de-datos/), al arrancar la key pasa una vez a su conexión, cifrada con `RONIN_CONNECTIONS_KEY`, y desde ahí es la que vale. Se ve y se cambia en [Ajustes → Workspaces](/ronin/operar/ajustes/#integraciones), en la página de **Linear** de un workspace: la key nueva se prueba contra Linear antes de guardarse, y vale en menos de un minuto, sin reiniciar. Con eso:
-
-- **Cada issue** muestra su proyecto y su ciclo en la lista y en la ficha. Ahí, el ▾ junto a **Linear ENG-n ↗** suma su estado y a quién está asignado.
-- **A la izquierda**, un filtro **Ciclo N / Todos** y otro por proyecto. Con un filtro, la lista muestra todos los issues abiertos del ciclo o del proyecto, también los del equipo.
-- **Hoy** suma el ciclo actual: cuántos issues están hechos, en review, bloqueados o sin empezar, el avance día por día, el desglose por proyecto y quién tiene lo que falta.
-- **Si no alcanzan los lugares** para agentes, ronin toma primero los issues del ciclo actual.
-- **Nuevo issue** deja elegir el proyecto y el ciclo. ronin se los pone apenas la sincronización lo crea en Linear.
-- **Un spec** se implementa en el mismo issue de donde salió, así que conserva su proyecto y su ciclo. Mientras se conversa, el issue está en un estado iniciado y asignado a ronin, con un comentario que enlaza la conversación; con su pull request abierto, en el de «review», con las decisiones; detenido, al cerrar el issue desde el tablero, lo dice en un comentario.
-- **Las reuniones** pueden proponer proyectos nuevos. Ver [Planificar desde una reunión](/ronin/guias/reuniones/).
-- Opcional: los issues que abre la exploración van a un proyecto fijo por aplicación, con `"explorationProject": { "backoffice": "<proyecto>" }` dentro de `linear`.
-
-<Aside type="note">
-Sin key, nada de esto aparece y el tablero funciona igual.
-</Aside>
+Los ciclos, los proyectos y las personas de Linear no se leen en este caso: el tablero, las reuniones y el orden de los issues usan solo la integración de issues del workspace, que aquí es GitHub. Para tenerlos, el workspace elige Linear como su integración de issues.

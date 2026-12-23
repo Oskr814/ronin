@@ -42,7 +42,7 @@ import type { ActivityRead, ChangeActivity, Release } from '../contract/activity
 import type { PendingReviews, Reactions, ViewedFiles } from '../contract/code-review.js';
 import type { CiJobs, ReleasePublishing } from '../contract/code-ci.js';
 import type { GithubCodeCore } from './code/core.js';
-import { changeCommits, changeFiles, commitFiles, compareFiles, fileAt, listChanges } from './code/content.js';
+import { changeCommits, changeFiles, changeTexts, commitFiles, compareFiles, fileAt, listChanges } from './code/content.js';
 import { listBranches } from './code/branches.js';
 import {
   closeChange,
@@ -181,6 +181,8 @@ export class GithubCode implements CodeIntegration, GithubCodeCore {
   // ── What the dashboard reads and writes of a pull request (code/) ──
 
   readonly listChanges: CodeIntegration['listChanges'] = (project, filter) => listChanges(this, project, filter);
+
+  readonly changeTexts: CodeIntegration['changeTexts'] = (project, opts) => changeTexts(this, project, opts);
   readonly listBranches: NonNullable<CodeIntegration['listBranches']> = (project, filter) => listBranches(this, project, filter);
   readonly changeFiles: CodeIntegration['changeFiles'] = (ref) => changeFiles(this, ref);
   readonly changeCommits: CodeIntegration['changeCommits'] = (ref) => changeCommits(this, ref);

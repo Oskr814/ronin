@@ -2,8 +2,7 @@ import { claudeModel } from '@platform/integrations/claude/model-name.js';
 import { config } from '@platform/config/config.js';
 import { log } from '@platform/logger.js';
 import type { RepoEntry } from '@platform/agents/repo-context.js';
-import { linearKey, teamPeople, teamPeopleById } from '@platform/linear/linear-api.js';
-import { linearKeyEnv } from '@platform/linear/key-env.js';
+import { connectionRegistry } from '@platform/integrations/registry/registry.js';
 import { getDb } from '@platform/db/db.js';
 import { applySettings, EFFORTS, invalidValue, MODELS, settingDef, settingsView, type SettingValue } from '@platform/config/settings.js';
 import {
@@ -39,12 +38,11 @@ export const record = recordChange;
 const currentSettings = () => readSettings();
 
 // Who someone is in Linear, for Perfil (#713): one per workspace the
-// person sees whose Linear team is chosen, with that team's people; and,
-// for the repos of the others, one per repo that
-// has Linear, as before. Each read once every few minutes; a Linear that
+// person sees whose Linear team is chosen, with that team's people, from
+// its connection (#1294). Each read once every few minutes; a Linear that
 // doesn't answer leaves it out.
 export interface LinearTeam {
-  // What the person's choice is kept under: the workspace's slug, or the repo.
+  // What the person's choice is kept under: the workspace's slug.
   key: string;
   name: string;
   repos: string[];
@@ -71,13 +69,15 @@ async function cachedPeople(
 }
 
 // The workspaces with their Linear team chosen: their repos, and the key of their connection.
-async function workspaceTeams(): Promise<Array<{ slug: string; name: string; repos: string[]; teamId: string; key: string | null }>> {
+async function workspaceTeams(): Promise<
+  Array<{ slug: string; name: string; repos: string[]; teamId: string; team: string; connectionId: string; org: string | null }>
+> {
   const db = getDb();
   const rows = await db.selectFrom('workspaces').select(['id', 'slug', 'name', 'issues_scope']).execute();
   const projects = await db.selectFrom('projects').select(['workspace_id', 'repo']).where('archived_at', 'is', null).execute();
   const out = [];
   for (const w of rows) {
-    const linear = (w.issues_scope as { linear?: { connectionId?: string; teamId?: string } } | null)?.linear;
+    const linear = (w.issues_scope as { linear?: { connectionId?: string; teamId?: string; teamKey?: string } } | null)?.linear;
     if (!linear?.connectionId || !linear.teamId) continue;
     const connection = await db.selectFrom('connections').select(['id', 'config']).where('id', '=', linear.connectionId).executeTakeFirst();
     if (!connection) continue;
@@ -86,7 +86,9 @@ async function workspaceTeams(): Promise<Array<{ slug: string; name: string; rep
       name: w.name,
       repos: projects.filter((p) => p.workspace_id === w.id).map((p) => p.repo),
       teamId: linear.teamId,
-      key: process.env[linearKeyEnv(connection.id, connection.config)] || null,
+      team: linear.teamKey ?? '',
+      connectionId: connection.id,
+      org: typeof connection.config.org === 'string' ? connection.config.org : null,
     });
   }
   return out;
@@ -95,25 +97,21 @@ async function workspaceTeams(): Promise<Array<{ slug: string; name: string; rep
 export async function linearTeams(entries: RepoEntry[], now = Date.now()): Promise<LinearTeam[]> {
   const seen = new Set(entries.map((e) => e.productRepo));
   const workspaces = (await workspaceTeams()).filter((w) => w.repos.some((r) => seen.has(r)));
-  const covered = new Set(workspaces.flatMap((w) => w.repos));
-  const byWorkspace = await Promise.all(
-    workspaces.map(async (w) => {
-      if (!w.key) return null;
-      const value = await cachedPeople(`workspace:${w.slug}:${w.teamId}`, () => teamPeopleById(w.key!, w.teamId), w.name, now);
+  const teams = await Promise.all(
+    workspaces.map(async (w): Promise<LinearTeam | null> => {
+      const read = async () => {
+        const issues = await connectionRegistry().resolve(w.connectionId, 'issues');
+        const people = (await issues.planning?.())?.people ?? [];
+
+        return { team: w.team, ...(w.org ? { workspace: w.org } : {}), people: [...people].sort((a, b) => a.name.localeCompare(b.name, 'es')) };
+      };
+      const value = await cachedPeople(`workspace:${w.slug}:${w.teamId}`, read, w.name, now);
+
       return value ? { key: w.slug, name: w.name, repos: w.repos, ...value } : null;
     }),
   );
-  const byRepo = await Promise.all(
-    entries
-      .filter((entry) => !covered.has(entry.productRepo))
-      .map(async (entry) => {
-        const key = linearKey(entry);
-        if (!key) return null;
-        const value = await cachedPeople(`repo:${entry.productRepo}`, () => teamPeople(entry, key), entry.productRepo, now);
-        return value ? { key: entry.productRepo, name: entry.productRepo, repos: [entry.productRepo], ...value } : null;
-      }),
-  );
-  return [...byWorkspace, ...byRepo].filter((t) => t !== null);
+
+  return teams.filter((t) => t !== null);
 }
 
 export async function settingsPageView(login: string, admin: boolean, entries: RepoEntry[]): Promise<unknown> {

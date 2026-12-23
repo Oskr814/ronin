@@ -17,6 +17,8 @@ export interface NumberedIssues {
   project: ProjectRef;
   // The ref of the issue with that number.
   ref(number: number): ExternalRef;
+  // They're the code's GitHub issues, not the workspace's tracker's (issueByNumber).
+  outsideTracker?: true;
 }
 
 export async function numberedIssues(repo: string): Promise<NumberedIssues> {
@@ -39,7 +41,7 @@ export async function issueByNumber(repo: string): Promise<NumberedIssues> {
   const issues = code.integration === 'github' ? await connectionRegistry().resolve(code.connectionId, 'issues') : null;
   if (!issues?.workRef) throw new IntegrationError('not_found', `${repo} no tiene issues en GitHub`);
 
-  return numbered(issues, code.project);
+  return { ...numbered(issues, code.project), outsideTracker: true };
 }
 
 // The same, for what the dashboard lists and searches: null where the tracker

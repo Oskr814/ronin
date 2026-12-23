@@ -14,7 +14,7 @@ import type {
   Review,
   ReviewDecision,
 } from '../contract/code.js';
-import type { ChangeCommit, ChangedFile, ChangeFiles, ChangeFilter, ListedChange } from '../contract/code-content.js';
+import type { ChangeCommit, ChangedFile, ChangeFiles } from '../contract/code-content.js';
 import type { ChangeDiscussion, DiffSpot, DiffThread, PendingReviews, Reactions, ReviewInput, ViewedFiles } from '../contract/code-review.js';
 import type { CiJobs, ReleasePublishing } from '../contract/code-ci.js';
 import type { ReleasesRead } from '../contract/activity.js';
@@ -22,7 +22,7 @@ import { IntegrationError } from '../contract/errors.js';
 import { ChangeLog, Failures, FakeClock, fakeActor, notFound, type Clock, type FakeOptions } from './common.js';
 import type { FakeCi, StoredChange, StoredComment, StoredCommit } from './code/types.js';
 import { FakeCodeWorld } from './code/world.js';
-import { changeCommits, changeFiles, commitFiles, compareFiles, fileAt, listChanges, latestReviews } from './code/content.js';
+import { changeCommits, changeFiles, changeTexts, commitFiles, compareFiles, fileAt, listChanges, latestReviews } from './code/content.js';
 import { closeChange, commentAs, commentNumber, commentRef, discussion, reply, resolveThread, review, threadOf } from './code/review.js';
 import { FakePendingReviews, FakeReactions, FakeViewedFiles } from './code/person.js';
 import { FakeCiJobs, FakeReleases } from './code/ci.js';
@@ -246,11 +246,9 @@ export class FakeCode implements CodeIntegration {
 
   // ── What a change carries (code/content.ts) ──
 
-  async listChanges(project: ProjectRef, filter?: ChangeFilter): Promise<ListedChange[]> {
-    this.failures.check('listChanges');
+  readonly listChanges: CodeIntegration['listChanges'] = async (project, filter) => listChanges(this, project, filter);
 
-    return listChanges(this, project, filter);
-  }
+  readonly changeTexts: CodeIntegration['changeTexts'] = async (project, opts) => changeTexts(this, project, opts);
 
   async changeFiles(ref: ExternalRef): Promise<ChangeFiles> {
     this.failures.check('changeFiles');

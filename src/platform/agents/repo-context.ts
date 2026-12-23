@@ -38,11 +38,12 @@ export interface RepoEntry {
   // The models its tasks run with (#1137): its workspace's levels and
   // exceptions, with its agent's models. See config.ts's agentModelFor.
   agent?: AgentDefaults;
-  // Linear (#101): the env var holding the workspace's API key, for projects
-  // and cycles (platform/linear/linear-api.ts). Absent: nothing is read from Linear.
-  // `explorationProject`: app → the Linear project (name or id) the issues
-  // its exploration opens go to (platform/linear/linear-assign.ts).
-  linear?: { apiKeyEnv: string; explorationProject?: Record<string, string> };
+  // Linear (#101). `explorationProject`: app → the tracker's project (name
+  // or id) the issues its exploration opens go to
+  // (domains/explorations/tracker.ts). `apiKeyEnv`: from repos.json, the env
+  // var whose key became a connection (registry/credentials.ts); nothing
+  // else reads it (#1294).
+  linear?: { apiKeyEnv?: string; explorationProject?: Record<string, string> };
   // The request portal (#114): the apps of ronin.app.json people can ask
   // small changes in, with the name and description they see there, and the
   // name of the repo's owner as the portal shows it ("Northwind"). Absent:

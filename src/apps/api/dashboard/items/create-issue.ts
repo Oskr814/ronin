@@ -7,8 +7,7 @@ import { repoApps } from '@domains/runtime/manifest.js';
 import { otherTracker } from '@domains/model/tracker-work.js';
 import { branchIdOf } from '@domains/model/stack.js';
 import { delegateIssue } from './actions.js';
-import { expireGithub, repoGithub, updateGithub } from './github.js';
-import { repoLinear } from './linear.js';
+import { expireGithub, updateGithub } from './github.js';
 import { createFromDashboard, createInTracker, creationKey, NewIssueError, parseNewIssue, type AfterCreate } from './new-issue.js';
 import { checkRunChoice } from '@domains/workspaces/run-choices.js';
 import type { RunChoice } from '@domains/model/work-run.js';
@@ -60,8 +59,7 @@ export async function createIssueFor(
     return { ...created, after: issue.after, ...(issue.app ? { app: issue.app } : {}) };
   }
 
-  const linear = await repoLinear(entry, await repoGithub(entry));
-  const issue = parseNewIssue(raw, apps, { planning: linear?.planning, personal });
+  const issue = parseNewIssue(raw, apps, { personal });
   // Delegated as from the issue's Acciones (B5c), and started now.
   const delegate = async (number: number) => {
     await delegateIssue(entry, number, session.login, undefined, run);

@@ -51,6 +51,7 @@ describe('readIssueDoc', () => {
       stateReason: 'NOT_PLANNED',
       comments: [{ author: 'beto', body: 'Va con IVA' }],
     });
+    expect(doc).not.toHaveProperty('readOnly');
   });
 
   it("reads the GitHub issue of the code in a workspace on Linear, and says nothing where there's none", async () => {
@@ -66,7 +67,7 @@ describe('readIssueDoc', () => {
     const none = await readIssueDoc(REPO, 26);
 
     // Assert
-    expect(doc).toMatchObject({ number: 26, title: 'Del portal', author: 'ana', state: 'OPEN' });
+    expect(doc).toMatchObject({ number: 26, title: 'Del portal', author: 'ana', state: 'OPEN', readOnly: true });
     expect(none).toBeNull();
   });
 });

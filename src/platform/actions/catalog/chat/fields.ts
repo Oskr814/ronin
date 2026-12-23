@@ -23,3 +23,11 @@ export const repoName = z
   .string()
   .regex(/^[\w.-]+\/[\w.-]+$/)
   .describe('El repositorio, como dueño/nombre');
+
+// One line of a gap, whatever breaks it came with.
+export const gapLine = z
+  .string()
+  .trim()
+  .min(1)
+  .max(500)
+  .transform((s) => s.replace(/\s+/g, ' '));

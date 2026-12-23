@@ -8,6 +8,7 @@ import { checkChatAction } from './check.js';
 import { runChatAction } from './execute.js';
 import { takeChatAction } from './take.js';
 import { isPartChange, runPartChange } from './part-change.js';
+import { isPlanChange, PLAN_MOVED, planMoved, runPlanChange } from './plan-change.js';
 import { isVars, varsGiven } from './vars.js';
 import { checkIssuesAction, failedWith, isIssuesAction, retriedIssuesInput, runWorkspaceAction } from './workspace.js';
 import { chatActionView, type ChatActionView } from './view.js';
@@ -69,7 +70,9 @@ export async function confirmChatAction(person: Person, id: string, wake?: Wake)
   }
 
   // The person's message in the part in progress (#1209).
-  if (isPartChange(row)) return confirmPartChange(person, row);
+  if (isPartChange(row)) return confirmOwn(person, row, runPartChange);
+  // A part of the plan (#1241).
+  if (isPlanChange(row)) return confirmOwn(person, row, runPlanChange);
 
   // Again, as for the page's buttons: the permission, the list, and the commit it was asked on.
   const checked = isIssuesAction(row) ? await checkIssuesAction(row, person, db) : await checkChatAction(row, person);
@@ -99,14 +102,15 @@ export async function confirmChatAction(person: Person, id: string, wake?: Wake)
   }
 }
 
-async function confirmPartChange(person: Person, row: ChatAction): Promise<Answered> {
+// One that isn't in the page's list: what it checks, it checks as it runs.
+async function confirmOwn(person: Person, row: ChatAction, run: typeof runPartChange): Promise<Answered> {
   const db = getDb();
   const login = person.session.login;
   const running = await moveChatAction(db, row.id, ['pending'], 'running', { decidedBy: login });
   if (!running) return asItIs(row.id, login, NOT_PENDING);
 
   try {
-    const done = await runPartChange(running, person);
+    const done = await run(running, person);
     const ended =
       'why' in done
         ? await moveChatAction(db, row.id, ['running'], 'stale', { error: done.why })
@@ -136,6 +140,8 @@ export async function retryChatAction(person: Person, id: string, wake?: Wake): 
   const login = person.session.login;
   const row = await cardFor(person, id);
   if (row.status !== 'failed' && row.status !== 'stale') return answered(row, login, 'Solo se vuelve a intentar lo que falló o quedó sin efecto.');
+  // Done at once, its number could be another part by now (#1241).
+  if (isPlanChange(row) && (await planMoved(row))) return answered(row, login, PLAN_MOVED);
 
   const again = await askChatAction(db, {
     conversationId: row.conversationId,

@@ -1,11 +1,19 @@
 import type { ExternalRef } from '@platform/integrations/contract/common.js';
 import type { ProjectRef } from '@platform/integrations/contract/code.js';
-import type { ChangeCommit, ChangedFile, ChangedFileStatus, ChangeFiles, ChangeFilter, ListedChange } from '@platform/integrations/contract/code-content.js';
+import type {
+  ChangeCommit,
+  ChangedFile,
+  ChangedFileStatus,
+  ChangeFiles,
+  ChangeFilter,
+  ChangeTexts,
+  ListedChange,
+} from '@platform/integrations/contract/code-content.js';
 import { IntegrationError } from '@platform/integrations/contract/errors.js';
 import { identityOf } from '../code-nodes.js';
 import { repoOf } from '../shared.js';
 import type { GithubCodeCore } from './core.js';
-import { CHANGES_LIST, CHANGES_PER_PAGE, type Connection, type ListedNode } from './queries.js';
+import { CHANGE_TEXTS, CHANGES_LIST, CHANGES_PER_PAGE, type Connection, type ListedNode, type TextNode } from './queries.js';
 
 // What a pull request carries, and the lists of them (#970,
 // contract/code-content.ts), with the connection's own credential.
@@ -74,6 +82,48 @@ export async function listChanges(core: GithubCodeCore, project: ProjectRef, fil
 
   return listed.slice(0, first);
 }
+
+// GitHub's most per page: these nodes are light.
+const TEXTS_PER_PAGE = 100;
+
+// The last changed first, until one older than `since`.
+export async function changeTexts(core: GithubCodeCore, project: ProjectRef, opts: { first: number; since?: Date }): Promise<ChangeTexts> {
+  const repo = repoOf(project.repo);
+  const changes: ChangeTexts['changes'] = [];
+  let after: string | null = null;
+
+  do {
+    const data: { repository: { pullRequests: Connection<TextNode> } | null } = await core.client.graphql(CHANGE_TEXTS, {
+      owner: repo.owner,
+      name: repo.name,
+      first: TEXTS_PER_PAGE,
+      after,
+    });
+    if (!data?.repository) throw new IntegrationError('not_found', `GitHub: no hay un repositorio ${repo.fullName}`);
+
+    const page = data.repository.pullRequests;
+    const fresh = page.nodes.filter((n) => !opts.since || Date.parse(n.updatedAt) >= opts.since.getTime());
+    changes.push(...fresh.map((n) => textOf(n)));
+    after = page.pageInfo.hasNextPage && fresh.length === page.nodes.length ? page.pageInfo.endCursor : null;
+  } while (after && changes.length < opts.first);
+
+  return { changes: changes.slice(0, opts.first), more: after !== null || changes.length > opts.first };
+}
+
+const textOf = (n: TextNode): ChangeTexts['changes'][number] => ({
+  number: n.number,
+  title: n.title,
+  body: n.body ?? '',
+  branch: n.headRefName,
+  url: n.url,
+  state: n.state === 'MERGED' ? 'merged' : n.state === 'CLOSED' ? 'closed' : 'open',
+  draft: n.isDraft,
+  headSha: n.headRefOid,
+  author: identityOf(n.author),
+  createdAt: new Date(n.createdAt),
+  updatedAt: new Date(n.updatedAt),
+  closes: n.closingIssuesReferences.nodes.map((i) => `${i.repository.nameWithOwner}#${i.number}`),
+});
 
 export async function changeFiles(core: GithubCodeCore, ref: ExternalRef): Promise<ChangeFiles> {
   const { repo, number } = core.parseRef(ref);

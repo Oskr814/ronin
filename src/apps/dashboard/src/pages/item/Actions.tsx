@@ -378,7 +378,7 @@ export function ActionDialog({
               <kbd>Ctrl</kbd> <kbd>Enter</kbd> para {hintVerb(action)}
             </span>
             <button className="btn-s" id="dlg-no" onClick={cancel}>
-              Cancelar
+              {action.id === 'cancel-run' ? 'Volver' : 'Cancelar'}
             </button>
             <button
               className={`btn-s ${action.id === 'close-issue' || action.id === 'discard-work' ? 'danger-solid' : 'primary'}`}

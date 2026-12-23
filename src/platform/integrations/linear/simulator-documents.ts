@@ -35,3 +35,23 @@ export function documentOp(sim: WithDocuments, operation: string, vars: Record<s
       return null;
   }
 }
+
+interface WithProjects<P> {
+  readonly projects: Map<string, P>;
+  projectNode(project: P): { issues: { nodes: unknown[] } };
+}
+
+const WORKS_PAGE = 100;
+
+// A page of a project's issues, as an import reads them (#1292).
+export function projectWorks<P>(sim: WithProjects<P>, id: string, after: unknown): { data: unknown } {
+  const project = sim.projects.get(id);
+  if (!project) return { data: { project: null } };
+
+  const all = sim.projectNode(project).issues.nodes;
+  const from = Number(after ?? 0);
+  const nodes = all.slice(from, from + WORKS_PAGE);
+  const hasNextPage = from + nodes.length < all.length;
+
+  return { data: { project: { issues: { nodes, pageInfo: { hasNextPage, endCursor: hasNextPage ? String(from + nodes.length) : null } } } } };
+}

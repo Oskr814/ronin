@@ -255,6 +255,7 @@ export class ClaudeAgent implements AgentIntegration {
             timeoutMs: task.maxDurationMs ?? this.timeoutMs,
             ...(workspace.runAs ? { runAs: workspace.runAs } : {}),
             ...(workspace.onSpawn ? { onSpawn: workspace.onSpawn } : {}),
+            ...(workspace.signal ? { signal: workspace.signal } : {}),
             sink,
           }),
         keep,

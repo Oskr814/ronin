@@ -438,7 +438,7 @@ describe('simulador de GitHub: lo demás que lee el tablero', () => {
 
   it('sin sub-issues ni milestones, un issue no agrupa nada', async () => {
     const issue = gh.sim.createIssue(REPO, { title: 'Una issue', by: 'ana' });
-    const projects = new GithubProjects({ connectionId: 'conn', client: ana, repos: [repoOf(REPO)] });
+    const projects = new GithubProjects({ connectionId: 'conn', client: ana, repos: [repoOf(REPO)], toWork: () => ({}) as never });
     const ref = { connectionId: 'conn', kind: 'work', id: `${REPO}#${issue.number}` };
 
     const of = await projects.of(ref);

@@ -674,6 +674,20 @@ describe('an item’s page', () => {
     expect(posted[1]).toEqual(['/api/items/acme%2Ftienda%2341/comment', { on: 'pr', text: 'Se ve bien' }]);
   });
 
+  it("shows a GitHub issue outside the workspace's tracker without a box to comment from, nor closing it with its PR (#1294)", () => {
+    const old = { ...person, pr: { ...person.pr!, isDraft: false }, issue: { ...person.issue!, readOnly: true as const }, actions: [headAction('close-pr')] };
+
+    show({ detail: old, doc: 'issue' });
+    const note = screen.getByText(/aquí solo se puede leer/);
+    const box = document.getElementById('dcomment');
+    fireEvent.click(screen.getByRole('button', { name: /^Cerrar/ }));
+
+    expect(note).toBeTruthy();
+    expect(box).toBeNull();
+    expect(document.getElementById('dtext')).toBeTruthy();
+    expect(document.getElementById('dissue')).toBeNull();
+  });
+
   it('shows a work of another tracker by its key, with its comments there and no box to comment from here (#501, B5b)', () => {
     const work = detail({
       ref: { kind: 'work', id: 'tienda/ENG-12', key: 'ENG-12', tracker: { connectionId: 'c', kind: 'work', id: 'x' }, pr: 42 },

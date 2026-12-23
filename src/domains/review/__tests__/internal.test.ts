@@ -305,6 +305,22 @@ describe('runInternalReview without Claude quota', () => {
   });
 });
 
+describe('an internal review a person cancelled (#1192)', () => {
+  it("isn't one that failed: nothing is marked, and it goes on to who asked", async () => {
+    // Arrange
+    const { AgentCancelledError } = await import('@platform/agents/errors.js');
+    reviewPr.mockRejectedValue(new AgentCancelledError('La canceló ana-dev.'));
+    const staged = { taskId: '41', position: 1, branch: 'ronin/7/slice-1', sha: 'b2' };
+
+    // Act
+    const run = reviewStaged({ number: 7, key: 'northwind/shoppingcart#7', workId: '3' }, staged as never);
+
+    // Assert
+    await expect(run).rejects.toBeInstanceOf(AgentCancelledError);
+    expect(setInternalReview).not.toHaveBeenCalled();
+  });
+});
+
 describe('the internal review of a staged change (#1220)', () => {
   const ISSUE = { number: 7, key: 'northwind/shoppingcart#7', workId: '3' };
   const STAGED = {

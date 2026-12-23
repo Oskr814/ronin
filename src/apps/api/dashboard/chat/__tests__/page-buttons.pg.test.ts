@@ -57,6 +57,7 @@ const LABELS: Record<string, string> = {
   'auto-merge-off': 'Desactivar el auto-merge en #27',
   'internal-review': 'Pedir la review interna en #27',
   'pause-work': 'Pausar',
+  'cancel-run': 'Cancelar la corrida',
   'resume-work': 'Reanudar',
   'finish-work': 'Marcar como hecho',
   'discard-work': 'Descartar',
@@ -99,6 +100,7 @@ describe.skipIf(!TEST_DATABASE_URL)("the page's buttons, asked from the chat", (
     page.actions = [
       ...['resolve-conflicts', 'auto-merge-on', 'auto-merge-off', 'internal-review', 'resume-work'].map((id) => listed(id)),
       listed('pause-work', { text: WHY }),
+      listed('cancel-run', { text: WHY }),
       listed('finish-work', { text: WHY }),
       listed('discard-work'),
       listed('close-issue', { text: WHY }),
@@ -172,15 +174,18 @@ describe.skipIf(!TEST_DATABASE_URL)("the page's buttons, asked from the chat", (
     const cards = [
       await asked('pr.resolve-conflicts'),
       await asked('work.pause', { reason: 'Espera un cambio a mano' }),
+      await asked('run.cancel', { reason: 'Va por otro camino' }),
       await asked('issue.prototype', { text: 'En el teléfono' }),
       await asked('issue.explore', { app: 'backoffice' }),
     ];
 
     // Assert
-    expect(cards.map((c) => c.status)).toEqual(['done', 'done', 'done', 'done']);
+    expect(cards.map((c) => c.status)).toEqual(cards.map(() => 'done'));
+    expect(cards).toHaveLength(5);
     expect(acts.itemActionFor.mock.calls.map((call) => (call as unknown[])[2])).toEqual([
       { action: 'resolve-conflicts' },
       { action: 'pause-work', text: 'Espera un cambio a mano' },
+      { action: 'cancel-run', text: 'Va por otro camino' },
       { action: 'prototype', app: 'web', text: 'En el teléfono' },
       { action: 'explore', app: 'backoffice' },
     ]);

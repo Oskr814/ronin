@@ -102,14 +102,14 @@ describe.skipIf(!TEST_DATABASE_URL)("a Linear team's issues in the dashboard", (
     const delegated = await runPendingAction(entry, ref, 'ana', { id: 'assign' }, {});
     const after = await pendingTrackerIssue([entry], 'default', 'ENG-1');
 
-    expect(found).toEqual({ tracker: { connectionId: conn, kind: 'work', id: total.id }, key: 'ENG-1', repos: [REPO] });
+    expect(found).toEqual({ tracker: { connectionId: conn, kind: 'work', id: total.id }, key: 'ENG-1', repos: [REPO], closed: false });
     expect(elsewhere).toBeNull();
     expect(delegated.key).toBe('ENG-1');
     expect(await db.selectFrom('works').select(['key', 'state']).executeTakeFirstOrThrow()).toEqual({ key: 'ENG-1', state: 'ready' });
     expect(after).toBeNull();
   });
 
-  it('finds by its key neither a closed issue nor one of another team', async () => {
+  it("finds by its key a closed issue, which can only be imported (#1292), and none of another team's", async () => {
     // Arrange
     const done = sim.createIssue(team, { title: 'El correo' });
     sim.editIssue(done.id, { stateId: sim.teams.get(team)!.states.find((s) => s.type === 'canceled')!.id });
@@ -121,7 +121,8 @@ describe.skipIf(!TEST_DATABASE_URL)("a Linear team's issues in the dashboard", (
     const elsewhere = await pendingTrackerIssue([entry], 'default', 'OPS-1');
 
     // Assert
-    expect([closed, elsewhere]).toEqual([null, null]);
+    expect(closed).toMatchObject({ key: 'ENG-1', closed: true });
+    expect(elsewhere).toBeNull();
   });
 
   // One the model has that nobody delegated (a portal request's big one) is delegated from its page the same way.

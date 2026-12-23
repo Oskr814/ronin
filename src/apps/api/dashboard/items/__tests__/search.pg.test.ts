@@ -124,6 +124,7 @@ describe.skipIf(!TEST_DATABASE_URL)("the sidebar's search in the tracker", () =>
         open: true,
         total: 2,
         done: 1,
+        missing: 2,
       },
     ]);
     const kept = await db.selectFrom('tracker_projects').select(['external_id', 'repo']).execute();

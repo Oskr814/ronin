@@ -8,6 +8,7 @@ import { getDb } from '@platform/db/db.js';
 import { fenceBlock } from '@platform/agents/prompts.js';
 import { log } from '@platform/logger.js';
 import { askedOfPart } from '@domains/chat/parts-talk.js';
+import { partStopped, startPart } from '@domains/model/plan-parts.js';
 import { modelWrites } from '@domains/model/writes.js';
 import { delegatedIssues } from '@domains/model/ingest.js';
 import type { TickWork, TrackingIssue } from '@domains/model/types.js';
@@ -125,7 +126,13 @@ export async function startSlice(issue: TrackingIssue, index: number, title: str
       report = r;
     },
   };
-  const result = await runAgentTask(task);
+  const { productRepo } = activeRepo();
+  // Its number and its detail stay as they are from here (#1241): its branch goes by them.
+  if (!issue.direct && !(await startPart(getDb(), productRepo, targetOf(issue), index, title))) {
+    log.info(`${title}: el plan cambió y ya no es la parte ${index + 1}; el próximo tick lo lee de nuevo`);
+    return;
+  }
+  const result = await runAgentTask(task).finally(() => (issue.direct ? undefined : stopped(productRepo, issue)));
   // What it left, ronin publishes (#1220); refused, the work is blocked with why.
   if (!(await publishWork(issue))) return;
   if (!needsMoreInfo(result)) return;
@@ -135,6 +142,10 @@ export async function startSlice(issue: TrackingIssue, index: number, title: str
   await notifyBlocker({ issueUrl: issue.url, ...stopOf(report, issue, slices.length > 1 ? { index, title } : null, pr) });
   await setState(targetOf(issue), 'blocked');
 }
+
+// Without it the part counts as started a while longer, and nothing else.
+const stopped = (repo: string, issue: TrackingIssue) =>
+  partStopped(getDb(), repo, targetOf(issue)).catch((error: unknown) => log.error(`${issue.title}: no se pudo anotar que su corrida terminó`, error));
 
 // The block of a slice that stopped, from what it reported. The notice
 // first, as every block: its record is the block's reason in the model

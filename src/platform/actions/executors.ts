@@ -10,8 +10,6 @@ import { asAgent, type AgentUser } from '../agents/agent-user.js';
 import { findIssues } from '@platform/integrations/registry/find-issues.js';
 import { activeRepo } from '../agents/repo-context.js';
 import type { TechnicalProposal } from '../agents/scope.js';
-import { queueLinearAssignment } from '../linear/linear-assign.js';
-import { log } from '../logger.js';
 import { ActionRefused, prNumberOf, type CheckoutState, type RunScope, type ValidAction } from './catalog.js';
 import type { RunStage } from './stage.js';
 import { remoteBranchOf } from '../git/ronin-branch.js';
@@ -269,9 +267,8 @@ export interface OpenedIssue {
   number?: number;
 }
 
-// An issue of the repo, as ronin, with its number: what the model and
-// Linear's sync take (delegateRepoIssue, queueLinearAssignment). Only where
-// the tracker numbers its issues by repo (numbered-issues.ts).
+// An issue of the repo, as ronin, with its number: what the model takes
+// (delegateRepoIssue). Only where the tracker numbers its issues by repo (numbered-issues.ts).
 export async function createIssue(body: string, title: string): Promise<{ number: number; url: string }> {
   const repo = await activeIssues();
   const work = await repo.issues.createAs({ title, body: signedAs(repo.issues.actor, body), project: repo.project }, null);
@@ -415,11 +412,6 @@ export async function executeAction(
       // In the workspace's tracker, and handed to ronin there (domains/model/run-issue.ts).
       const issue = await openIssue({ title: action.input.title, body: `${action.input.body}\n\n${footer}`, assignRonin: action.input.assignRonin });
       opened.set(scope, count + 1);
-      if (issue.number !== undefined && limit.fromIssue !== undefined) {
-        await queueLinearAssignment({ number: issue.number, fromIssue: limit.fromIssue }).catch((error) =>
-          log.error(`Linear: no se pudo encolar el proyecto de ${issue.key}`, error),
-        );
-      }
 
       return { issue: issue.key, url: issue.url };
     }

@@ -61,7 +61,7 @@ async function counted(effects: Effects, change: string, signature: string | nul
   try {
     await run();
   } catch (error) {
-    if (effects.isQuotaCut(error)) {
+    if (effects.isCut(error)) {
       await effects.uncount(change);
       if (signature) await effects.forgetFailure(change, signature);
     }

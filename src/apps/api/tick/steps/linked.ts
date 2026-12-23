@@ -3,9 +3,27 @@ import { readPrStatus } from '@domains/model/repo-code.js';
 import { connectionRegistry } from '@platform/integrations/registry/registry.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
 import { log } from '@platform/logger.js';
+import { followImported } from '@domains/model/imports/follow.js';
+import { codeOf } from '@platform/integrations/registry/code-of.js';
 import { linkedPrEnded, linkedPrMoved, linkedPrShown, openLinkedPrs } from '@domains/model/linked-changes.js';
 import { publishQuietly } from '@platform/events/bus.js';
 import { dispatchOutbox } from '@domains/model/outbox/outbox.js';
+
+// How many changed pull requests a pass reads at most.
+const NEW_PRS = 500;
+
+// The new pull requests of the issues imported with theirs (#1292), linked
+// before the linked ones are followed. A failure waits for the next tick.
+export async function linkImportedPrs(): Promise<void> {
+  const repo = activeRepo().productRepo;
+
+  try {
+    const { code, project, connectionId } = await codeOf(repo);
+    await followImported(getDb(), { repo, codeConnectionId: connectionId, read: (since) => code.changeTexts(project, { first: NEW_PRS, since }) });
+  } catch (error) {
+    log.error(`importación: no se pudo ver si hay pull requests nuevos de los issues importados en ${repo}`, error);
+  }
+}
 
 // The pull requests linked by hand to an issue (#945): ronin didn't open
 // them, so nothing else follows them. Merged as the last one open of its

@@ -237,12 +237,15 @@ function validateLinear(linear: unknown, where: string): NonNullable<RepoEntry['
   const { apiKeyEnv, explorationProject, ...rest } = linear as Record<string, unknown>;
   const unknownKeys = Object.keys(rest);
   if (unknownKeys.length > 0) throw new Error(`${where} tiene campos desconocidos: ${unknownKeys.join(', ')} (válidos: apiKeyEnv, explorationProject)`);
-  if (typeof apiKeyEnv !== 'string' || !/^[A-Z_][A-Z0-9_]*$/.test(apiKeyEnv))
+  if (apiKeyEnv !== undefined && (typeof apiKeyEnv !== 'string' || !/^[A-Z_][A-Z0-9_]*$/.test(apiKeyEnv)))
     throw new Error(`${where}.apiKeyEnv debe ser el nombre de una variable de .env (p. ej. LINEAR_API_KEY_NORTHWIND)`);
   if (explorationProject !== undefined && (!isStringMap(explorationProject) || Object.values(explorationProject).some((v) => !v.trim()))) {
     throw new Error(`${where}.explorationProject debe ser un objeto aplicación → proyecto de Linear (nombre o id)`);
   }
-  return { apiKeyEnv, ...(explorationProject !== undefined ? { explorationProject: explorationProject as Record<string, string> } : {}) };
+  return {
+    ...(apiKeyEnv !== undefined ? { apiKeyEnv } : {}),
+    ...(explorationProject !== undefined ? { explorationProject: explorationProject as Record<string, string> } : {}),
+  };
 }
 
 // The API fallback (#421) is gone (#508): a repo's configuration that still has it

@@ -25,7 +25,6 @@ const RECORDS = {
   ownApprovals: 'own-approval',
 } as const;
 const CLAIMED = 'claimed-issue';
-const LINEAR = 'linear-pending';
 const AUTO_MERGE = 'auto-merge-defaulted';
 const INTERNAL_REVIEW_SEEDED = 'internal-review-seeded';
 const AUTO_DEPLOY = 'auto-deploy';
@@ -38,7 +37,6 @@ export function toEntries(state: LocalState): Entry[] {
     for (const [key, value] of Object.entries(state[field as keyof typeof RECORDS])) entries.push({ kind, key, value });
   }
   for (const n of new Set(state.claimedIssues)) entries.push({ kind: CLAIMED, key: String(n), value: true });
-  for (const p of state.linearPending) entries.push({ kind: LINEAR, key: String(p.number), value: p });
   if (state.autoMergeDefaulted) entries.push({ kind: AUTO_MERGE, key: '', value: state.autoMergeDefaulted });
   if (state.internalReviewSeeded) entries.push({ kind: INTERNAL_REVIEW_SEEDED, key: '', value: true });
   if (state.autoDeploy) entries.push({ kind: AUTO_DEPLOY, key: '', value: state.autoDeploy });
@@ -58,7 +56,6 @@ export function fromEntries(entries: Entry[]): LocalState {
     nightlyExploration: {},
     processedComments: {},
     blocks: {},
-    linearPending: [],
     ownApprovals: {},
   };
   const fieldOf = new Map(Object.entries(RECORDS).map(([field, kind]) => [kind as string, field as keyof typeof RECORDS]));
@@ -66,7 +63,6 @@ export function fromEntries(entries: Entry[]): LocalState {
     const field = fieldOf.get(kind);
     if (field) (state[field] as Record<string, unknown>)[key] = value;
     else if (kind === CLAIMED) state.claimedIssues.push(Number(key));
-    else if (kind === LINEAR) state.linearPending.push(value as LocalState['linearPending'][number]);
     else if (kind === AUTO_MERGE) state.autoMergeDefaulted = value as number[];
     else if (kind === INTERNAL_REVIEW_SEEDED) state.internalReviewSeeded = true;
     else if (kind === AUTO_DEPLOY) state.autoDeploy = value as LocalState['autoDeploy'];
@@ -74,7 +70,6 @@ export function fromEntries(entries: Entry[]): LocalState {
     else if (kind === LABELS_IMPORTED) state.labelsImported = [...(state.labelsImported ?? []), key as LabelsImported];
   }
   state.claimedIssues.sort((a, b) => a - b);
-  state.linearPending.sort((a, b) => a.since.localeCompare(b.since));
   return state;
 }
 

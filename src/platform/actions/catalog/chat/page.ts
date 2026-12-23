@@ -34,6 +34,11 @@ export const PAGE_CHAT_ACTIONS = {
       'Pide pausar el trabajo, como Pausar: ronin no lanza nada más de él hasta Reanudar. Lo que ya corre termina. Con el motivo, si la persona lo dijo. Se hace en el momento y queda una tarjeta con lo que se hizo.',
     input: z.object({ reason: text.optional().describe('Por qué se pausa: lo ve quien abra el trabajo') }).strict(),
   },
+  'run.cancel': {
+    summary:
+      'Pide cancelar la corrida en curso del trabajo: corta al agente ahora y deja el trabajo pausado hasta reanudarlo. Lo que ya subió queda en su rama; lo demás se pierde. Para que no empiece nada más sin cortar lo que corre, work.pause. Se hace en el momento y queda una tarjeta con lo que se hizo.',
+    input: z.object({ reason }).strict(),
+  },
   'work.resume': {
     summary: 'Pide reanudar el trabajo pausado, como Reanudar. Se hace en el momento y queda una tarjeta con lo que se hizo.',
     input: z.object({}).strict(),
@@ -82,6 +87,7 @@ export const PAGE_CHAT_ACTION_OF = {
   'pr.auto-merge-off': { action: 'auto-merge-off', card: true },
   'pr.internal-review': { action: 'internal-review', card: true },
   'work.pause': { action: 'pause-work', card: true },
+  'run.cancel': { action: 'cancel-run', card: true },
   'work.resume': { action: 'resume-work', card: true },
   'work.finish': { action: 'finish-work', card: true },
   'work.discard': { action: 'discard-work', card: true },

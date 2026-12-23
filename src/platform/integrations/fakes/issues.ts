@@ -1,3 +1,4 @@
+import { currentCycleOf, plannedOf } from './issues/planned.js';
 import type { WorkState } from '@platform/db/schema.js';
 import type { Actor, Cursor, ExternalRef, IdempotencyKey, IdentityRef, Page, WriteAttempt } from '../contract/common.js';
 import { IntegrationError } from '../contract/errors.js';
@@ -93,6 +94,8 @@ export class FakeIssues implements IssuesIntegration {
   readonly planning?: IssuesIntegration['planning'];
   readonly createProject?: IssuesIntegration['createProject'];
   readonly setCycle?: IssuesIntegration['setCycle'];
+  readonly currentCycle?: IssuesIntegration['currentCycle'];
+  readonly plannedWorks?: IssuesIntegration['plannedWorks'];
   // With planning: its projects, the ones ronin made with the key it made them with.
   readonly plan: Planning & { made: Map<IdempotencyKey, Planning['projects'][number] & { content: string; url: string }> } = {
     projects: [],
@@ -134,6 +137,14 @@ export class FakeIssues implements IssuesIntegration {
       this.planning = async () => {
         this.failures.check('planning');
         return structuredClone({ projects: this.plan.projects, cycles: this.plan.cycles, people: this.plan.people });
+      };
+      this.currentCycle = async () => {
+        this.failures.check('currentCycle');
+        return currentCycleOf(this.plan, [...this.works.values()], this.keyPrefix);
+      };
+      this.plannedWorks = async (keys) => {
+        this.failures.check('plannedWorks');
+        return [...this.works.values()].filter((w) => keys.includes(w.key)).map((w) => plannedOf(this.plan, w));
       };
       this.createProject = async (project, key) => {
         this.failures.check('createProject');

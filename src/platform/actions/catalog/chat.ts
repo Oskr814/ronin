@@ -1,8 +1,9 @@
 import { z } from 'zod';
 import { hasMention } from '../mention.js';
-import { agreed, app, repoName, text } from './chat/fields.js';
+import { agreed, app, gapLine, repoName, text } from './chat/fields.js';
 import { ISSUE_READ_ACTIONS } from './chat/issues.js';
 import { PAGE_CHAT_ACTION_OF, PAGE_CHAT_ACTIONS } from './chat/page.js';
+import { PLAN_CHAT_ACTION_OF, PLAN_CHAT_ACTIONS } from './chat/plan.js';
 import { PREVIEW_READ_ACTION_OF, PREVIEW_READ_ACTIONS } from './chat/preview.js';
 
 // What ronin may ask for from the chat (#1081): the same as the buttons of
@@ -41,14 +42,6 @@ const repoPath = z
   .max(300)
   .refine((p) => !p.startsWith('/') && !p.split('/').includes('..'), { message: 'una ruta dentro del repositorio' })
   .describe('La ruta del archivo en el repositorio');
-
-// One line of a gap, whatever breaks it came with.
-const gapLine = z
-  .string()
-  .trim()
-  .min(1)
-  .max(500)
-  .transform((s) => s.replace(/\s+/g, ' '));
 
 export const CHAT_ACTIONS = {
   'pr.approve': {
@@ -177,6 +170,7 @@ export const CHAT_ACTIONS = {
       })
       .strict(),
   },
+  ...PLAN_CHAT_ACTIONS,
   ...PREVIEW_READ_ACTIONS,
   'preview.vars': {
     summary:
@@ -417,15 +411,14 @@ export const CHAT_ACTION_OF = {
   'pr.merge': { action: 'merge', card: true },
   'pr.close': { action: 'close-pr', card: true },
   'thread.resolve': { action: 'resolve-thread', card: false },
-  // A card unless all go to the person's pending review (chat/actions/take.ts).
-  'comment.reply': { action: 'reply-comment', card: true },
+  'comment.reply': { action: 'reply-comment', card: true }, // none when all go to their pending review (chat/actions/take.ts)
   'comment.post': { action: 'comment', card: true },
   // Offered to the chat only (apps/api/dashboard/chat/offered.ts): no button of the page (#1149).
   'pr.analyze': { action: 'analyze', card: false },
   'pr.mark': { action: 'mark', card: false },
   'preview.up': { action: 'preview', card: false },
-  // Offered to the chat only (#1209): apps/api/dashboard/chat/actions/part-change.ts.
   'part.change': { action: 'part-change', card: true },
+  ...PLAN_CHAT_ACTION_OF,
   ...PREVIEW_READ_ACTION_OF,
   // Offered to the chat only, like pr.analyze: the page has its own form (#1162).
   'preview.vars': { action: 'preview-vars', card: true },
@@ -433,7 +426,7 @@ export const CHAT_ACTION_OF = {
   'work.delegate': { action: 'assign', card: true },
   'spec.approve': { action: 'approve-spec', card: true },
   // Destrabar twice (#1085): with the person's answer at once, as the
-  // questions' box does; without one, to try again, on a card.
+  // questions' box does; without one, to try again, with a card.
   'work.answer': { action: 'unblock', card: false },
   'work.retry': { action: 'unblock', card: true },
   'work.spec': { action: 'spec', card: true },
@@ -441,9 +434,8 @@ export const CHAT_ACTION_OF = {
   'checks.rerun': { action: 'rerun-checks', card: true },
   ...PAGE_CHAT_ACTION_OF,
   'page.actions': null,
-  // The workspace's list (apps/api/dashboard/chat/workspace.ts).
+  // The workspace's list (chat/workspace.ts); work.delegate is there too, with its item (chat/actions/delegate.ts).
   'issues.create': { action: 'new-issue', card: true },
-  // work.delegate is there too, with its item (chat/actions/delegate.ts).
   // Reads of what the person sees (#959): no button of the page.
   'read.item': null,
   'read.diff': null,

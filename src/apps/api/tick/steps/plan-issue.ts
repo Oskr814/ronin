@@ -13,6 +13,7 @@ import { toStackedPrs, prsForIssue, sliceIndexFromBranch } from '@domains/model/
 import type { PullRequestStatus, StackedPr, TrackingIssue } from '@domains/model/types.js';
 import { runInternalReview } from '@domains/review/internal.js';
 import { presentOwnPr } from '@domains/review/present/own.js';
+import { isCancelled, isRunCut } from '@platform/agents/errors.js';
 import { isQuotaWait, logQuotaWait, quotaWait } from '@platform/quotas/gate.js';
 import { incrementChecksPendingCount, resetChecksPendingCount, recordFailureSignature, forgetFailureSignature } from '@platform/state/local-state.js';
 import { sweepAutoMerge, sweepOwnApproved } from '@domains/develop/auto-merge.js';
@@ -191,7 +192,7 @@ export async function planIssue(issue: TrackingIssue, openPrs: PullRequestStatus
         if (isQuotaWait(error)) {
           await modelWrites().quotaWait(targetOf(issue), error, pr.number);
           logQuotaWait(`review interna del pull request #${pr.number}`, error);
-        } else log.error(`review interna del pull request #${pr.number}: falló`, error);
+        } else if (!isCancelled(error)) log.error(`review interna del pull request #${pr.number}: falló`, error);
         return;
       }
       // With the dev's own account there's no auto-merge (#592, #617): the
@@ -232,7 +233,7 @@ export async function planIssue(issue: TrackingIssue, openPrs: PullRequestStatus
       const waiting = await quotaWait();
       if (waiting) await modelWrites().quotaWait(targetOf(issue), waiting, change ? numberOf(change) : undefined);
     },
-    isQuotaCut: isQuotaWait,
+    isCut: isRunCut,
   };
   await execute(planned.snapshot, planned.actions, effects);
   if (!planned.actions.some((a) => a.kind === 'answer')) return;
@@ -278,6 +279,9 @@ export async function runIssueStep(issue: TrackingIssue, step: () => Promise<voi
     if (isQuotaWait(error)) {
       await modelWrites().quotaWait(targetOf(issue), error);
       logQuotaWait(`${nameOf(issue)}`, error);
+    } else if (isCancelled(error)) {
+      // A person cancelled it (#1192): paused, and not a failure of the work.
+      log.info(`${nameOf(issue)}: ${error.message} El trabajo queda pausado.`);
     } else if (isIntegrationError(error, 'transient') || isIntegrationError(error, 'rate_limited')) {
       // Same for GitHub or the network failing for a moment: not counted.
       log.info(

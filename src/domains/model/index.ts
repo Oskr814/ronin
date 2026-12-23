@@ -30,6 +30,8 @@ export { listedProjects, projectById, projectItemId, staleProjects, touchOpened 
 export type { StoredProject } from './projects/store.js';
 export { followProjects, readProject, searchProjects } from './projects/sync.js';
 export type { ResolveIssues } from './projects/sync.js';
+export { changePlan, edited, partStopped, planMark, planOf, refusedChange, startPart } from './plan-parts.js';
+export type { Plan, PlanChange } from './plan-parts.js';
 export { settleModelBlocks, settleQuotaBlocks } from './quota-blocks.js';
 export { Recorder } from './recorder.js';
 export { recordRelease, releasesOfPrs, requestsInRelease, settleRelease } from './releases.js';
@@ -48,6 +50,11 @@ export {
 } from './stack.js';
 export { openRunIssue } from './run-issue.js';
 export { stuckWritesOf, unblockStuckWrites } from './stuck-writes.js';
+export { followImported } from './imports/follow.js';
+export { planImport } from './imports/plan.js';
+export type { PlannedIssue } from './imports/plan.js';
+export { importWorks, knownWorks, takenPrs, unsurePrsOf } from './imports/save.js';
+export type { ImportDone, ImportedIssue } from './imports/save.js';
 export { adoptRepoIssue, adoptTrackerWork, createTrackerWork, delegateRepoIssue, otherTracker, repoTracker, workByKey } from './tracker-work.js';
 export type { RepoTracker } from './tracker-work.js';
 export type {

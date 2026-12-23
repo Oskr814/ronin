@@ -23,6 +23,25 @@ export const CHANGES_LIST = `query ChangesList($owner: String!, $name: String!, 
   }
 }`;
 
+// What each pull request says of itself (#1292), in any state.
+export const CHANGE_TEXTS = `query ChangeTexts($owner: String!, $name: String!, $first: Int!, $after: String) {
+  repository(owner: $owner, name: $name) {
+    pullRequests(first: $first, after: $after, orderBy: { field: UPDATED_AT, direction: DESC }) {
+      nodes {
+        number title body url state isDraft headRefName headRefOid createdAt updatedAt
+        author { ${AUTHOR} }
+        closingIssuesReferences(first: 20) { nodes { number repository { nameWithOwner } } }
+      }
+      pageInfo { hasNextPage endCursor }
+    }
+  }
+}`;
+
+export type TextNode = Pick<
+  PullRequestNode,
+  'number' | 'title' | 'body' | 'url' | 'state' | 'isDraft' | 'headRefName' | 'headRefOid' | 'createdAt' | 'updatedAt' | 'author'
+> & { closingIssuesReferences: { nodes: Array<{ number: number; repository: { nameWithOwner: string } }> } };
+
 export interface ListedNode extends PullRequestNode {
   closingIssuesReferences: { nodes: Array<{ number: number; repository: { nameWithOwner: string } }> };
   mergeCommit: { oid: string } | null;

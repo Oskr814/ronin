@@ -411,6 +411,7 @@ describe.skipIf(!TEST_DATABASE_URL)('the planner', () => {
       ['blocks when its process died', 'cut', { kind: 'block', reason: 'empty_checklist' }],
       ['blocks when it ended without slices', 'ok', { kind: 'block', reason: 'empty_checklist' }],
       ['runs it again after the quota cut it', 'usage_limit', { kind: 'plan' }],
+      ['runs it again after a person cancelled it (#1192)', 'cancelled', { kind: 'plan' }],
       ['runs it when it never did', null, { kind: 'plan' }],
     ])('%s, and never starts the old task', async (_, state, expected) => {
       const result = await planWork(withSpec(state), 12);

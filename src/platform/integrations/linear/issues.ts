@@ -1,3 +1,5 @@
+import type { PlannedWork, TrackerCycle } from '../contract/planned.js';
+import { linearCycle, linearPlanned } from './cycles.js';
 import type { ActorProfile, WorkState } from '@platform/db/schema.js';
 import { actorOf, type Actor, type Cursor, type ExternalRef, type IdempotencyKey, type IdentityRef, type Page } from '../contract/common.js';
 import { IntegrationError } from '../contract/errors.js';
@@ -367,6 +369,14 @@ export class LinearIssues implements IssuesIntegration {
         .sort((a, b) => a.startsAt.localeCompare(b.startsAt)),
       people: team.members.nodes.filter((m) => m.active).map((m) => ({ id: m.id, name: m.name })),
     };
+  }
+
+  currentCycle(): Promise<TrackerCycle | null> {
+    return linearCycle(this.client, this.teamId);
+  }
+
+  plannedWorks(keys: string[]): Promise<PlannedWork[]> {
+    return linearPlanned(this.client, this.teamId, keys);
   }
 
   // In the team, once by the key's marker on its page (spec.ts).

@@ -449,7 +449,7 @@ export class ModelWrites {
     return onTracker(integrations, this.deps.db, found);
   }
 
-  private async on<T>(target: WorkTarget, what: string, write: (trx: Querier, work: WorkRef) => Promise<T>): Promise<T> {
+  async on<T>(target: WorkTarget, what: string, write: (trx: Querier, work: WorkRef) => Promise<T>): Promise<T> {
     const work = await this.work(target);
     if (!work) throw new Error(`${this.named(target)} no está en el modelo: no se pudo anotar ${what}`);
 

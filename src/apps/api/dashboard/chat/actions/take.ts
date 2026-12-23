@@ -1,5 +1,6 @@
 import { CHAT_ACTION_OF, chatActionsFor, isChatAction } from '@platform/actions/catalog/chat.js';
 import { getDb, type Db } from '@platform/db/db.js';
+import { DomainError } from '@platform/errors.js';
 import { can } from '@domains/access/team.js';
 import { getChatAction, leaveCard, moveChatAction, type ChatAction, type ChatActionCard } from '@domains/chat/actions/store.js';
 import { filesContext, itemContext, offeredTo } from '@apps/api/dashboard/items/service.js';
@@ -12,6 +13,7 @@ import { checkChatAction, failureOf, GONE, NO_PERMISSION, personOf, type Checked
 import { isAnalyze, runAnalyze } from './analyze.js';
 import { isMark, runMark } from './mark.js';
 import { isPartChange, partChangeCard, runPartChange } from './part-change.js';
+import { isPlanChange, isPlanRead, planChangeCard, readPlan, runPlanChange } from './plan-change.js';
 import { isVars, varsCard } from './vars.js';
 import { READ_PREVIEW, readPreview } from './preview-read.js';
 import { runChatAction } from './execute.js';
@@ -138,17 +140,22 @@ async function take(db: Db, asked: ChatAction, wake?: Wake, again = false): Prom
     const asked = await partChangeCard(row, person);
     if ('why' in asked) return moveChatAction(db, row.id, ['asking'], 'refused', { error: asked.why });
 
-    return atOnce(
-      db,
-      row,
-      async (running) => {
-        const made = await runPartChange(running, person);
-        if ('why' in made) throw new Error(made.why);
+    return atOnce(db, row, own(runPartChange, person), { card: asked.card });
+  }
 
-        return made.result;
-      },
-      { card: asked.card },
-    );
+  // The parts of the work's plan (#1241): read, or changed.
+  if (isPlanRead(row)) {
+    const read = await readPlan(row, person);
+
+    return 'why' in read
+      ? moveChatAction(db, row.id, ['asking'], 'refused', { error: read.why })
+      : moveChatAction(db, row.id, ['asking'], 'done', { result: read.result });
+  }
+  if (isPlanChange(row)) {
+    const asked = await planChangeCard(row, person);
+    if ('why' in asked) return moveChatAction(db, row.id, ['asking'], 'refused', { error: asked.why });
+
+    return atOnce(db, row, own(runPlanChange, person), { card: asked.card, headSha: asked.mark });
   }
 
   const checked = await checkChatAction(row, person);
@@ -207,6 +214,14 @@ async function hold(db: Db, row: ChatAction, checked: Extract<Checked, { ok: tru
 
   return moveChatAction(db, row.id, ['asking'], 'held', { card: { ...card, notes: [HELD_NOTE] }, result: { pr, changes } });
 }
+
+// One that isn't in the page's list: what it checks as it runs, and why it couldn't be done.
+const own = (run: typeof runPartChange, person: Person) => async (running: ChatAction) => {
+  const made = await run(running, person);
+  if ('why' in made) throw new DomainError(made.why, { status: 409 });
+
+  return made.result;
+};
 
 // `kept`: its card, which stays in the conversation as what was done.
 async function atOnce(

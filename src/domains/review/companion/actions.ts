@@ -4,7 +4,6 @@ import { ActionRefused, type ActionName } from '@platform/actions/catalog.js';
 import { changeLink } from '@platform/actions/executors.js';
 import type { AgentUser } from '@platform/agents/agent-user.js';
 import { activeRepo, withActiveRepo } from '@platform/agents/repo-context.js';
-import { queueLinearAssignment } from '@platform/linear/linear-assign.js';
 import { findIssues } from '@platform/integrations/registry/find-issues.js';
 import { log } from '@platform/logger.js';
 import { openRunIssue } from '@domains/model/run-issue.js';
@@ -49,9 +48,6 @@ export interface CompanionActionsOptions {
   pr: number;
   workshop: { dir: string; user: AgentUser | null };
   label: string;
-  // The issue the PR is for, whose Linear project a new one gets; read
-  // only when one is opened.
-  fromIssue?: () => Promise<number | undefined>;
 }
 
 // Where it came from, written by ronin: the agent can't leave it out.
@@ -79,11 +75,6 @@ export async function startCompanionActions(opts: CompanionActionsOptions): Prom
     const issue = await openRunIssue({ title: input.title, body: `${input.body}\n\n${issueFooter(pr, asked)}`, assignRonin: input.assignRonin }, asked.by);
     opened++;
     log.info(`[${label}] abrió el issue ${issue.key}, a pedido de ${asked.by}`);
-    const fromIssue = issue.number === undefined ? undefined : await opts.fromIssue?.().catch(() => undefined);
-    if (issue.number !== undefined && fromIssue !== undefined)
-      await queueLinearAssignment({ number: issue.number, fromIssue }).catch((error) =>
-        log.error(`Linear: no se pudo encolar el proyecto de ${issue.key}`, error),
-      );
 
     return { issue: issue.key, url: issue.url };
   };
