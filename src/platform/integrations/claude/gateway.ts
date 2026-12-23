@@ -148,3 +148,18 @@ export async function gatewayBudget(gateway: Gateway, fetcher: Fetch = fetch): P
 // A run's failure that is the gateway turning the key down for its limit:
 // a 429, or a budget the key went over (LiteLLM answers that with a 400).
 export const GATEWAY_LIMIT_PATTERN = /\b429\b|rate.?limit|budget[^\n]{0,40}exceed|exceeded[^\n]{0,40}budget|insufficient_quota/i;
+
+// A gateway gives no reset with its limit: the account is tried again after this.
+export const GATEWAY_RETRY_MS = 30 * 60_000;
+
+// The efforts an OpenAI model takes with Codex through a gateway: the gateway doesn't say them.
+const CODEX_EFFORTS = ['low', 'medium', 'high'];
+
+// The models of a gateway as an agent offers them (#1302): Claude's efforts
+// for Anthropic's with Claude, Codex's for OpenAI's with Codex.
+export async function agentGatewayModels(integration: string, gateway: Gateway, fetcher: typeof fetch = fetch): Promise<AgentModel[]> {
+  const models = await gatewayModels(gateway, fetcher);
+  if (integration !== 'codex') return models;
+
+  return models.map((m) => ({ ...m, efforts: m.provider === 'openai' ? CODEX_EFFORTS : [] }));
+}

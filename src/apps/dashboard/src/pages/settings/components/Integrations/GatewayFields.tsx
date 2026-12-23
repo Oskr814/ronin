@@ -14,6 +14,7 @@ export interface GatewayDraft {
 
 export function GatewayFields({
   initial,
+  agent = 'claude',
   editing = false,
   busy,
   error,
@@ -23,6 +24,8 @@ export function GatewayFields({
   onSubmit,
 }: {
   initial: GatewayDraft;
+  // Whose gateway: Claude's speaks Anthropic's API, Codex's OpenAI's.
+  agent?: string;
   editing?: boolean;
   busy: boolean;
   error: string | null;
@@ -55,7 +58,7 @@ export function GatewayFields({
           onChange={set('name')}
           disabled={busy}
           maxLength={60}
-          placeholder="Claude · gateway del equipo"
+          placeholder={agent === 'codex' ? 'Codex · gateway del equipo' : 'Claude · gateway del equipo'}
           data-gwname
         />
       </label>
@@ -72,7 +75,8 @@ export function GatewayFields({
           data-gwurl
         />
         <small>
-          Uno compatible con la API de Anthropic. Hay guías para los más comunes, como LiteLLM, en la{' '}
+          {agent === 'codex' ? 'Uno compatible con la API de OpenAI (Responses).' : 'Uno compatible con la API de Anthropic.'} Hay guías para los más comunes,
+          como LiteLLM, en la{' '}
           <a href={GATEWAY_DOCS} target="_blank" rel="noreferrer">
             documentación
           </a>
