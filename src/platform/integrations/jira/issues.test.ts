@@ -319,3 +319,21 @@ describe('JiraIssues', () => {
     expect(issues.connectionId).toBe('conn-jira');
   });
 });
+
+describe("reading an issue's comments", () => {
+  it('asks for the issue and its comments at once, by its id or its key', async () => {
+    // Arrange
+    const { sim, issues, ref } = await setup();
+    const made = sim.createIssue(PROJECT, { summary: 'Con comentarios' });
+    const beto = sim.addUser('Beto');
+    sim.addComment(made.id, beto.id, 'Hola');
+
+    // Act
+    const byId = await issues.comments(ref(made.id));
+    const byKey = await issues.comments(ref(made.key));
+
+    // Assert
+    expect(byId.map((c) => c.body)).toEqual(['Hola']);
+    expect(byKey).toEqual(byId);
+  });
+});
