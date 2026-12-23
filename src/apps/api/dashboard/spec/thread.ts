@@ -61,6 +61,7 @@ function specMessage(m: SpecMessage): ChatMessageView {
     text: m.text,
     status: m.status,
     replyTo: null,
+    ...(m.endedAt ? { endedAt: m.endedAt } : {}),
     ...(m.steps.length ? { steps: m.steps } : {}),
     ...(m.attachments.length ? { files: m.attachments.map(({ name, size }) => ({ name, size })) } : {}),
   };

@@ -20,6 +20,7 @@ import type { ReadAnswer, SpecOps } from './types.js';
 import { changedOf, CHECK_STEP, type TurnOutcome } from './conversation/outcome.js';
 import { Inbox } from '@platform/agents/conversation/inbox.js';
 import type { LiveText } from '@platform/agents/conversation/live-text.js';
+import { StepLog, type Step } from '@platform/agents/conversation/step-log.js';
 import { newKey, teamMessage } from '@platform/agents/conversation/team-key.js';
 import { specLiveText } from './live-text.js';
 import type { ChatAsked } from '@domains/chat/actions/session.js';
@@ -83,8 +84,6 @@ export function askedOf(taken: SpecMessage[], session: string, n: number): ChatA
 }
 
 export { CHECK_STEP, type TurnOutcome };
-
-const STEP_PERSIST_MS = 1000;
 
 export class SpecConversation {
   private discarded: string[] = [];
@@ -298,26 +297,14 @@ export class SpecConversation {
       this.keyPending = true;
     }
     const n = await addMessage(db, session, { author: RONIN, text: '', status: 'working' });
-    const steps: string[] = [...firstSteps];
-    if (steps.length) await updateMessage(db, session, n, { steps });
-    // Saved at most every STEP_PERSIST_MS, and the last one always: what the page shows is never behind.
-    let persisted = 0;
-    let pending: ReturnType<typeof setTimeout> | null = null;
-    const save = () => {
-      pending = null;
-      persisted = Date.now();
-      void updateMessage(db, session, n, { steps }).catch(() => {});
-    };
-    const onStep = (line: string) => {
-      if (steps.at(-1) === line) return;
-      steps.push(line);
-      if (pending) return;
-      const wait = STEP_PERSIST_MS - (Date.now() - persisted);
-      if (wait <= 0) save();
-      else pending = setTimeout(save, wait);
-    };
+    const steps = new StepLog((lines) => updateMessage(db, session, n, { steps: lines }), firstSteps);
+    if (firstSteps.length) await updateMessage(db, session, n, { steps: firstSteps });
+    const onStep = (line: string) => steps.add(line);
     const hooks: TurnHooks = {
-      onText: (text) => this.live.update(text),
+      onText: (text) => {
+        const saying = steps.heard(text);
+        if (saying) this.live.update(saying);
+      },
       // What was told so far reached it: those messages are read, and this answer answers them.
       onHeard: () => this.inbox.heard(),
     };
@@ -336,7 +323,8 @@ export class SpecConversation {
       result = text === null ? await agent.follow!(onStep, hooks) : await agent.ask(text, onStep, hooks);
     } catch (error) {
       log.error(`spec ${session.issueKey}: el turno falló`, error);
-      await this.fail(taken, n, steps, (error as Error).message.split('\n')[0]!);
+      steps.end();
+      await this.fail(taken, n, steps.lines, (error as Error).message.split('\n')[0]!);
       return { outcome: 'failed' };
     } finally {
       this.inbox.listen(false);
@@ -349,18 +337,19 @@ export class SpecConversation {
     const { read, unread: unheard } = await this.inbox.close(Boolean(result.unheard));
     const answered = [...taken, ...read];
 
-    if (pending) clearTimeout(pending);
+    // Its last words are the answer; the rest goes with its steps.
+    steps.answered(result.reply || this.live.text);
     if (this.abandoned) {
-      await this.cut([...answered, ...unheard], n, steps);
+      await this.cut([...answered, ...unheard], n, steps.lines);
       return { outcome: 'failed' };
     }
     if (!result.ok && USAGE_LIMIT_PATTERN.test(result.reply)) {
-      await updateMessage(db, session, n, { status: 'failed', steps });
+      await updateMessage(db, session, n, { status: 'failed', steps: steps.lines });
       await this.waitForQuota([...answered, ...unheard], 'cuando vuelva la cuota');
       return { outcome: 'quota' };
     }
     if (!result.ok && !result.interrupted) {
-      await this.fail(answered, n, steps, result.reply || 'el agente no respondió');
+      await this.fail(answered, n, steps.lines, result.reply || 'el agente no respondió');
       await requeue(
         db,
         session.id,
@@ -382,11 +371,9 @@ export class SpecConversation {
     const stoppedBy = result.interrupted ? this.stoppedBy : null;
     const answer = stoppedBy ? { text: this.live.text, suggestions: [], changed: [] } : readAnswer(result.reply);
     await updateMessage(db, session, n, {
-      // What it said between steps goes apart (#1219): the page folds it with the steps.
       text: answer.text,
-      said: stoppedBy ? '' : (result.said ?? ''),
       status: 'done',
-      steps,
+      steps: steps.lines,
       suggestions: answer.suggestions,
       questions: answer.questions ?? [],
       later: answer.later ?? 0,
@@ -435,7 +422,7 @@ export class SpecConversation {
     for (const m of taken) await updateMessage(this.init.db, this.init.session, m.n, { status: 'done' });
   }
 
-  private async fail(taken: SpecMessage[], n: number, steps: string[], why: string): Promise<void> {
+  private async fail(taken: SpecMessage[], n: number, steps: Step[], why: string): Promise<void> {
     const { db, session } = this.init;
     await updateMessage(db, session, n, {
       text: `No se pudo responder: ${why}. Vuelve a escribir el mensaje para intentarlo de nuevo.`,
@@ -447,7 +434,7 @@ export class SpecConversation {
 
   // Stopped: the answer goes, said so. The runner going: the messages go
   // back to the queue, for the next process to answer.
-  private async cut(taken: SpecMessage[], n: number, steps: string[]): Promise<void> {
+  private async cut(taken: SpecMessage[], n: number, steps: Step[]): Promise<void> {
     const { db, session } = this.init;
     if (this.abandoned === 'stopped') {
       await updateMessage(db, session, n, { text: 'Se detuvo el spec mientras ronin respondía.', status: 'notice', steps });

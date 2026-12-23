@@ -157,8 +157,6 @@ export interface TurnResult {
   reply: string;
   durationMs: number;
   interrupted: boolean;
-  // What it wrote in the turn before its reply, between steps (#931).
-  said?: string;
   // Messages told during the turn (tell) that it ended without reading: the
   // agent answers them in a turn of its own, which follow() waits for (#931).
   unheard?: number;

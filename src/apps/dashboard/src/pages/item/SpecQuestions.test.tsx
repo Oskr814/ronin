@@ -48,7 +48,6 @@ const message = (over: Record<string, unknown>) => ({
   suggestions: [],
   questions: [],
   later: 0,
-  said: '',
   changed: [],
   createdAt: iso(10),
   endedAt: iso(9),
@@ -219,7 +218,7 @@ const MEDIAS = { header: 'A medias', text: '¿Cuenta como visto si se cierra a l
 let n = 0;
 const asked = (questions: unknown[], over: Record<string, unknown> = {}) => [
   message({ n: (n += 2) - 1, author: 'ana-dev', text: 'Solo con el flag' }),
-  message({ n, text: 'Listo: decisión 10.', said: 'Reviso el flag.', steps: ['Leyó spec.md'], questions, ...over }),
+  message({ n, text: 'Listo: decisión 10.', steps: [{ said: 'Reviso el flag.' }, 'Leyó spec.md'], questions, ...over }),
 ];
 const sent = () => (posted[0]![1] as FormData).get('text');
 
@@ -234,7 +233,7 @@ describe("ronin's questions in the spec's conversation (#1219)", () => {
     // Assert
     const answer = container.querySelector('.msg.ai')!;
     expect(answer.querySelector('.bubble')?.textContent).not.toContain('Reviso el flag.');
-    expect(answer.querySelector('.cv-steps li.said')?.textContent).toBe('Reviso el flag.');
+    expect(answer.querySelector('.cv-how li p')?.textContent).toBe('Reviso el flag.');
     expect(answer.querySelector('.ask .lbl')?.textContent).toBe('Te toca responder');
     expect(answer.querySelector('.ask .q')?.textContent).toBe(PAGO.text);
     expect(answer.querySelector('.ask .ask-why')?.textContent).toBe(PAGO.why);

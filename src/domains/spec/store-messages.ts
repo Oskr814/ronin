@@ -1,5 +1,6 @@
 import { sql } from 'kysely';
 import type { Db } from '@platform/db/db.js';
+import { saidSteps, type Step } from '@platform/agents/conversation/step-log.js';
 import { changed } from './store-sessions.js';
 import { RONIN } from './constants.js';
 import type { MessageStatus, SpecAttachment, SpecChange, SpecMessage, SpecOffered, SpecQuestion, SpecSession, SpecSuggestion } from './types.js';
@@ -16,6 +17,7 @@ type MessageRow = {
   suggestions: unknown;
   questions?: unknown;
   later?: number;
+  // In the answers from before it went among the steps.
   said?: string;
   changed: unknown;
   created_at: Date;
@@ -32,11 +34,10 @@ function toMessage(row: MessageRow): SpecMessage {
     text: row.text,
     attachments: (row.attachments ?? []) as SpecAttachment[],
     status: row.status as MessageStatus,
-    steps: (row.steps ?? []) as string[],
+    steps: [...saidSteps(row.said ?? ''), ...((row.steps ?? []) as Step[])],
     suggestions: (row.suggestions ?? []) as SpecSuggestion[],
     questions: (row.questions ?? []) as SpecQuestion[],
     later: row.later ?? 0,
-    said: row.said ?? '',
     changed: (row.changed ?? []) as SpecChange[],
     createdAt: row.created_at.toISOString(),
     endedAt: row.ended_at?.toISOString() ?? null,
@@ -89,11 +90,10 @@ export async function addMessage(
 export interface MessagePatch {
   text?: string;
   status?: MessageStatus;
-  steps?: string[];
+  steps?: Step[];
   suggestions?: SpecSuggestion[];
   questions?: SpecQuestion[];
   later?: number;
-  said?: string;
   changed?: SpecChange[];
 }
 
@@ -106,7 +106,6 @@ export async function updateMessage(db: Db, session: Pick<SpecSession, 'id' | 'r
   if (patch.suggestions) set.suggestions = JSON.stringify(patch.suggestions);
   if (patch.questions) set.questions = JSON.stringify(patch.questions);
   if (patch.later !== undefined) set.later = patch.later;
-  if (patch.said !== undefined) set.said = patch.said;
   if (patch.changed) set.changed = JSON.stringify(patch.changed);
   if (Object.keys(set).length === 0) return;
 

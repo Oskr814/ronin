@@ -1,7 +1,7 @@
 import { useCallback, useLayoutEffect, useRef, type RefObject } from 'react';
 
-// The chat's column scrolls by itself (#1078), not the page (#doc): what
-// SpecThread does with #doc, here with the column's own scroller.
+// Where a conversation's messages are while it grows: the dashboard's column
+// scrolls by itself (#1078), and so does the live preview's chat.
 
 // The earlier messages come in above: what was being read stays where it
 // was (#1121). `keep` before asking for them; `first`, the first one shown,
@@ -42,10 +42,22 @@ export function pastEnd(scroller: HTMLElement, chat: HTMLElement): number {
 // Close enough to the end to count as there.
 export const atEnd = (scroller: HTMLElement, chat: HTMLElement) => pastEnd(scroller, chat) <= 48;
 
+// How far the start of ronin's answer, the last thing in the conversation, is from the top of the view.
+function toStart(scroller: HTMLElement, chat: HTMLElement): number {
+  const last = chat.lastElementChild;
+
+  return last?.matches('.msg.ai') ? last.getBoundingClientRect().top - scroller.getBoundingClientRect().top - 20 : Infinity;
+}
+
+// The last message the person wrote, by its element.
+const lastWritten = (chat: HTMLElement) => [...chat.querySelectorAll('.msg.mine')].at(-1);
+
 // Keeps the end of the conversation in view while it grows, if it was: one
 // who scrolled up to read stays where they are. The foot growing (the bar
 // of changes not sent yet coming in when ronin leaves a commit, the box
 // taking more lines) covers the end too, so it's watched as well.
+// ronin's answer never goes past its start: a long one is read from there.
+// Opening how it did one that ended moves nothing; writing goes to the end.
 export function followEnd(scroller: HTMLElement | null, chat: HTMLElement | null): (() => void) | undefined {
   if (!scroller || !chat || typeof ResizeObserver === 'undefined') return;
 
@@ -53,18 +65,29 @@ export function followEnd(scroller: HTMLElement | null, chat: HTMLElement | null
   const onScroll = () => {
     pinned = atEnd(scroller, chat);
   };
+  const onClick = (e: MouseEvent) => {
+    if ((e.target as Element).closest('.cv-how:not(.on) > summary')) pinned = false;
+  };
+  let wrote = lastWritten(chat);
   const grew = new ResizeObserver(() => {
-    const by = pastEnd(scroller, chat);
+    const now = lastWritten(chat);
+    if (now !== wrote) pinned = true;
+    wrote = now;
+
+    const by = Math.min(pastEnd(scroller, chat), toStart(scroller, chat));
     if (pinned && by > 0) scroller.scrollTop += by + 8;
   });
   const foot = footOf(chat);
 
   scroller.addEventListener('scroll', onScroll, { passive: true });
+  chat.addEventListener('click', onClick);
   grew.observe(chat);
+  grew.observe(scroller);
   if (foot) grew.observe(foot);
 
   return () => {
     scroller.removeEventListener('scroll', onScroll);
+    chat.removeEventListener('click', onClick);
     grew.disconnect();
   };
 }

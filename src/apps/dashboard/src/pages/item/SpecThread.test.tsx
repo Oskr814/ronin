@@ -50,7 +50,6 @@ const message = (over: Record<string, unknown>) => ({
   suggestions: [],
   questions: [],
   later: 0,
-  said: '',
   changed: [],
   createdAt: iso(10),
   endedAt: iso(9),
@@ -288,9 +287,9 @@ describe("a spec's conversation in the issue's chat (#1086)", () => {
     fireEvent.click(screen.getByRole('button', { name: 'Detener' }));
 
     // Assert
-    expect(container.querySelectorAll('.typing')).toHaveLength(1);
+    expect(container.querySelectorAll('.sw-now')).toHaveLength(1);
     expect(container.querySelector('.sw-now')?.textContent).toBe('Leyendo web/src/Lista.tsx…');
-    expect(container.textContent).not.toContain('Leyó web/src/Ficha.tsx');
+    expect(container.querySelector('.cv-how')?.hasAttribute('open')).toBe(false);
     expect(container.querySelector('.sw-time')?.textContent).toMatch(/\d+ (s|min)/);
     expect(container.textContent).toContain('le llega mientras responde');
     expect(screen.getByRole('textbox', { name: 'Mensaje para ronin sobre el spec' })).toHaveProperty('disabled', false);
@@ -302,7 +301,7 @@ describe("a spec's conversation in the issue's chat (#1086)", () => {
     await waitFor(() => expect(posted.map(([url]) => url)).toContain('/api/spec/sp1/interrupt'));
   });
 
-  it('shows the text of the answer as it comes, with the indicator under it until it ends (#931)', async () => {
+  it('shows the text of the answer as it comes, with the indicator over it until it ends (#931)', async () => {
     // Arrange
     const working = [...answered, message({ n: 3, status: 'working', steps: ['Leyó web/src/Lista.tsx'] })];
     const { container } = show(working);
@@ -316,7 +315,7 @@ describe("a spec's conversation in the issue's chat (#1086)", () => {
     // Assert
     const answer = container.querySelector('.msg[data-n="3"]');
     expect(answer?.textContent).toContain('La lista ya tiene una columna para el correo, así que el teléfono va al lado.');
-    expect(answer?.querySelector('.typing')).not.toBeNull();
+    expect(answer?.querySelector('.sw-now')).not.toBeNull();
   });
 
   it('shows each prototype after the answer that asked for it: one made on the app with its pairs (#801), one in HTML while it is written (#931); once written, pinned above the chat (#1141)', () => {

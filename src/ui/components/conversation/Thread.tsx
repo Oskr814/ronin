@@ -1,10 +1,10 @@
 import type { ReactNode, Ref } from 'react';
+import { Answer } from './How.js';
 import { fileSize, type Message } from './types.js';
-import { Working } from './Working.js';
 
 // A conversation with ronin (#841), in the style of a web agent (#964):
-// ronin's answers without bubble or avatar, as text, with their steps
-// folded under them; a person's message in a bubble on the right; someone
+// ronin's answers without bubble or avatar, as text, with how it got there
+// folded over them; a person's message in a bubble on the right; someone
 // of the team writing to the person who asked, in a bubble on the left with
 // their name. The page's CSS styles .chat.
 
@@ -15,9 +15,10 @@ export interface ThreadParts {
   // conversation puts there instead (the interview's answers). Null: the
   // chat says it has no text.
   text: (m: Message) => ReactNode | null;
-  // ronin answering: its text as it comes and the step going on. Without
-  // it, the step going on and its time.
-  working?: (m: Message) => ReactNode;
+  // ronin's text as it comes, while it answers; without it, the message's. A hook.
+  useLive?: (m: Message) => string;
+  // What it's doing between steps, in this conversation's words.
+  phrases?: string[];
   // After when, in words: a person's message not answered yet («en cola»),
   // or who it went to («al equipo»).
   note?: (m: Message) => string | null;
@@ -42,7 +43,6 @@ export function MessageView({ m, parts }: { m: Message; parts: ThreadParts }) {
   const ronin = m.fromAgent && !m.team;
   const mine = !m.fromAgent && !m.team;
   const note = m.note ?? parts.note?.(m) ?? null;
-  const said = m.status === 'working' ? (parts.working?.(m) ?? <Working steps={m.steps ?? []} since={m.at} />) : (parts.text(m) ?? <Empty m={m} />);
   // Who and when: a person's under their bubble, the team's above it; ronin's answer says neither.
   const who = !ronin && (
     <div className="who">
@@ -56,8 +56,7 @@ export function MessageView({ m, parts }: { m: Message; parts: ThreadParts }) {
       <div className="body">
         {m.team && who}
         {!ronin && parts.above?.(m)}
-        <div className="bubble">{said}</div>
-        {ronin && m.status !== 'working' && <Steps steps={m.steps ?? []} said={m.said} />}
+        {ronin ? <Ronin m={m} parts={parts} /> : <div className="bubble">{parts.text(m) ?? <Empty m={m} />}</div>}
         {ronin && note && <div className="who">{note}</div>}
         {m.files && m.files.length > 0 && <Files files={m.files} />}
         {mine && who}
@@ -71,23 +70,15 @@ function Empty({ m }: { m: Message }) {
   return <span className="m">{m.fromAgent ? 'La respuesta se cortó antes de terminar.' : '(sin texto)'}</span>;
 }
 
-// What ronin did to answer, folded: «3 pasos», and the list when opened,
-// with what it said between them first (#1219).
-export function Steps({ steps, said }: { steps: string[]; said?: string | undefined }) {
-  if (!steps.length && !said) return null;
+// What ronin says: how it got there is the same in every conversation (How.tsx).
+function Ronin({ m, parts }: { m: Message; parts: ThreadParts }) {
+  const useLive = parts.useLive ?? kept;
+  const live = useLive(m);
 
-  return (
-    <details className="cv-steps">
-      <summary>{steps.length === 1 ? '1 paso' : `${steps.length} pasos`}</summary>
-      <ul>
-        {said && <li className="said">{said}</li>}
-        {steps.map((s, i) => (
-          <li key={i}>{s}</li>
-        ))}
-      </ul>
-    </details>
-  );
+  return <Answer m={m} live={live} phrases={parts.phrases} text={(text) => parts.text({ ...m, text }) ?? <Empty m={m} />} />;
 }
+
+const kept = (m: Message) => m.text;
 
 function Files({ files }: { files: NonNullable<Message['files']> }) {
   return (

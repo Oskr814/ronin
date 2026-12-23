@@ -5,7 +5,7 @@ import { USAGE_LIMIT_PATTERN } from '@platform/integrations/claude/process.js';
 import type { AgentChoice, ChatAgent, ChatInit } from './conversation-init.js';
 import { freshLine, quotaText, stoppedLine, stoppedText, waitFor } from './lines.js';
 import { chatLiveText } from './live-text.js';
-import type { StepLog } from './step-log.js';
+import type { StepLog } from '@platform/agents/conversation/step-log.js';
 import { changed, failWorking, requeue, updateMessage, updateSession } from './store.js';
 import type { ChatMessage, ChatMode } from './types.js';
 

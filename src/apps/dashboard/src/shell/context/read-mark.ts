@@ -1,7 +1,7 @@
 import { useEffect, useRef, type RefObject } from 'react';
 import { chatKey, markRead, type ChatMessageView, type ChatView } from '@apps/dashboard/src/lib/chat/api.js';
 import { queryClient } from '../state.js';
-import { atEnd } from './follow.js';
+import { atEnd } from '@ui/components/conversation/follow.js';
 
 // How far the person can have read in each conversation of the chat (a
 // spec's has several, #1209): up to an answer still being written, which is

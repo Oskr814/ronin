@@ -46,7 +46,7 @@ describe.skipIf(!TEST_DATABASE_URL)("a spec's conversation", () => {
     expect(agent.asked[1]).toContain('cambio.patch');
   });
 
-  it('keeps its questions and what it said between steps apart from its answer (#1219)', async () => {
+  it('keeps its questions and what it said between steps among them, apart from its answer (#1219)', async () => {
     // Arrange
     const session = await createSession(db, newSession());
     await addMessage(db, session, { author: 'ana-dev', text: 'Solo con el flag', status: 'queued' });
@@ -67,7 +67,7 @@ describe.skipIf(!TEST_DATABASE_URL)("a spec's conversation", () => {
     // Assert
     expect((await listMessages(db, session.id)).at(-1)).toMatchObject({
       text: 'Listo: decisión 10.',
-      said: 'Reviso el flag.',
+      steps: [{ said: 'Reviso el flag.' }, 'Leyó src/cart.ts'],
       questions: [question],
       later: 2,
       suggestions: question.options,

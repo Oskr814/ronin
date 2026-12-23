@@ -7,7 +7,7 @@ import { scrollToStay } from '@apps/dashboard/src/pages/item/files/scrollToStay.
 import { useLiveText } from '@apps/dashboard/src/lib/spec-live.js';
 import { changeChips, DESIGN_FILE, sectionAnchor } from '@apps/dashboard/src/lib/spec-draft.js';
 import { MessageView, type ThreadParts } from '@ui/components/conversation/Thread.js';
-import { PHRASES, Working as Doing } from '@ui/components/conversation/Working.js';
+import { PHRASES } from '@ui/components/conversation/Working.js';
 import type { Message as ChatMessage } from '@ui/components/conversation/types.js';
 import { RONIN } from './model.js';
 import { Questions } from './Questions.js';
@@ -32,7 +32,8 @@ export function Message({ m, session, item, last }: { m: SpecMessage; session: S
           <Questions m={m} item={item} session={session} open={open} onLater={() => toSection(item.id, 'Preguntas abiertas')} />
         </>
       ) : null,
-    working: (c) => <Working m={m} session={session} item={item} since={c.at} />,
+    useLive: (c) => useLiveText(session.id, m.n, c.text),
+    phrases: SPEC_PHRASES,
     note: (c) => NOTES[c.status] ?? null,
     below: () => (
       <>
@@ -67,19 +68,6 @@ const NOTES: Record<string, string> = { queued: 'en cola', told: 'le llega mient
 // Between steps, it also reviews the spec.
 const SPEC_PHRASES = [PHRASES[0]!, 'Revisando el spec', ...PHRASES.slice(1)];
 
-// An answer under way: its text as it comes, what it says between steps
-// too, and under it what it's doing until it ends (#931).
-function Working({ m, session, item, since }: { m: SpecMessage; session: SpecSession; item: SnapshotItem; since: string }) {
-  const text = useLiveText(session.id, m.n, m.text);
-
-  return (
-    <>
-      {text && <Md text={text} repo={item.repo} />}
-      <Doing steps={m.steps} since={since} phrases={SPEC_PHRASES} />
-    </>
-  );
-}
-
 // The spec's message as the chat shows any.
 export function chatMessage(m: SpecMessage, session: Pick<SpecSession, 'id'>): ChatMessage {
   return {
@@ -88,8 +76,7 @@ export function chatMessage(m: SpecMessage, session: Pick<SpecSession, 'id'>): C
     fromAgent: m.author === RONIN,
     at: m.createdAt,
     text: m.text,
-    // What it said between steps, folded with them (#1219).
-    ...(m.said ? { said: m.said } : {}),
+    ...(m.endedAt ? { endedAt: m.endedAt } : {}),
     status: m.status,
     steps: m.steps,
     files: m.attachments.map((a, i) => ({

@@ -1,0 +1,100 @@
+/* How ronin got to its answer (How.tsx), in every conversation: its line,
+   what it opens, and the last thing it said while it works. */
+.cv-how {
+  /* A long step is cut with an ellipsis: its time and the arrow stay in view. */
+  max-width: 100%;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+/* As tall with nothing to open yet: the first step moves nothing. */
+.cv-line {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  width: fit-content;
+  max-width: 100%;
+  min-height: 36px;
+}
+.cv-how summary {
+  cursor: pointer;
+  list-style: none;
+}
+.cv-how summary::-webkit-details-marker {
+  display: none;
+}
+.cv-how summary:hover {
+  color: var(--ink-2);
+}
+.cv-line .dot {
+  flex: none;
+  margin: 0;
+}
+.cv-how .sw-now {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.cv-how .sw-time {
+  flex: none;
+  color: var(--faint);
+  font-variant-numeric: tabular-nums;
+}
+.cv-how .ch {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform 0.15s;
+}
+.cv-how[open] .ch {
+  transform: rotate(90deg);
+}
+.cv-how ol {
+  display: grid;
+  gap: var(--s-2);
+  margin: 0 0 var(--s-3);
+  padding: 0 0 0 var(--s-3);
+  border-left: 2px solid var(--rule);
+  list-style: none;
+}
+.cv-how li {
+  overflow-wrap: anywhere;
+}
+.cv-how li p {
+  margin: 0;
+  color: var(--ink-2);
+}
+/* Two lines from the start, whatever it says: nothing over it moves. */
+.cv-saying {
+  min-height: 3.2em;
+}
+.cv-phrase {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  color: var(--muted);
+  animation: cv-said 0.3s ease-out;
+}
+.cv-phrase :is(.md, p) {
+  margin: 0;
+  color: inherit;
+}
+@keyframes cv-said {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cv-phrase {
+    animation: none;
+  }
+  .cv-how .ch {
+    transition: none;
+  }
+}

@@ -1,10 +1,10 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { linkCommit } from '@ui/components/conversation/commit-link.js';
 import { asMessage, interleave, waitNote } from '@ui/components/conversation/entries.js';
+import { followEnd } from '@ui/components/conversation/follow.js';
 import { refLabel, refTitle, type RefShown } from '@ui/components/conversation/ref-label.js';
 import { MessageView, Thread, type ThreadParts } from '@ui/components/conversation/Thread.js';
 import type { Message } from '@ui/components/conversation/types.js';
-import { Working } from '@ui/components/conversation/Working.js';
 import type { ChatMessageView, LiveChatView } from './api.js';
 import { LiveCard } from './LiveCard.js';
 import { Text } from './Text.js';
@@ -33,25 +33,14 @@ export interface LiveThreadProps {
 
 export function LiveThread({ talk, blocked = null, me, cards = [], dashboard = null, hello, writes, lost, onChanged }: LiveThreadProps) {
   const scroller = useRef<HTMLDivElement>(null);
-  const atEnd = useRef(true);
-  const last = talk.messages.at(-1);
-  // At the end, it stays at the end as messages come; read higher up, it stays there.
+  const thread = useRef<HTMLDivElement>(null);
+  const started = talk.messages.length > 0;
+  // Opened, at its last message; then it follows the end, if the person is there.
   useLayoutEffect(() => {
     const el = scroller.current;
-    if (el && atEnd.current) el.scrollTop = el.scrollHeight;
-  }, [last?.id, last?.status, last?.steps?.length, last?.text.length, talk.actions.length]);
-  // The box grows (an element pointed at, a longer text) and the messages' room shrinks: the end stays in sight.
-  useEffect(() => {
-    const el = scroller.current;
-    if (!el || typeof ResizeObserver === 'undefined') return;
-
-    const keep = new ResizeObserver(() => {
-      if (atEnd.current) el.scrollTop = el.scrollHeight;
-    });
-    keep.observe(el);
-
-    return () => keep.disconnect();
-  }, []);
+    if (el && started) el.scrollTop = el.scrollHeight;
+  }, [started]);
+  useEffect(() => followEnd(scroller.current, thread.current), [started]);
 
   const refs = new Map(talk.messages.map((m) => [m.id, (m.refs ?? []) as RefShown[]]));
   const parts: ThreadParts = {
@@ -59,25 +48,11 @@ export function LiveThread({ talk, blocked = null, me, cards = [], dashboard = n
     note: waitNote,
     // A change's commit opens in the dashboard, in Archivos.
     text: (m) => (m.text ? <Text text={dashboard ? linkCommit(m.text, (sha) => `${dashboard}?tab=files&commit=${sha}`) : m.text} /> : null),
-    // Its text so far (#1121), as the answer keeps it every so often, and what it's doing under it.
-    working: (m) => (
-      <>
-        {m.text && <Text text={m.text} />}
-        <Working steps={m.steps ?? []} since={m.at} />
-      </>
-    ),
     above: (m) => <Refs refs={refs.get(m.id) ?? []} />,
   };
 
   return (
-    <div
-      className="lc-body"
-      ref={scroller}
-      onScroll={(e) => {
-        const el = e.currentTarget;
-        atEnd.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
-      }}
-    >
+    <div className="lc-body" ref={scroller}>
       {talk.messages.length === 0 && (
         <div className="hello">
           <p>{hello}</p>
@@ -89,7 +64,7 @@ export function LiveThread({ talk, blocked = null, me, cards = [], dashboard = n
           )}
         </div>
       )}
-      <Thread label="Mensajes con ronin">
+      <Thread label="Mensajes con ronin" ref={thread}>
         {talk.more && <div className="chat-mark">Los mensajes anteriores están en el tablero</div>}
         {interleave(talk.messages, talk.actions, blocked).map((entry) =>
           entry.kind === 'message' ? (

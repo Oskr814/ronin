@@ -9,7 +9,6 @@ import { COMMIT_HASH, linkCommit } from '@ui/components/conversation/commit-link
 import { asMessage, waitNote, type ThreadEntry } from '@ui/components/conversation/entries.js';
 import { MessageView, type ThreadParts } from '@ui/components/conversation/Thread.js';
 import type { Message } from '@ui/components/conversation/types.js';
-import { Working } from '@ui/components/conversation/Working.js';
 import { ActionCard } from './ActionCard.js';
 import { CommitLinks } from './CommitLinks.js';
 import { BlockNotice } from './BlockNotice.js';
@@ -78,7 +77,7 @@ export function drawing({
 
       return said?.preview && conversation ? <PreviewFailed preview={said.preview} item={item} conversation={conversation} n={said.n} /> : null;
     },
-    working: (m) => <Answer m={m} n={by.get(m.id)?.n ?? 0} conversation={conversationOf(m)} repo={repo} />,
+    useLive: (m) => useLiveText(chatLiveKey(conversationOf(m) ?? ''), by.get(m.id)?.n ?? 0, m.text),
     note: waitNote,
   };
 
@@ -88,16 +87,4 @@ export function drawing({
 
     return <BlockNotice key="blocked" block={entry.block} />;
   };
-}
-
-// ronin answering: its text as it comes, and what it's doing under it.
-function Answer({ m, n, conversation, repo }: { m: Message; n: number; conversation: string | null; repo: string }) {
-  const text = useLiveText(chatLiveKey(conversation ?? ''), n, m.text);
-
-  return (
-    <>
-      {text && <Md text={text} repo={repo} />}
-      <Working steps={m.steps ?? []} since={m.at} />
-    </>
-  );
 }

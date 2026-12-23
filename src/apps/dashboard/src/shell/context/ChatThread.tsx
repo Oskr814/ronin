@@ -10,7 +10,7 @@ import { BlockNotice } from './BlockNotice.js';
 import { ChatBox } from './ChatBox.js';
 import { ChatParts } from './ChatParts.js';
 import { drawing } from './entries.js';
-import { followEnd, useKeepPlace } from './follow.js';
+import { followEnd, useKeepPlace } from '@ui/components/conversation/follow.js';
 import { useReadMark } from './read-mark.js';
 import { ToCurrent } from './ToCurrent.js';
 import { ChatOrigin, useChatOrigin } from './ChatOrigin.js';

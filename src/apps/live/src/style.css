@@ -430,22 +430,6 @@ textarea::placeholder {
   color: var(--faint);
   font-variant-numeric: tabular-nums;
 }
-.lc .cv-steps {
-  margin-top: var(--s-1);
-  font-size: 12px;
-  color: var(--muted);
-}
-.lc .cv-steps summary {
-  cursor: pointer;
-  width: max-content;
-}
-.lc .cv-steps ul {
-  margin: var(--s-1) 0 0;
-  padding-left: var(--s-4);
-}
-.lc .cv-steps li {
-  overflow-wrap: anywhere;
-}
 .lc .att.in {
   display: flex;
   flex-wrap: wrap;

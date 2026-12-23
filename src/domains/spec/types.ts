@@ -1,4 +1,5 @@
 import type { Attachment } from '@platform/agents/conversation/attachments.js';
+import type { Step } from '@platform/agents/conversation/step-log.js';
 
 // What a spec's conversation keeps (store.ts): its session, its messages
 // and its files, as the dashboard and the process read them.
@@ -51,13 +52,11 @@ export interface SpecMessage {
   text: string;
   attachments: SpecAttachment[];
   status: MessageStatus;
-  steps: string[];
+  steps: Step[];
   suggestions: SpecSuggestion[];
   // Its questions, and how many more are left for after them (#1219).
   questions: SpecQuestion[];
   later: number;
-  // What it said between steps, apart from its answer.
-  said: string;
   changed: SpecChange[];
   createdAt: string;
   endedAt: string | null;

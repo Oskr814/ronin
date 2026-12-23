@@ -441,7 +441,6 @@ export class LiveClaude implements LiveAgent {
       reply: r.reply,
       durationMs: Date.now() - turn.started,
       interrupted: turn.interrupted,
-      ...(turn.words.said ? { said: turn.words.said } : {}),
       ...(turn.told > 0 ? { unheard: turn.told } : {}),
       ...(r.context ? { context: r.context } : {}),
     };

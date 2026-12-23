@@ -146,4 +146,41 @@ describe('the end of the conversation, over the bar of changes not sent yet', ()
     expect(ro.watched).toContain(foot);
     stop?.();
   });
+
+  it("stops at the start of ronin's answer, to read a long one from there", () => {
+    // Arrange
+    const ro = watching();
+    const { scroller, chat, message, place } = column({ last: 830, bar: 840, box: 900 });
+    message.className = 'msg ai';
+    const stop = followEnd(scroller, chat);
+    place(300, 2_000);
+
+    // Act
+    ro.change();
+
+    // Assert
+    expect(scroller.scrollTop).toBe(288);
+    stop?.();
+  });
+
+  it('moves nothing when how ronin did an answer that ended is opened, and goes to the end when the person writes', () => {
+    // Arrange
+    const ro = watching();
+    const { scroller, chat, message, place } = column({ last: 830, bar: 840, box: 900 });
+    message.innerHTML = '<details class="cv-how"><summary>Cómo lo hizo</summary></details>';
+    const stop = followEnd(scroller, chat);
+
+    // Act
+    message.querySelector('summary')!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    place(770, 940);
+    ro.change();
+    const opened = scroller.scrollTop;
+    message.className = 'msg mine';
+    ro.change();
+
+    // Assert
+    expect(opened).toBe(0);
+    expect(scroller.scrollTop).toBe(108);
+    stop?.();
+  });
 });
