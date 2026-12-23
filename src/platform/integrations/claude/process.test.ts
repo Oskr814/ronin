@@ -4,6 +4,7 @@ import { EventEmitter } from 'node:events';
 class FakeChildProcess extends EventEmitter {
   stdout = new EventEmitter();
   stderr = new EventEmitter();
+  kill = vi.fn();
 }
 
 let fakeChild: FakeChildProcess;
@@ -39,6 +40,32 @@ async function runEmitting(lines: string[], code = 1) {
 
   return run;
 }
+
+describe('a run a person cancelled (#1192)', () => {
+  it('stops claude, and never reads as one that went well, whatever it exits with', async () => {
+    // Arrange
+    fakeChild = new FakeChildProcess();
+    const controller = new AbortController();
+    const run = spawnClaude({
+      command: 'claude',
+      cwd: '/tmp/wt',
+      args: claudeArgs('prompt'),
+      env: {},
+      claudeConfigDir: '',
+      label: 'label',
+      timeoutMs: 30_000,
+      signal: controller.signal,
+    });
+
+    // Act
+    controller.abort();
+    fakeChild.emit('close', 0);
+
+    // Assert
+    expect(await run).toMatchObject({ kind: 'failed' });
+    expect(fakeChild.kill).toHaveBeenCalledExactlyOnceWith('SIGTERM');
+  });
+});
 
 describe('reading the usage limit off a run', () => {
   it('ends on the limit when the notice is a bare non-JSON stdout line', async () => {

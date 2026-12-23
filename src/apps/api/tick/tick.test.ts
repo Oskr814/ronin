@@ -1579,6 +1579,16 @@ describe('planIssue — the planner deciding and acting (#501, decide: true)', (
     expect(quotaWaits).toEqual([[228, expect.any(AgentQuotaError), 230]]);
   });
 
+  it('counts nothing against a work whose run a person cancelled (#1192)', async () => {
+    const { AgentCancelledError } = await import('@platform/agents/errors.js');
+
+    await runIssueStep(issue(), async () => {
+      throw new AgentCancelledError('La canceló ana-dev.');
+    });
+
+    expect(model.writes.filter((w) => /^(countAttempt|state)/.test(w))).toEqual([]);
+  });
+
   it("writes in the model the planner's wait for the quota, on the PR it names", async () => {
     planWork.mockResolvedValue(planned([{ kind: 'wait', reason: 'quota', change: KEY }]));
     gate.wait = new AgentQuotaError('sin cuota', { resetAt: '2099-01-01T05:00:00.000Z', gated: true });

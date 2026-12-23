@@ -2906,6 +2906,10 @@ details.ev-box .tc {
 }
 /* The changes not sent yet, over the box (ui/components/conversation/Unsent.tsx),
    as the preview's chat has them. */
+/* Cancelar la corrida, under what the run says of itself (#1192). */
+.kv + .run-cancel {
+  margin-top: var(--s-3);
+}
 .cv-unsent {
   position: relative;
   display: flex;
