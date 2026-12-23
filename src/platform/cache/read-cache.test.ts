@@ -45,6 +45,23 @@ describe("the dashboard's read cache (#368)", () => {
     expect(await cache.get('k', read, { now: T + 2 * TTL + 1 })).toEqual({ v: 2 });
   });
 
+  it('waits for the first read only as long as asked, and serves it once it lands', async () => {
+    // Arrange
+    const cache = newCache();
+    const { read, answer } = reads();
+    const first = { waitMs: 5, meanwhile: () => ({ v: 0 }) };
+
+    // Act
+    const early = await cache.get('k', read, { now: T, first });
+    await answer(1);
+    const later = await cache.get('k', read, { now: T + 1000, first });
+
+    // Assert
+    expect(early).toEqual({ v: 0 });
+    expect(later).toEqual({ v: 1 });
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+
   it('after a write the person will look at, reads again at once and makes the next request wait for it', async () => {
     const cache = newCache();
     const { read, answer } = reads();
@@ -263,6 +280,25 @@ describe("the dashboard's read cache (#368)", () => {
       // Assert
       expect(failed).toEqual({ v: 2, error: 'caído' });
       expect(store.save.mock.calls.map(([, data]) => data)).toEqual([{ v: 1 }, { v: 2 }]);
+    });
+
+    it('waits for the first read only when the base has nothing of it', async () => {
+      // Arrange
+      const first = { waitMs: 5, meanwhile: () => ({ v: 0 }) };
+      const kept = stored({ v: 1 });
+      const empty = stored(null);
+      const keptReads = reads();
+      const emptyReads = reads();
+
+      // Act
+      const fromBase = await kept.cache.get('k', keptReads.read, { first });
+      const meanwhile = await empty.cache.get('k', emptyReads.read, { first });
+      await emptyReads.answer(2);
+      const landed = await empty.cache.get('k', emptyReads.read, { first });
+
+      // Assert
+      expect([fromBase, meanwhile, landed]).toEqual([{ v: 1 }, { v: 0 }, { v: 2 }]);
+      expect(empty.store.save.mock.calls).toEqual([['k', { v: 2 }]]);
     });
 
     it('reads as always when the base does not answer', async () => {

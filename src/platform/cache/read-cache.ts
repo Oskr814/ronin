@@ -82,11 +82,22 @@ export interface GetOptions<T> {
   failed?: (previous: T | undefined, message: string, error: unknown) => T;
   changedSince?: number;
   now?: number;
+  // How long the first read is waited for, and what's served if it takes
+  // longer; it goes on, for the requests that follow.
+  first?: { waitMs: number; meanwhile: () => T };
 }
 
 // Something asked for in this long is open on someone's screen: a webhook
 // about it reads it again right away. One that isn't waits for its next request.
 const IN_USE_MS = 2 * 60_000;
+
+// What `reading` brings, or `meanwhile` if it takes longer than `ms`.
+function within<T>(reading: Promise<T>, ms: number, meanwhile: () => T): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => resolve(meanwhile()), ms);
+    reading.then(resolve, reject).finally(() => clearTimeout(timer));
+  });
+}
 
 export class ReadCache<T> {
   private readonly entries = new Map<string, Entry<T>>();
@@ -96,7 +107,7 @@ export class ReadCache<T> {
   get(
     key: string,
     read: () => Promise<T>,
-    { tags = [], changedSince = 0, now = Date.now(), ttlMs = this.options.ttlMs(), failed = this.options.failed }: GetOptions<T> = {},
+    { tags = [], changedSince = 0, now = Date.now(), ttlMs = this.options.ttlMs(), failed = this.options.failed, first }: GetOptions<T> = {},
   ): Promise<T> {
     this.sweep(now);
     const entry = this.entries.get(key) ?? {
@@ -119,10 +130,13 @@ export class ReadCache<T> {
     this.entries.set(key, entry);
     if (this.options.store && !entry.loaded && entry.data === undefined && !entry.reading) {
       entry.loading ??= this.load(key, entry);
-      return entry.loading.then(() => this.get(key, read, { tags, changedSince, now, ttlMs, failed }));
+      return entry.loading.then(() => this.get(key, read, { tags, changedSince, now, ttlMs, failed, ...(first ? { first } : {}) }));
     }
     if (entry.data !== undefined && !entry.behind && now - entry.readAt < ttlMs && entry.readAt >= changedSince) return Promise.resolve(entry.data);
     const reading = entry.reading ?? this.refresh(key, entry, entry.readAt > 0 && entry.readAt >= changedSince);
+    // Never read, here or in the base: what's coming, if it comes in time.
+    if (entry.data === undefined && first) return within(reading, first.waitMs, first.meanwhile);
+
     // Behind a write, or never read: what's coming. Otherwise what's there, meanwhile.
     return entry.behind || entry.data === undefined ? reading : Promise.resolve(entry.data);
   }
