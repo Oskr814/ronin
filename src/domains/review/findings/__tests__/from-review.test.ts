@@ -71,6 +71,19 @@ describe('shownOf', () => {
     expect(shownOf(finding({ type: 'decision', confidence: 'high' }))).not.toHaveProperty('confidence');
   });
 
+  it('says no confidence on a bug left open, shown as a decision', () => {
+    // Arrange
+    const routed = routeFindings([finding({ confidence: 'high' })]);
+    const outcomes = [{ n: 1, outcome: 'open' as const, note: 'Falta saber el límite.' }];
+
+    // Act
+    const [open] = openFindings(routed, outcomes, { before: [BEFORE], after: [BEFORE] });
+
+    // Assert
+    expect(open).toMatchObject({ kind: 'decision', severity: 'important' });
+    expect(open).not.toHaveProperty('confidence');
+  });
+
   it('leaves out the fix proposed before when the run said what it chose', () => {
     // Arrange
     const routed = routeFindings([finding({ ...FIX, type: 'decision' })]);

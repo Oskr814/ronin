@@ -98,10 +98,11 @@ export function filesLeft(r: Routed, outcomes: FindingOutcome[] | undefined): st
 
 // What the card shows of it besides its text. With a note of the run (what it
 // chose, or what's missing), the fix proposed before is no longer the answer.
-function detailOf(f: ReviewFinding, noted = false): FindingDetail {
+// `shown` is the kind it's shown as: a bug left open is a decision, which has no confidence.
+function detailOf(f: ReviewFinding, shown: ReviewKind, noted = false): FindingDetail {
   return {
     severity: f.severity,
-    ...(f.confidence && !isDecision(f) ? { confidence: f.confidence } : {}),
+    ...(f.confidence && shown !== 'decision' && !isDecision(f) ? { confidence: f.confidence } : {}),
     ...(f.fix && !noted ? { fix: f.fix } : {}),
     ...(f.suggestion && !noted ? { fixCode: f.suggestion.code } : {}),
   };
@@ -115,7 +116,7 @@ export const shownOf = (f: ReviewFinding): Finding => ({
   kind: kindOfReview(f),
   title: f.title,
   text: f.impact,
-  ...detailOf(f),
+  ...detailOf(f, kindOfReview(f)),
   ...(f.focus ? { focus: true } : {}),
 });
 
@@ -133,12 +134,20 @@ export function openFindings(r: Routed, outcomes: FindingOutcome[] | undefined, 
     if (!open) return;
 
     const at = reported(o, d) ?? { path: f.path, ...moved(f.path, linesOf(f), d) };
-    left.push({ path: at.path, from: at.from, to: at.to, kind: 'decision', title: f.title, text: o?.note || f.impact, ...detailOf(f, Boolean(o?.note)) });
+    left.push({
+      path: at.path,
+      from: at.from,
+      to: at.to,
+      kind: 'decision',
+      title: f.title,
+      text: o?.note || f.impact,
+      ...detailOf(f, 'decision', Boolean(o?.note)),
+    });
   });
 
   for (const f of r.tell) {
     const at = moved(f.path, linesOf(f), d);
-    left.push({ path: f.path, from: at.from, to: at.to, kind: kindOfReview(f), title: f.title, text: f.impact, ...detailOf(f) });
+    left.push({ path: f.path, from: at.from, to: at.to, kind: kindOfReview(f), title: f.title, text: f.impact, ...detailOf(f, kindOfReview(f)) });
   }
 
   return left;
