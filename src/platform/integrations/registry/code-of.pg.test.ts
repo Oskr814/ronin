@@ -46,6 +46,7 @@ describe.skipIf(!TEST_DATABASE_URL)('codeOf', () => {
       return new FakeCode({ connectionId, actor: { profile, identity } }) as never;
     },
     forget() {},
+    forgetChanged: async () => [],
   });
 
   const make = (profile?: 'personal' | 'app') => createCodeOf({ db: () => db, registry: () => registry(profile), ttlMs: 60_000, now: () => clock });

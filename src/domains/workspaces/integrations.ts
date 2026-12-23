@@ -16,6 +16,7 @@ import {
 import { appConfigOf, botLogin } from '@platform/integrations/github/app.js';
 import { ownCodeConnection, stopUsingIssues, useGithubIssues, useJiraIssues, useLinearIssues } from '@domains/workspaces/connections.js';
 import { loadIdentities } from '@platform/integrations/registry/identities.js';
+import { connectionRegistry } from '@platform/integrations/registry/registry.js';
 import { notifyChange } from '@platform/events/changes.js';
 import { linearView, removeLinear, setLinearKey, setLinearTeam } from './linear.js';
 import { jiraView, removeJira, setJiraCredential, setJiraProject } from './jira.js';
@@ -357,6 +358,7 @@ export async function removeCodeCredential(login: string, slug?: string | null):
   if (!code.credential_sealed && !code.config.pendingApp) throw new SettingsError('la conexión de GitHub ya no tiene ni App ni token', { status: 409 });
   const was = code.credential_kind === 'app' ? `la GitHub App ${appConfigOf(code.config)?.slug ?? ''}`.trim() : 'un token';
   await clearGithubCredential(db, code.id, login);
+  connectionRegistry().forget(code.id);
   if (await isDefaultConnection(db, code.id)) forgetGithubCredential();
   await loadIdentities(db, config.connectionsKey);
   notifyChange({ type: 'workspaces' });
@@ -388,6 +390,8 @@ export async function setCodeToken(login: string, body: Record<string, unknown>,
   if (!code || code.integration !== 'github') throw new SettingsError('el workspace todavía no tiene su conexión de GitHub', { status: 409 });
   const before = openCredential(code.credential_sealed, config.connectionsKey);
   await setGithubToken(db, code.id, token, config.connectionsKey, login, check.login);
+  // Its adapter keeps the token it was built with: the next read goes with this one.
+  connectionRegistry().forget(code.id);
   if (await isDefaultConnection(db, code.id)) {
     if (code.credential_kind === 'app' && check.login) forgetGithubApp(check.login);
     applyGithubToken(token);
