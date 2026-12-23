@@ -46,10 +46,13 @@ FROM base
 ARG CLAUDE_CODE_VERSION=2.1.304
 ARG CODEX_VERSION=0.175.0
 
+# libatomic1: Node 25 and later need it, and the slim image doesn't bring
+# it. Without it, an agent on a product that asks for a newer Node downloads
+# the library by hand on every run.
 # git talks to GitHub over HTTPS with gh's credentials: no ssh. The key of
 # gh's repository comes already binary: no gnupg.
 RUN apt-get update \
-  && apt-get install -y --no-install-recommends ca-certificates curl git jq procps \
+  && apt-get install -y --no-install-recommends ca-certificates curl git jq libatomic1 procps \
   && curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg -o /usr/share/keyrings/githubcli-archive-keyring.gpg \
   && echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" > /etc/apt/sources.list.d/github-cli.list \
   && apt-get update \

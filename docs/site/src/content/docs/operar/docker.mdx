@@ -186,6 +186,8 @@ ronin borra solo lo que deja, cada 6 horas:
 
 En el log de `ronin` queda una línea de lo que se borró. Esto toca solo el Docker de ronin (el servicio `docker` de `compose.yml`), nunca el de la máquina. Para ver cuánto ocupa: `docker compose exec ronin docker system df`.
 
+Construir la imagen de ronin en cada actualización también deja caché, en el Docker de la máquina, y esa no se borra sola. Para dejarla en 5 GB, sin tocar imágenes, contenedores ni volúmenes: `docker builder prune --max-used-space 5gb`. Vale para la caché de todo lo que se construye en esa máquina: lo borrado se vuelve a construir la próxima vez.
+
 ## Volver a una versión
 
 Antes de desplegar, deja a mano la versión que corre: un respaldo de la base y los datos, y un tag en su imagen y en su commit.
@@ -254,7 +256,7 @@ Si la política vieja le abría `PREVIEW_PORT_RANGE` a externos en el tag del no
 **Instalación a mano.** Con un solo `tailscaled` en la máquina y sin `TAILSCALE_PREVIEWS_SOCKET`, las previews se publican en el mismo nodo que el tablero, como antes, y el log lo avisa. Funciona, pero es la opción menos segura. Para separarlas, corre un segundo `tailscaled` con su propio estado, su socket (`--socket=…`) y su puerto UDP (`--port=0`), y pon su socket en `TAILSCALE_PREVIEWS_SOCKET`.
 
 <Aside type="note">
-Los agentes corren las pruebas y los scripts del producto adentro del contenedor `ronin`: la imagen trae Node y pnpm. Un repositorio que necesite otra herramienta (otro lenguaje, una base local) la tiene que levantar con su compose, en el Docker propio.
+Los agentes corren las pruebas y los scripts del producto adentro del contenedor `ronin`: la imagen trae Node y pnpm, y la librería `libatomic1`, que necesita un Node más nuevo que el de la imagen si el producto lo pide. Un repositorio que necesite otra herramienta (otro lenguaje, una base local) la tiene que levantar con su compose, en el Docker propio.
 </Aside>
 
 ## Pasar una instalación a mano a Docker
