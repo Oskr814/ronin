@@ -110,7 +110,8 @@ export interface WorkspaceRow {
   aliases?: string[];
   name: string;
   repos: string[];
-  agents: Array<{ id: string; name: string; integration: string; account: string | null; default: boolean }>;
+  // `kind` 'gateway' (#1302): Claude through a gateway, at `baseUrl`.
+  agents: Array<{ id: string; name: string; integration: string; account: string | null; default: boolean; kind?: string | null; baseUrl?: string | null }>;
   issues: string | null;
   code: string | null;
   ready: boolean | null;
@@ -126,6 +127,8 @@ export interface Workspaces {
   reposDir?: string | null;
   // After adding one: whether it was there before, and where it's cloned.
   added?: { repo: string; back: boolean; path: string };
+  // After connecting a gateway (#1302): its connection.
+  connected?: string;
 }
 
 export interface LinearCheck {
@@ -199,6 +202,18 @@ export interface AgentModel {
   older?: boolean;
   efforts: string[];
   defaultEffort?: string;
+  // Who serves it, when a gateway says (#1302).
+  provider?: string;
+}
+// How a gateway is now (#1302): GET /settings/workspaces/<slug>/gateways/<id>.
+export interface GatewayState {
+  id: string;
+  baseUrl: string;
+  models: number;
+  budget: { spent: number; max: number } | null;
+  state: 'ok' | 'out' | 'down';
+  resetAt: string | null;
+  error: string | null;
 }
 // An account's models, and when they were read; `triedAt`/`error`, the last time they were asked.
 export interface AgentModels {
