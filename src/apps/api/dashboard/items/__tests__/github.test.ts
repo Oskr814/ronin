@@ -132,6 +132,27 @@ describe('repoGithub', () => {
     await vi.waitFor(() => expect(listOpenIssues).toHaveBeenCalledTimes(2));
   });
 
+  it("doesn't hold the board for the repo's first read: what ronin has, then GitHub's part", async () => {
+    // Arrange
+    let land = () => {};
+    const slow = new Promise<void>((resolve) => (land = resolve));
+    listOpenIssues.mockImplementationOnce(async () => {
+      await slow;
+      return [];
+    });
+
+    // Act
+    const early = await repoGithub(ENTRY, 0, Date.now(), { firstWaitMs: 5 });
+    land();
+    const whole = await repoGithub(ENTRY);
+
+    // Assert
+    expect(early).toMatchObject({ reading: true, fetchedAt: '', prs: [], issues: [WORK_879] });
+    expect(whole?.reading).toBeUndefined();
+    expect(whole?.fetchedAt).not.toBe('');
+    expect(listOpenIssues).toHaveBeenCalledTimes(1);
+  });
+
   it('reads the previews again on every call, while the GitHub read is still fresh', async () => {
     const now = Date.now();
     const preview = { prNumber: 881, appName: 'web', sha: 'abc', url: 'https://h:20001' };

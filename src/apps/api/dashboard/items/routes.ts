@@ -63,6 +63,10 @@ import { MAX_BODY, NO_ITEM } from './routes/shared.js';
 // companion, actions, decision, exploration), mounted by itemsRoutes with .route() so
 // their types reach DashboardApi.
 
+// How long the board waits for a repo's read of GitHub when the base has
+// none yet: past it, it shows what ronin has, and the next poll the rest.
+const FIRST_READ_WAIT_MS = 1000;
+
 // `wake`: starts the run of a delegated new issue now (personal mode, #503).
 export function boardRoutes({ wake }: { wake?: Wake } = {}) {
   return (
@@ -70,7 +74,10 @@ export function boardRoutes({ wake }: { wake?: Wake } = {}) {
       .onError(onError)
       .get('/snapshot', async (c) => {
         await touchSeen(c.env.session.login);
-        return c.json({ ...(await snapshot(c.env.access, c.env.session.login)), workspaces: c.env.scope ?? NO_SCOPE }, 200);
+        return c.json(
+          { ...(await snapshot(c.env.access, c.env.session.login, { firstWaitMs: FIRST_READ_WAIT_MS })), workspaces: c.env.scope ?? NO_SCOPE },
+          200,
+        );
       })
       .get('/today', async (c) => c.json(await todayWithCycles(c.env.access), 200))
       // The issues of another tracker (Linear) that can be delegated, by workspace (#501, B6d).

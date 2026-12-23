@@ -141,6 +141,12 @@ El aviso tampoco veía el límite de llamadas: el tick decía 0 llamadas a GitHu
 
 Los barridos y el descubrimiento hacían esa misma lectura con segundos de diferencia. Ahora el descubrimiento usa la de los barridos, salvo que el modelo tenga otros pull requests abiertos desde entonces o que el auto-merge haya mergeado alguno.
 
+### El tablero después de un reinicio
+
+`/api/snapshot` esperaba la primera lectura de GitHub de cada repositorio, y `/api/today` también. En uno con miles de pull requests, eso fue de 17 a 30 s después de cada reinicio. No se veía en sus tiempos, porque la lectura empieza al arrancar el servidor, fuera del pedido.
+
+Desde #1293, después de un reinicio el snapshot muestra la última lectura guardada en la base y vuelve a leer detrás. Queda el caso de un repositorio del que la base no tiene nada: uno recién agregado, o el primer arranque con esa tabla. Ahí el snapshot espera la lectura hasta 1 s. Después muestra lo que ronin tiene de ese repositorio (sus trabajos, previews y specs) y la parte de GitHub llega con un snapshot siguiente. `/api/today` solo lee GitHub si el repositorio usa Linear, por el ciclo. La página de un ítem sí espera la lectura.
+
 ### Los despliegues, después
 
 La lectura de GitHub de cada repo (los releases y los PRs mergeados) ya se guardaba un minuto. Lo que tardaba era otra cosa:

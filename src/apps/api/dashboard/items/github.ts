@@ -284,6 +284,8 @@ async function readPreviews(entry: RepoEntry): Promise<PreviewView[]> {
   }
 }
 
+const nothingRead = (repo: string): GithubRead => ({ repo, fetchedAt: '', openIssues: [], prs: [], closing: {}, closed: {} });
+
 const cache = new ReadCache<GithubRead>({
   // Kept in the base (#1293): listed right after a restart, before GitHub answers.
   store: {
@@ -294,18 +296,32 @@ const cache = new ReadCache<GithubRead>({
   ttlMs: reconcileMs,
   reconciled: (repo, before, after) => sayMissed(repo, before.error ? [] : repoDiff(before, after)),
   failed: (previous, error) => ({
-    ...(previous ?? { fetchedAt: '', openIssues: [], prs: [], closing: {}, closed: {} }),
-    repo: previous?.repo ?? '',
+    ...(previous ?? nothingRead('')),
     error,
   }),
 });
 
 // `changedSince`: the latest start or end of one of the repo's runs (epoch
 // ms) — a read older than that is stale whatever its age.
-export async function repoGithub(entry: RepoEntry, changedSince = 0, now = Date.now()): Promise<RepoGithub | undefined> {
+// `firstWaitMs`: how long to wait for a read when the base has none of the
+// repo yet (one just added, or the first start with repo-store.ts), which in
+// one with thousands of pull requests took 25 s. Past it, what ronin has of
+// the repo comes without GitHub's part (`reading`). Without it, that read
+// is waited for whole.
+export async function repoGithub(
+  entry: RepoEntry,
+  changedSince = 0,
+  now = Date.now(),
+  { firstWaitMs }: { firstWaitMs?: number } = {},
+): Promise<RepoGithub | undefined> {
   const key = entry.productRepo;
   const [github, blocks, previews, issues, specs] = await Promise.all([
-    cache.get(key, () => fetchRepo(entry), { tags: [key], changedSince, now }),
+    cache.get(key, () => fetchRepo(entry), {
+      tags: [key],
+      changedSince,
+      now,
+      ...(firstWaitMs !== undefined ? { first: { waitMs: firstWaitMs, meanwhile: () => ({ ...nothingRead(key), reading: true as const }) } } : {}),
+    }),
     withActiveRepo(entry, () => getBlocks()),
     readPreviews(entry),
     readWorks(key),

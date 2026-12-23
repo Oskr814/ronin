@@ -33,6 +33,7 @@ import { buildItems } from '../list.js';
 import { listedProjects } from '@domains/model/projects/store.js';
 import { projectViews } from '@apps/api/dashboard/projects/view.js';
 import { cycleView, repoLinear } from '../linear.js';
+import { linearKey } from '@platform/linear/linear-api.js';
 import { repoApps } from '@domains/runtime/manifest.js';
 import { mdImageHosts } from '@apps/api/dashboard/md-images.js';
 import { today, WEEK_DAYS } from '../today.js';
@@ -112,15 +113,20 @@ function tickInfoOf(repos: string[]) {
   return { ...info, slow: info.slow.filter((s) => repos.includes(s.repo)) };
 }
 
-export async function snapshot(access: Access, login: string) {
+// `firstWaitMs`: a repo GitHub is still being read of, with nothing of it
+// in the base, comes without its part, and the next poll brings it
+// (repoGithub). The board asks for it so; the chat, which answers once, waits.
+export async function snapshot(access: Access, login: string, { firstWaitMs }: { firstWaitMs?: number } = {}) {
   const entries = await visibleRepos(access);
   const repos = entries.map((repo) => repo.productRepo);
   touchViewing(getDb(), repos);
   const runs = await visibleRuns(access, SIDEBAR_DAYS);
   // A repo's GitHub read is stale once one of its runs started or ended after it.
   const changedSince = (repo: string) => Math.max(0, ...runs.filter((run) => run.repo === repo).map((run) => Date.parse(run.endedAt ?? run.startedAt)));
-  const github = await Promise.all(entries.map((entry) => repoGithub(entry, changedSince(entry.productRepo))));
-  const linear = await Promise.all(entries.map((entry, i) => repoLinear(entry, github[i])));
+  const github = await Promise.all(entries.map((entry) => repoGithub(entry, changedSince(entry.productRepo), Date.now(), { firstWaitMs })));
+  // Linear is read for the issues GitHub's read lists: not without it, or
+  // it would keep a read without them.
+  const linear = await Promise.all(entries.map((entry, i) => (github[i]?.reading ? undefined : repoLinear(entry, github[i]))));
   // Each issue ronin manages, with its Linear issue: identifier, state, project, cycle.
   const items = buildItems(repos, runs, github).map((item) => {
     const issue = item.kind === 'issue' && item.number !== undefined ? linear[repos.indexOf(item.repo)]?.issues[item.number] : undefined;
@@ -266,6 +272,9 @@ export async function todayWithCycles(access: Access) {
   const entries = await visibleRepos(access);
   const cycles = await Promise.all(
     entries.map(async (entry) => {
+      // Without Linear there's no cycle, and nothing to wait on GitHub for.
+      if (!linearKey(entry)) return null;
+
       const gh = await repoGithub(entry);
       const linear = await repoLinear(entry, gh);
       return linear ? cycleView(linear, gh) : null;

@@ -320,6 +320,8 @@ export interface RepoGithub {
   previews: PreviewView[];
   blocks: Record<string, BlockRecord>;
   error?: string;
+  // Its first read is still on its way: only what ronin has of it.
+  reading?: true;
 }
 
 // A slice's issue in the tracker (#1002): a sub-issue, or an issue of the
