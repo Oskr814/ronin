@@ -11,7 +11,7 @@ concurrency:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, ARM64]
     # The tests that need a real Postgres (src/platform/db/testing.ts).
     services:
       postgres:
