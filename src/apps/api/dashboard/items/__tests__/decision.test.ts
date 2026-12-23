@@ -184,7 +184,7 @@ describe('runDecision', () => {
     expect(await commentsSent()).toEqual([]);
   });
 
-  it("closes the code's GitHub issue in a workspace on Linear", async () => {
+  it("doesn't close the code's GitHub issue in a workspace on Linear (#1294)", async () => {
     // Arrange
     const workspace = keyedWorkspace('acme/product', code.repo);
     tracker.repo = workspace.linear;
@@ -192,11 +192,11 @@ describe('runDecision', () => {
     const issue = issueNumbered(workspace.github, 912, { title: 'Pedidos' });
 
     // Act
-    const done = await run({ decision: 'close', closeIssue: true });
+    const closing = run({ decision: 'close', closeIssue: true });
 
     // Assert
-    expect(await workspace.github.get(issue)).toMatchObject({ status: 'closed', closedReason: 'not_planned' });
-    expect(done).toEqual({ url: REF.url, issueUrl: (await workspace.github.get(issue)).url });
+    await expect(closing).rejects.toBeInstanceOf(DecisionError);
+    expect((await workspace.github.get(issue)).status).toBe('open');
   });
 
   it('closes nothing when the repo has no issues by number', async () => {

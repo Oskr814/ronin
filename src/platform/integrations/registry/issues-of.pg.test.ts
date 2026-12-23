@@ -69,6 +69,19 @@ describe.skipIf(!TEST_DATABASE_URL)('issuesOf', () => {
     expect(repo.work(12)).toEqual({ connectionId: installation, kind: 'work', id: '12' });
   });
 
+  it('no pasa a GitHub cuando su workspace no tiene conexión de issues o la tiene desactivada, y dice cuál de las dos', async () => {
+    const issuesOf = make();
+    await db.updateTable('connections').set({ disabled_at: new Date() }).where('id', '=', linear).execute();
+
+    const disabled = await issuesOf.issuesOf('northwind/shoppingcart').catch((error: Error) => error);
+    await db.updateTable('workspaces').set({ issues_connection_id: null }).execute();
+    const missing = await issuesOf.issuesOf('northwind/shoppingcart').catch((error: Error) => error);
+
+    expect(disabled).toMatchObject({ code: 'not_found', message: expect.stringContaining('está desactivada') });
+    expect(missing).toMatchObject({ code: 'not_found', message: expect.stringContaining('falta conectarla') });
+    expect(resolved).toEqual([]);
+  });
+
   it('guarda de qué conexión es un repositorio hasta que vence o se olvida', async () => {
     const issuesOf = make();
     await issuesOf.issuesOf('contoso/contoso');
