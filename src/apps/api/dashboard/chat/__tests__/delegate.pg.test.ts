@@ -7,9 +7,9 @@ import { askChatAction, getChatAction, type ChatAction } from '@domains/chat/act
 
 // Delegar a ronin from the workspace's chat, on a real database: the issue
 // is found by its tracker's key or as owner/repo#N among what the person
-// sees, checked against what its own page offers them, and left on the
-// same card as the item's chat, which does what the page's button does.
-// Invented repositories and issues.
+// sees, checked against what its own page offers them, and delegated at
+// once as who asked (#1334), with the same card as the item's chat as the
+// record of what was done. Invented repositories and issues.
 
 const SHOP = 'northwind/shoppingcart';
 const ADMIN = 'northwind/backoffice';
@@ -102,7 +102,6 @@ vi.mock('@apps/api/dashboard/items/actions/branches.js', async () => {
 });
 
 const { takeChatAction } = await import('../actions/take.js');
-const { chatRoutes } = await import('../routes.js');
 const { workspaceItem, workspaceOffered } = await import('../workspace.js');
 const { NO_ITEM, NOT_SEEN, ONLY_THIS, notItsRepo, whichRepo } = await import('../actions/delegate.js');
 const { NO_PERMISSION } = await import('../actions/check.js');
@@ -167,23 +166,12 @@ describe.skipIf(!TEST_DATABASE_URL)("delegating an issue that exists from the wo
     return (await getChatAction(db!, row.id))!;
   }
 
-  async function confirm(id: string) {
-    const res = await chatRoutes().request(`/actions/${id}/confirm`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }, {
-      session: { login: 'persona', token: 't' },
-      access: accessOf(),
-    } as never);
-
-    return { status: res.status, body: (await res.json()) as Record<string, unknown> };
-  }
-
   it('starts from the branch the person named, said on the card, as Delegar a ronin does (#1040)', async () => {
-    // Arrange
+    // Act
     const card = await asked({ item: 'SAN-39', base: 'release/2.3' });
 
-    // Act
-    await confirm(card.id);
-
     // Assert
+    expect(card.status).toBe('done');
     expect(card.card?.notes).toEqual([`Se trabaja en ${SHOP}.`, 'Lo toma enseguida.', 'Parte de la rama release/2.3.']);
     expect(acts.itemActionFor).toHaveBeenCalledExactlyOnceWith(expect.anything(), 'tienda/SAN-39', { action: 'assign', base: 'release/2.3' }, undefined);
   });
@@ -204,12 +192,12 @@ describe.skipIf(!TEST_DATABASE_URL)("delegating an issue that exists from the wo
     expect(offered.map((o) => o.action)).toEqual(['new-issue', 'attention', 'assign']);
   });
 
-  it("finds an issue of the tracker by its key and leaves the item's card, naming it with a link to its page", async () => {
+  it("finds an issue of the tracker by its key and keeps the item's card, naming it with a link to its page", async () => {
     // Act
     const row = await asked({ item: 'san-39', text: 'Empieza por el pago' });
 
     // Assert
-    expect(row).toMatchObject({ status: 'pending', item: 'tienda/SAN-39', repo: SHOP });
+    expect(row).toMatchObject({ status: 'done', item: 'tienda/SAN-39', repo: SHOP, decidedBy: 'persona' });
     expect(row.card).toMatchObject({
       title: expect.stringMatching(/^Delegarle a ronin .* SAN-39$/),
       button: 'Delegar a ronin',
@@ -218,18 +206,14 @@ describe.skipIf(!TEST_DATABASE_URL)("delegating an issue that exists from the wo
       item: { id: 'tienda/SAN-39', title: 'Checkout en un paso' },
     });
     expect(pages.asked).toEqual(['tienda/SAN-39']);
-    expect(acts.itemActionFor).not.toHaveBeenCalled();
   });
 
-  it('does on confirming what Delegar a ronin does on its page, with the context as the person’s comment', async () => {
-    // Arrange
+  it('does at once, as who asked, what Delegar a ronin does on its page, with the context as the person’s comment', async () => {
+    // Act
     const row = await asked({ item: 'SAN-39', text: 'Empieza por el pago' });
 
-    // Act
-    const confirmed = await confirm(row.id);
-
     // Assert
-    expect(confirmed).toMatchObject({ status: 200, body: { status: 'done', item: { id: 'tienda/SAN-39', title: 'Checkout en un paso' } } });
+    expect(row).toMatchObject({ status: 'done', decidedBy: 'persona' });
     expect(acts.itemActionFor).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ session: expect.objectContaining({ login: 'persona' }) }),
       'tienda/SAN-39',
@@ -239,16 +223,12 @@ describe.skipIf(!TEST_DATABASE_URL)("delegating an issue that exists from the wo
   });
 
   it('delegates an issue ronin doesn’t have in the repository named, said on the card, and not in the first one', async () => {
-    // Arrange
+    // Act
     const row = await asked({ item: 'SAN-50', repo: API });
 
-    // Act
-    const confirmed = await confirm(row.id);
-
     // Assert
-    expect(row).toMatchObject({ status: 'pending', item: 'tienda/SAN-50', repo: API });
+    expect(row).toMatchObject({ status: 'done', item: 'tienda/SAN-50', repo: API });
     expect(row.card?.notes).toEqual([`Se trabaja en ${API}.`, 'Lo toma enseguida.']);
-    expect(confirmed).toMatchObject({ status: 200, body: { status: 'done' } });
     expect(acts.itemActionFor).toHaveBeenCalledExactlyOnceWith(expect.anything(), 'tienda/SAN-50', { action: 'assign', repo: API }, undefined);
   });
 
@@ -259,7 +239,7 @@ describe.skipIf(!TEST_DATABASE_URL)("delegating an issue that exists from the wo
 
     // Assert
     expect(without).toMatchObject({ status: 'refused', error: whichRepo('SAN-50', [API, SHOP]) });
-    expect(named).toMatchObject({ status: 'pending', repo: API });
+    expect(named).toMatchObject({ status: 'done', repo: API });
   });
 
   it('takes the only repository where the person has acciones, said on the card', async () => {
@@ -267,7 +247,7 @@ describe.skipIf(!TEST_DATABASE_URL)("delegating an issue that exists from the wo
     const row = await asked({ item: 'SAN-51' });
 
     // Assert
-    expect(row).toMatchObject({ status: 'pending', repo: API });
+    expect(row).toMatchObject({ status: 'done', repo: API });
     expect(row.card?.notes[0]).toBe(`Se trabaja en ${API}.`);
   });
 
@@ -276,7 +256,7 @@ describe.skipIf(!TEST_DATABASE_URL)("delegating an issue that exists from the wo
     const row = await asked({ item: `${SHOP}#12` });
 
     // Assert
-    expect(row).toMatchObject({ status: 'pending', item: `${SHOP}#12` });
+    expect(row).toMatchObject({ status: 'done', item: `${SHOP}#12` });
     expect(row.card).toMatchObject({ title: expect.stringMatching(/^Delegarle a ronin .*12$/), item: { id: `${SHOP}#12`, title: 'El cupón no suma' } });
   });
 
@@ -305,7 +285,7 @@ describe.skipIf(!TEST_DATABASE_URL)("delegating an issue that exists from the wo
     const other = await asked({ item: 'SAN-39' }, `${SHOP}#12`);
 
     // Assert
-    expect(own).toMatchObject({ status: 'pending', item: `${SHOP}#12` });
+    expect(own).toMatchObject({ status: 'done', item: `${SHOP}#12` });
     expect(own.card?.item).toBeUndefined();
     expect(other).toMatchObject({ status: 'refused', error: ONLY_THIS });
   });

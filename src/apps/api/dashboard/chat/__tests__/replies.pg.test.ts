@@ -6,8 +6,9 @@ import { addMessage, openConversation } from '@domains/chat/store.js';
 import { askChatAction, getChatAction, type ChatAction } from '@domains/chat/actions/store.js';
 
 // Answering the comments of a PR from the chat (#1080), on a real database:
-// into the person's pending review at once, or a Publicar card; a general
-// comment or a review's text, with a new comment that links it. Invented PR.
+// into the person's pending review, with no card, or published at once with
+// its Publicar card (#1334); a general comment or a review's text, with a new
+// comment that links it. Invented PR.
 
 const REPO = 'northwind/shoppingcart';
 const ITEM = `${REPO}#27`;
@@ -65,7 +66,7 @@ const acts = vi.hoisted(() => ({
 vi.mock('@apps/api/dashboard/items/service/acts.js', () => acts);
 
 const { takeChatAction } = await import('../actions/take.js');
-const { chatRoutes } = await import('../routes.js');
+const { chatActionView } = await import('../actions/view.js');
 
 describe.skipIf(!TEST_DATABASE_URL)('answering comments from the chat (#1080)', () => {
   let drop: () => Promise<void>;
@@ -122,7 +123,7 @@ describe.skipIf(!TEST_DATABASE_URL)('answering comments from the chat (#1080)', 
     expect(given()).toEqual([{ action: 'reply', commentId: 'review-comment:7', text: 'Lo agrego en este pull request.', review: true }]);
   });
 
-  it('leaves a Publicar card with every answer under who and where, and does nothing yet', async () => {
+  it('publishes them at once as who asked, and leaves a Publicar card with every answer under who and where', async () => {
     // Act
     const row = await asked([
       { comment: 'review-comment:7', text: 'Lo agrego.' },
@@ -130,7 +131,7 @@ describe.skipIf(!TEST_DATABASE_URL)('answering comments from the chat (#1080)', 
     ]);
 
     // Assert
-    expect(row.status).toBe('pending');
+    expect(row).toMatchObject({ status: 'done', decidedBy: 'persona' });
     expect(row.card).toEqual({
       title: 'Responder en el pull request #27',
       button: 'Publicar',
@@ -140,26 +141,20 @@ describe.skipIf(!TEST_DATABASE_URL)('answering comments from the chat (#1080)', 
       },
       notes: ['Las respuestas salen a tu nombre.'],
     });
-    expect(acts.filesActionFor).not.toHaveBeenCalled();
+    expect(acts.filesActionFor).toHaveBeenCalledTimes(2);
+    expect(acts.filesActionFor.mock.calls.every((call) => (call[0] as { session: { login: string } }).session.login === 'persona')).toBe(true);
   });
 
-  it('publishes them once confirmed: in the thread, and a general comment or a review with a new comment that links it', async () => {
-    // Arrange
-    const card = await asked([
+  it('publishes them in the thread, and a general comment or a review with a new comment that links it', async () => {
+    // Act
+    const row = await asked([
       { comment: 'review-comment:7', text: 'Lo agrego.' },
       { comment: '31', text: 'No aplica.' },
       { comment: 'review:5', text: 'Los cambié.' },
     ]);
 
-    // Act
-    const res = await chatRoutes().request(`/actions/${card.id}/confirm`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }, {
-      session: { login: 'persona', token: 't' },
-      access: { admin: false, repos: [{ repo: REPO, role: 'todo', perms: { notas: true, aprobar: true, acciones: true, desplegar: false } }] },
-    } as never);
-
     // Assert
-    expect(res.status).toBe(200);
-    expect(await res.json()).toMatchObject({ status: 'done', url: 'https://example.test/pr/27#issuecomment-40' });
+    expect(chatActionView(row, 'persona')).toMatchObject({ status: 'done', url: 'https://example.test/pr/27#issuecomment-40' });
     expect(given()).toEqual([
       { action: 'reply', commentId: 'review-comment:7', text: 'Lo agrego.', review: false },
       { action: 'general', text: 'En respuesta a [el comentario de ana-qa](https://example.test/pr/27#issuecomment-31):\n\nNo aplica.' },
@@ -167,7 +162,7 @@ describe.skipIf(!TEST_DATABASE_URL)('answering comments from the chat (#1080)', 
     ]);
   });
 
-  it('leaves a card when one of them has no thread, even with a pending review', async () => {
+  it('publishes them at once with a card when one of them has no thread, even with a pending review', async () => {
     // Arrange
     page.pending = { ref: { id: 'PRR_1' }, threads: [] };
 
@@ -178,7 +173,12 @@ describe.skipIf(!TEST_DATABASE_URL)('answering comments from the chat (#1080)', 
     ]);
 
     // Assert
-    expect(row.status).toBe('pending');
+    expect(row).toMatchObject({ status: 'done', card: expect.objectContaining({ button: 'Publicar' }) });
+    // The thread's answer still goes into the pending review; the general one goes out.
+    expect(given()).toEqual([
+      { action: 'reply', commentId: 'review-comment:7', text: 'Lo agrego.', review: true },
+      { action: 'general', text: 'En respuesta a [el comentario de ana-qa](https://example.test/pr/27#issuecomment-31):\n\nNo aplica.' },
+    ]);
   });
 
   it('refuses a comment that is not of the PR, and answers none', async () => {

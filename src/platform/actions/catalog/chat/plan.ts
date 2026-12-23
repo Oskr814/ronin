@@ -27,7 +27,7 @@ const DETAIL = 'en Markdown: qué hace, sus criterios de aceptación, los archiv
 export const PLAN_CHAT_ACTIONS = {
   'plan.edit-part': {
     summary:
-      'Propone cambiar una parte del plan que todavía no empezó: su título, su detalle o de qué partes depende. Solo va lo que cambia. Lee antes el plan con read.plan: el detalle nuevo reemplaza al anterior entero. Queda una tarjeta que la persona confirma.',
+      'Pide cambiar una parte del plan que todavía no empezó: su título, su detalle o de qué partes depende. Solo va lo que cambia. Lee antes el plan con read.plan: el detalle nuevo reemplaza al anterior entero. Se hace en el momento y queda una tarjeta con lo que se hizo.',
     input: z
       .object({
         part: partNumber.describe('El número de la parte'),
@@ -42,7 +42,7 @@ export const PLAN_CHAT_ACTIONS = {
   },
   'plan.add-part': {
     summary:
-      'Propone agregar una parte al plan, al final o en un lugar: las siguientes corren un número. Nunca antes de una que ya empezó. Lee antes el plan con read.plan. Queda una tarjeta que la persona confirma.',
+      'Pide agregar una parte al plan, al final o en un lugar: las siguientes corren un número. Nunca antes de una que ya empezó. Lee antes el plan con read.plan. Se hace en el momento y queda una tarjeta con lo que se hizo.',
     input: z
       .object({
         at: partNumber.optional().describe('El número que toma la parte nueva; sin él, va al final'),
@@ -54,7 +54,7 @@ export const PLAN_CHAT_ACTIONS = {
   },
   'plan.remove-part': {
     summary:
-      'Propone quitar del plan una parte que todavía no empezó y de la que no depende otra: las siguientes corren un número. Queda una tarjeta que la persona confirma.',
+      'Pide quitar del plan una parte que todavía no empezó y de la que no depende otra: las siguientes corren un número. Se hace en el momento y queda una tarjeta con lo que se hizo.',
     input: z.object({ part: partNumber.describe('El número de la parte') }).strict(),
   },
   // Only there with a plan, unlike the other reads (chat/offered.ts).

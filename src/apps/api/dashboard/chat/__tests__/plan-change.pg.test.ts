@@ -32,10 +32,11 @@ vi.mock('@domains/model/writes-tracker.js', async (importOriginal) => ({
   showsTasks: async () => true,
 }));
 
+const { planChangeCard, planOfItem } = await import('../actions/plan-change.js');
 const { takeChatAction } = await import('../actions/take.js');
-const { confirmChatAction } = await import('../actions/confirm.js');
-const { askChatAction } = await import('@domains/chat/actions/store.js');
-const { startPart, partStopped } = await import('@domains/model/plan-parts.js');
+const { confirmChatAction, retryChatAction } = await import('../actions/confirm.js');
+const { askChatAction, getChatAction, leaveCard, moveChatAction } = await import('@domains/chat/actions/store.js');
+const { planMark, startPart, partStopped } = await import('@domains/model/plan-parts.js');
 const { CHAT_ACTION_OF } = await import('@platform/actions/catalog/chat.js');
 
 const access = (): Access => ({
@@ -108,7 +109,8 @@ describe.skipIf(!TEST_DATABASE_URL)('the parts of a plan, from the chat', () => 
     await db!.insertInto('conversation_items').values({ conversation_id: conversation, item: ITEM, kind: 'issue' }).execute();
   });
 
-  const ask = async (name: keyof typeof CHAT_ACTION_OF, input: Record<string, unknown> = {}) => {
+  const PERSON = () => ({ session: { login: 'ana-dev', token: '' }, access: access() });
+  const asked = async (name: keyof typeof CHAT_ACTION_OF, input: Record<string, unknown> = {}) => {
     const { id } = await askChatAction(db!, {
       conversationId: conversation,
       messageN: null,
@@ -120,9 +122,18 @@ describe.skipIf(!TEST_DATABASE_URL)('the parts of a plan, from the chat', () => 
       askedBy: 'ana-dev',
     });
 
-    return (await takeChatAction(id))!;
+    return id;
   };
-  const confirm = (id: string) => confirmChatAction({ session: { login: 'ana-dev', token: '' }, access: access() }, id);
+  const ask = async (name: keyof typeof CHAT_ACTION_OF, input: Record<string, unknown> = {}) => (await takeChatAction(await asked(name, input)))!;
+  // A card left pending before the chat did things at once (#1334).
+  const left = async (name: keyof typeof CHAT_ACTION_OF, input: Record<string, unknown>) => {
+    const id = await asked(name, input);
+    const card = await planChangeCard((await getChatAction(db!, id))!, PERSON());
+    if ('why' in card) throw new Error(card.why);
+
+    return (await leaveCard(db!, id, card.card, card.mark))!;
+  };
+  const confirm = (id: string) => confirmChatAction(PERSON(), id);
   const parts = async () =>
     (await db!.selectFrom('tasks').select(['position', 'title', 'depends_on']).where('work_id', '=', work).orderBy('position').execute()).map((t) => [
       t.position,
@@ -147,21 +158,17 @@ describe.skipIf(!TEST_DATABASE_URL)('the parts of a plan, from the chat', () => 
     ]);
   });
 
-  it('adds one in the middle once confirmed: the rest move, what they need too, and the tracker follows', async () => {
+  it('adds one in the middle at once: the rest move, what they need too, and the tracker follows', async () => {
     // Act
     const card = await ask('plan.add-part', { at: 2, title: 'El buscador', body: 'Busca por número', dependsOn: [1] });
-    const before = await parts();
-    const done = await confirm(card.id);
-    const again = await confirm(card.id);
 
     // Assert
     expect(card).toMatchObject({
-      status: 'pending',
+      status: 'done',
+      decidedBy: 'ana-dev',
       card: { title: 'Agregar la parte 2: El buscador', button: 'Agregar la parte', notes: ['Las 2 partes que siguen suben un número.'] },
     });
     expect(card.card!.text!.value).toBe('El buscador\n\nBusca por número\n\nDepende de la parte 1.');
-    expect(before).toHaveLength(3);
-    expect([done.status, done.view.status, again.status]).toEqual([200, 'done', 409]);
     expect(await parts()).toEqual([
       [1, 'La lista', []],
       [2, 'El buscador', [1]],
@@ -180,16 +187,14 @@ describe.skipIf(!TEST_DATABASE_URL)('the parts of a plan, from the chat', () => 
   it('removes one in the middle, unless another needs it', async () => {
     // Act
     const needed = await ask('plan.remove-part', { part: 2 });
-    const freed = await ask('plan.edit-part', { part: 3, title: 'Exportar a CSV', dependsOn: [1] });
-    await confirm(freed.id);
+    await ask('plan.edit-part', { part: 3, title: 'Exportar a CSV', dependsOn: [1] });
     const card = await ask('plan.remove-part', { part: 2 });
-    const done = await confirm(card.id);
 
     // Assert
     expect(needed).toMatchObject({ status: 'refused', card: null });
     expect(needed.error).toContain('depende la parte 3');
     expect(card.card!.notes).toEqual(['Si tiene un issue en el tracker, se cierra sin hacerse.', 'La parte que sigue baja un número.']);
-    expect(done.view.status).toBe('done');
+    expect(card.status).toBe('done');
     expect(await parts()).toEqual([
       [1, 'La lista', []],
       [2, 'Exportar a CSV', [1]],
@@ -203,9 +208,8 @@ describe.skipIf(!TEST_DATABASE_URL)('the parts of a plan, from the chat', () => 
 
   it('leaves a card stale once the plan moved: its number may be another part’s', async () => {
     // Arrange
-    const stale = await ask('plan.edit-part', { part: 3, title: 'Exportar a CSV' });
-    const added = await ask('plan.add-part', { at: 2, title: 'El buscador', body: 'Busca', dependsOn: [] });
-    await confirm(added.id);
+    const stale = await left('plan.edit-part', { part: 3, title: 'Exportar a CSV' });
+    await ask('plan.add-part', { at: 2, title: 'El buscador', body: 'Busca', dependsOn: [] });
 
     // Act
     const done = await confirm(stale.id);
@@ -218,7 +222,7 @@ describe.skipIf(!TEST_DATABASE_URL)('the parts of a plan, from the chat', () => 
   it('doesn’t change one ronin is about to start, or has a run on, also with the card already there', async () => {
     // Arrange
     const target = 14;
-    const card = await ask('plan.edit-part', { part: 2, title: 'Otros filtros' });
+    const card = await left('plan.edit-part', { part: 2, title: 'Otros filtros' });
 
     // Act
     const wrong = await startPart(db!, REPO, target, 1, 'Exportar');
@@ -248,7 +252,35 @@ describe.skipIf(!TEST_DATABASE_URL)('the parts of a plan, from the chat', () => 
     expect([wrong, right]).toEqual([false, true]);
     expect(starting).toMatchObject({ status: 409, view: { status: 'stale' } });
     expect(starting.error).toContain('La parte 2 ya empezó');
-    expect([free.status, running.status]).toEqual(['pending', 'refused']);
+    expect([free.status, running.status]).toEqual(['done', 'refused']);
+  });
+
+  it('tries a failed one again at once, but not on a plan that moved', async () => {
+    // Arrange
+    const failed = async () => {
+      const id = await asked('plan.remove-part', { part: 3 });
+      const mark = planMark((await planOfItem(REPO, ITEM))!);
+      await moveChatAction(db!, id, ['asking'], 'running', {
+        decidedBy: 'ana-dev',
+        card: { title: 'Quitar la parte 3', button: 'Quitar la parte', notes: [] },
+        headSha: mark,
+      });
+      await moveChatAction(db!, id, ['running'], 'failed', { error: 'Algo falló' });
+
+      return id;
+    };
+    const old = await failed();
+    const same = await failed();
+
+    // Act
+    const done = await retryChatAction(PERSON(), same);
+    const moved = await retryChatAction(PERSON(), old);
+
+    // Assert
+    expect(done).toMatchObject({ status: 200, view: { status: 'done' } });
+    expect(moved.status).toBe(409);
+    expect(moved.error).toContain('El plan cambió');
+    expect((await parts()).map((p) => p[1])).toEqual(['La lista', 'Los filtros']);
   });
 
   it('refuses who can’t act in the repository, and a work that ended', async () => {

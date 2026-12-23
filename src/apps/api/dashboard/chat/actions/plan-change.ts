@@ -14,9 +14,9 @@ import { notifyChange } from '@platform/events/changes.js';
 import { GONE, NO_PERMISSION } from './check.js';
 
 // The parts of a plan already made, changed from the chat (#1241): ronin
-// proposes it on a card with the part as it would be, and once the person
-// confirms, the model changes and the tracker follows (domains/model/plan-parts.ts).
-// A plan that moved since the card was left makes it stale: its numbers may be other parts'.
+// does it at once (#1334), with a card of the part as it is now: the model
+// changes and the tracker follows (domains/model/plan-parts.ts). It's for the
+// plan it was asked on: on one that moved, its numbers may be other parts'.
 
 const KINDS: Record<string, PlanChange['kind']> = { 'plan-edit-part': 'edit', 'plan-add-part': 'add', 'plan-remove-part': 'remove' };
 
@@ -29,6 +29,7 @@ export const isPlanChange = (row: Pick<ChatAction, 'action'>) => Object.hasOwn(K
 
 export const isPlanRead = (row: Pick<ChatAction, 'action'>) => row.action === PLAN_READ;
 
+export const PLAN_MOVED = 'El plan cambió desde que se pidió: no se hizo nada. Pídelo otra vez en el chat.';
 const NO_PLAN = 'Este trabajo no tiene un plan con partes.';
 
 // The plan of the work an item is of: its issue, a part's, or one of its pull requests.
@@ -121,10 +122,17 @@ export async function planChangeCard(row: ChatAction, person: Person): Promise<{
   return why ? { why } : { card: cardFor(found.plan, change), mark: planMark(found.plan) };
 }
 
+// Whether trying it again would be on another plan than the one it was asked on.
+export async function planMoved(row: ChatAction): Promise<boolean> {
+  const plan = await planOfItem(row.repo, row.item);
+
+  return !plan || planMark(plan) !== row.headSha;
+}
+
 export async function runPlanChange(row: ChatAction, person: Person): Promise<{ result: Record<string, unknown> } | { why: string }> {
   const found = await planFor(row, person);
   if ('why' in found) return found;
-  if (planMark(found.plan) !== row.headSha) return { why: 'El plan cambió desde que se propuso: no se hizo nada.' };
+  if (planMark(found.plan) !== row.headSha) return { why: PLAN_MOVED };
 
   try {
     await withActiveRepo(found.entry, () => changePlan(modelWrites('dashboard'), found.plan, changeOf(row), person.session.login));

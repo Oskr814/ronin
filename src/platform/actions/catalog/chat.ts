@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { hasMention } from '../mention.js';
-import { agreed, app, repoName, text } from './chat/fields.js';
+import { agreed, app, gapLine, repoName, text } from './chat/fields.js';
 import { ISSUE_READ_ACTIONS } from './chat/issues.js';
 import { PAGE_CHAT_ACTION_OF, PAGE_CHAT_ACTIONS } from './chat/page.js';
 import { PLAN_CHAT_ACTION_OF, PLAN_CHAT_ACTIONS } from './chat/plan.js';
@@ -9,7 +9,8 @@ import { PREVIEW_READ_ACTION_OF, PREVIEW_READ_ACTIONS } from './chat/preview.js'
 // What ronin may ask for from the chat (#1081): the same as the buttons of
 // the item's page, never more. A session asks with `ronin-act`; the API
 // checks it against the page's list, for who wrote the message, and does it
-// at once (`card: false`) or leaves a card that only that person confirms.
+// at once; with `card: true` it leaves a card, the record of what was done in
+// that person's name (#1334). New issues wait on theirs for that person to confirm.
 // The agent never names the repo, the PR, the person or the commit: they
 // come from the conversation and the message it answers. Each schema is
 // strict, so one that does is refused.
@@ -42,29 +43,22 @@ const repoPath = z
   .refine((p) => !p.startsWith('/') && !p.split('/').includes('..'), { message: 'una ruta dentro del repositorio' })
   .describe('La ruta del archivo en el repositorio');
 
-// One line of a gap, whatever breaks it came with.
-const gapLine = z
-  .string()
-  .trim()
-  .min(1)
-  .max(500)
-  .transform((s) => s.replace(/\s+/g, ' '));
-
 export const CHAT_ACTIONS = {
   'pr.approve': {
-    summary: 'Pide aprobar el pull request de la página, como el botón Aprobar. Queda una tarjeta que la persona confirma: no está hecho hasta entonces.',
+    summary: 'Pide aprobar el pull request de la página, como el botón Aprobar. Se hace en el momento y queda una tarjeta con lo que se hizo.',
     input: z.object({}).strict(),
   },
   'pr.request-changes': {
-    summary: 'Pide mandar una revisión que pide cambios, con el texto que redactas. Queda una tarjeta que la persona confirma.',
+    summary: 'Pide mandar una revisión que pide cambios, con el texto que redactas. Se hace en el momento y queda una tarjeta con lo que se hizo.',
     input: z.object({ body: text.describe('Qué hay que cambiar, en Markdown: sale a nombre de la persona') }).strict(),
   },
   'pr.merge': {
-    summary: 'Pide mergear el pull request, si la página ofrece Mergear (está listo). Queda una tarjeta que la persona confirma.',
+    summary: 'Pide mergear el pull request, si la página ofrece Mergear (está listo). Se hace en el momento y queda una tarjeta con lo que se hizo.',
     input: z.object({}).strict(),
   },
   'pr.close': {
-    summary: 'Pide cerrar el pull request sin mergear, con un motivo opcional. Su issue sigue abierto. Queda una tarjeta que la persona confirma.',
+    summary:
+      'Pide cerrar el pull request sin mergear, con un motivo opcional. Su issue sigue abierto. Se hace en el momento y queda una tarjeta con lo que se hizo.',
     input: z.object({ reason: text.optional().describe('Por qué se cierra: queda como comentario de la persona') }).strict(),
   },
   'thread.resolve': {
@@ -73,7 +67,7 @@ export const CHAT_ACTIONS = {
   },
   'comment.reply': {
     summary:
-      'Responde comentarios del pull request que la persona sumó al chat, a su nombre: con su revisión pendiente, las respuestas a una conversación del código van a esa revisión; si no, queda una tarjeta Publicar que la persona confirma. Un comentario general o el texto de una review se responde con un comentario nuevo que lo cita. Con `after: "send"`, espera a que se envíen los cambios de la conversación y sale con el commit.',
+      'Responde comentarios del pull request que la persona sumó al chat, a su nombre: con su revisión pendiente, las respuestas a una conversación del código van a esa revisión; si no, se publican en el momento y queda una tarjeta con el texto entero. Un comentario general o el texto de una review se responde con un comentario nuevo que lo cita. Con `after: "send"`, espera a que se envíen los cambios de la conversación y sale con el commit.',
     input: z
       .object({
         replies: z
@@ -93,7 +87,7 @@ export const CHAT_ACTIONS = {
           )
           .min(1)
           .max(20)
-          .describe('Todas las respuestas juntas: un pedido nuevo reemplaza la tarjeta anterior'),
+          .describe('Todas las respuestas juntas: en un solo pedido'),
         after: z
           .literal('send')
           .optional()
@@ -106,7 +100,7 @@ export const CHAT_ACTIONS = {
   // The box under the conversation (#959), with ronin's words.
   'comment.post': {
     summary:
-      'Pide dejar un comentario general en el issue o el pull request de la página, con el texto que redactas, a nombre de la persona, como el cuadro Comentar. Queda una tarjeta Publicar con el texto entero que la persona confirma.',
+      'Pide dejar un comentario general en el issue o el pull request de la página, con el texto que redactas, a nombre de la persona, como el cuadro Comentar. Se publica en el momento y queda una tarjeta con el texto entero.',
     input: z
       .object({
         body: text.describe('El comentario, en Markdown: sale a nombre de la persona'),
@@ -168,7 +162,7 @@ export const CHAT_ACTIONS = {
   // From a part that merged, or the spec, to the part in progress (#1209): no button of the page.
   'part.change': {
     summary:
-      'En el chat de un spec con partes, cuando quien te escribe pide un cambio desde una parte ya mergeada o desde el spec: propone hacerlo en la parte en curso, si tiene que ver con ella. Queda una tarjeta que la persona confirma; entonces se pide en la conversación de esa parte, con su rama. Nunca para una pregunta.',
+      'En el chat de un spec con partes, cuando quien te escribe pide un cambio desde una parte ya mergeada o desde el spec: propone hacerlo en la parte en curso, si tiene que ver con ella. Se pide en el momento en la conversación de esa parte, con su rama, y queda una tarjeta con lo que se pidió. Nunca para una pregunta.',
     input: z
       .object({
         text: text.describe('Qué hay que cambiar, completo, para quien lo haga sin haber leído esto: se pide a nombre de la persona'),
@@ -202,7 +196,7 @@ export const CHAT_ACTIONS = {
   },
   'work.delegate': {
     summary:
-      'Pide delegarle a ronin un issue que ya existe, con un contexto opcional, como Delegar a ronin en su página. En el chat de un ítem, el de la página; en el del workspace, el que nombra `item`. Con `repo`, se trabaja en ese repositorio del workspace. Con `base`, parte de esa rama, como al elegirla en Delegar a ronin. Queda una tarjeta que la persona confirma.',
+      'Pide delegarle a ronin un issue que ya existe, con un contexto opcional, como Delegar a ronin en su página. En el chat de un ítem, el de la página; en el del workspace, el que nombra `item`. Con `repo`, se trabaja en ese repositorio del workspace. Con `base`, parte de esa rama, como al elegirla en Delegar a ronin. Se hace en el momento y queda una tarjeta con lo que se hizo.',
     input: z
       .object({
         item: readRef
@@ -220,7 +214,7 @@ export const CHAT_ACTIONS = {
       .strict(),
   },
   'spec.approve': {
-    summary: 'Pide aprobar el spec del pull request: ronin lo mergea y empieza sus partes. Queda una tarjeta que la persona confirma.',
+    summary: 'Pide aprobar el spec del pull request: ronin lo mergea y empieza sus partes. Se hace en el momento y queda una tarjeta con lo que se hizo.',
     input: z.object({}).strict(),
   },
   // A blocked work (#1085): what the page offers to take it up again.
@@ -237,12 +231,12 @@ export const CHAT_ACTIONS = {
   },
   'work.retry': {
     summary:
-      'Pide destrabar el trabajo sin respuesta, para que ronin lo vuelva a intentar: el plan quedó vacío por la cuota, o lo que lo frenó ya se resolvió. Queda una tarjeta que la persona confirma.',
+      'Pide destrabar el trabajo sin respuesta, para que ronin lo vuelva a intentar: el plan quedó vacío por la cuota, o lo que lo frenó ya se resolvió. Se hace en el momento y queda una tarjeta con lo que se hizo.',
     input: z.object({}).strict(),
   },
   'work.spec': {
     summary:
-      'Pide convertir el issue en un spec, cuando lo que falta es más que una respuesta: ronin conversa el spec con la persona y, al aprobarlo, su plan reemplaza el arreglo. Queda una tarjeta que la persona confirma.',
+      'Pide convertir el issue en un spec, cuando lo que falta es más que una respuesta: ronin conversa el spec con la persona y, al aprobarlo, su plan reemplaza el arreglo. Se hace en el momento y queda una tarjeta con lo que se hizo.',
     input: z
       .object({
         text: text.optional().describe('Por dónde empezar: el primer mensaje del spec, a nombre de la persona'),
@@ -251,12 +245,13 @@ export const CHAT_ACTIONS = {
       .strict(),
   },
   'writes.retry': {
-    summary: 'Pide volver a mandar lo que ronin no pudo escribir en el tracker o en la integración de código. Queda una tarjeta que la persona confirma.',
+    summary:
+      'Pide volver a mandar lo que ronin no pudo escribir en el tracker o en la integración de código. Se hace en el momento y queda una tarjeta con lo que se hizo.',
     input: z.object({}).strict(),
   },
   'checks.rerun': {
     summary:
-      'Pide volver a correr los checks que fallaron por algo de afuera (los minutos de Actions, un runner caído), sin cambiar el código. Queda una tarjeta que la persona confirma.',
+      'Pide volver a correr los checks que fallaron por algo de afuera (los minutos de Actions, un runner caído), sin cambiar el código. Se hace en el momento y queda una tarjeta con lo que se hizo.',
     input: z.object({}).strict(),
   },
   // The rest of the page's buttons (#1146, 1).
@@ -270,7 +265,7 @@ export const CHAT_ACTIONS = {
   // in its repo, and it says where it comes from (#1086).
   'issues.create': {
     summary:
-      'Pide crear issues nuevos, como Nuevo issue, todos en una tarjeta («Crear 3 issues») que la persona confirma: se crean a su nombre. Con spec, al crearlo ronin empieza su spec; con spike, lo investiga en solo lectura y agrega una sección de contexto al issue. Spec y spike no van juntos.',
+      'Pide crear issues nuevos, como Nuevo issue, todos en una tarjeta («Crear 3 issues») que la persona confirma: se crean a su nombre. Es lo único del chat que espera su confirmación. Con spec, al crearlo ronin empieza su spec; con spike, lo investiga en solo lectura y agrega una sección de contexto al issue. Spec y spike no van juntos.',
     input: z
       .object({
         issues: z
@@ -312,7 +307,7 @@ export const CHAT_ACTIONS = {
           )
           .min(1)
           .max(5)
-          .describe('Todos los issues juntos: un pedido nuevo reemplaza la tarjeta anterior'),
+          .describe('Todos los issues juntos: en un solo pedido'),
       })
       .strict(),
   },
@@ -431,7 +426,7 @@ export const CHAT_ACTION_OF = {
   'work.delegate': { action: 'assign', card: true },
   'spec.approve': { action: 'approve-spec', card: true },
   // Destrabar twice (#1085): with the person's answer at once, as the
-  // questions' box does; without one, to try again, on a card.
+  // questions' box does; without one, to try again, with a card.
   'work.answer': { action: 'unblock', card: false },
   'work.retry': { action: 'unblock', card: true },
   'work.spec': { action: 'spec', card: true },

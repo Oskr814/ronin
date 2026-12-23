@@ -13,10 +13,10 @@ import { waitChatAction } from './wait.js';
 
 // What a session of the chat asks for with `ronin-act` (#1081, 3.8): each
 // call is a row in `chat_actions`, for the API to check against the page's
-// list of who wrote the message and do or leave as a card. The session
-// never does it itself, but for a command in the item's preview
-// (preview.ts), and never confirms a card: only the person does, from the
-// page. Its server lives as long as the session.
+// list of who wrote the message and do at once (#1334). The session never
+// does it itself, but for a command in the item's preview (preview.ts); the
+// cards it waits on are the person's: the values a preview asks for, and the
+// new issues they confirm. Its server lives as long as the session.
 
 const ACTIONS_BIN_DIR = resolve('bin');
 
@@ -25,7 +25,7 @@ const ACTIONS_BIN_DIR = resolve('bin');
 export const CHAT_COMMANDS = ['ronin-act', 'ronin-git'];
 
 // tone: keep, an answer to the agent.
-export const WAITING = 'Quedó una tarjeta para que la persona confirme. No está hecho: no digas que lo hiciste.';
+export const WAITING = 'Quedó una tarjeta que la persona confirma o completa. No está hecho: no digas que lo hiciste.';
 
 // tone: keep, an answer to the agent.
 export const HELD =
@@ -60,6 +60,8 @@ export interface ChatActions {
   env: Record<string, string>;
   // At the start of each turn: what it answers, or null for nothing to ask.
   asking: (asked: ChatAsked | null) => void;
+  // How each action ended when `ronin-act` answered it (#1334): the news of the next turn skips it.
+  heard: ReadonlyMap<string, ChatAction['status']>;
 }
 
 export interface ChatActionsOptions {
@@ -146,6 +148,7 @@ export async function startChatActions(opts: ChatActionsOptions): Promise<ChatAc
   let asked: ChatAsked | null = null;
   // What was refused in this turn: the same one tried again isn't another gap.
   let rejected = new Set<string>();
+  const heard = new Map<string, ChatAction['status']>();
 
   // What was asked for and ronin couldn't do (#1143). One that can't be kept
   // is only logged: neither the agent nor the person can do anything about it.
@@ -233,6 +236,7 @@ export async function startChatActions(opts: ChatActionsOptions): Promise<ChatAc
       const ended = await waitChatAction(db, row.id, opts.wait);
       const step = DONE_STEPS[action.name] ?? DONE_STEPS[id];
       if (ended.status === 'done' && step) opts.onDone?.(step);
+      heard.set(ended.id, ended.status);
 
       return answerOf(ended);
     },
@@ -241,6 +245,7 @@ export async function startChatActions(opts: ChatActionsOptions): Promise<ChatAc
   return {
     server,
     env: { PATH: `${ACTIONS_BIN_DIR}:${process.env.PATH ?? ''}`, RONIN_ACTIONS_URL: server.url, RONIN_ACTIONS_TOKEN: server.token },
+    heard,
     asking: (next) => {
       asked = next;
       rejected = new Set();
@@ -262,11 +267,11 @@ function madeOf(action: ChatAction): string {
 }
 
 const ENDED: Partial<Record<ChatAction['status'], (a: ChatAction) => string>> = {
-  done: (a) => (a.result?.from === 'page' ? `se hizo desde la página${a.decidedBy ? `, por ${a.decidedBy}` : ''}` : `se confirmó y se hizo${madeOf(a)}`),
+  done: (a) => (a.result?.from === 'page' ? `se hizo desde la página${a.decidedBy ? `, por ${a.decidedBy}` : ''}` : `se hizo${madeOf(a)}`),
   failed: (a) => {
     const made = madeOf(a);
 
-    return `se confirmó, pero falló: ${a.error ?? 'sin motivo'}${made ? `. Antes de fallar se hizo${made}` : ''}`;
+    return `falló: ${a.error ?? 'sin motivo'}${made ? `. Antes de fallar se hizo${made}` : ''}`;
   },
   cancelled: (a) => (a.error ? `no se hizo: ${a.error}` : 'se canceló: no se hizo'),
   stale: (a) => `quedó sin efecto: ${a.error ?? 'ya no valía'}`,
@@ -274,11 +279,17 @@ const ENDED: Partial<Record<ChatAction['status'], (a: ChatAction) => string>> = 
 };
 
 // What the session hears on its next turn (#1081, 3.3): how the cards of
-// the conversation ended since `since`. A click doesn't spend a turn. A
-// spec's session (#1086), only the cards it left.
-export async function chatActionNews(db: Db, conversation: string, since: string, opts: { spec?: string } = {}): Promise<string[]> {
+// the conversation ended since `since`, but for what `ronin-act` already
+// told it (`heard`). A click doesn't spend a turn. A spec's session (#1086),
+// only the cards it left.
+export async function chatActionNews(
+  db: Db,
+  conversation: string,
+  since: string,
+  opts: { spec?: string; heard?: ReadonlyMap<string, ChatAction['status']> } = {},
+): Promise<string[]> {
   return (await decidedSince(db, conversation, since, opts)).flatMap((action) => {
-    const ended = ENDED[action.status];
+    const ended = opts.heard?.get(action.id) === action.status ? undefined : ENDED[action.status];
 
     // tone: keep, a line for the agent.
     return ended ? [`La tarjeta «${action.card?.title ?? action.name}» ${ended(action)}.`] : [];

@@ -11,10 +11,11 @@ import { fakeOps, newSession } from '@domains/spec/__tests__/conversation-helper
 import type { ActionView } from '@apps/api/dashboard/items/types.js';
 
 // Aprobar el spec asked for in the spec's conversation while it goes on
-// (#1086),end to end with a fake agent and a real database: the
-// person writes in the spec, the agent asks with `ronin-act`, hears
-// `waiting`, the API leaves the card in the issue's conversation, the
-// person confirms it as the button does, and the next answer knows it.
+// (#1086), end to end with a fake agent and a real database: the person
+// writes in the spec, the agent asks with `ronin-act`, the API approves it
+// at once in that person's name (#1334) and keeps its card in the issue's
+// conversation, the agent hears `done`, and the next answer isn't told
+// again what it already heard.
 
 const REPO = 'northwind/shoppingcart';
 const ISSUE = `${REPO}#12`;
@@ -76,6 +77,12 @@ const acts = vi.hoisted(() => ({
   itemActionFor: vi.fn(async () => ({ ok: true })),
 }));
 vi.mock('@apps/api/dashboard/items/service/acts.js', () => acts);
+// What Aprobar el spec does in ronin (#1141), as its button: here, who approved.
+const approving = vi.hoisted(() => ({
+  localSpecOfItem: vi.fn(async () => ({ id: 'spec' })),
+  approveSpec: vi.fn(async () => {}),
+}));
+vi.mock('@apps/api/dashboard/spec/approve.js', () => approving);
 // The spec's process isn't started: the test drives its conversation.
 vi.mock('@domains/spec/lifecycle.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@domains/spec/lifecycle.js')>()),
@@ -190,7 +197,10 @@ describe.skipIf(!TEST_DATABASE_URL)('Aprobar el spec from the spec’s conversat
       ops: fakeOps(new Set()),
       intro: async () => 'INTRO',
       quotaWait: async () => null,
-      actions: { asking: acting!.asking, news: (conversation, since) => chatActionNews(db!, conversation, since, { spec: session.id }) },
+      actions: {
+        asking: acting!.asking,
+        news: (conversation, since) => chatActionNews(db!, conversation, since, { spec: session.id, heard: acting!.heard }),
+      },
     });
 
   const cardsOf = async (): Promise<ChatAction[]> => {
@@ -212,7 +222,7 @@ describe.skipIf(!TEST_DATABASE_URL)('Aprobar el spec from the spec’s conversat
     // Assert
     expect(heard).toEqual([{ error: expect.stringMatching(/^No tienes permiso/) }]);
     expect((await cardsOf()).map((c) => c.status)).toEqual(['refused']);
-    expect(acts.decideFor).not.toHaveBeenCalled();
+    expect(approving.approveSpec).not.toHaveBeenCalled();
   });
 
   it('can’t ask for what the page doesn’t offer who wrote, and who has no permission can’t write', async () => {
@@ -233,7 +243,29 @@ describe.skipIf(!TEST_DATABASE_URL)('Aprobar el spec from the spec’s conversat
     expect(refused).toBe(403);
   });
 
-  it('never confirms the card itself: only who asked does, from the page', async () => {
+  it('approves it at once as who wrote, keeps its card, and isn’t told again on the next turn', async () => {
+    // Arrange
+    const heard: Array<Record<string, unknown>> = [];
+    const agent = new ActingAgent([asking('spec.approve', heard), async () => {}]);
+    const conversation = conversationOf(agent);
+    await write('Apruébalo');
+
+    // Act
+    await conversation.turn();
+    await write('¿Y ahora?');
+    await conversation.turn();
+
+    // Assert
+    const [card] = await cardsOf();
+    expect(heard[0]).toMatchObject({ status: 'done' });
+    expect(card).toMatchObject({ status: 'done', decidedBy: ANA, card: { title: expect.any(String) } });
+    expect(approving.approveSpec).toHaveBeenCalledOnce();
+    expect(approving.approveSpec).toHaveBeenCalledWith(db, expect.objectContaining({ login: ANA }), { id: 'spec' });
+    expect(agent.asked).toHaveLength(2);
+    expect(agent.asked[1]).not.toContain('La tarjeta');
+  });
+
+  it('never confirms a card itself, and nobody but who asked does from the page', async () => {
     // Arrange
     const heard: Array<Record<string, unknown>> = [];
     const conversation = conversationOf(
@@ -252,10 +284,10 @@ describe.skipIf(!TEST_DATABASE_URL)('Aprobar el spec from the spec’s conversat
     const byOther = await click(card!.id, 'confirm', 'otra');
 
     // Assert
-    expect(heard[0]).toMatchObject({ status: 'waiting' });
+    expect(heard[0]).toMatchObject({ status: 'done' });
     expect(heard[1]).toEqual({ error: expect.any(String) });
     expect(byOther.status).toBe(403);
-    expect((await getChatAction(db!, card!.id))?.status).toBe('pending');
-    expect(acts.decideFor).not.toHaveBeenCalled();
+    expect((await getChatAction(db!, card!.id))?.status).toBe('done');
+    expect(approving.approveSpec).toHaveBeenCalledOnce();
   });
 });
