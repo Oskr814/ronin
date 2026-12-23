@@ -34,7 +34,7 @@ export function findingsLeftText(d: ChatFindingsLeft): string {
 function bugsLine(d: Pick<ChatFindingsLeft, 'bugs'>): string {
   const where = (p: FindingPlace) => `${base(p.path)}:${p.line}`;
 
-  return d.bugs.length ? ` Primero, ${d.bugs.length === 1 ? 'un posible error' : `${d.bugs.length} posibles errores`}: ${d.bugs.map(where).join(', ')}.` : '';
+  return d.bugs.length ? ` Primero, ${d.bugs.length === 1 ? 'un error' : `${d.bugs.length} errores`}: ${d.bugs.map(where).join(', ')}.` : '';
 }
 
 // «Se analizó 1 commit: 1 resuelto, 1 sigue, 1 nuevo.» (part 4)

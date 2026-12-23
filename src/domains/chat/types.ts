@@ -52,6 +52,9 @@ export interface FindingRef {
   finding: string;
   title: string;
   text: string;
+  // What the review suggests, and its code.
+  fix?: string;
+  fixCode?: string;
   // The piece of its first line it's about; none, the whole line.
   snippet?: string;
   // The head it was last placed at.

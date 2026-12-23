@@ -133,6 +133,11 @@ export type FindingType = 'bug' | 'decision' | 'improvement';
 
 export type FindingSeverity = 'critical' | 'important' | 'minor';
 
+// How sure the review is of a finding: 'high' when the code or a test it ran
+// shows it, 'medium' when it depends on something it couldn't check. One it's
+// less sure of isn't reported.
+export type FindingConfidence = 'high' | 'medium';
+
 // What a finding is for whoever reviews it in ronin (#1244): the kinds of
 // the tablero's findings (findings/types.ts), without «covered». The type
 // and severity above say what ronin publishes or fixes; this, how it's shown.
@@ -160,6 +165,7 @@ export interface ReviewFinding {
   startLine?: number;
   type: FindingType;
   severity: FindingSeverity;
+  confidence?: FindingConfidence;
   // Absent in a review written before #1244: kindOfReview derives it.
   kind?: ReviewKind;
   // About what the person asked to look at above all (#1244).

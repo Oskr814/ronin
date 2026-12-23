@@ -114,8 +114,8 @@ describe('analyzeAsked', () => {
       expect.objectContaining({
         origin: 'reading',
         findings: [
-          { path: 'src/a.ts', from: 2, to: 2, kind: 'assumption', title: 'Un supuesto', text: 'Lo que pasa.', focus: true },
-          { path: 'src/a.ts', from: 3, to: 3, kind: 'decision', title: '¿Así?', text: 'Lo que pasa.' },
+          { path: 'src/a.ts', from: 2, to: 2, kind: 'assumption', title: 'Un supuesto', text: 'Lo que pasa.', severity: 'minor', focus: true },
+          { path: 'src/a.ts', from: 3, to: 3, kind: 'decision', title: '¿Así?', text: 'Lo que pasa.', severity: 'minor' },
         ],
       }),
     );

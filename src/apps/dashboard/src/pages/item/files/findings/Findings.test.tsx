@@ -137,18 +137,54 @@ describe('the findings in Archivos (#1149)', () => {
     const card = await screen.findByRole('dialog', { name: 'Hallazgo, riesgo' });
 
     // Assert
-    expect(card.querySelector('.fxchip')!.textContent).toBe('riesgo');
+    expect(card.querySelector('h2')!.textContent).toBe('Cero no aplica');
+    expect([...card.querySelectorAll('.chip')].map((c) => c.textContent)).toEqual(['Riesgo', 'Severidad alta', 'Confianza alta']);
     expect(card.querySelector('.fxp-loc')!.textContent).toBe('src/cart/coupon.ts:2');
-    expect(card.querySelector('.fxp-text')!.textContent).toBe('Cero no aplica Un descuento de 0 vuelve sin tocar el total.');
+    expect(card.querySelector('.fxp-text')!.textContent).toBe('ExplicaciónUn descuento de 0 vuelve sin tocar el total.');
     expect(card.querySelector('.fxp-text code')!.textContent).toBe('0');
     expect(card.querySelector('.fxp-pos')!.textContent).toBe('1/3');
+  });
+
+  it('shows what the review suggests with its code, and nothing of it on one from before it was kept', async () => {
+    // Arrange
+    findings = [BUG, { ...RISK, severity: null, confidence: null, fix: null, fixCode: null }];
+    show();
+    fireEvent.focusIn(await mark('f1'));
+    const card = await screen.findByRole('dialog', { name: 'Hallazgo, error' });
+    const suggested = card.querySelector('.fxp-fix')?.textContent;
+
+    // Act
+    fireEvent.click(card.querySelector('[aria-label="Hallazgo siguiente"]')!);
+    const old = await screen.findByRole('dialog', { name: 'Hallazgo, riesgo' });
+
+    // Assert
+    expect(suggested).toBe('SugerenciaLimitar el descuento al total con Math.min.return total - Math.min(discount, total);');
+    expect([...old.querySelectorAll('.chip')].map((c) => c.textContent)).toEqual(['Riesgo']);
+    expect(old.querySelector('.fxp-fix')).toBeNull();
+  });
+
+  it('is a sheet on a phone, with where it is on top and a ✕ that closes it', async () => {
+    // Arrange
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('760px'), addEventListener() {}, removeEventListener() {} }));
+    show();
+    fireEvent.focusIn(await mark('f1'));
+    const card = await screen.findByRole('dialog', { name: 'Hallazgo, error' });
+    const top = card.querySelector('.fxp-head .fxp-loc')!.textContent;
+
+    // Act
+    fireEvent.click(card.querySelector('[aria-label="Cerrar"]')!);
+
+    // Assert
+    expect(top).toBe('src/cart/coupon.ts:3');
+    expect(card.querySelectorAll('.fxp-loc')).toHaveLength(1);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
   it('resolves it with ✓ at once, and says who did it', async () => {
     // Arrange
     show();
     fireEvent.focusIn(await mark('f1'));
-    const card = await screen.findByRole('dialog', { name: 'Hallazgo, posible error' });
+    const card = await screen.findByRole('dialog', { name: 'Hallazgo, error' });
 
     // Act
     fireEvent.click(card.querySelector('[aria-label="Resolver"]')!);
@@ -164,7 +200,7 @@ describe('the findings in Archivos (#1149)', () => {
     // Arrange
     show();
     fireEvent.focusIn(await mark('f1'));
-    const card = await screen.findByRole('dialog', { name: 'Hallazgo, posible error' });
+    const card = await screen.findByRole('dialog', { name: 'Hallazgo, error' });
     const order = [...card.querySelectorAll('.fxp-acts button')].map((b) => b.getAttribute('aria-label'));
 
     // Act
@@ -229,7 +265,7 @@ describe('the findings in Archivos (#1149)', () => {
     const first = await screen.findByRole('dialog');
     const firstKind = first.getAttribute('aria-label');
     press('n');
-    await waitFor(() => expect(screen.getByRole('dialog').getAttribute('aria-label')).toBe('Hallazgo, posible error'));
+    await waitFor(() => expect(screen.getByRole('dialog').getAttribute('aria-label')).toBe('Hallazgo, error'));
     press('n');
     await waitFor(() => expect(screen.getByRole('dialog').getAttribute('aria-label')).toBe('Hallazgo, riesgo'));
     const pinned = screen.getByRole('dialog').classList.contains('pinned');

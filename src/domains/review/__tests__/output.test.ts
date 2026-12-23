@@ -52,6 +52,24 @@ describe('parseReviewOutput — findings', () => {
     expect(dropped.map((d) => d.index)).toEqual([0, 1]);
   });
 
+  it('keeps how sure it is, takes a failing test as high, and drops one with low confidence', () => {
+    // Arrange
+    const test = { path: 'src/a.test.ts', code: 'expect(1).toBe(2)', output: 'expected 1 to be 2' };
+    const findings = [
+      finding({ confidence: 'medium' }),
+      finding({ confidence: 'medium', verification: { status: 'verified', test } }),
+      finding({ confidence: 'quizás' }),
+      finding({ confidence: 'low' }),
+    ];
+
+    // Act
+    const { output, dropped } = parseReviewOutput(JSON.stringify({ findings }), { ...ctx, allowVerified: true });
+
+    // Assert
+    expect(output.findings.map((f) => f.confidence)).toEqual(['medium', 'high', undefined]);
+    expect(dropped).toEqual([{ index: 3, reason: 'confianza baja: no se reporta' }]);
+  });
+
   it('requires a scenario on bug and decision, not on improvement', () => {
     const { output } = parse({
       findings: [

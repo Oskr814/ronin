@@ -1,12 +1,14 @@
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { CardBody, CardPlace } from './CardBody.js';
 import { isDone, isPending, KIND_NAME, type Finding } from './model.js';
 import { positionOf } from './step.js';
+import { usePhone } from './usePhone.js';
 
 // A finding's card (#1149, part 2), as an editor's hover: over its
 // underline, or with the focus on it, it opens next to it and stays while
 // the mouse goes to it. n and p open it pinned; Escape or a click outside
-// close it.
+// close it. On a phone it's a sheet at the foot, with its own ✕.
 
 export interface PopHandle {
   pin(id: string): void;
@@ -53,9 +55,11 @@ const CHECK = (
     <path d="M3 8.5 6.5 12 13 4.5" />
   </svg>
 );
-
-// Its words, with `code` as code.
-const inline = (text: string): ReactNode[] => text.split(/`([^`]+)`/).map((part, i) => (i % 2 ? <code key={i}>{part}</code> : part));
+const CLOSE = (
+  <svg viewBox="0 0 16 16" aria-hidden="true">
+    <path d="M4 4l8 8M12 4l-8 8" />
+  </svg>
+);
 
 const markOf = (id: string) => document.getElementById(`fx-${id}`);
 
@@ -64,6 +68,7 @@ export const FindingPopover = forwardRef<PopHandle, Props>(function FindingPopov
   ref,
 ) {
   const [shown, setShown] = useState<{ id: string; pinned: boolean } | null>(null);
+  const phone = usePhone();
   const box = useRef<HTMLDivElement>(null);
   const timers = useRef({ show: 0, hide: 0 });
   const live = useRef(shown);
@@ -172,6 +177,11 @@ export const FindingPopover = forwardRef<PopHandle, Props>(function FindingPopov
     }
 
     node.classList.add('cur');
+    if (phone) {
+      el.style.visibility = el.style.left = el.style.top = '';
+      return;
+    }
+
     const area = list.getBoundingClientRect();
     const top = area.top + (parseFloat(list.style.getPropertyValue('--ftool-h')) || 0);
     const r = node.getBoundingClientRect();
@@ -180,7 +190,7 @@ export const FindingPopover = forwardRef<PopHandle, Props>(function FindingPopov
     const y = below + el.offsetHeight > area.bottom - 8 && r.top - el.offsetHeight - 4 > top ? r.top - el.offsetHeight - 4 : below;
     el.style.left = `${Math.round(Math.max(area.left + 8, Math.min(r.left, area.right - el.offsetWidth - 16)))}px`;
     el.style.top = `${Math.round(y)}px`;
-  }, []);
+  }, [phone]);
 
   useLayoutEffect(() => {
     if (!shown) {
@@ -202,6 +212,17 @@ export const FindingPopover = forwardRef<PopHandle, Props>(function FindingPopov
       window.removeEventListener('resize', again);
     };
   });
+
+  // On a phone, the code it's about stays in view over the sheet: the page scrolls there, not the diffs.
+  const id = finding?.id;
+  useEffect(() => {
+    const el = box.current;
+    const node = id ? markOf(id) : null;
+    if (!phone || !el || !node) return;
+
+    const under = node.getBoundingClientRect().bottom + 24 - el.getBoundingClientRect().top;
+    if (under > 0) window.scrollBy(0, under);
+  }, [phone, id]);
 
   if (!shown || !finding) return null;
 
@@ -230,26 +251,12 @@ export const FindingPopover = forwardRef<PopHandle, Props>(function FindingPopov
         }, HIDE_MS);
       }}
     >
-      <div className="fxp-head">
-        <span className="chip fxchip">{KIND_NAME[finding.kind]}</span>
-      </div>
-      <div className="fxp-loc">
-        <bdi>
-          {finding.path}:{finding.lineFrom}
-        </bdi>
-      </div>
-      <div className="fxp-text">
-        <b>{inline(finding.title)}</b> {inline(finding.text)}
-      </div>
-      {finding.status === 'stale' && (
-        <div className="fxp-note stale">
-          Desactualizado: la línea cambió en <span className="mono">{finding.seenSha.slice(0, 7)}</span>.
-        </div>
-      )}
-      {finding.status === 'resolved' && <div className="fxp-note ok">{finding.resolvedBy ? `Resuelto por ${finding.resolvedBy}.` : 'Resuelto.'}</div>}
-      {finding.status === 'fixed' && (
-        <div className="fxp-note ok">
-          Resuelto por <span className="mono">{(finding.fixedSha ?? finding.seenSha).slice(0, 7)}</span>.
+      {phone && (
+        <div className="fxp-head">
+          <CardPlace finding={finding} />
+          <button type="button" className="fxp-ic" aria-label="Cerrar" onClick={() => hide(true)}>
+            {CLOSE}
+          </button>
         </div>
       )}
       <div className="fxp-acts">
@@ -288,9 +295,11 @@ export const FindingPopover = forwardRef<PopHandle, Props>(function FindingPopov
             onClick={() => toggle(finding, !done)}
           >
             {CHECK}
+            {phone && label}
           </button>
         )}
       </div>
+      <CardBody finding={finding} place={!phone} />
     </div>,
     document.body,
   );

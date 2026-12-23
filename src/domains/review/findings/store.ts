@@ -5,7 +5,8 @@ import type { ChangedFile } from '@platform/integrations/contract/code-content.j
 import { publishQuietly } from '@platform/events/bus.js';
 import { rowsOf } from '../present/diff.js';
 import { place, type LineText } from './anchor.js';
-import type { FindingKind, FindingOrigin, FindingSide, FindingStatus, StoredFinding } from './types.js';
+import type { FindingConfidence, FindingSeverity } from '../types.js';
+import type { FindingDetail, FindingKind, FindingOrigin, FindingSide, FindingStatus, StoredFinding } from './types.js';
 
 // A PR's findings (#1149), table pr_findings. A new analysis adds to them,
 // it doesn't start over: one on the same line and piece, of the same kind,
@@ -27,6 +28,10 @@ const COLUMNS = [
   'kind',
   'title',
   'text',
+  'severity',
+  'confidence',
+  'fix',
+  'fix_code',
   'status',
   'origin',
   'found_sha',
@@ -53,6 +58,10 @@ function toFinding(row: Row): StoredFinding {
     kind: row.kind as FindingKind,
     title: row.title,
     text: row.text,
+    severity: row.severity as FindingSeverity | null,
+    confidence: row.confidence as FindingConfidence | null,
+    fix: row.fix,
+    fixCode: row.fix_code,
     status: row.status as FindingStatus,
     origin: row.origin as FindingOrigin,
     foundSha: row.found_sha,
@@ -69,7 +78,7 @@ function toFinding(row: Row): StoredFinding {
 const told = (db: Db, repo: string, pr: number) => publishQuietly(db, { type: 'findings', repo, number: pr });
 
 // What an analysis says (present/types.ts' Finding): only one on lines of the diff is kept.
-export interface NewFinding {
+export interface NewFinding extends FindingDetail {
   path: string;
   from?: number;
   to?: number;
@@ -90,6 +99,10 @@ export interface Saved {
   // Each one's id, in the order given: null for one skipped or already resolved (#1149, part 3).
   ids: Array<string | null>;
 }
+
+// The review always says how grave one is; a mark of the chat doesn't, and leaves what the review said.
+const detailOf = (f: FindingDetail) =>
+  f.severity ? { severity: f.severity, confidence: f.confidence ?? null, fix: f.fix ?? null, fix_code: f.fixCode ?? null } : {};
 
 const OPEN: FindingStatus[] = ['open', 'stale'];
 
@@ -123,7 +136,7 @@ export async function saveFindings(
         continue;
       }
 
-      const at = { line_from: f.from, line_to: f.to ?? f.from, title: f.title, text: f.text, status: 'open', seen_sha: a.headSha };
+      const at = { line_from: f.from, line_to: f.to ?? f.from, title: f.title, text: f.text, ...detailOf(f), status: 'open', seen_sha: a.headSha };
 
       if (same) {
         const row = await tx

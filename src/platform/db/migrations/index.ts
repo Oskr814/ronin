@@ -115,6 +115,7 @@ import * as m0113 from './0113_repo_reads.js';
 import * as m0114 from './0114_item_docs.js';
 import * as m0115 from './0115_watch.js';
 import * as m0116 from './0116_stale_projects.js';
+import * as m0117 from './0117_finding_detail.js';
 
 // Every migration, in order, by name. Listed here rather than read from the
 // folder: they're compiled into dist like the rest, and a missing one is a
@@ -237,4 +238,5 @@ export const migrations: Record<string, Migration> = {
   '0114_item_docs': m0114,
   '0115_watch': m0115,
   '0116_stale_projects': m0116,
+  '0117_finding_detail': m0117,
 };

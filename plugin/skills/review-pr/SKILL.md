@@ -41,7 +41,13 @@ Si la descripción del PR dice «Cubre: R1, R3», el PR implementa esos requisit
 
 - **Lo que pidió una persona:** si la corrida trae en qué fijarse sobre todo, búscalo primero ahí, sin dejar fuera algo grave de otra parte, y marca con `"focus": true` los hallazgos que tienen que ver con eso.
 
-- **Para decidir en un minuto.** Cada comentario lo lee alguien que tiene que aceptarlo o descartarlo en menos de un minuto, así que escribe para esa decisión. El título dice la consecuencia que vería un usuario o el negocio («Un usuario sin permiso puede borrar registros de otro»), no el mecanismo. Debajo, el comentario muestra solo el impacto: una o dos oraciones cortas y simples sobre qué mirar y por qué importa, que se entiendan sin abrir el código —sin rutas, identificadores, código ni jerga—. Dónde, cómo pasa y el arreglo van en sus propios campos, que quedan plegados.
+- **Para decidir en un minuto.** Cada comentario lo lee alguien que tiene que aceptarlo o descartarlo en menos de un minuto, así que escribe para esa decisión. El título dice la consecuencia que vería un usuario o el negocio («Un usuario sin permiso puede borrar registros de otro»), no el mecanismo. Debajo, la tarjeta muestra la explicación (el campo `impact`) y la sugerencia (`fix`, con su código); el escenario, la evidencia y el detalle no se ven, así que la explicación se entiende sin ellos. Son dos o tres oraciones cortas, hasta 400 caracteres: qué hace hoy el código, con el nombre de la función entre comillas invertidas; en qué caso concreto falla; y qué pasa entonces. Si depende de otro lugar, di cuál, como `validate.ts:41`: «hay dos reglas iguales» no sirve sin decir cuáles. No repite el título con otras palabras, y no se queda en «puede causar problemas».
+
+  Así: «`applyCoupon` copia el descuento sin comprobar la fecha, porque este cambio quitó la llamada a `validateCoupon` (`validate.ts:41`). Quien deja el carrito abierto hasta el día siguiente paga con un descuento que ya venció.» Así no: «El descuento puede ser incorrecto en algunos casos.»
+
+- **El ancla,** en la línea que hay que cambiar o donde falta algo, no en otra que solo tiene que ver. Dos hallazgos distintos rara vez van en la misma línea.
+
+- **La confianza (`confidence`),** en cada hallazgo: `"high"` si el código que leíste o un test que corriste lo demuestran; `"medium"` si depende de algo que no pudiste comprobar (cómo responde otro servicio, qué datos hay), y la explicación dice de qué. Si es menos que eso, no lo reportes. En una decisión no se muestra.
 
 - **El origen,** en cada hallazgo, comparando con la base de merge:
   - `"new"` si el PR introduce el problema;
@@ -52,7 +58,7 @@ Si la descripción del PR dice «Cubre: R1, R3», el PR implementa esos requisit
 
 - **El escenario,** como pasos numerados —una acción concreta cada uno, como mucho 5; para una carrera, la acción de un actor por paso, en el orden en que se intercalan—, después el resultado y lo esperado, lo bastante concretos para que alguien lo compruebe sin investigar. La evidencia, solo las líneas que prueban el escenario (como mucho 3, una nota corta cada una); lo más largo va en el detalle.
 
-- **El arreglo:** uno concreto, en una oración, nunca alternativas. Y siempre que el arreglo quepa en las líneas ancladas (como mucho 10), el texto exacto que reemplaza las líneas `startLine..line` como una sugerencia `"replace"`, que el autor aplica con un clic: elige el rango del ancla para que quepa. Si no cabe, un `"snippet"` con las líneas clave del arreglo.
+- **El arreglo:** uno concreto, en una o dos oraciones que nombran qué cambiar, nunca alternativas. En una decisión, lo que harías tú. Y siempre que el arreglo quepa en las líneas ancladas (como mucho 10), el texto exacto que reemplaza las líneas `startLine..line` como una sugerencia `"replace"`, que el autor aplica con un clic: elige el rango del ancla para que quepa. Si no cabe, un `"snippet"` con las líneas clave del arreglo.
 
 ## El modo de la ronda
 

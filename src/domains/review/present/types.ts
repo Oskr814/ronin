@@ -1,4 +1,4 @@
-import type { FindingKind } from '../findings/types.js';
+import type { FindingDetail, FindingKind } from '../findings/types.js';
 
 // The types of a PR's presentation (#479, light since #898 part 3): what
 // more than one file of the domain uses, or other domains and the tablero.
@@ -22,7 +22,7 @@ export interface PresentedFile {
   deletions: number;
 }
 
-export interface Finding {
+export interface Finding extends FindingDetail {
   path: string;
   // Its lines on the new side (`old`: the old one); none for the whole file.
   from?: number;

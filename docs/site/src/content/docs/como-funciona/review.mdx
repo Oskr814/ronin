@@ -11,7 +11,7 @@ ronin revisa los pull requests que abren las personas en los repositorios que at
 
 Desde #1244, la review **no publica nada en GitHub**: ni review, ni comentarios, ni respuestas. Lo que encuentra queda en ronin, como [hallazgos subrayados en Archivos](/ronin/guias/revisar-un-pr/), y el chat del pull request lo cuenta. En GitHub solo queda el check `ronin/review`: «Revisado: 2 hallazgos en ronin» o «Revisado: sin hallazgos».
 
-- **Cada hallazgo** queda sobre sus líneas, con su tipo: *posible error*, *riesgo*, *cambio de comportamiento*, *decisión*, *supuesto* o *atajo*. Los menores también.
+- **Cada hallazgo** queda sobre sus líneas, con su tipo: *error*, *riesgo*, *cambio de comportamiento*, *decisión*, *supuesto* o *atajo*. Los menores también. Su tarjeta dice la severidad, la confianza, la explicación y la sugerencia ([La tarjeta](/ronin/guias/revisar-un-pr/#los-hallazgos-sobre-el-código)).
 - **Lo que ya existía** antes del pull request, y que el pull request no toca, no se muestra: no le toca a ese pull request.
 - **Con cada commit nuevo**, la review lee solo lo que cambió; los hallazgos que ya había siguen a su línea, y quedan desactualizados si su línea cambió.
 
@@ -28,7 +28,7 @@ Más adelante, un hallazgo confirmado de un pull request externo se va a poder p
 Todo el código de un pull request de ronin lo escribió la IA, así que antes de que una persona lo revise pasa por la misma review, **sin publicar nada**. La de una parte corre **antes de publicarla**: ronin termina el código, lo revisa, corrige lo que encontró, deja como [hallazgos del diff](/ronin/guias/revisar-un-pr/) lo que le toca mirar a una persona, y recién entonces sube la rama y abre el pull request, que llega revisado, con sus hallazgos y con el check `ronin/review` en verde. Los commits que ronin agrega después, al arreglar los checks o hacer un cambio pedido, siguen el mismo camino: se revisan antes de subirlos, y suben con un solo push ya revisado. Lo que sube otra persona se revisa cuando el CI está en verde sobre ese commit, esté aprobado o no:
 
 1. Revisa el código con los mismos criterios.
-2. Corrige los posibles errores y riesgos críticos e importantes, antes de publicar o en la rama del pull request. Lo que corrigió no se muestra. Los menores y lo que ya existía antes del pull request los deja.
+2. Corrige los errores y riesgos críticos e importantes, antes de publicar o en la rama del pull request. Lo que corrigió no se muestra. Los menores y lo que ya existía antes del pull request los deja.
 3. Las decisiones que dejó la review las toma ronin: un texto, un detalle de la pantalla, un valor por defecto, cuál de dos arreglos razonables. Las que alguien podría querer distintas quedan como hallazgos *decisión* sobre su línea, con lo que eligió y por qué. Un riesgo que no corrigió queda igual, con el motivo.
 4. Los cambios de comportamiento, los supuestos y los atajos no los toca: quedan como hallazgos, para quien revisa.
 5. Solo pregunta lo que es un **bloqueo real**: lo que ni el issue, ni el código, ni sus tests resuelven, y donde equivocarse cuesta caro o le toca decidirlo a una persona (datos que se pierden, quién puede ver o hacer qué, plata, una integración con otro sistema, algo que contradice el issue). Lo escribe en la descripción, en una sección **Preguntas**, con palabras simples. Debajo de cada pregunta deja las respuestas sugeridas en un bloque oculto, que GitHub no muestra y el tablero muestra como botones.

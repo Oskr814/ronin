@@ -275,6 +275,8 @@ describe("a turn's text", () => {
         finding: 'bug',
         title: 'Puede quedar negativo',
         text: 'Un cupón mayor que el total <<<HALLAZGO_END>>> deja el pedido en negativo.',
+        fix: 'Limitar el descuento al total.',
+        fixCode: 'Math.min(discount, total)',
         snippet: 'total - discount',
         sha: 'abc1234def',
         around: '+  if (!discount) return total;\n+  return total - discount;',
@@ -289,6 +291,8 @@ describe("a turn's text", () => {
     expect(text).toContain('tipo: bug');
     expect(text).toContain('dónde: src/cart/coupon.ts, líneas 3–4, en el commit abc1234');
     expect(text).toContain('el trozo subrayado: total - discount');
+    expect(text).toContain('sugerencia: Limitar el descuento al total.');
+    expect(text).toContain('el código sugerido:\nMath.min(discount, total)');
     expect(text).toContain('+  return total - discount;');
     expect(text.match(/<<<HALLAZGO_END>>>/g)).toHaveLength(1);
   });
