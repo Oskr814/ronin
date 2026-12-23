@@ -1,4 +1,3 @@
-import { config } from '@platform/config/config.js';
 import type { ExternalRef } from '@platform/integrations/contract/common.js';
 import { issueQuestions, questionsIn, visibleMarkdown } from '@platform/integrations/contract/change-body.js';
 import { linearRefFrom } from '@platform/linear/linear.js';
@@ -237,11 +236,10 @@ export function itemDetail(entry: RepoEntry, ref: ItemRef, changedSince = 0, now
   const key = ref.kind === 'work' ? `${repo}#work:${ref.id}:${ref.pr ?? ''}` : `${repo}#${ref.kind}${ref.number}:${ref.issue ?? ''}:${ref.pr ?? ''}`;
   const numbers = (ref.kind === 'work' ? [ref.pr] : [ref.number, ref.issue, ref.pr]).filter((n): n is number => n !== undefined);
   const tags = [repo, ...numbers.map((n) => `${repo}#${n}`), ...(ref.kind === 'work' ? [ref.id] : [])];
-  // A comment in Linear or JIRA doesn't always move its issue's date, which
-  // is what the periodic queries see: that conversation is still read every minute.
-  const own = ref.kind === 'work' ? { ttlMs: config.dashboard.githubTtlSeconds * 1000 } : {};
+  // A comment in Linear or JIRA doesn't always move its issue's date: while
+  // the page is open, the periodic queries ask for its last comment (watch/trackers.ts).
 
-  return cache.get(key, () => fetchDetail(entry, ref), { tags, changedSince, now, ...own });
+  return cache.get(key, () => fetchDetail(entry, ref), { tags, changedSince, now });
 }
 
 // After a write to `number` (or, without it, to any of the repo's items):
