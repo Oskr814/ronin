@@ -1,5 +1,5 @@
 import { sameLogin } from '@platform/integrations/contract/login.js';
-import { numberedOf } from './issue-doc.js';
+import { trackerNumbered } from '@platform/integrations/registry/numbered-issues.js';
 import { withActiveRepo, type RepoEntry } from '@platform/agents/repo-context.js';
 import type { Session } from '@domains/access/types.js';
 import { sameIdentity, type ExternalRef, type IdentityRef } from '@platform/integrations/contract/common.js';
@@ -143,7 +143,7 @@ function spotOf(spot: Note['spot'], headSha: string): DiffSpot {
 // contract (#970): its URL. Read before anything is written: a repo whose
 // repo without issues by number (numbered-issues.ts) can't close it.
 async function issueCloser(repo: string, number: number): Promise<(as: IdentityRef | null) => Promise<{ url: string }>> {
-  const numbered = await numberedOf(repo);
+  const numbered = await trackerNumbered(repo);
   if (!numbered) throw new DecisionError(`el issue #${number} no se puede cerrar desde aquí: este repositorio no tiene issues por número`);
 
   const ref = numbered.ref(number);

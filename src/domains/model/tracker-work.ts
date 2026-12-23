@@ -1,3 +1,4 @@
+import { sql } from 'kysely';
 import { getDb, type Db } from '@platform/db/db.js';
 import type { ExternalRef } from '@platform/integrations/contract/common.js';
 import type { WorkOrigin } from '@platform/db/schema.js';
@@ -148,7 +149,7 @@ async function trackerRow(db: Db, repo: string): Promise<{ id: string; integrati
     .innerJoin('workspaces', 'workspaces.id', 'projects.workspace_id')
     .innerJoin('connections', 'connections.id', 'workspaces.issues_connection_id')
     .select(['connections.id', 'connections.integration'])
-    .where('projects.repo', '=', repo)
+    .where(sql<string>`lower(projects.repo)`, '=', repo.toLowerCase())
     .where('connections.disabled_at', 'is', null)
     .executeTakeFirst();
 }
@@ -163,8 +164,8 @@ export async function repoTracker(repo: string): Promise<RepoTracker | null> {
 
 // The tracker of a repo's workspace when it isn't GitHub Issues, or null
 // (GitHub Issues, no workspace): the explorations, the meetings and the
-// rest go on with GitHub as before (#501, B7d, B7e). GitHub's isn't even
-// connected.
+// rest go on by the repo's numbered issues (#501, B7d, B7e). Null too with
+// its connection missing or disabled: there numberedIssues says so.
 export async function otherTracker(repo: string): Promise<RepoTracker | null> {
   const db = getDb();
   const row = await trackerRow(db, repo);

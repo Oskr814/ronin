@@ -1,6 +1,6 @@
 import { branchIdOf } from '@domains/model/stack.js';
 import type { GithubState, OpenPr } from './types.js';
-import type { LinearIssue } from '@platform/linear/linear-api.js';
+import type { PlannedWork } from '@platform/integrations/contract/planned.js';
 import type { BlockRecord } from '@platform/state/local-state.js';
 import type { WorkPause } from '@domains/model/types.js';
 import { itemKey, workRunKey, type RunState, type RunSummary } from '@platform/agents/runs.js';
@@ -85,8 +85,8 @@ export interface Item {
   pinned?: boolean;
   // Every open PR of the issue, to find it by a PR's number.
   prs?: number[];
-  // Its Linear issue, for a repo with a Linear key (added by the snapshot, #101).
-  linear?: LinearIssue;
+  // Where its tracker plans it: its project and cycle (added by the snapshot, #101).
+  linear?: PlannedWork;
 }
 
 function checksOf(pr: OpenPr): SliceView['checks'] {

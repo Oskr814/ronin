@@ -1,8 +1,7 @@
 import { sql } from 'kysely';
 import { config } from '@platform/config/config.js';
 import { getDb } from '@platform/db/db.js';
-import { checkLinearKey, type LinearCheck } from '@platform/linear/linear-api.js';
-import { applyLinearKeys } from '@platform/integrations/registry/boot.js';
+import { checkLinearKey, type LinearCheck } from '@platform/integrations/linear/check.js';
 import { openCredential, setConnectionCredential, workspaceBySlug, type Querier } from '@platform/integrations/registry/credentials.js';
 import { recordEvent } from '@domains/model/work/events.js';
 import { record, SettingsError } from './settings.js';
@@ -16,8 +15,7 @@ import { record, SettingsError } from './settings.js';
 //   POST /api/settings/integrations/linear/team?workspace=    { connection, team }
 //   POST /api/settings/integrations/linear/remove?workspace=  takes the workspace's connection out
 // The connections repos.json names (`linear.apiKeyEnv`) are here too: their
-// key moved from .env (migrateCredentials), and what reads Linear today
-// reads it from there (applyLinearKeys).
+// key moved from .env (migrateCredentials).
 
 const WHAT = 'Integraciones · Linear';
 
@@ -173,7 +171,6 @@ export async function setLinearKey(login: string, body: Record<string, unknown>,
   if (!shared) {
     await setConnectionCredential(db, id, value, config.connectionsKey, login);
     checks.set(id, { at: Date.now(), value: check });
-    await applyLinearKeys(db);
   }
   const where = workspace.slug === 'default' ? WHAT : `Integraciones · ${workspace.name} · Linear`;
   await record({ login, what: `${where} · conexión`, from: 'sin conectar', to: `${check.org.name}${shared ? ' (la que ya estaba)' : ''}` });

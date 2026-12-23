@@ -65,7 +65,6 @@ vi.mock('@platform/host/host.js', async () => {
     }),
   };
 });
-vi.mock('@platform/linear/linear-api.js', () => ({ linearKey: () => null, teamContext: async () => null }));
 vi.mock('@domains/model/tracker-work.js', () => ({ otherTracker: async () => null }));
 vi.mock('@platform/integrations/registry/issues-of.js', () => ({
   issuesOf: async () => {

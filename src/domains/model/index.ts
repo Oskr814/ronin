@@ -46,6 +46,7 @@ export {
   toStackedPrs,
   workBranchOf,
 } from './stack.js';
+export { openRunIssue } from './run-issue.js';
 export { stuckWritesOf, unblockStuckWrites } from './stuck-writes.js';
 export { adoptRepoIssue, adoptTrackerWork, createTrackerWork, delegateRepoIssue, otherTracker, repoTracker, workByKey } from './tracker-work.js';
 export type { RepoTracker } from './tracker-work.js';

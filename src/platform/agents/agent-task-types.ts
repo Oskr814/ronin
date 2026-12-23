@@ -1,5 +1,5 @@
 import type { ActionInput, RunScope } from '../actions/catalog.js';
-import type { RunApp, RunComment, RunHandOver, RunKnowledge, RunOpenChange, RunServices, RunPropose, RunTasks } from '../actions/executors.js';
+import type { RunApp, RunComment, RunKnowledge, RunOpenChange, RunOpenIssue, RunServices, RunPropose, RunTasks } from '../actions/executors.js';
 import type { RunStage } from '../actions/stage.js';
 import type { AgentUser } from './agent-user.js';
 
@@ -85,7 +85,7 @@ export interface PreparedTask {
   comment?: RunComment;
   // How an issue it opens is handed to ronin when ronin can't be assigned
   // it (a GitHub App, #610): delegated in the model (issue.create).
-  handOver?: RunHandOver;
+  openIssue?: RunOpenIssue;
   // A run that only reads and leaves its result in files (#257): sealed,
   // as the agent's user, with the read token, writing only in outputDir —
   // which it gets for the run, with whatever ronin put there for it to

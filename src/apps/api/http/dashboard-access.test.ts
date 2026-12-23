@@ -34,7 +34,11 @@ vi.mock('@apps/api/dashboard/items/github.js', () => ({
   expireGithub: vi.fn(),
   updateGithub: vi.fn(),
 }));
-vi.mock('@apps/api/dashboard/items/linear.js', () => ({ repoLinear: async () => undefined, cycleView: () => null }));
+vi.mock('@apps/api/dashboard/items/linear.js', () => ({
+  repoLinear: async () => undefined,
+  cycleView: () => null,
+  plansIssues: async () => false,
+}));
 vi.mock('@domains/runtime/manifest.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@domains/runtime/manifest.js')>()),
   repoApps: async () => [],

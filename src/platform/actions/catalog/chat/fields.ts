@@ -17,3 +17,9 @@ export const app = z.string().trim().min(1).max(80).describe('La aplicación, si
 export const agreed = text.describe(
   'Lo que se acordó en esta conversación sobre el issue, para quien lo implemente, que no la lee: alcance, decisiones con su motivo, lo que queda fuera y lo que sigue abierto, sin repetir el issue. Como decidido, solo lo que la persona dijo o aceptó; lo que propusiste sin respuesta va como abierto. Se publica en el issue: sin nada privado ni ajeno a él. Si no se acordó nada, no va',
 );
+
+// A repository, as people name it.
+export const repoName = z
+  .string()
+  .regex(/^[\w.-]+\/[\w.-]+$/)
+  .describe('El repositorio, como dueño/nombre');

@@ -10,13 +10,10 @@ useTestDb(['locks', 'lock_waits', 'runs', 'meetings']);
 
 // A meeting approved when the workspace's issues are in Linear (#501, B7f):
 // all of it goes there through the issues contract, against the fake as
-// Linear (with its projects and cycles). GitHub Issues as the person and
-// the old Linear key aren't touched.
+// Linear (with its projects and cycles). GitHub Issues as the person
+// isn't touched.
 const asUser = { numberedIssues: vi.fn() };
 vi.mock('@platform/integrations/registry/numbered-issues.js', () => ({ numberedIssues: (...args: unknown[]) => asUser.numberedIssues(...args) }));
-const linearApi = { linearKey: vi.fn(() => 'lin_key'), teamContext: vi.fn(), createProject: vi.fn() };
-vi.mock('@platform/linear/linear-api.js', () => linearApi);
-vi.mock('@platform/linear/linear-assign.js', () => ({ queueLinearAssignment: vi.fn(), applyLinearSoon: vi.fn() }));
 const tracker = vi.hoisted(() => ({ issues: null as unknown }));
 vi.mock('@domains/model/tracker-work.js', () => ({
   otherTracker: async () => ({ db: null, connectionId: 'conn-linear', issues: tracker.issues }),
@@ -122,7 +119,6 @@ describe('approveMeeting, with the issues in Linear', () => {
     expect(fake.world.planned(open.ref)).toEqual({ cycleId: 'c18' });
     expect(results.c1).toMatchObject({ ok: true, key: open.key });
     expect(asUser.numberedIssues).not.toHaveBeenCalled();
-    expect(linearApi.createProject).not.toHaveBeenCalled();
   });
 
   it("says so when the issue to comment on isn't open anymore", async () => {

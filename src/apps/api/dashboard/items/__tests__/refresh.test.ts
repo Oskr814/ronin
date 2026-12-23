@@ -14,7 +14,9 @@ vi.mock('../detail.js', async (importOriginal) => ({
   itemDetail: async () => read,
 }));
 const get = async (ref: { id: string }) => ({ ref, title: 'El total' });
-vi.mock('../issue-doc.js', () => ({ numberedOf: async () => ({ issues: { get }, ref: (n: number) => ({ id: `#${n}` }) }) }));
+vi.mock('@platform/integrations/registry/numbered-issues.js', () => ({
+  trackerNumbered: async () => ({ issues: { get }, ref: (n: number) => ({ id: `#${n}` }) }),
+}));
 vi.mock('@platform/integrations/registry/registry.js', () => ({ resolveIntegration: async () => ({ get }) }));
 vi.mock('@domains/model/ingest.js', () => ({
   applyTracked: async (_db: unknown, _repo: string, ext: { ref: { id: string } }) => void calls.push(`model ${ext.ref.id}`),

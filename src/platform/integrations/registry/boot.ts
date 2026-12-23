@@ -16,7 +16,6 @@ import {
   type Querier,
 } from './credentials.js';
 import { install } from '@platform/config/reach.js';
-import { linearKeyEnv } from '@platform/linear/key-env.js';
 
 // At the start of the processes that start the rest (the server and the
 // runner, #501): what still lives elsewhere moves into its connection once,
@@ -48,7 +47,6 @@ export async function bootCredentials(db: Querier): Promise<void> {
   if (moved.length) log.info(`integraciones: credenciales guardadas en la base: ${moved.join(', ')}`);
 
   if (install().ownAccount) await resealPersonalToken(db, key);
-  await applyLinearKeys(db);
 
   await applyGithubApp(db, key);
   useRepoIdentities();
@@ -156,35 +154,9 @@ export async function refreshGithubToken(db: Querier): Promise<boolean> {
   return true;
 }
 
-// The Linear keys (#501): each connection puts its sealed key in the
-// environment (linearKeyEnv), so what reads Linear (cycles, projects,
-// assignments, meetings) reads it from there, as before. One changed in
-// Ajustes is there within a minute. Says how many changed.
-export async function applyLinearKeys(db: Querier): Promise<number> {
-  const key = config.connectionsKey;
-  if (!key) return 0;
-  const rows = await db
-    .selectFrom('connections')
-    .select(['id', 'config', 'credential_sealed'])
-    .where('integration', '=', 'linear')
-    .where('disabled_at', 'is', null)
-    .where('credential_sealed', 'is not', null)
-    .execute();
-  let changed = 0;
-  for (const row of rows) {
-    const env = linearKeyEnv(row.id, row.config);
-    const value = openCredential(row.credential_sealed, key);
-    if (!value || process.env[env] === value) continue;
-    process.env[env] = value;
-    changed += 1;
-  }
-  return changed;
-}
-
 export function watchGithubToken(db: Querier, everyMs = 60_000): () => void {
   const timer = setInterval(() => {
     refreshGithubToken(db).catch((error) => log.error('integraciones: no se pudo leer el token de la conexión de código', error));
-    applyLinearKeys(db).catch((error) => log.error('integraciones: no se pudieron leer las keys de Linear', error));
     // The adapters keep the credential they were built with: the ones whose credential changed are built again.
     forgetChangedConnections().catch((error) => log.error('integraciones: no se pudo ver si cambió la credencial de una conexión', error));
   }, everyMs);

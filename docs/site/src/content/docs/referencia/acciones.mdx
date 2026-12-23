@@ -147,9 +147,7 @@ El botón **+** de cada repositorio, en la barra lateral, crea un issue en GitHu
 - pedirle un spike de una aplicación (o del repositorio, si ronin todavía no conoce las suyas), con una instrucción opcional;
 - pedir su spec: el tablero abre la conversación en el issue, como *Pedir un spec* en Acciones, con la instrucción como por dónde empezar.
 
-Con [Linear](/ronin/operar/linear/) eliges, si quieres, el proyecto y el ciclo: el issue se crea en GitHub y ronin se los pone apenas la sincronización lo lleva a Linear.
-
-Si el workspace del repositorio tiene los issues en otro tracker (por ejemplo, Linear), el issue se crea allí y no en GitHub: lo escribe la cuenta de la integración, con tu nombre al pie de la descripción, y queda en ronin como un trabajo del workspace. Al crearlo, el tablero abre su página (`/<workspace>/issues/ENG-12`). Ofrece *Solo crearlo*, *Delegar a ronin* y *Pedir un spec*, que abre su conversación. No ofrece el spike, que un trabajo de otro tracker no admite. El proyecto y el ciclo elegidos se ponen al crearlo, si son del equipo del tracker. Si el tracker tiene tipos de incidencia y el proyecto ofrece más de uno (JIRA: Tarea, Error, Historia…), el campo **Tipo** elige con cuál se crea; viene marcado el [tipo por defecto](/ronin/operar/ajustes/#integraciones) de la conexión.
+Si el workspace del repositorio tiene los issues en otro tracker (por ejemplo, Linear), el issue se crea allí y no en GitHub: lo escribe la cuenta de la integración, con tu nombre al pie de la descripción, y queda en ronin como un trabajo del workspace. Al crearlo, el tablero abre su página (`/<workspace>/issues/ENG-12`). Ofrece *Solo crearlo*, *Delegar a ronin* y *Pedir un spec*, que abre su conversación. No ofrece el spike, que un trabajo de otro tracker no admite. Con [Linear](/ronin/operar/linear/) eliges, si quieres, el proyecto y el ciclo. Si el tracker tiene tipos de incidencia y el proyecto ofrece más de uno (JIRA: Tarea, Error, Historia…), el campo **Tipo** elige con cuál se crea; viene marcado el [tipo por defecto](/ronin/operar/ajustes/#integraciones) de la conexión.
 
 <Aside type="note">
 Un cambio en un pull request se le pide al compañero, en su taller: desde [Archivos](/ronin/guias/revisar-un-pr/#pedir-cambios-al-compañero) o desde el chat de la preview. Las respuestas a las preguntas de ronin se mandan desde [la ficha](/ronin/guias/decidir-un-pr/#las-preguntas).
@@ -177,7 +175,7 @@ Para excluir un hilo, resuélvelo antes de pedirlo: los hilos resueltos no se li
 
 ### Abrir un issue
 
-Si en un ajuste le pides abrir un issue, ronin lo abre y responde con el enlace. Sirve para lo que surge en la review y queda fuera del pull request.
+Si en un ajuste le pides abrir un issue, ronin lo abre en el tracker del workspace (GitHub Issues, Linear o JIRA) y responde con el enlace. Sirve para lo que surge en la review y queda fuera del pull request.
 
 - **Qué escribe:** el contexto, el problema con enlaces al código y el alcance. Al final, ronin agrega de qué pull request salió.
 - **Antes busca:** si ya hay un issue abierto sobre lo mismo, responde con ese en lugar de abrir otro.

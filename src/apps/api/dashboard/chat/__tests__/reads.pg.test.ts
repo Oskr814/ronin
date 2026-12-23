@@ -235,6 +235,21 @@ describe.skipIf(!TEST_DATABASE_URL)('reading another item or repository from the
     expect(trackers.github.search).not.toHaveBeenCalled();
   });
 
+  it("looks for issues in the tracker of the conversation's repository, and not in one the person doesn't see (#1294)", async () => {
+    // Act
+    const found = await asked('read.issues', { query: 'SAN-39' });
+    const hidden = await asked('read.issues', { query: 'nómina', repo: 'contoso/payroll' });
+
+    // Assert
+    expect(found.result).toEqual({
+      repo: REPO,
+      tracker: 'linear',
+      issues: [{ issue: 'SAN-39', title: 'Checkout en un paso', state: 'En curso', url: 'https://example.test/SAN-39' }],
+    });
+    expect(hidden).toMatchObject({ status: 'refused' });
+    expect(trackers.jira.search).not.toHaveBeenCalled();
+  });
+
   it("refuses a key that isn't in the trackers the person sees, without reading the hidden one's (#1124)", async () => {
     // Act
     const row = await asked('read.item', { item: 'PAY-1' });

@@ -24,7 +24,6 @@ vi.mock('@platform/integrations/registry/numbered-issues.js', () => {
 const code = vi.hoisted(() => ({ repo: null as unknown }));
 vi.mock('@platform/integrations/registry/code-of.js', () => ({ codeOf: async () => code.repo }));
 vi.mock('@platform/config/reach.js', () => ({ install: () => ({ ownAccount: false }) }));
-vi.mock('@platform/linear/linear-assign.js', () => ({ queueExplorationProject: vi.fn() }));
 const delegateRepoIssue = vi.hoisted(() => vi.fn(async (..._args: unknown[]) => true));
 vi.mock('@domains/model/tracker-work.js', async (importOriginal) => ({
   ...(await importOriginal<object>()),

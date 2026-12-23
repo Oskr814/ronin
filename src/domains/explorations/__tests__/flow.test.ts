@@ -15,7 +15,7 @@ vi.mock('../inventory.js', () => ({ explorationOutDir: () => base }));
 const conversation = vi.fn();
 vi.mock('@domains/model/writes.js', () => ({ modelWrites: () => ({ conversation }) }));
 const repoIssues = vi.hoisted(() => ({ value: null as unknown }));
-vi.mock('@platform/integrations/registry/numbered-issues.js', () => ({ numberedIssues: async () => repoIssues.value }));
+vi.mock('@platform/integrations/registry/numbered-issues.js', () => ({ issueByNumber: async () => repoIssues.value }));
 
 import { FakeIssues } from '@platform/integrations/fakes/issues.js';
 import {
