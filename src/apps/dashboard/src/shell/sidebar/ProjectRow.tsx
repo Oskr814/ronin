@@ -64,7 +64,7 @@ export function ProjectRow({ project, followed = false }: { project: Project; fo
   );
   // In its box with its issues (#1002), as an issue with its slices.
   return (
-    <div className="pgroup">
+    <div className={`pgroup${issues.length ? '' : ' folded'}`}>
       <div className={`proj-head${followed ? ' follow-row' : ''}`}>
         <button className="proj-fold" aria-expanded={!folded} title={foldLabel} aria-label={foldLabel} onClick={() => toggleFolded(project.id)}>
           <svg className="chev" viewBox="0 0 24 24" aria-hidden="true">
