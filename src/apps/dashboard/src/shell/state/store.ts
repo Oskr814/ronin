@@ -98,6 +98,8 @@ export const S = {
   fichaOpen: {} as Record<string, boolean>,
   // The sidebar folded to icons (rail.ts).
   rail: false,
+  // The projects folded in it, by id (folded.ts).
+  folded: [] as string[],
   // The chat with ronin in the right column (#1078, chat.ts): beside the
   // page, over the whole center or hidden, its width, whether it's shown
   // over the page where it has no room, and the workspace's conversation

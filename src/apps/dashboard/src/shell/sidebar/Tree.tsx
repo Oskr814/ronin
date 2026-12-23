@@ -25,7 +25,7 @@ import { ItemRow } from './ItemRow.js';
 import { isListed, listedProjects } from './listed.js';
 import { projectItems } from '@apps/dashboard/src/lib/projects.js';
 import { XplRow } from './XplRow.js';
-import { ProjectRow } from './ProjectRow.js';
+import { issueMatches, ProjectRow } from './ProjectRow.js';
 import { TrackerResults, useTrackerSearch } from './TrackerSearch.js';
 
 export function Tree() {
@@ -110,7 +110,7 @@ export function Tree() {
   const projects = S.filter ? [] : listedProjects();
   const inProject = new Set(projects.flatMap(projectItems));
   const projectShown = (p: (typeof projects)[number]) =>
-    !q || `${p.title} ${p.key ?? ''}`.toLowerCase().includes(q) || p.issues.some((i) => `${i.title} ${i.key}`.toLowerCase().includes(q));
+    !q || `${p.title} ${p.key ?? ''}`.toLowerCase().includes(q) || p.issues.some((i) => issueMatches(i, q));
   // What the sidebar lists already: the trackers' search doesn't repeat it.
   const listedIds = new Set([
     ...snap.items.filter(shown).map((item) => item.id),
