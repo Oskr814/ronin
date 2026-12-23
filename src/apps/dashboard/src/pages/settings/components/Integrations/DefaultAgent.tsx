@@ -1,17 +1,14 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { client, ok } from '@apps/dashboard/src/api.js';
 import { useShell } from '@apps/dashboard/src/shell/hooks.js';
+import { AGENT_NAME } from '@apps/dashboard/src/lib/levels.js';
 import { Row, Sec, useChange } from '@apps/dashboard/src/pages/settings/parts.js';
 import type { Data } from '@apps/dashboard/src/pages/settings/Settings.js';
 
-// The workspace's default agent (#1019): what runs its tasks when nobody
-// chooses another. On the Claude page and on the Codex one, the same: a
-// choice between the agents it has connected; the other stays connected.
-
-const AGENTS = [
-  { integration: 'claude', name: 'Claude' },
-  { integration: 'codex', name: 'Codex' },
-] as const;
+// The workspace's default agent (#1019, #1302): the connection that runs
+// its tasks when nobody chooses another. On the Claude page, the Codex one
+// and Agente y modelos, the same: one of the connections it has, of any
+// agent; the others stay connected, to choose in the chat and when delegating.
 
 export function DefaultAgent({ data, slug }: { data: Data; slug: string }) {
   const shell = useShell();
@@ -20,46 +17,43 @@ export function DefaultAgent({ data, slug }: { data: Data; slug: string }) {
   const w = data.workspaces?.workspaces.find((x) => x.slug === slug);
   if (!w?.agents.length) return null;
 
-  const of = (integration: string) => {
-    const mine = w.agents.filter((a) => a.integration === integration);
-    return mine.find((a) => a.default) ?? mine[0];
-  };
-  const current = AGENTS.find((a) => of(a.integration)?.default);
-  const other = AGENTS.find((a) => a !== current);
-  const choose = (agent: (typeof AGENTS)[number]) =>
+  const current = w.agents.find((a) => a.default);
+  const how = (a: (typeof w.agents)[number]) => (a.kind === 'gateway' ? 'gateway' : (AGENT_NAME[a.integration] ?? a.integration));
+  const choose = (id: string) =>
     change(async () => {
-      const connection = of(agent.integration);
+      const connection = w.agents.find((a) => a.id === id);
       if (!connection || connection.default) return;
       const next = await ok(client.api.settings.workspaces[':slug'].agents.$post({ param: { slug }, json: { connection: connection.id, default: true } }));
       queryClient.setQueryData(['settings', 'workspaces'], next);
       void queryClient.invalidateQueries({ queryKey: ['settings', 'integrations'] });
-      shell.toast(`Guardado: ${agent.name} es el agente por defecto de ${w.name}.`);
+      void queryClient.invalidateQueries({ queryKey: ['settings', 'models-page'] });
+      shell.toast(`Guardado: ${connection.name} corre las tareas de ${w.name} cuando nadie elige otra conexión.`);
     });
-  const desc = current
-    ? `${current.name} corre las tareas de ${w.name} cuando nadie elige otro agente. ${
-        other && of(other.integration) ? `${other.name} sigue conectado, sin esas tareas.` : `Para elegir ${other?.name}, conecta su cuenta en su página.`
-      }`
-    : 'Ninguno: elige cuál corre sus tareas.';
 
   return (
     <Sec title={`Agente en ${w.name}`}>
       <Row
         label="Agente por defecto"
-        desc={desc}
+        desc={
+          current
+            ? 'Corre las tareas cuando nadie elige otra conexión. En el chat y al delegar se puede elegir cualquiera de las conectadas.'
+            : 'Ninguno: elige cuál corre sus tareas.'
+        }
         ctl={
-          <span className="seg" role="group" aria-label={`Agente por defecto de ${w.name}`} data-intdefaultagent>
-            {AGENTS.map((a) => (
-              <button
-                key={a.integration}
-                aria-pressed={current === a}
-                disabled={!of(a.integration)}
-                title={of(a.integration) ? undefined : `${w.name} no tiene una cuenta de ${a.name}`}
-                onClick={() => void choose(a)}
-              >
-                {a.name}
-              </button>
+          <select
+            className="aj-in"
+            aria-label={`Agente por defecto de ${w.name}`}
+            value={current?.id ?? ''}
+            onChange={(e) => void choose(e.target.value)}
+            data-intdefaultagent
+          >
+            {current ? null : <option value="">Elegir una conexión</option>}
+            {w.agents.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.name} ({how(a)})
+              </option>
             ))}
-          </span>
+          </select>
         }
       />
     </Sec>

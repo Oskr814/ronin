@@ -47,12 +47,13 @@ export function codexLimitReset(text: string, now = new Date()): string | undefi
 // medium, small, or the Claude name it used to be) goes to the account's
 // model for it (`sizes`), and without one to codex's default. A Claude id
 // isn't codex's: its default too. Any other name is codex's own.
-export function codexModel(model: string | undefined, sizes: Partial<Record<ModelSize, string>> = {}): string | undefined {
+// Through a gateway (#1302), any model it lists goes, Anthropic's too.
+export function codexModel(model: string | undefined, sizes: Partial<Record<ModelSize, string>> = {}, gateway = false): string | undefined {
   if (!model) return undefined;
 
   const size = sizeOf(model);
   if (size) return sizes[size];
-  if (/^claude-/i.test(model)) return undefined;
+  if (/^claude-/i.test(model) && !gateway) return undefined;
 
   return model;
 }

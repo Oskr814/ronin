@@ -10,6 +10,7 @@ import { cancelCodexLogin, codexLogin, startCodexLogin, type CodexLoginState } f
 import { codexQuotaKey, recordCodexUsage, type CodexWindow } from '@platform/integrations/codex/quota.js';
 import { listWorkspaces, setWorkspaceAgent } from './workspaces.js';
 import { useCodexAgent } from './connections.js';
+import { GATEWAY_KIND } from '@platform/integrations/claude/gateway.js';
 import { record, SettingsError } from './settings.js';
 import { readModelsOnConnect } from './agent-models.js';
 import { recordAgentModels } from '@platform/agents/agent-models.js';
@@ -65,6 +66,8 @@ async function codexRows(): Promise<Row[]> {
     .select(['id', 'config'])
     .where('integration', '=', 'codex')
     .where('disabled_at', 'is', null)
+    // A gateway has no login: it's on the workspace's own page (gateways.ts).
+    .where((eb) => eb.or([eb('credential_kind', 'is', null), eb('credential_kind', '!=', GATEWAY_KIND)]))
     .orderBy('name')
     .execute();
 
@@ -134,7 +137,7 @@ async function intoWorkspace(login: string, slug: string, account: string, codex
 // One Codex account per workspace, like Claude's: another is taken out first.
 async function refuseAnother(slug: string, account: string): Promise<void> {
   const w = await workspaceOf(slug);
-  const current = w.agents.find((a) => a.integration === 'codex');
+  const current = w.agents.find((a) => a.integration === 'codex' && a.kind !== GATEWAY_KIND);
   if (current && current.account !== account)
     throw new SettingsError(`${w.name} ya tiene su cuenta de Codex (${current.account}): quítala antes de conectar otra`, { status: 409 });
 }
@@ -198,7 +201,7 @@ export async function useWorkspaceCodex(login: string, slug: string, body: Recor
 // in the installation, for another workspace or to come back.
 export async function removeWorkspaceCodex(login: string, slug: string): Promise<{ accounts: CodexAccountView[] }> {
   const w = await workspaceOf(slug);
-  const codex = w.agents.filter((a) => a.integration === 'codex');
+  const codex = w.agents.filter((a) => a.integration === 'codex' && a.kind !== GATEWAY_KIND);
   if (!codex.length) throw new SettingsError(`${w.name} no tiene una cuenta de Codex`, { status: 404 });
 
   for (const agent of codex) await setWorkspaceAgent(getDb(), slug, agent.id, false, login);

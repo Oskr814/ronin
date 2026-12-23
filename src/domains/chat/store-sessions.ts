@@ -20,6 +20,7 @@ type SessionRow = {
   mode: string | null;
   model: string | null;
   effort: string | null;
+  connection_id: string | null;
   context_used: number | null;
   context_window: number | null;
   context_from: number;
@@ -43,6 +44,7 @@ const toSession = (row: SessionRow): ChatSession => ({
   mode: row.mode as ChatMode | null,
   model: row.model,
   effort: row.effort,
+  connectionId: row.connection_id === null ? null : String(row.connection_id),
   contextUsed: row.context_used,
   contextWindow: row.context_window,
   contextFrom: row.context_from,
@@ -88,6 +90,7 @@ const COLUMN: Record<Exclude<keyof SessionPatch, 'active' | 'waiting' | 'pid'>, 
   mode: 'mode',
   model: 'model',
   effort: 'effort',
+  connectionId: 'connection_id',
   contextUsed: 'context_used',
   contextWindow: 'context_window',
   contextFrom: 'context_from',
@@ -118,7 +121,7 @@ export async function chooseSession(
   db: Db,
   conversation: Conversation,
   login: string,
-  choice: Partial<Pick<ChatSession, 'mode' | 'model' | 'effort'>>,
+  choice: Partial<Pick<ChatSession, 'mode' | 'model' | 'effort' | 'connectionId'>>,
 ): Promise<void> {
   await ensureSession(db, conversation.id, login);
   await updateSession(db, conversation, login, choice);
