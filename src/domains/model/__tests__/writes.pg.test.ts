@@ -172,6 +172,21 @@ describe.skipIf(!TEST_DATABASE_URL)("the model's writes", () => {
     ]);
   });
 
+  it("keeps a pull request's title and author, and the ones it had when a read comes without them (#1293)", async () => {
+    // Arrange
+    const shown = () => db.selectFrom('changes').select(['title', 'author']).executeTakeFirstOrThrow();
+    await model.slicePr(12, 0, { ...pr(40), title: 'El total', author: 'ronin-agent' });
+
+    // Act
+    await model.slicePr(12, 0, pr(40));
+    const kept = await shown();
+    await model.slicePr(12, 0, { ...pr(40), title: 'El total con descuento', author: 'ronin-agent' });
+
+    // Assert
+    expect(kept).toEqual({ title: 'El total', author: 'ronin-agent' });
+    expect(await shown()).toEqual({ title: 'El total con descuento', author: 'ronin-agent' });
+  });
+
   it('marks a planned work, so the tick no longer takes it as a direct issue', async () => {
     await model.planTasks(12, titles);
 
@@ -298,6 +313,7 @@ describe.skipIf(!TEST_DATABASE_URL)("the model's writes", () => {
     ]);
     const ref = await db.selectFrom('external_refs').select(['connection_id', 'external_id']).where('entity_type', '=', 'change').executeTakeFirstOrThrow();
     expect(ref).toEqual({ connection_id: code, external_id: `${REPO}#40` });
+    expect((await db.selectFrom('changes').select('title').executeTakeFirstOrThrow()).title).toBe('El recibo');
     expect((await tasks()).map((t) => t.state)).toEqual(['pending', 'in_review']);
   });
 

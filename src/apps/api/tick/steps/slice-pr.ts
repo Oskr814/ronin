@@ -48,6 +48,8 @@ export async function recordSlice(issue: TrackingIssue, pr: StackedPr): Promise<
     branch: pr.headRefName,
     draft: pr.isDraft,
     headSha: pr.headRefOid,
+    title: pr.title,
+    author: pr.author,
   });
 
   // ronin's hidden marker at the bottom of every PR it opens

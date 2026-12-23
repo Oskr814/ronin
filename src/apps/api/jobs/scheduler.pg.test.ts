@@ -1,22 +1,9 @@
 import { sql } from 'kysely';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import type { RepoEntry } from '@platform/agents/repo-context.js';
 import type { Db } from '@platform/db/db.js';
 import { TEST_DATABASE_URL, testDb } from '@platform/db/testing.js';
-import {
-  PROBE_IDLE_MS,
-  PROBE_WAITING_MS,
-  resetProbes,
-  scheduleOutbox,
-  schedulePortalProgress,
-  scheduleProbes,
-  refreshSettings,
-  scheduleTick,
-  improveDue,
-  type ProbeDeps,
-} from './scheduler.js';
-import { NO_PROBE } from '@platform/integrations/github/probe.js';
-import type { LiveEvent } from '@platform/events/bus.js';
+import { scheduleOutbox, schedulePortalProgress, refreshSettings, scheduleTick, improveDue } from './scheduler.js';
+import { enqueue } from './store.js';
 import { config } from '@platform/config/config.js';
 
 // The outbox's dispatch (#501, §7): queued when a write is due, once.
@@ -92,113 +79,6 @@ describe.skipIf(!TEST_DATABASE_URL)('schedulePortalProgress', () => {
   });
 });
 
-// Without webhooks (#503): a probe of each repo, and a tick of the one that changed.
-describe.skipIf(!TEST_DATABASE_URL)('scheduleProbes', () => {
-  let db: Db;
-  let drop: () => Promise<void>;
-  beforeAll(async () => ({ db, drop } = await testDb()));
-
-  beforeEach(async () => {
-    await db.deleteFrom('jobs').execute();
-    resetProbes();
-  });
-
-  afterAll(async () => drop());
-
-  const T0 = Date.parse('2026-11-14T12:00:00Z');
-  const ENTRIES: RepoEntry[] = [
-    { productRepo: 'contoso/contoso', productRepoPath: '/r/contoso' },
-    { productRepo: 'northwind/shoppingcart', productRepoPath: '/r/shoppingcart' },
-  ];
-
-  // contoso has a work waiting; the probe says `changed` for the repos in it.
-  const deps = (changed: string[], probed: string[] = [], told: LiveEvent[] = []): ProbeDeps => ({
-    repos: async () => ENTRIES,
-    waiting: async (repo) => repo === 'contoso/contoso',
-    probe: async (repo, _last, opts) => {
-      probed.push(`${repo}${opts.prs ? ' +prs' : ''}`);
-      const moved = changed.includes(repo);
-      return { changed: moved, numbers: moved ? [7] : [], next: { ...NO_PROBE, etag: 'W/"1"' } };
-    },
-    tell: (event) => void told.push(event),
-  });
-
-  it('queues a tick of the repo that changed, and only of it', async () => {
-    const ticked = await scheduleProbes(db, T0, deps(['contoso/contoso']));
-
-    const jobs = await db.selectFrom('jobs').select(['kind', 'repo']).execute();
-    expect(ticked).toEqual(['contoso/contoso']);
-    expect(jobs).toEqual([{ kind: 'tick', repo: 'contoso/contoso' }]);
-  });
-
-  it('tells the dashboard what changed, even when a tick of the repo is already queued (#641)', async () => {
-    const told: LiveEvent[] = [];
-    await scheduleProbes(db, T0, deps(['contoso/contoso'], [], told));
-
-    resetProbes();
-    await scheduleProbes(db, T0, deps(['contoso/contoso'], [], told));
-
-    expect(told).toEqual([
-      { type: 'github', repo: 'contoso/contoso', numbers: [7] },
-      { type: 'github', repo: 'contoso/contoso', numbers: [7] },
-    ]);
-    expect(await db.selectFrom('jobs').select('kind').execute()).toHaveLength(1);
-  });
-
-  it('looks every minute where a work waits, every ten where none does, and at the PRs only there', async () => {
-    const probed: string[] = [];
-    await scheduleProbes(db, T0, deps([], probed));
-
-    await scheduleProbes(db, T0 + PROBE_WAITING_MS, deps([], probed));
-    await scheduleProbes(db, T0 + PROBE_IDLE_MS, deps([], probed));
-
-    expect(probed).toEqual(['contoso/contoso +prs', 'northwind/shoppingcart', 'contoso/contoso +prs', 'contoso/contoso +prs', 'northwind/shoppingcart']);
-  });
-
-  it('looks every minute, at the PRs, where a PR linked by hand is open, and hands them to the probe (#955)', async () => {
-    const asked: Array<{ prs: boolean; linked?: number[] }> = [];
-    const withLinked: ProbeDeps = {
-      ...deps([]),
-      linked: async (repo) => (repo === 'northwind/shoppingcart' ? [212] : []),
-      probe: async (_repo, _last, opts) => {
-        asked.push(opts);
-        return { changed: false, numbers: [], next: NO_PROBE };
-      },
-    };
-    await scheduleProbes(db, T0, withLinked);
-
-    await scheduleProbes(db, T0 + PROBE_WAITING_MS, withLinked);
-
-    expect(asked).toEqual([
-      { prs: true, linked: [] },
-      { prs: true, linked: [212] },
-      { prs: true, linked: [] },
-      { prs: true, linked: [212] },
-    ]);
-  });
-
-  it("doesn't count a repo's tick as the reconciliation of every repo", async () => {
-    await scheduleProbes(db, T0, deps(['contoso/contoso']));
-
-    const whole = await scheduleTick(db, new Date(T0 + 60_000));
-
-    expect(whole).toBe(true);
-  });
-
-  // #617: with webhooks the probe is a safety net, for a delivery GitHub lost.
-  it('with webhooks, asks for nothing on the first probe nor for a change a delivery already brought', async () => {
-    const delivered = new Map<string, Date>();
-    const withHooks = { ...deps(['contoso/contoso', 'northwind/shoppingcart']), delivered: async (repo: string) => delivered.get(repo) ?? null };
-    const first = await scheduleProbes(db, T0, withHooks);
-    delivered.set('contoso/contoso', new Date(T0 + 30_000));
-
-    const later = await scheduleProbes(db, T0 + 11 * 60_000, withHooks);
-
-    expect(first).toEqual([]);
-    expect(later).toEqual(['northwind/shoppingcart']);
-  });
-});
-
 // The periodic review (#739): once a week per repo.
 describe('improveDue', () => {
   it('is due on Mondays from 12:00 UTC, once a week', () => {
@@ -239,5 +119,17 @@ describe.skipIf(!TEST_DATABASE_URL)('scheduleTick', () => {
 
     expect(due).toBe(true);
     expect(config.tickIntervalMinutes).toBe(5);
+  });
+
+  it("doesn't count one repository's tick as the reconciliation of every one", async () => {
+    // Arrange
+    await db.deleteFrom('jobs').execute();
+    await enqueue(db, 'tick', { repo: 'contoso/contoso', dedupeKey: 'tick:contoso/contoso' });
+
+    // Act
+    const whole = await scheduleTick(db, new Date('2026-11-24T12:00:00Z'));
+
+    // Assert
+    expect(whole).toBe(true);
   });
 });

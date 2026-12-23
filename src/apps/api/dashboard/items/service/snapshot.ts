@@ -24,6 +24,7 @@ import { isOpen, requestRow, withTeamPr } from '@domains/portal/board.js';
 import { can } from '@domains/access/team.js';
 import { visibleRepos, visibleRuns } from '@domains/access/visible.js';
 import { missingPortalConfig } from '@domains/portal/http.js';
+import { touchViewing } from '@apps/api/jobs/watch/store.js';
 import { repoGithub } from '../github.js';
 import type { RepoGithub } from '../types.js';
 import { githubVocabularies, repoVocabularies } from '@platform/integrations/registry/repo-vocabulary.js';
@@ -114,6 +115,7 @@ function tickInfoOf(repos: string[]) {
 export async function snapshot(access: Access, login: string) {
   const entries = await visibleRepos(access);
   const repos = entries.map((repo) => repo.productRepo);
+  touchViewing(getDb(), repos);
   const runs = await visibleRuns(access, SIDEBAR_DAYS);
   // A repo's GitHub read is stale once one of its runs started or ended after it.
   const changedSince = (repo: string) => Math.max(0, ...runs.filter((run) => run.repo === repo).map((run) => Date.parse(run.endedAt ?? run.startedAt)));
