@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { useSession } from '@apps/dashboard/src/shell/hooks.js';
-import { askSession, attachRefusal, chatKey, pendingMessage, sendChat, stopChat, type ChatView } from '@apps/dashboard/src/lib/chat/api.js';
+import { askSession, attachRefusal, chatKey, chooseChat, pendingMessage, sendChat, stopChat, type ChatView } from '@apps/dashboard/src/lib/chat/api.js';
 import { Composer } from '@ui/components/conversation/Composer.js';
 import { fileSize } from '@ui/components/conversation/types.js';
 import { queryClient, S } from '../state.js';
 import { chatStarted } from '../state/chat.js';
 import { chatRefs, setChatRefs } from '@apps/dashboard/src/lib/chat/refs.js';
 import { chatDraft, draftFills, keepDraft } from '@apps/dashboard/src/lib/chat/draft.js';
+import { AgentOut } from './AgentOut.js';
 import { ChatMeta } from './ChatMeta.js';
 import { ChatUnsent } from './ChatUnsent.js';
 import { RefChips } from './RefChips.js';
@@ -135,6 +136,7 @@ export function ChatBox({ item, view }: { item: string | null; view: ChatView })
   return (
     <div className="ctx-foot">
       {view.session.waiting && <p className="ctx-wait">{view.session.waiting}</p>}
+      <AgentOut view={view} onPick={(agent) => void chooseChat(item, { agent }).catch((e: Error) => setError(e.message))} />
       {item && <ChatUnsent item={item} />}
       <SlashMenu list={listed} at={Math.min(slashAt, Math.max(0, listed.length - 1))} onPick={pick} />
       <Composer

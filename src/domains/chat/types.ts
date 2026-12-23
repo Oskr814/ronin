@@ -164,6 +164,8 @@ export interface ChatSession {
   // Null: the workspace's.
   model: string | null;
   effort: string | null;
+  // The agent connection chosen (#1302); null: the workspace's default agent.
+  connectionId: string | null;
   // Tokens; null while the agent doesn't say.
   contextUsed: number | null;
   contextWindow: number | null;
@@ -196,6 +198,8 @@ export interface ChatControl {
   stop?: true;
   pause?: true;
   branch?: string | null;
+  // The agent connection chosen now (#1302): a process on another one ends after its turn.
+  connection?: string | null;
 }
 
 // What the conversation is about, as its agent reads it (about.ts).

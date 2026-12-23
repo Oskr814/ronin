@@ -365,6 +365,41 @@ describe('the chat in the right column (#1078)', () => {
     expect(await screen.findByRole('button', { name: /^Modelo: Sonnet 9/ })).toBeTruthy();
   });
 
+  it("chooses the conversation's agent connection, and offers another when it can't be used (#1302)", async () => {
+    // Arrange
+    const agents = [
+      { id: '7', name: 'Claude · acme', agent: 'claude', how: 'subscription', default: true, why: 'Sin cuota hasta las 15:30 UTC' },
+      { id: '12', name: 'Claude · gateway del equipo', agent: 'claude', how: 'gateway', default: false, why: null },
+      { id: '9', name: 'Codex · equipo', agent: 'codex', how: 'account', default: false, why: 'Sin sesión' },
+    ];
+    chat = chatView({
+      session: { ...chatView().session, agent: '7', model: 'opus', effort: 'high' },
+      options: { ...chatView().options, models: MODELS, agents },
+    });
+    await open('/northwind/shoppingcart/issues/14');
+    fireEvent.click(await screen.findByRole('button', { name: 'Agente: Claude · acme, Modelo: Opus 9, esfuerzo high' }));
+    const menu = screen.getByRole('menu', { name: 'Agente, modelo y esfuerzo' });
+    const items = [...menu.querySelectorAll<HTMLButtonElement>('.conn')].map((b) => [b.textContent, b.disabled]);
+
+    // Act
+    fireEvent.click(screen.getByRole('menuitemradio', { name: /gateway del equipo/ }));
+    fireEvent.click(screen.getByText('Seguir con Claude · gateway del equipo'));
+
+    // Assert
+    expect(items).toEqual([
+      ['Claude · acmeSin cuota hasta las 15:30 UTC', false],
+      ['Claude · gateway del equipoGateway', false],
+      ['Codex · equipoSin sesión', true],
+    ]);
+    expect(document.querySelector('[data-agentout]')!.textContent).toContain('Sin cuota hasta las 15:30 UTC. Esta conversación espera.');
+    await waitFor(() =>
+      expect(patches).toEqual([
+        { item: 'northwind/shoppingcart#14', agent: '12' },
+        { item: 'northwind/shoppingcart#14', agent: '12' },
+      ]),
+    );
+  });
+
   it('offers Cambiar only when it can, says why not, and goes back to Preguntar with its ×', async () => {
     // Arrange
     chat = chatView({ options: { ...chatView().options, change: { allowed: false, reason: 'Este issue todavía no tiene rama.' } } });

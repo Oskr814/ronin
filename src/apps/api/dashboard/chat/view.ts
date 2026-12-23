@@ -14,6 +14,7 @@ import type { ChatMessage, Conversation, ConversationKind } from '@domains/chat/
 import { chatActionView, type ChatActionView } from './actions/view.js';
 import { blockedOf } from './blocked.js';
 import { chatModelName, modelsOf } from './models.js';
+import { agentsOf, sessionEntry } from './agents.js';
 import { marksOfConversation } from '@domains/review/findings/answers.js';
 import { shown, withMarks, type Talk } from './talk.js';
 import { listedIn, readMessageId, threadTalk, threadView, type ThreadPlace } from './thread.js';
@@ -73,6 +74,8 @@ export async function sessionOf(db: Db, viewed: Viewed, login: string, canWrite:
     // Cambiar unless they chose Preguntar (#1160). Where ronin can't change
     // the branch, or there's none any more, whatever they chose.
     mode: changeOf(viewed, canWrite).allowed ? (chosen?.mode ?? 'change') : 'ask',
+    // `entry` is already the one it runs with (sessionEntry, #1302).
+    agent: entry?.agentConnectionId ?? null,
     model: chosen?.model ?? own.model,
     effort: chosen?.effort ?? own.effort,
     context: measured ? { used: session.contextUsed!, window: session.contextWindow! } : null,
@@ -112,18 +115,21 @@ export async function talkOf(db: Db, conversation: Conversation | null, login: s
   };
 }
 
-export async function viewOf(db: Db, viewed: Viewed, login: string, access: Access, before?: string): Promise<ChatView> {
+export async function viewOf(db: Db, asked: Viewed, login: string, access: Access, before?: string): Promise<ChatView> {
+  // With the agent connection they chose for it (#1302).
+  const viewed = { ...asked, entry: await sessionEntry(db, asked.entry, asked.conversation, login) };
   const { conversation, entry } = viewed;
   const thread = viewed.thread ?? null;
   const canWrite = entry !== null && can(access, entry.productRepo, 'acciones');
   const items = [...new Set([...(conversation?.items ?? []), ...(viewed.items ?? []), ...(thread ? [thread.spec.item] : [])])];
-  const [talk, unread, frame, session, models, blocked] = await Promise.all([
+  const [talk, unread, frame, session, models, blocked, agents] = await Promise.all([
     thread ? threadTalk(db, thread, login, readMessageId(before)) : talkOf(db, conversation, login, Number(before) || undefined),
     thread ? unreadAmong(db, listedIn(thread), login) : conversation ? unreadFor(db, conversation.id, login) : false,
     thread && entry ? threadView(db, entry.productRepo, thread, login) : null,
     sessionOf(db, viewed, login, canWrite),
     modelsOf(entry),
     viewed.kind === 'item' ? blockedOf(access, entry?.productRepo ?? null, items) : null,
+    agentsOf(db, entry),
   ]);
 
   return {
@@ -137,9 +143,11 @@ export async function viewOf(db: Db, viewed: Viewed, login: string, access: Acce
     ...talk,
     blocked,
     unread,
-    session,
+    // An entry not read from the database names no connection: the default.
+    session: { ...session, agent: session.agent ?? agents.find((a) => a.default)?.id ?? null },
     options: {
       models,
+      agents,
       skills: skillsFor(skillPlace(viewed.kind, viewed.branch)),
       context: contextOptions(viewed, canWrite),
       change: changeOf(viewed, canWrite),

@@ -5,6 +5,9 @@ import { workspaceBySlug } from '@platform/integrations/registry/credentials.js'
 import { can } from '@domains/access/team.js';
 import { PERM_REFUSAL, visibleRepos } from '@domains/access/visible.js';
 import { chooseSession, getConversation, openConversation, startConversation } from '@domains/chat/store.js';
+import { tellConnection } from '@domains/chat/lifecycle.js';
+import { entryWithConnection } from '@platform/agents/agent-entry.js';
+import { chosenConnection, sessionEntry } from './agents.js';
 import type { Conversation } from '@domains/chat/types.js';
 import { MISSING } from './send.js';
 import type { ChatOptions, ChatSessionChosen } from './types.js';
@@ -23,6 +26,8 @@ export const sessionChoice = z.object({
   mode: z.enum(['ask', 'change'], 'Ese modo no existe.').optional(),
   model: z.string('Falta el modelo.').min(1, 'Falta el modelo.').max(200).optional(),
   effort: z.string('Falta el esfuerzo.').min(1, 'Falta el esfuerzo.').max(50).optional(),
+  // The agent connection (#1302): another one starts with its models and its levels.
+  agent: z.string('Falta la conexión.').min(1, 'Falta la conexión.').max(40).optional(),
 });
 
 export type SessionChoice = z.infer<typeof sessionChoice>;
@@ -80,7 +85,17 @@ export async function chooseFor(who: Viewer, slug: string | null, asked: Session
     if (!change.allowed) throw new DomainError(change.reason ?? 'Aquí ronin solo responde.', { status: 409 });
   }
 
-  const [models, now] = await Promise.all([modelsOf(entry), sessionOf(db, place.viewed, who.login, true)]);
+  // Its connection (#1302): the one asked, or the one it had.
+  const switched = asked.agent !== undefined ? await chosenConnection(db, entry, asked.agent) : null;
+  const had = await sessionEntry(db, entry, place.viewed.conversation, who.login);
+  const runs = switched ? await entryWithConnection(db, entry, switched.agent.id) : had;
+  const changes = switched !== null && switched.agent.id !== had?.agentConnectionId;
+  const [models, now] = await Promise.all([modelsOf(runs), sessionOf(db, { ...place.viewed, entry: runs }, who.login, true)]);
+  // Another connection runs at its own levels, unless a model of it comes with it.
+  if (changes && asked.model === undefined) {
+    now.model = '';
+    now.effort = '';
+  }
   const model = asked.model ?? now.model;
   const chosen = models.find((m) => m.id === model);
   if (asked.model !== undefined && !chosen) throw new DomainError('Ese modelo no está disponible.');
@@ -90,15 +105,17 @@ export async function chooseFor(who: Viewer, slug: string | null, asked: Session
   const conversation = await place.open();
   const choice = {
     ...(asked.mode !== undefined ? { mode: asked.mode } : {}),
-    ...(asked.model !== undefined ? { model: asked.model } : {}),
-    ...(effort !== undefined && effort !== now.effort ? { effort } : {}),
+    ...(asked.model !== undefined ? { model: asked.model } : changes ? { model: null } : {}),
+    ...(effort !== undefined && effort !== now.effort ? { effort } : changes ? { effort: null } : {}),
+    ...(switched ? { connectionId: switched.id } : {}),
   };
   await chooseSession(db, conversation, who.login, choice);
+  if (changes) await tellConnection(db, conversation, who.login, switched.id);
   // A spec's chat is one (#1209): the same in all of its parts.
   for (const other of place.viewed.thread?.conversations ?? []) {
     const found = other.id === conversation.id ? null : await getConversation(db, other.id);
     if (found) await chooseSession(db, found, who.login, choice);
   }
 
-  return { conversation: conversation.id, session: await sessionOf(db, { ...place.viewed, conversation }, who.login, true) };
+  return { conversation: conversation.id, session: await sessionOf(db, { ...place.viewed, conversation, entry: runs }, who.login, true) };
 }
