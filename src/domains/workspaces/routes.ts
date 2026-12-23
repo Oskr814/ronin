@@ -216,8 +216,9 @@ export function settingsRoutes() {
       )
       // A workspace's Claude through a gateway (#1302).
       .post('/workspaces/:slug/gateways', workspaces, onlyJson, json(), anyObject(), async (c) => {
-        await connectWorkspaceGateway(c.env.session.login, c.req.param('slug') ?? '', c.req.valid('json'));
-        return c.json(await workspacesView(), 200);
+        const { id } = await connectWorkspaceGateway(c.env.session.login, c.req.param('slug') ?? '', c.req.valid('json'));
+        // `connected`: the one added, for the page to ask its levels.
+        return c.json({ ...((await workspacesView()) as object), connected: id }, 200);
       })
       .get('/workspaces/:slug/gateways/:id', workspaces, async (c) => c.json(await workspaceGatewayState(c.req.param('slug') ?? '', c.req.param('id')), 200))
       .post('/workspaces/:slug/gateways/:id/check', workspaces, onlyJson, async (c) =>
