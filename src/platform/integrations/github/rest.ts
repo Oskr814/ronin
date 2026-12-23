@@ -1,4 +1,5 @@
 import { config } from '@platform/config/config.js';
+import { countCall } from '../calls.js';
 import { timedGithub } from '@platform/timing.js';
 import { noteRateLimit, readRateLimit } from './rate-limit.js';
 
@@ -36,6 +37,7 @@ export async function githubFetch(path: string, req: GithubRequest = {}): Promis
       signal: AbortSignal.timeout(TIMEOUT_MS),
     }),
   );
+  countCall('github', response.status === 304);
   const reading = readRateLimit(response.headers, response.status);
   if (reading?.exhausted) await noteRateLimit(req.token, reading);
   else void noteRateLimit(req.token, reading);

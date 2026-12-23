@@ -189,17 +189,32 @@ function listenLive() {
       if (openIn(command.repo)) reloadItem(S.sel!);
     }
   });
-  // Something changed on GitHub that the probe saw, without webhooks (#641):
+  // Something changed on GitHub that the periodic queries saw (#641, #1293):
   // the item open, if it's of that repo. The sidebar, on its next read, or
   // now if ronin merged something (#1171).
   stream.addEventListener('github', (event) => {
     const change = JSON.parse((event as MessageEvent<string>).data) as { repo?: string; merged?: boolean };
     if (change.merged) void refresh();
+    void queryClient.invalidateQueries({ queryKey: ['project'] });
     if (openIn(change.repo)) {
       reloadItem(S.sel!);
       // Blocked or taken up again (#1085): ronin says so in its chat, or stops saying it.
       void queryClient.invalidateQueries({ queryKey: ['chat', S.sel!] });
     }
+  });
+  // The page of an issue or a pull request, shown from what was kept, was
+  // read again (#1293): the one open, if it's of that repo.
+  stream.addEventListener('page', (event) => {
+    const page = JSON.parse((event as MessageEvent<string>).data) as { repo?: string; list?: boolean };
+    // Something just done from the dashboard, or taken back: the sidebar too.
+    if (page.list) void refresh();
+    if (openIn(page.repo)) void loadDetail(S.sel!);
+  });
+  // What changed in Linear or JIRA (#1293): the issue open, if it's one of them.
+  stream.addEventListener('tracker', (event) => {
+    const change = JSON.parse((event as MessageEvent<string>).data) as { items?: string[] };
+    if (S.sel && change.items?.includes(S.sel)) reloadItem(S.sel);
+    void queryClient.invalidateQueries({ queryKey: ['project'] });
   });
   // A finding decided by someone (#446): the open exploration PR's findings.
   stream.addEventListener('ficha', (event) => {

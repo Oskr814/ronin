@@ -31,6 +31,8 @@ import { log } from '../logger.js';
 export interface ReadStore<T> {
   load: (key: string) => Promise<T | null>;
   save: (key: string, data: T) => Promise<void>;
+  // What came from the base was read again: whoever got the old one can ask for this one.
+  caughtUp?: (key: string) => void;
 }
 
 export interface ReadCacheOptions<T> {
@@ -42,6 +44,9 @@ export interface ReadCacheOptions<T> {
   // What's served when a read fails: the previous one with the error. If
   // it throws (`error` itself, say), so does the request.
   failed: (previous: T | undefined, message: string, error: unknown) => T;
+  // Read again only for its age, with nobody saying it had changed (#1293):
+  // what was kept and what came.
+  reconciled?: (key: string, before: T, after: T) => void;
 }
 
 interface Entry<T> {
@@ -49,6 +54,8 @@ interface Entry<T> {
   // Looking for it in the base, once: the first time it's asked for.
   loading?: Promise<void>;
   loaded: boolean;
+  // What it serves is the base's, not read since the server started.
+  old: boolean;
   // The last save under way: the next one waits for it.
   saving: Promise<void>;
   readAt: number;
@@ -68,6 +75,8 @@ interface Entry<T> {
 
 export interface GetOptions<T> {
   tags?: string[];
+  // This one's own, when it isn't fresh for as long as the rest.
+  ttlMs?: number;
   // This one's own, when what it serves on a failure needs more than the
   // previous read (the PR's branch).
   failed?: (previous: T | undefined, message: string, error: unknown) => T;
@@ -84,7 +93,11 @@ export class ReadCache<T> {
 
   constructor(private readonly options: ReadCacheOptions<T>) {}
 
-  get(key: string, read: () => Promise<T>, { tags = [], changedSince = 0, now = Date.now(), failed = this.options.failed }: GetOptions<T> = {}): Promise<T> {
+  get(
+    key: string,
+    read: () => Promise<T>,
+    { tags = [], changedSince = 0, now = Date.now(), ttlMs = this.options.ttlMs(), failed = this.options.failed }: GetOptions<T> = {},
+  ): Promise<T> {
     this.sweep(now);
     const entry = this.entries.get(key) ?? {
       readAt: 0,
@@ -93,6 +106,7 @@ export class ReadCache<T> {
       behind: false,
       again: false,
       loaded: false,
+      old: false,
       saving: Promise.resolve(),
       read,
       failed,
@@ -105,11 +119,10 @@ export class ReadCache<T> {
     this.entries.set(key, entry);
     if (this.options.store && !entry.loaded && entry.data === undefined && !entry.reading) {
       entry.loading ??= this.load(key, entry);
-      return entry.loading.then(() => this.get(key, read, { tags, changedSince, now, failed }));
+      return entry.loading.then(() => this.get(key, read, { tags, changedSince, now, ttlMs, failed }));
     }
-    if (entry.data !== undefined && !entry.behind && now - entry.readAt < this.options.ttlMs() && entry.readAt >= changedSince)
-      return Promise.resolve(entry.data);
-    const reading = entry.reading ?? this.refresh(key, entry);
+    if (entry.data !== undefined && !entry.behind && now - entry.readAt < ttlMs && entry.readAt >= changedSince) return Promise.resolve(entry.data);
+    const reading = entry.reading ?? this.refresh(key, entry, entry.readAt > 0 && entry.readAt >= changedSince);
     // Behind a write, or never read: what's coming. Otherwise what's there, meanwhile.
     return entry.behind || entry.data === undefined ? reading : Promise.resolve(entry.data);
   }
@@ -141,6 +154,34 @@ export class ReadCache<T> {
     }
   }
 
+  // The same before the write is done (#1293). Returns how to take it back,
+  // where nothing newer was read meanwhile.
+  patch(tag: string, change: (data: T) => T): () => void {
+    const undo: Array<() => void> = [];
+    for (const [key, entry] of this.entries) {
+      const before = entry.data;
+      if (!entry.tags.includes(tag) || before === undefined) continue;
+
+      const after = change(before);
+      if (after === before) continue;
+      entry.data = after;
+      this.save(key, entry);
+      undo.push(() => {
+        if (entry.data !== after) return;
+        entry.data = before;
+        this.save(key, entry);
+      });
+    }
+
+    return () => undo.forEach((back) => back());
+  }
+
+  // Nobody knows what changed meanwhile (the events were cut): each one is
+  // read again on its next request.
+  distrust(): void {
+    for (const entry of this.entries.values()) entry.readAt = 0;
+  }
+
   // Drops everything tagged `tag`: its next request reads it from scratch,
   // and waits for it (what it's read with changed, like a repo's settings).
   forget(tag: string): void {
@@ -160,7 +201,9 @@ export class ReadCache<T> {
   private async load(key: string, entry: Entry<T>): Promise<void> {
     try {
       const data = await this.options.store!.load(key);
-      if (data !== null && entry.data === undefined) entry.data = data;
+      if (data === null || entry.data !== undefined) return;
+      entry.data = data;
+      entry.old = true;
     } catch (error) {
       log.error(`tablero: no se pudo leer ${this.options.label(key)} de la base`, error);
     } finally {
@@ -179,17 +222,22 @@ export class ReadCache<T> {
       .catch((error: unknown) => log.error(`tablero: no se pudo guardar ${this.options.label(key)} en la base`, error));
   }
 
-  private refresh(key: string, entry: Entry<T>): Promise<T> {
+  // `aged`: only for its age, nothing said it changed.
+  private refresh(key: string, entry: Entry<T>, aged = false): Promise<T> {
     const generation = ++entry.generation;
+    const before = entry.data;
     const current = () => entry.generation === generation;
     const reading = entry
       .read()
       .then((data) => {
         if (current()) {
+          if (aged && !entry.old && !entry.again && before !== undefined && entry.data === before) this.options.reconciled?.(key, before, data);
           entry.data = data;
           entry.readAt = Date.now();
           entry.behind = false;
           this.save(key, entry);
+          if (entry.old) this.options.store?.caughtUp?.(key);
+          entry.old = false;
         }
         return data;
       })
