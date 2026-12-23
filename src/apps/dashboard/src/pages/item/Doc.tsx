@@ -148,7 +148,11 @@ function DiscussionPage({
             </>
           ) : null}
         </h3>
-        {session.can(item.repo, 'acciones') && <Composer item={item} tab={tab} number={doc.number} />}
+        {doc.readOnly ? (
+          <p className="m">Este issue es de GitHub y no del tracker de este workspace: aquí solo se puede leer.</p>
+        ) : (
+          session.can(item.repo, 'acciones') && <Composer item={item} tab={tab} number={doc.number} />
+        )}
         {n ? <Comments doc={doc} ronin={d.ronin} repo={item.repo} asked={asked} item={item.id} /> : <p className="m">Nadie comentó todavía.</p>}
       </section>
     </>

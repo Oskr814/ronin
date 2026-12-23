@@ -18,7 +18,7 @@ import {
   unblockAction,
   type OpenSpec,
 } from './parts.js';
-import { actionComment } from './view.js';
+import { actionComment, onReadOnlyIssue } from './view.js';
 import { sliceOfIssue } from '../detail.js';
 
 // The actions that go straight to ronin, with a database to keep them.
@@ -141,7 +141,9 @@ export function listActions(ctx: ListContext): ActionView[] {
     ...commentAction(ctx.detail),
   ];
 
-  return listed.map((a) => ({ ...a, place: PLACE[a.id] ?? 'menu', confirm: CONFIRM[a.id] }));
+  const actions = listed.map((a): ActionView => ({ ...a, place: PLACE[a.id] ?? 'menu', confirm: CONFIRM[a.id] }));
+
+  return ctx.detail?.issue?.readOnly ? onReadOnlyIssue(actions) : actions;
 }
 
 // Last, on any item, whatever its state: for when what ronin shows isn't
@@ -159,7 +161,7 @@ export const REFRESH: ActionView = {
 // Comentar, the box under the conversation of the item's issue or PR
 // (Doc.tsx): there's one for each of them the page shows.
 function commentAction(detail: ItemDetail | undefined): ListedAction[] {
-  if (!detail?.issue && !detail?.pr) return [];
+  if ((!detail?.issue || detail.issue.readOnly) && !detail?.pr) return [];
 
   return [{ id: 'comment', label: 'Comentar', command: 'comentar', help: 'El comentario sale a tu nombre.', preview: '' }];
 }

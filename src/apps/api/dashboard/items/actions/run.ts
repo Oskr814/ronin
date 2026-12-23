@@ -14,7 +14,7 @@ import { askRonin } from './ask.js';
 import { checkBase } from './branches.js';
 import { checkRun, type AskedRun } from './run-choice.js';
 import { cancelRuns, closeWork, delegateIssue, pauseWork, unblockIssue } from './model.js';
-import { ActionError, actionComment, MAX_TEXT } from './view.js';
+import { ActionError, actionComment, MAX_TEXT, READ_ONLY_ISSUE } from './view.js';
 
 // The PR's failed checks run again as the person, by the code contract
 // (#970): how many runs went again. A host without its own CI
@@ -160,7 +160,7 @@ export async function runAction(
   if (action.id === 'finish-work' || action.id === 'discard-work') {
     await stopSpecOf(entry, ref, session.login);
     // The reason first, so it's on the issue when it closes.
-    const posted = text ? await post(session.login, entry.productRepo, target, text, on) : undefined;
+    const posted = text && !action.noComment ? await post(session.login, entry.productRepo, target, text, on) : undefined;
     await withActiveRepo(entry, () => closeWork(target, action.id === 'finish-work' ? 'done' : 'discarded', session.login, `#${target}`));
     await (wake ?? (async () => {}))(entry.productRepo, [issueResource(target)], ['issues']).catch((error) =>
       log.error(`tablero: no se pudo despertar #${target}`, error),
@@ -224,6 +224,7 @@ export async function runComment(
 ): Promise<{ url: string; number: number; comment: { author: string; body: string; createdAt: string; url: string } }> {
   const doc = on === 'issue' ? detail?.issue : detail?.pr;
   if (!doc) throw new ActionError(on === 'issue' ? 'Este ítem no tiene un issue.' : 'Este ítem no tiene un pull request.');
+  if (doc.readOnly) throw new ActionError(READ_ONLY_ISSUE);
   const text = typeof rawText === 'string' ? rawText.trim().slice(0, MAX_TEXT) : '';
   if (!text) throw new ActionError('Falta el texto.');
   const posted = await post(session.login, entry.productRepo, doc.number, text, on);

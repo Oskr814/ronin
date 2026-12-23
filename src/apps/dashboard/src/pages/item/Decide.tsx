@@ -44,7 +44,7 @@ export function useDecide(v: ItemPage | null) {
   const [focusText, setFocusText] = useState(0);
   const open = (kind: DecideKind) => {
     if (!v || deciding(v.item.id) || !decideAction(v, kind)) return;
-    const next = p?.kind === kind ? null : { kind, text: '', closeIssue: true, sending: false, error: null };
+    const next = p?.kind === kind ? null : { kind, text: '', closeIssue: !v.detail?.data?.issue?.readOnly, sending: false, error: null };
     setP(next);
     // The pending comments it carries.
     if (next && !v.files.data) v.files.load();
@@ -267,7 +267,8 @@ function Drop({ v, decide, p }: { v: ItemPage; decide: Decide; p: Deciding }) {
       </div>
     );
   }
-  const issue = v.item.kind === 'issue' ? v.item.number : d.issue?.number;
+  // One of GitHub's in a workspace on another tracker isn't closed from here (#1294).
+  const issue = d.issue?.readOnly ? undefined : v.item.kind === 'issue' ? v.item.number : d.issue?.number;
   return (
     <div className="drop crit" role="dialog" aria-label={`Cerrar ${w.change.the}`}>
       <textarea

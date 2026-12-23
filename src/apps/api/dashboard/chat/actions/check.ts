@@ -10,7 +10,7 @@ import { filesContext, itemContext, offeredTo } from '@apps/api/dashboard/items/
 import { commentOn, type Person } from '@apps/api/dashboard/items/service/acts.js';
 import type { ActionView } from '@apps/api/dashboard/items/types.js';
 import { checkBase } from '@apps/api/dashboard/items/actions/branches.js';
-import { ActionError } from '@apps/api/dashboard/items/actions/view.js';
+import { ActionError, READ_ONLY_ISSUE } from '@apps/api/dashboard/items/actions/view.js';
 import { inItsRepo } from './delegate.js';
 import { repliesOf, type Replies } from './replies.js';
 
@@ -134,6 +134,7 @@ async function baseOf(entry: Parameters<typeof checkBase>[0], name: string): Pro
 function commentTarget(on: unknown, ctx: NonNullable<Awaited<ReturnType<typeof itemContext>>>): { on: 'issue' | 'pr'; number: number } | { why: string } {
   const where = commentOn(on, ctx.ref);
   const doc = where === 'issue' ? ctx.detail.issue : ctx.detail.pr;
+  if (doc?.readOnly) return { why: READ_ONLY_ISSUE };
 
   return doc ? { on: where, number: doc.number } : { why: where === 'issue' ? 'Esta página no tiene un issue.' : 'Esta página no tiene un pull request.' };
 }
