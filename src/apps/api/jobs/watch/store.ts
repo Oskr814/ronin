@@ -11,7 +11,31 @@ const SAID_EVERY_MS = 10_000;
 
 const said = new Map<string, number>();
 
-// Someone has these open: a repository (its list), or `<repo>#<number>`.
+// The page of a work in Linear or JIRA, open (#1293): its comments are asked
+// for while it is, because one doesn't always move the issue's date there.
+// None of the parts has a space: the connection's id, the issue's id there,
+// the repository and the dashboard's id (`<workspace>/ENG-12`).
+export interface OpenWork {
+  connectionId: string;
+  externalId: string;
+  repo: string;
+  item: string;
+}
+
+const OPEN_WORK = 'work:';
+
+export const openWorkKey = ({ connectionId, externalId, repo, item }: OpenWork): string => `${OPEN_WORK}${connectionId} ${externalId} ${repo} ${item}`;
+
+export function openWorkOf(key: string): OpenWork | null {
+  if (!key.startsWith(OPEN_WORK)) return null;
+
+  const [connectionId, externalId, repo, item, ...rest] = key.slice(OPEN_WORK.length).split(' ');
+  if (!connectionId || !externalId || !repo || !item || rest.length) return null;
+
+  return { connectionId, externalId, repo, item };
+}
+
+// Someone has these open: a repository (its list), `<repo>#<number>`, or a work's page (openWorkKey).
 export function touchViewing(db: Db, keys: string[], now = Date.now()): void {
   const due = [...new Set(keys)].filter((key) => now - (said.get(key) ?? 0) >= SAID_EVERY_MS).sort();
   if (!due.length) return;

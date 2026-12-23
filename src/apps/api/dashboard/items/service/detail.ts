@@ -10,7 +10,7 @@ import { log } from '@platform/logger.js';
 import { codeOf } from '@platform/integrations/registry/code-of.js';
 import { ActionError, askReasonForRequest, listActions } from '../actions.js';
 import { refusalOf, type ActionPerson, type DecideId } from '../actions/decide.js';
-import { specIssueOf } from '../actions/list.js';
+import { REFRESH, specIssueOf } from '../actions/list.js';
 import { lastSessionOf } from '@domains/spec/store.js';
 import { refIssue, refNumbers } from '../detail.js';
 import { personOf } from '../files.js';
@@ -18,7 +18,7 @@ import type { ActionView, ItemRef } from '../types.js';
 import { repoAppPaths } from '@domains/runtime/manifest.js';
 import { workOfChange } from '../works.js';
 import type { MergeReadiness } from '@domains/develop/merge.js';
-import { touchViewing } from '@apps/api/jobs/watch/store.js';
+import { openWorkKey, touchViewing } from '@apps/api/jobs/watch/store.js';
 import { itemContext } from './context.js';
 import { readinessOf } from './merge.js';
 
@@ -74,7 +74,9 @@ async function listFor(ctx: ListedItem, person: ActionPerson, merge: MergeReadin
 export async function actionsOf(ctx: ListedItem, viewer: Viewer): Promise<ActionView[]> {
   const [person, merge] = await Promise.all([personIn(ctx, viewer), readinessOf(ctx)]);
 
-  return listFor(ctx, person, merge);
+  const listed = await listFor(ctx, person, merge);
+
+  return person.can ? [...listed, REFRESH] : listed;
 }
 
 const DECIDED = new Set<string>(['approve', 'approve-spec', 'request-changes', 'merge', 'close-pr', 'resolve-thread', 'reply-comment']);
@@ -114,10 +116,11 @@ export async function detail(access: Access, id: string, login: string) {
   // own, who writes from it too. `exploration`:
   // an exploration PR, whose page has its findings to review (#93).
   const ref = ctx.ref;
-  touchViewing(
-    getDb(),
-    refNumbers(ref).map((n) => `${ctx.entry.productRepo}#${n}`),
-  );
+  const repo = ctx.entry.productRepo;
+  // A work of Linear or JIRA: its comments are asked for while it's open.
+  const work =
+    ref.kind === 'work' && !ref.pending ? [openWorkKey({ connectionId: ref.tracker.connectionId, externalId: ref.tracker.id, repo, item: ref.id })] : [];
+  touchViewing(getDb(), [...refNumbers(ref).map((n) => `${repo}#${n}`), ...work]);
   const pr = ref.kind === 'pr' ? ctx.gh?.prs.find((p) => p.number === ref.number) : undefined;
   return {
     ref: ctx.ref,

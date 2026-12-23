@@ -25,7 +25,7 @@ vi.mock('@platform/integrations/registry/registry.js', () => ({
 }));
 
 const { projectsRoutes } = await import('../routes.js');
-const { saveProject } = await import('@domains/model/projects/store.js');
+const { saveProject, staleProjects } = await import('@domains/model/projects/store.js');
 
 const REPO = 'northwind/shoppingcart';
 const SEES: Access = { admin: false, repos: [{ repo: REPO, role: 'todo' }] };
@@ -193,12 +193,27 @@ describe.skipIf(!TEST_DATABASE_URL)('the project routes', () => {
     expect(project.issues.map((i: { key: string }) => i.key)).toEqual(['SAN-9', 'SAN-22', 'SAN-110']);
   });
 
-  it('reads it again when the last read is older than a minute', async () => {
+  it('reads it again once something changed in its tracker (#1293), and not before', async () => {
+    // Arrange
+    const saved = await saveProject(db!, { workspaceId: workspace, repo: REPO }, tracker.epic!);
+    await call(`/${saved.id}`);
+    const before = tracker.reads;
+    await staleProjects(db!, { connectionId: conn });
+
+    // Act
+    await call(`/${saved.id}`);
+    await call(`/${saved.id}`);
+
+    // Assert
+    expect([before, tracker.reads]).toEqual([0, 1]);
+  });
+
+  it('reads it again when the last read is old, whatever the queries saw', async () => {
     // Arrange
     const saved = await saveProject(db!, { workspaceId: workspace, repo: REPO }, tracker.epic!);
     await db!
       .updateTable('tracker_projects')
-      .set({ read_at: new Date(Date.now() - 120_000).toISOString() })
+      .set({ read_at: new Date(Date.now() - 11 * 60_000).toISOString() })
       .execute();
     tracker.epic = { ...tracker.epic!, title: 'Checkout en una pantalla' };
 

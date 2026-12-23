@@ -7,7 +7,7 @@ import { IntegrationError } from '@platform/integrations/contract/errors.js';
 import { callsOf, countCall, flushCalls } from '@platform/integrations/calls.js';
 import { openChanges } from '@domains/model/watched.js';
 import { SLOW_MS, SOON_MS, VIEWED_MS } from './cadence.js';
-import { learnChecks, touchViewing, typicalChecks, viewingNow } from './store.js';
+import { learnChecks, openWorkKey, openWorkOf, touchViewing, typicalChecks, viewingNow } from './store.js';
 import { TrackerWatch } from './trackers.js';
 
 vi.mock('@platform/logger.js', () => ({ log: { error: vi.fn(), info: vi.fn() } }));
@@ -164,6 +164,56 @@ describe.skipIf(!TEST_DATABASE_URL)('the watch of the trackers', () => {
     expect(ticked).toEqual([REPO]);
   });
 
+  it('sees a comment on a work whose page is open, without a tick', async () => {
+    // Arrange
+    const { ref, key } = await delegated();
+    const item = `northwind/${key}`;
+    viewing.add(openWorkKey({ connectionId: linear, externalId: ref.id, repo: REPO, item }));
+    await watch.pass(T0);
+    await issues.comment(ref, '¿Y el envío?', 'c1');
+
+    // Act
+    await watch.pass(T0 + SOON_MS);
+
+    // Assert
+    expect(told).toEqual([{ type: 'tracker', repo: REPO, items: [item] }]);
+    expect(ticked).toEqual([]);
+  });
+
+  it('asks for the comments of a page only while it is open, and sees on opening it again what came meanwhile', async () => {
+    // Arrange
+    const { ref, key } = await delegated();
+    const item = `northwind/${key}`;
+    const open = openWorkKey({ connectionId: linear, externalId: ref.id, repo: REPO, item });
+    viewing.add(open);
+    await watch.pass(T0);
+    viewing.delete(open);
+    await issues.comment(ref, '¿Y el envío?', 'c1');
+
+    // Act
+    await watch.pass(T0 + SOON_MS);
+    const closed = [...told];
+    viewing.add(open);
+    await watch.pass(T0 + 5 * 60_000);
+
+    // Assert
+    expect(closed).toEqual([]);
+    expect(told).toEqual([{ type: 'tracker', repo: REPO, items: [item] }]);
+  });
+
+  it('does not tell of an open page whose comments did not move', async () => {
+    // Arrange
+    const { ref, key } = await delegated();
+    viewing.add(openWorkKey({ connectionId: linear, externalId: ref.id, repo: REPO, item: `northwind/${key}` }));
+
+    // Act
+    await watch.pass(T0);
+    await watch.pass(T0 + SOON_MS);
+
+    // Assert
+    expect(told).toEqual([]);
+  });
+
   it('goes on after a read that failed', async () => {
     // Arrange
     await readByTheTick();
@@ -213,6 +263,19 @@ describe.skipIf(!TEST_DATABASE_URL)('what the periodic queries keep', () => {
     // Assert
     expect([...(await viewingNow(db, T0 + 30_000))].sort()).toEqual([REPO, `${REPO}#7`]);
     expect((await viewingNow(db, T0 + 2 * 60_000)).size).toBe(0);
+  });
+
+  it("reads back the key of a work's open page, and nothing else", () => {
+    // Arrange
+    const work = { connectionId: '5', externalId: 'a695cef4', repo: REPO, item: 'northwind/ENG-12' };
+
+    // Act
+    const back = openWorkOf(openWorkKey(work));
+
+    // Assert
+    expect(back).toEqual(work);
+    expect(openWorkOf(REPO)).toBeNull();
+    expect(openWorkOf(`${REPO}#7`)).toBeNull();
   });
 
   it("leans to the last times of a repository's checks", async () => {

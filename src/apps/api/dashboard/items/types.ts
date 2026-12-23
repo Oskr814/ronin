@@ -34,6 +34,8 @@ export type ActionId =
   | 'retry-writes'
   | 'discard-writes'
   | 'live-edit'
+  // Reads the item's issue and pull request again from where they are (#1293).
+  | 'refresh'
   | 'link-pr'
   | 'replace-pr'
   | 'unlink-pr'
