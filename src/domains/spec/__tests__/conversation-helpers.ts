@@ -1,4 +1,4 @@
-import type { TurnResult } from '@platform/integrations/contract/agent.js';
+import type { TurnHooks, TurnResult } from '@platform/integrations/contract/agent.js';
 import type { SpecAgent } from '../conversation.js';
 import type { SpecOps, SpecPrototype } from '../types.js';
 import type { NewSession } from '../store.js';
@@ -37,13 +37,15 @@ export class FakeAgent implements SpecAgent {
     private readonly files: Set<string>,
   ) {}
 
-  async ask(text: string, onStep: (line: string) => void): Promise<TurnResult> {
+  async ask(text: string, onStep: (line: string) => void, hooks: TurnHooks = {}): Promise<TurnResult> {
     this.asked.push(text);
     const a = this.answers.shift() ?? { reply: 'Listo.' };
+    if (a.said) hooks.onText?.(a.said);
     onStep('Leyó src/cart.ts');
+    hooks.onText?.([a.said, a.reply].filter(Boolean).join('\n\n'));
     for (const path of a.writes ?? []) this.files.add(path);
 
-    return { ok: a.ok ?? true, reply: a.reply, ...(a.said ? { said: a.said } : {}), durationMs: 1000, interrupted: false };
+    return { ok: a.ok ?? true, reply: a.reply, durationMs: 1000, interrupted: false };
   }
 }
 

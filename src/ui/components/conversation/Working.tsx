@@ -36,7 +36,24 @@ export function elapsed(ms: number): string {
   return s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, '0')} s`;
 }
 
-export function Working({ steps, since, phrases = PHRASES }: { steps: string[]; since: string; phrases?: string[] }) {
+interface Props {
+  steps: string[];
+  since: string;
+  phrases?: string[] | undefined;
+}
+
+export function Working(p: Props) {
+  return (
+    <div className="spec-working" aria-live="polite">
+      <span className="typing">
+        <Doing {...p} />
+      </span>
+    </div>
+  );
+}
+
+// The line itself, for who puts it in another (How.tsx).
+export function Doing({ steps, since, phrases = PHRASES }: Props) {
   const [now, setNow] = useState(Date.now());
   const changed = useRef({ count: steps.length, at: Date.now() });
   if (changed.current.count !== steps.length) changed.current = { count: steps.length, at: Date.now() };
@@ -50,14 +67,12 @@ export function Working({ steps, since, phrases = PHRASES }: { steps: string[]; 
   const doing = fresh ? going(last) : phraseAt(now, phrases);
 
   return (
-    <div className="spec-working" aria-live="polite">
-      <span className="typing">
-        <span className="dot live" />
-        <span key={doing} className="sw-now" title={`${doing}…`}>
-          {doing}…
-        </span>
-        <span className="sw-time">{elapsed(now - Date.parse(since))}</span>
+    <>
+      <span className="dot live" />
+      <span key={doing} className="sw-now" title={`${doing}…`}>
+        {doing}…
       </span>
-    </div>
+      <span className="sw-time">{elapsed(now - Date.parse(since))}</span>
+    </>
   );
 }

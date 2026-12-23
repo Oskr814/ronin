@@ -57,7 +57,7 @@ describe('a live agent in the middle of an answer (#931)', () => {
     expect(whole).not.toContain('--include-partial-messages');
   });
 
-  it('says the text of the turn as it comes, each message after the one before, and what it said before its reply', async () => {
+  it('says the text of the turn as it comes, each message after the one before', async () => {
     // Arrange
     const agent = await started();
     const texts: string[] = [];
@@ -75,7 +75,6 @@ describe('a live agent in the middle of an answer (#931)', () => {
 
     // Assert
     expect(texts).toEqual(['Sigo con', 'Sigo con b.txt.', 'Sigo con b.txt.\n\nListo']);
-    expect(r.said).toBe('Sigo con b.txt.');
     expect(r.unheard).toBeUndefined();
   });
 

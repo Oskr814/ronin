@@ -6,7 +6,6 @@ import type { Detail } from '@apps/dashboard/src/pages/meetings/model.js';
 import { Composer } from '@ui/components/conversation/Composer.js';
 import { Conversation as Chat } from '@ui/components/conversation/Conversation.js';
 import { MessageView, type ThreadParts } from '@ui/components/conversation/Thread.js';
-import { Working } from '@ui/components/conversation/Working.js';
 import type { Message } from '@ui/components/conversation/types.js';
 
 // What was being written, per meeting, while the person is elsewhere.
@@ -37,7 +36,7 @@ export function Conversation({ d, onDone }: { d: Detail; onDone: () => Promise<u
   const parts: ThreadParts = {
     when,
     text: (m) => (m.text ? <div className="pre">{m.text}</div> : null),
-    working: (m) => <Working steps={[]} since={m.at} phrases={ADJUSTING} />,
+    phrases: ADJUSTING,
   };
   const send = async () => {
     const said = text.trim();

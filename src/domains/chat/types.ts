@@ -1,4 +1,5 @@
 import type { Attachment } from '@platform/agents/conversation/attachments.js';
+import type { Step } from '@platform/agents/conversation/step-log.js';
 
 // The chat with ronin (#1079), as its tables keep it (store.ts).
 
@@ -123,7 +124,7 @@ export interface ChatMessage {
   status: ChatStatus;
   mode: ChatMode | null;
   skill: string | null;
-  steps: string[];
+  steps: Step[];
   attachments: Attachment[];
   refs: ChatRef[];
   pageUrl: string | null;

@@ -57,6 +57,28 @@ describe.skipIf(!TEST_DATABASE_URL)("a person's session in the chat", () => {
     expect(await getSession(db, conversation.id, ANA)).toMatchObject({ agentSession: 'session-1', agent: 'claude', checkout: '/trabajo/rama' });
   });
 
+  it('keeps what it said between steps among them, and only its last words as the answer', async () => {
+    // Arrange
+    const conversation = await newConversation(db);
+    await says(db, conversation, ANA, 'Corrige el total');
+    const { chat } = await serving(db, conversation, ANA, [
+      async ({ hooks, onStep }) => {
+        hooks.onText?.('Reviso el carrito.');
+        onStep('Leyó src/cart.ts');
+        hooks.onText?.('Reviso el carrito.\n\nListo.');
+
+        return answered('Listo.');
+      },
+    ]);
+
+    // Act
+    await chat.turn();
+
+    // Assert
+    const { messages } = await listMessages(db, conversation.id, ANA);
+    expect(messages.at(-1)).toMatchObject({ text: 'Listo.', steps: [{ said: 'Reviso el carrito.' }, 'Leyó src/cart.ts'] });
+  });
+
   it('goes on with the session of the process before, without telling it everything again', async () => {
     // Arrange
     const conversation = await newConversation(db);

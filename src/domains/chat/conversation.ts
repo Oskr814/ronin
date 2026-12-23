@@ -9,7 +9,7 @@ import { isCommand } from './constants.js';
 import { ChatSessionState } from './conversation-base.js';
 import { askedOf, type AgentChoice, type ChatAgent, type ChatInit, type TurnOutcome } from './conversation-init.js';
 import { changeRefused, failedText, stopWaiting, waitFor } from './lines.js';
-import { StepLog } from './step-log.js';
+import { StepLog } from '@platform/agents/conversation/step-log.js';
 import { addMessage, listMessages, moveToEnd, requeue, takeQueued, updateMessage, updateSession } from './store.js';
 import { historyOf, messageText, turnText } from './turn.js';
 import type { ChatMessage, ChatMode } from './types.js';
@@ -177,7 +177,8 @@ export class ChatConversation extends ChatSessionState {
     const committed = work && result.ok && !this.abandoned ? await work.commit(result.reply, (text) => this.agent.ask(text, () => {}, {}, work.onEdit)) : null;
     if (work && !committed) await work.drop(result.interrupted ? 'se detuvo antes del commit' : 'la respuesta no terminó');
     this.live.end();
-    steps.end();
+    // Its last words are the answer; the rest goes with its steps.
+    steps.answered(result.reply || this.live.text);
     this.steps = null;
 
     // What was told meanwhile: read, it was answered here; not read, the agent answers it next.
@@ -220,8 +221,8 @@ export class ChatConversation extends ChatSessionState {
       return { outcome: 'failed' };
     }
 
-    // What it said between steps stays above its reply, as it was seen.
-    const text = [result.said, committed ? committed.text : result.reply.trim(), committed?.line].filter(Boolean).join('\n\n');
+    // Without a reply, the last thing it said is its answer.
+    const text = [(committed ? committed.text : result.reply.trim()) || this.live.text, committed?.line].filter(Boolean).join('\n\n');
     await updateMessage(db, conversation, n, { text, status: 'done', steps: steps.lines });
     await this.settle(all);
     if (this.abandoned) await this.requeue(unread);
@@ -233,7 +234,10 @@ export class ChatConversation extends ChatSessionState {
   // agent that doesn't start is a turn that went wrong.
   private async ask(taken: ChatMessage[], prompted: boolean, steps: StepLog, work: ChangeWork | null): Promise<TurnResult> {
     const hooks: TurnHooks = {
-      onText: (text) => this.live.update(text),
+      onText: (text) => {
+        const saying = steps.heard(text);
+        if (saying) this.live.update(saying);
+      },
       onHeard: () => this.inbox.heard(),
     };
     const onStep = (line: string) => steps.add(line);

@@ -1,6 +1,7 @@
 import { sql, type SqlBool } from 'kysely';
 import type { Db } from '@platform/db/db.js';
 import type { Attachment } from '@platform/agents/conversation/attachments.js';
+import type { Step } from '@platform/agents/conversation/step-log.js';
 import { CHAT_COMMANDS } from './constants.js';
 import { changed } from './store-conversations.js';
 import type { ChatCard, ChatMessage, ChatMode, ChatOffer, ChatRef, ChatStatus, Conversation, MessagePatch, NewMessage } from './types.js';
@@ -40,7 +41,7 @@ export const toMessage = (row: MessageRow): ChatMessage => ({
   status: row.status as ChatStatus,
   mode: row.mode as ChatMode | null,
   skill: row.skill,
-  steps: row.steps as string[],
+  steps: row.steps as Step[],
   attachments: row.attachments as Attachment[],
   refs: row.refs as ChatRef[],
   pageUrl: row.page_url,

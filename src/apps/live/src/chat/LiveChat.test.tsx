@@ -126,10 +126,10 @@ describe('the chat of a live preview', () => {
     // Assert
     expect(container.querySelector('.msg.mine .ref.preview')?.textContent).toBe('‹button› «Cancelar»');
     expect(container.querySelector('.msg.team .bubble')?.textContent).toBe('Y el filtro también');
-    expect(screen.getByText('2 pasos')).toBeTruthy();
+    expect(screen.getByText('Cómo lo hizo')).toBeTruthy();
   });
 
-  it("shows ronin's text while it answers, as far as it was kept, with what it's doing under it (#1121)", async () => {
+  it("shows ronin's text while it answers, as far as it was kept, with what it's doing over it (#1121)", async () => {
     // Arrange
     const view = chatView({
       messages: [
@@ -154,7 +154,7 @@ describe('the chat of a live preview', () => {
     await screen.findByText('Estoy agregando el pedido');
 
     // Assert
-    expect(container.querySelector('.msg.ai .spec-working')?.textContent).toContain('Leyendo src/orders.ts');
+    expect(container.querySelector('.msg.ai .cv-how summary')?.textContent).toContain('Leyendo src/orders.ts');
   });
 
   it("confirms the preview's own cards here, and sends the rest to the dashboard", async () => {

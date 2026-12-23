@@ -22,6 +22,9 @@ export interface MessageFile {
   href?: string;
 }
 
+// What ronin did to answer, in order: a step, or what it said between two.
+export type Step = string | { said: string };
+
 export interface Message {
   // Unique in its conversation: the React key, and data-n on the page.
   id: string;
@@ -33,12 +36,12 @@ export interface Message {
   // neither ronin's nor the reader's own, drawn apart.
   team?: boolean;
   at: string;
+  // When ronin's ended: how long it took.
+  endedAt?: string;
   text: string;
   status: MessageStatus;
   // What ronin does while it answers.
-  steps?: string[];
-  // What ronin said between its steps (#1219): folded with them, apart from its answer.
-  said?: string;
+  steps?: Step[];
   files?: MessageFile[];
   // After when, or under ronin's: what the message itself says of it («Prototipo 1 · v3»).
   note?: string;

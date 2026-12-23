@@ -12915,7 +12915,7 @@ html.ws-change .bar-s {
 .chat .typing .dot {
   margin: 0;
 }
-/* What ronin did to answer, folded under it: «3 pasos». */
+/* A log, folded. */
 .cv-steps {
   margin-top: var(--s-1);
   font-size: 12.5px;
@@ -12935,7 +12935,7 @@ html.ws-change .bar-s {
 .cv-steps li {
   overflow-wrap: anywhere;
 }
-/* A preview that didn't come up (#1082): its log, folded as the steps, and Volver a intentar. */
+/* A preview that didn't come up (#1082): its log, folded, and Volver a intentar. */
 .pvlog .logt {
   margin: var(--s-1) 0 0;
   max-height: 240px;
@@ -14748,11 +14748,6 @@ table.fdiff tr.inctx.flash td {
   margin-right: auto;
   color: var(--muted);
   font-size: 12px;
-}
-/* What ronin said between steps, folded with them: in italics, as what it was thinking. */
-.cv-steps li.said {
-  color: var(--ink-2);
-  font-style: italic;
 }
 /* With the questions out of sight, a pill over the box, centered: it takes
    no room, and leads to them. */

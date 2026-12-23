@@ -15,7 +15,6 @@ afterEach(cleanup);
 const parts: ThreadParts = {
   when: () => 'hace 2 min',
   text: (m) => <p>{m.text}</p>,
-  working: (m) => <p>{(m.steps ?? []).at(-1)}</p>,
   note: (m) => (m.status === 'queued' ? 'en cola' : null),
 };
 const message = (over: Partial<Message>): Message => ({ id: '1', author: 'ana-dev', fromAgent: false, at: '', text: 'Hola', status: 'done', ...over });
@@ -29,7 +28,10 @@ describe('the chat of a conversation', () => {
     const { container } = render(
       <Thread label="Mensajes">
         <MessageView m={message({ status: 'queued', files: [{ name: 'carrito.png', size: 2048, href: '/a/1' }] })} parts={parts} />
-        <MessageView m={message({ id: '2', author: 'ronin', fromAgent: true, text: 'Ya está.', steps })} parts={parts} />
+        <MessageView
+          m={message({ id: '2', author: 'ronin', fromAgent: true, text: 'Ya está.', at: '2026-12-01T10:00:00Z', endedAt: '2026-12-01T10:00:12Z', steps })}
+          parts={parts}
+        />
         <MessageView m={message({ id: '3', author: 'ronin', fromAgent: true, status: 'notice', text: 'Se detuvo el spec.' })} parts={parts} />
         <MessageView m={message({ id: '4', author: 'luis-qa', team: true, text: '¿Por sucursal?' })} parts={parts} />
       </Thread>,
@@ -42,8 +44,8 @@ describe('the chat of a conversation', () => {
     expect(container.querySelector('.att-f')?.getAttribute('href')).toBe('/a/1');
     expect(container.querySelector('.att-f .z')?.textContent).toBe('2 KB');
     expect(msgs[1]!.querySelector('.who')).toBeNull();
-    expect(msgs[1]!.querySelector('.cv-steps summary')?.textContent).toBe('3 pasos');
-    expect(msgs[1]!.querySelector('.cv-steps')?.hasAttribute('open')).toBe(false);
+    expect(msgs[1]!.querySelector('.cv-how summary')?.textContent).toBe('Cómo lo hizo12 s');
+    expect(msgs[1]!.querySelector('.cv-how')?.hasAttribute('open')).toBe(false);
     expect(msgs[2]!.querySelector('.who')?.textContent).toContain('luis-qa');
     expect(container.querySelector('.chat-mark.note')?.textContent).toBe('Se detuvo el spec.');
   });
@@ -60,14 +62,14 @@ describe('the chat of a conversation', () => {
           at: new Date().toISOString(),
           steps: ['Leyó src/cart.ts', 'Leyó src/total.ts'],
         })}
-        parts={{ ...parts, working: undefined }}
+        parts={parts}
       />,
     );
 
     // Assert
     expect(container.querySelector('.sw-now')?.textContent).toBe('Leyendo src/total.ts…');
     expect(container.querySelector('.sw-time')?.textContent).toBe('0 s');
-    expect(container.querySelector('.cv-steps')).toBeNull();
+    expect(container.querySelector('.cv-how')?.hasAttribute('open')).toBe(false);
   });
 
   it('puts what ronin proposes in a card with its buttons at the foot', () => {

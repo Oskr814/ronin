@@ -21,6 +21,7 @@ export function shown(conversation: string, m: ChatMessage): ChatMessageView {
     login: m.author,
     fromAgent: m.kind !== 'person',
     at: m.createdAt,
+    ...(m.endedAt ? { endedAt: m.endedAt } : {}),
     // A skill asked for shows as it was written: «/review-pr» and the rest.
     text: m.kind === 'person' && m.skill ? [`/${m.skill}`, m.text].filter(Boolean).join(' ') : m.text,
     status: m.status,
