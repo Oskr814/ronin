@@ -2738,6 +2738,7 @@ details.ev-box .tc {
 }
 .chat-parts {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   margin-bottom: auto;
 }
 .chat-part > .r {
@@ -2791,6 +2792,7 @@ details.ev-box .tc {
 }
 .chat-part > .in {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--s-5);
   padding: var(--s-3) 0 var(--s-5);
 }
@@ -12810,6 +12812,9 @@ html.ws-change .bar-s {
 }
 .chat {
   display: grid;
+  /* As wide as the conversation: an implicit column grows to the longest
+     line of a card, and every message with it. */
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--s-5);
 }
 .chat-mark {
@@ -13001,6 +13006,8 @@ html.ws-change .bar-s {
 /* What ronin proposes (an action, a prototype, a question): rounded, its buttons at the foot. */
 .cv-card {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
   gap: var(--s-2);
   padding: var(--s-3) var(--s-4);
   border: 1px solid var(--rule);
