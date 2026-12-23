@@ -4,6 +4,7 @@ import type { ProjectRef } from '../contract/code.js';
 import type { ExternalRef, IdentityRef } from '../contract/common.js';
 import type { ExternalWork, IssuesIntegration, TaskView } from '../contract/issues.js';
 import { expectActorConsistent, expectIntegrationError, expectOptional, readAll } from './common.js';
+import { describePlanning } from './issues-planning.js';
 import { describeIssuesReads } from './issues-reads.js';
 import { describeSubWorks } from './issues-sub-works.js';
 
@@ -79,12 +80,14 @@ export function describeIssuesContract(name: string, makeHarness: () => Promise<
     });
 
     describeIssuesReads(() => h);
+    describePlanning(() => h);
     describeSubWorks(() => h);
 
     it('tiene cada operación opcional si y solo si tiene su capacidad', () => {
       expectOptional(issues, 'reflectTasks', issues.capabilities.tasks !== 'none' || issues.capabilities.subWorks);
       expectOptional(issues, 'proposals', issues.capabilities.proposals);
-      for (const op of ['planning', 'createProject', 'setCycle'] as const) expectOptional(issues, op, issues.capabilities.planning);
+      for (const op of ['planning', 'createProject', 'setCycle', 'currentCycle', 'plannedWorks'] as const)
+        expectOptional(issues, op, issues.capabilities.planning);
     });
 
     it('lista los trabajos abiertos del proyecto, el último que cambió primero, sin los cerrados', async () => {
@@ -142,33 +145,6 @@ export function describeIssuesContract(name: string, makeHarness: () => Promise<
       expect(byKey.map((w) => w.ref.id)).toContain(coupons.id);
       expect(byKey.find((w) => w.ref.id === coupons.id)).toMatchObject({ status: 'closed', ref: { connectionId: issues.connectionId, kind: 'work' } });
       expect(nothing).toEqual([]);
-    });
-
-    it('con planificación, crea un proyecto una vez por clave, y un trabajo en él y en un ciclo, que se mueve a otro', async (ctx) => {
-      if (!issues.planning || !issues.createProject || !issues.setCycle) return ctx.skip();
-      if (!h.world.planned) throw new Error('con planning, el harness tiene que dar planned');
-      const before = await issues.planning();
-      const [current, next] = before.cycles;
-
-      const project = await issues.createProject(
-        { name: 'Cupones', description: 'Descuentos por código', content: 'La página', leadId: before.people[0]!.id },
-        'proyecto-1',
-      );
-      const again = await issues.createProject({ name: 'Cupones', description: 'Descuentos por código', content: 'La página' }, 'proyecto-1');
-      const work = await issues.create(
-        { title: 'La tabla', body: 'Del proyecto', project: h.project, projectId: project.id, cycleId: current!.id },
-        'en-proyecto',
-      );
-      await issues.setCycle(work.ref, next!.id);
-      await issues.setCycle(work.ref, next!.id);
-
-      expect(again.id).toBe(project.id);
-      const after = await issues.planning();
-      expect(after.projects.filter((p) => p.id === project.id)).toEqual([
-        expect.objectContaining({ name: 'Cupones', description: 'Descuentos por código', lead: before.people[0]!.name }),
-      ]);
-      expect(current!.current).toBe(true);
-      expect(await h.world.planned(work.ref)).toEqual({ projectId: project.id, cycleId: next!.id });
     });
 
     it('trae un trabajo abierto, con la conexión en su referencia', async () => {

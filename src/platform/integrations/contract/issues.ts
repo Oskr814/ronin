@@ -1,3 +1,4 @@
+import type { PlannedWork, TrackerCycle } from './planned.js';
 import type { TaskState, WorkState } from '@platform/db/schema.js';
 import type { ProjectRef } from './code.js';
 import type { WorkActivityRead } from './activity.js';
@@ -306,6 +307,10 @@ export interface IssuesIntegration extends Connection<IssuesCapabilities> {
   // Iff capabilities.planning: its projects, cycles and people; a project
   // made once per key; a work moved to a cycle (already there: nothing).
   planning?(): Promise<Planning>;
+  // And (#1294) the cycle running now with its works, null without one; and
+  // where the works of these keys are planned, without the ones it hasn't.
+  currentCycle?(): Promise<TrackerCycle | null>;
+  plannedWorks?(keys: string[]): Promise<PlannedWork[]>;
   createProject?(project: NewProject, key: IdempotencyKey): Promise<{ id: string; url: string }>;
   // A spec approved in ronin groups its work (#1141), once per key: Linear
   // makes a project with the spec in its documents and moves the work's

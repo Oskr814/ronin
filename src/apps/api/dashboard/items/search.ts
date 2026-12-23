@@ -44,6 +44,8 @@ export interface ProjectHit {
   open: boolean;
   total: number;
   done: number;
+  // How many of its issues ronin doesn't have (#1292).
+  missing: number;
 }
 
 export interface SearchGroup {
@@ -130,6 +132,11 @@ async function projectsFor(scope: Scope, repo: string, q: string, byRepo: boolea
     return [];
   });
 
+  const known = await knownWorks(
+    scope.connectionId,
+    found.flatMap((p) => p.children.map((c) => c.ref.id)),
+  );
+
   return found.map((p) => ({
     id: projectItemId(p.id),
     kind: p.kind,
@@ -140,6 +147,7 @@ async function projectsFor(scope: Scope, repo: string, q: string, byRepo: boolea
     open: p.open,
     total: p.children.length,
     done: p.children.filter((c) => c.done).length,
+    missing: p.children.filter((c) => !known.has(c.ref.id)).length,
   }));
 }
 
@@ -196,7 +204,8 @@ async function knownWorks(connectionId: string, ids: string[]): Promise<Set<stri
   const rows = await getDb()
     .selectFrom('external_refs')
     .select('external_id')
-    .where('entity_type', '=', 'work')
+    // A spec's part (a task) is ronin's too.
+    .where('entity_type', 'in', ['work', 'task'])
     .where('connection_id', '=', connectionId)
     .where('external_id', 'in', ids)
     .execute();

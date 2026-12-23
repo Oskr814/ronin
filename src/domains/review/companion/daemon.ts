@@ -125,14 +125,7 @@ async function main(): Promise<void> {
 
         return made;
       };
-      // The issue the PR closes, for a new one's Linear project: read when one is opened.
-      const fromIssue = async () => {
-        const [listed] = await code.code.listChanges(code.project, { branch: head.branch, first: 1 });
-        const key = listed?.closes.find((k) => k.toLowerCase().startsWith(`${repo.toLowerCase()}#`));
-
-        return key ? Number(key.slice(key.indexOf('#') + 1)) : undefined;
-      };
-      const acting = await startCompanionActions({ pr, workshop: reading, label: `compañero #${pr}`, fromIssue });
+      const acting = await startCompanionActions({ pr, workshop: reading, label: `compañero #${pr}` });
       actions = acting;
       let live = await startAgent('read', reading.resume ? { resume: reading.resume, fork: reading.fork } : null, 'pr-question', acting);
       let editing = false;

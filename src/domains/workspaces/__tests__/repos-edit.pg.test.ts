@@ -10,7 +10,8 @@ vi.mock('@platform/config/config.js', () => ({
   taskDefaultModel: (t: string) => (t === 'write-update' ? 'haiku' : undefined),
 }));
 vi.mock('@platform/logger.js', () => ({ log: { info: vi.fn(), error: vi.fn() } }));
-vi.mock('@platform/linear/linear-api.js', () => ({ linearKey: () => null, teamPlanning: async () => null }));
+const planning = vi.fn(async () => ({ projects: [{ id: 'p1', name: 'Mejoras de backoffice' }], cycles: [], people: [] }));
+vi.mock('@platform/integrations/registry/issues-of.js', () => ({ issuesOf: async () => ({ issues: { planning } }) }));
 vi.mock('@domains/runtime/manifest.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@domains/runtime/manifest.js')>()),
   repoApps: async () => ['backoffice', 'tienda'],
@@ -83,19 +84,18 @@ describe.runIf(TEST_DATABASE_URL)('editRepo', () => {
     expect(Object.keys((await file())[0].portal.apps)).toEqual(['tienda']);
   });
 
-  it('turns nightly exploration, deploys and Linear on and off', async () => {
+  it('turns nightly exploration, deploys and the project of its issues on and off', async () => {
     await edit({ app: { id: 'backoffice', explore: true } });
     await edit({ deploy: { on: true, selective: true } });
-    await edit({ linear: 'LINEAR_API_KEY_NORTHWIND' });
     await edit({ app: { id: 'backoffice', project: 'Mejoras de backoffice' } });
     expect((await file())[0]).toMatchObject({
       explore: ['backoffice'],
       deploy: { selective: true },
-      linear: { apiKeyEnv: 'LINEAR_API_KEY_NORTHWIND', explorationProject: { backoffice: 'Mejoras de backoffice' } },
+      linear: { explorationProject: { backoffice: 'Mejoras de backoffice' } },
     });
     await edit({ app: { id: 'backoffice', explore: false } });
     await edit({ deploy: { on: false } });
-    await edit({ linear: null });
+    await edit({ app: { id: 'backoffice', project: null } });
     const sc = (await file())[0];
     expect(sc.explore).toBeUndefined();
     expect(sc.deploy).toBeUndefined();
@@ -165,7 +165,6 @@ describe.runIf(TEST_DATABASE_URL)('editRepo', () => {
 
   it("refuses what isn't valid, and writes nothing then", async () => {
     const before = await file();
-    await expect(edit({ linear: 'LINEAR_API_KEY_NO_EXISTE' })).rejects.toThrow(/no está en .env/);
     await expect(edit({ baseRef: 'rama con espacios' })).rejects.toThrow(/rama base/);
     await expect(edit({ notifyTo: ['ana@x.com', 'otro@x.com'] })).rejects.toThrow(/solo se quitan/);
     await expect(editRepo('jefa', 'otro/repo', { baseRef: 'x' }, await loadRepos())).rejects.toThrow(/no está en ronin/);
@@ -244,12 +243,11 @@ describe.runIf(TEST_DATABASE_URL)('editRepo', () => {
 });
 
 describe.runIf(TEST_DATABASE_URL)('reposView', () => {
-  it('lists each repo with its apps, and the Linear keys of .env by name only', async () => {
+  it("lists each repo with its apps, its tracker's projects, and no key", async () => {
     const view = (await reposView(await loadRepos())) as {
-      linearKeys: string[];
-      repos: Array<{ repo: string; apps: Array<{ id: string; portal: boolean; inManifest: boolean }> }>;
+      repos: Array<{ repo: string; linear: unknown; apps: Array<{ id: string; portal: boolean; inManifest: boolean }> }>;
     };
-    expect(view.linearKeys).toContain('LINEAR_API_KEY_NORTHWIND');
+    expect(view.repos[0].linear).toEqual({ projects: ['Mejoras de backoffice'] });
     expect(JSON.stringify(view)).not.toContain('lin_x');
     // The API fallback is gone (#508): nothing of an Anthropic key is listed.
     expect(JSON.stringify(view)).not.toContain('ANTHROPIC_API_KEY');

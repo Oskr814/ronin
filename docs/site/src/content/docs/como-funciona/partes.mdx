@@ -42,6 +42,18 @@ Si una persona **cierra el issue a mano** antes de terminar, ronin no lo vuelve 
 
 Un **issue asignado directamente** sigue el mismo camino con una sola parte: el issue es su propio issue de tracking, y el tablero lo muestra como un issue, sin partes. ronin no agrega nada de eso a su descripción.
 
+## Cambiar el plan
+
+Un spec aprobado queda fijo, pero sus partes se ajustan desde el chat del spec o el de cualquiera de sus partes: «agrega una parte antes de la 3 para el buscador», «quita la 4», «la 5 ya no depende de la 2». ronin deja una tarjeta con la parte como queda, y nada cambia hasta que la confirma quien la pidió.
+
+- **Modificar una parte:** su título, su detalle y de qué partes depende.
+- **Agregar una parte:** al final o en un lugar. Las siguientes corren un número.
+- **Quitar una parte.** Si otra depende de ella, ronin dice cuál, y primero hay que cambiar eso. Su issue se cierra sin hacerse.
+
+Solo se cambia una parte **que no empezó**. Una que empezó conserva también su número, así que no se agrega ni se quita nada antes de ella: el ajuste va en una parte nueva. Las sub-issues, o los issues del épico, siguen el cambio en el tracker.
+
+Si el plan cambió después de que ronin dejó la tarjeta, la tarjeta queda sin efecto: hay que pedirlo otra vez.
+
 ## Un solo chat
 
 El spec y sus partes comparten [un solo chat](/ronin/empezar/el-tablero/#el-chat-de-un-spec-y-sus-partes). Cuando una parte se mergea, ronin guarda un resumen de lo que se habló en ella, para todo el equipo: la siguiente empieza con un contexto limpio y con los resúmenes de las anteriores. Lo que se pide en el chat de una parte antes de que empiece, ronin lo lee al implementarla.

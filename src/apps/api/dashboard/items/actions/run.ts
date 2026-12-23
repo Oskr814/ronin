@@ -13,8 +13,8 @@ import { stopSpecOf } from '@apps/api/dashboard/spec/stop.js';
 import { askRonin } from './ask.js';
 import { checkBase } from './branches.js';
 import { checkRun, type AskedRun } from './run-choice.js';
-import { closeWork, delegateIssue, pauseWork, unblockIssue } from './model.js';
-import { ActionError, actionComment, MAX_TEXT } from './view.js';
+import { cancelRuns, closeWork, delegateIssue, pauseWork, unblockIssue } from './model.js';
+import { ActionError, actionComment, MAX_TEXT, READ_ONLY_ISSUE } from './view.js';
 
 // The PR's failed checks run again as the person, by the code contract
 // (#970): how many runs went again. A host without its own CI
@@ -117,6 +117,16 @@ export async function runAction(
     log.info(`tablero: ${session.login} ${pause ? 'pausó' : 'reanudó'} ${name} en ${entry.productRepo}`);
     return {};
   }
+  // What runs now, cut, and the work paused (#1192): the list only offers it while something runs.
+  if (action.id === 'cancel-run') {
+    const target = action.target ?? (ref.kind === 'work' ? ref.tracker : undefined);
+    if (target === undefined || !action.runs?.length) throw new ActionError('Esa acción no está disponible para este ítem ahora.');
+    const { runs } = action;
+    const name = ref.kind === 'work' ? ref.key : `#${String(target)}`;
+    await withActiveRepo(entry, () => cancelRuns(target, runs, session.login, name, text ? { reason: text } : {}));
+    log.info(`tablero: ${session.login} canceló ${runs.join(', ')} de ${name} en ${entry.productRepo}`);
+    return {};
+  }
   if (action.direct && action.target !== undefined) {
     const asked = action.id === 'preview' && !fresh ? askedPreview(actions, action, text, app) : action;
 
@@ -150,7 +160,7 @@ export async function runAction(
   if (action.id === 'finish-work' || action.id === 'discard-work') {
     await stopSpecOf(entry, ref, session.login);
     // The reason first, so it's on the issue when it closes.
-    const posted = text ? await post(session.login, entry.productRepo, target, text, on) : undefined;
+    const posted = text && !action.noComment ? await post(session.login, entry.productRepo, target, text, on) : undefined;
     await withActiveRepo(entry, () => closeWork(target, action.id === 'finish-work' ? 'done' : 'discarded', session.login, `#${target}`));
     await (wake ?? (async () => {}))(entry.productRepo, [issueResource(target)], ['issues']).catch((error) =>
       log.error(`tablero: no se pudo despertar #${target}`, error),
@@ -214,6 +224,7 @@ export async function runComment(
 ): Promise<{ url: string; number: number; comment: { author: string; body: string; createdAt: string; url: string } }> {
   const doc = on === 'issue' ? detail?.issue : detail?.pr;
   if (!doc) throw new ActionError(on === 'issue' ? 'Este ítem no tiene un issue.' : 'Este ítem no tiene un pull request.');
+  if (doc.readOnly) throw new ActionError(READ_ONLY_ISSUE);
   const text = typeof rawText === 'string' ? rawText.trim().slice(0, MAX_TEXT) : '';
   if (!text) throw new ActionError('Falta el texto.');
   const posted = await post(session.login, entry.productRepo, doc.number, text, on);

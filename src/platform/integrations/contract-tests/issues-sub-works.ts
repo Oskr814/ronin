@@ -66,6 +66,32 @@ export function describeSubWorks(h: () => IssuesHarness): void {
     expect((await issues.get(ref)).body).toBe(before.body);
   });
 
+  // A part added or removed in the middle of the plan (#1241): each child is its task's, whatever its number.
+  it('con una tarea agregada en medio y otra quitada, cada hijo sigue siendo el de su tarea', async (ctx) => {
+    const issues = h().integration;
+    if (!issues.capabilities.subWorks) return ctx.skip();
+    const ref = await h().world.createWork({ title: 'Con partes' });
+    const [table, screen, mail] = [task(1, 'La tabla'), task(2, 'La pantalla'), task(3, 'El correo')];
+    const made = await issues.reflectTasks!(ref, [table!, screen!, mail!]);
+    const filter: TaskView = { ...task(2, 'El filtro'), key: 't-nueva' };
+
+    const added = await issues.reflectTasks!(ref, [table!, filter, { ...screen!, position: 3 }, { ...mail!, position: 4, dependsOn: [3] }]);
+    const removed = await issues.reflectTasks!(ref, [table!, filter, { ...mail!, position: 3, dependsOn: [2] }]);
+
+    const keyOf = (refs: typeof made, key: string) => refs!.find((r) => r.task === key)?.key;
+    for (const key of ['t-1', 't-2', 't-3']) expect(keyOf(added, key)).toBe(keyOf(made, key));
+    expect(keyOf(removed, 't-3')).toBe(keyOf(made, 't-3'));
+    const children = await h().world.subWorks!(ref);
+    expect(Object.fromEntries(children.map((c) => [c.title, [c.status, c.closedReason ?? null]]))).toEqual({
+      'La tabla': ['open', null],
+      'El filtro': ['open', null],
+      'La pantalla': ['closed', 'not_planned'],
+      'El correo': ['open', null],
+    });
+    const needed = keyOf(added, 't-nueva')!;
+    expect(children.find((c) => c.title === 'El correo')!.body).toContain(`Depende de ${needed.includes('#') ? `#${needed.split('#')[1]}` : needed}`);
+  });
+
   it('cierra el hijo de una tarea mergeada como hecho, y el de una que ya no está, sin hacerlo', async (ctx) => {
     const issues = h().integration;
     if (!issues.capabilities.subWorks) return ctx.skip();

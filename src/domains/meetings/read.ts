@@ -2,7 +2,6 @@ import { join } from 'node:path';
 import { runAgentTask } from '@platform/agents/agent-task.js';
 import { isQuotaWait, logQuotaWait } from '@platform/quotas/gate.js';
 import { config } from '@platform/config/config.js';
-import { linearKey, teamContext } from '@platform/linear/linear-api.js';
 import type { Planning } from '@platform/integrations/contract/issues.js';
 import { isIntegrationError } from '@platform/integrations/contract/errors.js';
 import { issuesOf } from '@platform/integrations/registry/issues-of.js';
@@ -51,8 +50,7 @@ interface OpenIssue {
 // read against, from the repo's issues integration, through the issues
 // contract (#970): its workspace's tracker, or the installation's GitHub
 // without one. GitHub Issues' by their number, another's (#501, B7f) by
-// their key, with its planning. With GitHub Issues, the planning is Linear's
-// team when the repo has a key. Failing to read the planning fails the
+// their key, with its planning. Failing to read the planning fails the
 // reading, since without it ronin would propose projects that may exist.
 // Without any issues integration, no open issues.
 async function openAndPlanning(): Promise<{ openIssues: OpenIssue[]; linear: Planning | null }> {
@@ -62,10 +60,9 @@ async function openAndPlanning(): Promise<{ openIssues: OpenIssue[]; linear: Pla
     throw error;
   });
   const github = !tracker || tracker.integration === 'github';
-  const key = github ? linearKey(repo) : null;
   const [open, planning] = await Promise.all([
     tracker ? tracker.issues.openWorks({ first: github ? GITHUB_OPEN_MAX : OPEN_MAX, project: tracker.project }) : Promise.resolve([]),
-    github ? (key ? teamContext(repo, key) : Promise.resolve(null)) : tracker.issues.planning ? tracker.issues.planning() : Promise.resolve(null),
+    tracker?.issues.planning ? tracker.issues.planning() : Promise.resolve(null),
   ]);
 
   return { openIssues: open.map((w) => ({ issue: github ? githubNumber(w.key) : w.key, title: w.title })), linear: planning };

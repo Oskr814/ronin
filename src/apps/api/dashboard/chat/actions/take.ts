@@ -12,6 +12,7 @@ import { checkChatAction, failureOf, GONE, NO_PERMISSION, personOf, type Checked
 import { isAnalyze, runAnalyze } from './analyze.js';
 import { isMark, runMark } from './mark.js';
 import { isPartChange, partChangeCard } from './part-change.js';
+import { isPlanChange, isPlanRead, planChangeCard, readPlan } from './plan-change.js';
 import { isVars, varsCard } from './vars.js';
 import { READ_PREVIEW, readPreview } from './preview-read.js';
 import { runChatAction } from './execute.js';
@@ -133,6 +134,20 @@ async function take(db: Db, asked: ChatAction, wake?: Wake): Promise<ChatAction 
     const asked = await partChangeCard(row, person);
 
     return 'why' in asked ? moveChatAction(db, row.id, ['asking'], 'refused', { error: asked.why }) : leaveCard(db, row.id, asked.card, null);
+  }
+
+  // The parts of the work's plan (#1241): read, or changed on a card.
+  if (isPlanRead(row)) {
+    const read = await readPlan(row, person);
+
+    return 'why' in read
+      ? moveChatAction(db, row.id, ['asking'], 'refused', { error: read.why })
+      : moveChatAction(db, row.id, ['asking'], 'done', { result: read.result });
+  }
+  if (isPlanChange(row)) {
+    const asked = await planChangeCard(row, person);
+
+    return 'why' in asked ? moveChatAction(db, row.id, ['asking'], 'refused', { error: asked.why }) : leaveCard(db, row.id, asked.card, asked.mark);
   }
 
   const checked = await checkChatAction(row, person);

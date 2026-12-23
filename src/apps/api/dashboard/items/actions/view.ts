@@ -20,6 +20,25 @@ export function askReasonForRequest(actions: ActionView[]): ActionView[] {
   );
 }
 
+// On a GitHub issue of a workspace on Linear or JIRA (#1294) nobody writes
+// from here: it isn't delegated nor closed, and ending the work ronin has on
+// it takes no comment. A portal request's reason still goes to the portal.
+const WRITES_ON_ISSUE = new Set(['assign', 'close-issue']);
+const COMMENTS_ON_ISSUE = new Set(['finish-work', 'discard-work']);
+
+export function onReadOnlyIssue(actions: ActionView[]): ActionView[] {
+  return actions
+    .filter((a) => !WRITES_ON_ISSUE.has(a.id))
+    .map((a) => {
+      if (!COMMENTS_ON_ISSUE.has(a.id)) return a;
+      const { text: _, ...rest } = a;
+
+      return { ...rest, noComment: true as const };
+    });
+}
+
+export const READ_ONLY_ISSUE = 'Ese issue es de GitHub y no del tracker de este workspace: desde aquí solo se puede leer.';
+
 // The comment written as the person, which the page also shows before it's
 // sent: the command after the mention, and what to prepare below it (the
 // /preview parser reads the lines after the command too). The answer that

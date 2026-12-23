@@ -2,6 +2,7 @@ import { hostname } from 'node:os';
 import { sql, type Selectable } from 'kysely';
 import type { Db } from '../db/db.js';
 import type { RunsTable } from '../db/schema.js';
+import { pidAlive } from '../workers/process.js';
 import type { RunContext, RunOutcome, RunSummary } from './run-record.js';
 
 // The index of the agents' runs in Postgres (#235, stage 3.4), with
@@ -83,6 +84,56 @@ export async function runEnded(db: Db, runId: string, end: RunEnd): Promise<void
     .execute();
 }
 
+// The runs a work's own steps are (#1192): its plan, its parts, what's fixed
+// on them and ronin's review of them. The rest that may go on about it (a
+// preview, a presentation, a spike) isn't the work's.
+const WORK_RUNS = ['plan', 'fix-issue', 'implement-slice', 'fix-e2e', 'fix-findings', 'review-pr'];
+
+export interface RunningOf {
+  repo: string;
+  workId?: string;
+  issueNumber?: number;
+}
+
+// The ones of a work still going, by its id in the model or its GitHub issue.
+export async function workRunsGoing(db: Db, of: RunningOf): Promise<IndexedRun[]> {
+  const { repo, workId, issueNumber } = of;
+  if (workId === undefined && issueNumber === undefined) return [];
+
+  const rows = await db
+    .selectFrom('runs')
+    .selectAll()
+    .where('repo', '=', repo)
+    .where('ended_at', 'is', null)
+    .where('task_type', 'in', WORK_RUNS)
+    .where(({ or, eb }) =>
+      or([...(workId !== undefined ? [eb('work_id', '=', workId)] : []), ...(issueNumber !== undefined ? [eb('issue_number', '=', issueNumber)] : [])]),
+    )
+    .orderBy('started_at', 'desc')
+    .execute();
+
+  return rows.map((row) => ({ summary: toSummary(row), pid: row.pid, host: row.host }));
+}
+
+// A person asks to cancel them; the first who asks is who did it.
+export async function askCancel(db: Db, runIds: string[], by: string): Promise<void> {
+  if (!runIds.length) return;
+
+  await db
+    .updateTable('runs')
+    .set({ cancel_asked_by: by, cancel_asked_at: sql<string>`now()` })
+    .where('run_id', 'in', runIds)
+    .where('ended_at', 'is', null)
+    .where('cancel_asked_at', 'is', null)
+    .execute();
+}
+
+export async function cancelAskedBy(db: Db, runId: string): Promise<string | null> {
+  const row = await db.selectFrom('runs').select('cancel_asked_by').where('run_id', '=', runId).executeTakeFirst();
+
+  return row?.cancel_asked_by ?? null;
+}
+
 // A run as its file says it, whole: for the import, and to catch up a row
 // whose end didn't make it (the database was down when the run ended).
 export async function putRun(db: Db, run: RunSummary, pid?: number): Promise<void> {
@@ -154,6 +205,20 @@ export async function lastRunDb(db: Db, of: RunOf): Promise<IndexedRun | null> {
     .executeTakeFirst();
 
   return row ? { summary: toSummary(row), pid: row.pid, host: row.host } : null;
+}
+
+// The slices of a work that a run is on now, by their index. One whose
+// process is gone, on this machine, isn't.
+export async function liveSlices(db: Pick<Db, 'selectFrom'>, workId: string): Promise<Set<number>> {
+  const rows = await db
+    .selectFrom('runs')
+    .select(['slice_index', 'pid', 'host'])
+    .where('work_id', '=', workId)
+    .where('slice_index', 'is not', null)
+    .where('ended_at', 'is', null)
+    .execute();
+
+  return new Set(rows.filter((r) => (r.host !== null && r.host !== HOST) || (r.pid !== null && pidAlive(r.pid))).map((r) => r.slice_index!));
 }
 
 function toSummary(row: Selectable<RunsTable>): RunSummary {

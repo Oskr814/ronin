@@ -1,5 +1,4 @@
 import { ensureCloned } from '@platform/git/clone.js';
-import { processLinearAssignments } from '@platform/linear/linear-assign.js';
 import type { TrackingIssue } from '@domains/model/types.js';
 import type { PullRequestStatus } from '@domains/model/types.js';
 import { openRoninPrs } from '@domains/model/repo-code.js';
@@ -47,7 +46,7 @@ import { externalReviewJobs, askedExternalJobs } from './steps/review.js';
 import { spikeJobs, explorationPrJobs, updateJobs } from './steps/issue-commands.js';
 import { JOB_CAPS, guarded } from './jobs.js';
 import { issueJobs, ingestOutside, inProgressIssues, finishClosedIssues, finishMergedWorks, cycleFirst } from './steps/issues.js';
-import { followLinkedPrs } from './steps/linked.js';
+import { followLinkedPrs, linkImportedPrs } from './steps/linked.js';
 import { followProjects } from '@domains/model/projects/sync.js';
 import { connectionRegistry } from '@platform/integrations/registry/registry.js';
 import { type Flow, type Scope, repoStep, numbersOf } from './scope.js';
@@ -174,9 +173,6 @@ async function tickRepo(scope: Scope | undefined, measurement: Measurement): Pro
     },
     steps,
   );
-  // The Linear projects and cycles still owed to issues ronin opened (#101);
-  // a failure is only logged, and retried next tick.
-  if (!scope && !personal) await processLinearAssignments().catch((error) => log.error('Linear: no se pudieron aplicar los proyectos pendientes', error));
 
   // What closed PRs leave behind: issues a merge finished, previews, and
   // the worktrees of slices no longer open — sweepOrphanedWorktrees skips
@@ -198,6 +194,7 @@ async function tickRepo(scope: Scope | undefined, measurement: Measurement): Pro
       if (open && merged.length > 0)
         await finishMergedWorks(merged, open).catch((error) => log.error('no se pudieron cerrar los issues que terminó el merge', error));
       if (open) await finishClosedIssues(open).catch((error) => log.error('no se pudieron cerrar los issues ya terminados', error));
+      await linkImportedPrs();
       await followLinkedPrs().catch((error) => log.error('no se pudieron seguir los pull requests vinculados', error));
       await sweepPreviews().catch((error) => log.error('previews: no se pudieron barrer las de pull requests cerrados', error));
       const db = getDb();

@@ -84,6 +84,7 @@ async function run(person: Person, row: ChatAction, wake?: Wake, app?: string): 
     case 'resume-work':
       return itemActionFor(person, item, { action: row.action }, wake);
     case 'pause-work':
+    case 'cancel-run':
     case 'finish-work':
     case 'discard-work':
     case 'close-issue':

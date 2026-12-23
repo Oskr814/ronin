@@ -8,6 +8,7 @@ import { repoIssueComments } from '@domains/model/repo-issues.js';
 import { runAgentTask } from '@platform/agents/agent-task.js';
 import { reviewTask } from '@domains/review/prompts.js';
 import { ownPrGeneralComments } from '@domains/review/general.js';
+import { isCancelled } from '@platform/agents/errors.js';
 import { isQuotaWait, logQuotaWait, postQuotaWait, quotaWait } from '@platform/quotas/gate.js';
 import type { PullRequestStatus, StackedPr } from '@domains/model/types.js';
 import { withDashboardFooter } from '@platform/integrations/contract/change-body.js';
@@ -133,6 +134,10 @@ export async function answerMentions(issue: TrackingIssue, pr: StackedPr): Promi
         log.error(`pull request #${pr.number}: no se pudo poner el estado de la cuota`, e),
       );
       logQuotaWait(`fix-findings PR #${pr.number}`, error);
+      await releaseTableroMentions(asked.map((m) => m.id)).catch(() => {});
+    } else if (isCancelled(error)) {
+      // Cancelled (#1192): what was asked waits, with its work paused.
+      await setRoninStatus(pr.number, 'success', 'Se canceló: ronin lo retoma al reanudar el trabajo');
       await releaseTableroMentions(asked.map((m) => m.id)).catch(() => {});
     } else {
       await setRoninStatus(pr.number, 'error', 'No se pudo atender lo que se pidió — ver logs del tick');

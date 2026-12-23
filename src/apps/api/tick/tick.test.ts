@@ -55,11 +55,9 @@ vi.mock('@platform/locks/locks.js', () => ({
 }));
 
 const activeRepo = vi.fn();
-const linearKey = vi.fn();
 const currentCycle = vi.fn();
-vi.mock('@platform/linear/linear-api.js', () => ({
-  linearKey: (...args: unknown[]) => linearKey(...args),
-  currentCycle: (...args: unknown[]) => currentCycle(...args),
+vi.mock('@platform/integrations/registry/issues-of.js', () => ({
+  issuesOf: async () => ({ issues: { currentCycle: () => currentCycle() } }),
 }));
 
 vi.mock('@platform/agents/repo-context.js', () => ({
@@ -76,6 +74,8 @@ const setReviewStatus = vi.fn();
 // repo-code.ts and repo-issues.ts, tested with the fake on their own).
 const openRoninPrs = vi.fn(async (): Promise<unknown[]> => []);
 const openChangeNumbers = vi.fn(async (): Promise<number[]> => []);
+// A part that starts is held in the model (#1241): plan-change.pg.test.ts.
+vi.mock('@domains/model/plan-parts.js', () => ({ startPart: async () => true, partStopped: async () => {} }));
 vi.mock('@domains/model/open-changes.js', () => ({ openChangeNumbers: () => openChangeNumbers() }));
 const readPrStatus = vi.fn();
 const retargetDependents = vi.fn();
@@ -451,22 +451,27 @@ beforeEach(() => {
 });
 
 describe('cycleFirst', () => {
-  const issues = [issue({ number: 1 }), issue({ number: 2 }), issue({ number: 3 }), issue({ number: 4 })];
+  // Works of a tracker that isn't GitHub Issues: no number, only their key.
+  const ofTracker = (key: string) => issue({ number: null, work: { ref: { connectionId: 'c1', kind: 'work', id: key }, key } });
+  const issues = ['ENG-1', 'ENG-2', 'ENG-3', 'ENG-4'].map(ofTracker);
+  const keys = (list: TrackingIssue[]) => list.map((i) => i.work!.key);
 
   it("puts the current cycle's issues first, each group in its order", async () => {
-    linearKey.mockReturnValue('lin_api_x');
-    currentCycle.mockResolvedValue({ number: 17, issues: [{ githubNumber: 4 }, { githubNumber: 2 }, { id: 'ENG-9' }] });
-    expect((await cycleFirst(issues)).map((i) => i.number)).toEqual([2, 4, 1, 3]);
+    currentCycle.mockResolvedValue({ number: 17, works: [{ id: 'ENG-4' }, { id: 'ENG-2' }, { id: 'ENG-9' }] });
+
+    const ordered = await cycleFirst(issues);
+
+    expect(keys(ordered)).toEqual(['ENG-2', 'ENG-4', 'ENG-1', 'ENG-3']);
   });
 
-  it('keeps the order without a Linear key, or when Linear fails', async () => {
-    linearKey.mockReturnValue(null);
-    expect(await cycleFirst(issues)).toBe(issues);
-    expect(currentCycle).not.toHaveBeenCalled();
+  it('keeps the order without a cycle running, or when the tracker fails', async () => {
+    currentCycle.mockResolvedValueOnce(null).mockRejectedValueOnce(new Error('Linear respondió 500'));
 
-    linearKey.mockReturnValue('lin_api_x');
-    currentCycle.mockRejectedValue(new Error('Linear respondió 500'));
-    expect((await cycleFirst(issues)).map((i) => i.number)).toEqual([1, 2, 3, 4]);
+    const without = await cycleFirst(issues);
+    const failing = await cycleFirst(issues);
+
+    expect(without).toBe(issues);
+    expect(failing).toBe(issues);
   });
 });
 
@@ -1574,6 +1579,16 @@ describe('planIssue — the planner deciding and acting (#501, decide: true)', (
     expect(model.writes.filter((w) => w.startsWith('countChangeAttempt'))).toEqual(['countChangeAttempt 228 230 1', 'countChangeAttempt 228 230 -1']);
     expect(forgetFailureSignature).toHaveBeenCalledWith(230, 'abc');
     expect(quotaWaits).toEqual([[228, expect.any(AgentQuotaError), 230]]);
+  });
+
+  it('counts nothing against a work whose run a person cancelled (#1192)', async () => {
+    const { AgentCancelledError } = await import('@platform/agents/errors.js');
+
+    await runIssueStep(issue(), async () => {
+      throw new AgentCancelledError('La canceló ana-dev.');
+    });
+
+    expect(model.writes.filter((w) => /^(countAttempt|state)/.test(w))).toEqual([]);
   });
 
   it("writes in the model the planner's wait for the quota, on the PR it names", async () => {

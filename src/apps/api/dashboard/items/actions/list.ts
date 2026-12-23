@@ -7,6 +7,7 @@ import type { ActionDraft, ActionId, ActionView, IssueView, ItemDetail, ItemRef,
 import { decideActions, type ActionPerson } from './decide.js';
 import {
   appChoice,
+  cancelActions,
   closeWorkActions,
   closingNote,
   linkActions,
@@ -17,7 +18,7 @@ import {
   unblockAction,
   type OpenSpec,
 } from './parts.js';
-import { actionComment } from './view.js';
+import { actionComment, onReadOnlyIssue } from './view.js';
 import { sliceOfIssue } from '../detail.js';
 
 // The actions that go straight to ronin, with a database to keep them.
@@ -61,6 +62,8 @@ export interface ListContext {
   person: ActionPerson;
   // Its PR is an exploration's (#93), with its own approval.
   exploration?: boolean;
+  // Its work's own runs going now (#1192).
+  running?: string[];
   // Whether its PR can be merged now (service/merge.ts); without it, merging isn't offered.
   merge?: MergeReadiness | null;
 }
@@ -106,6 +109,7 @@ const CONFIRM: Record<ActionId, boolean> = {
   'finish-work': true,
   'discard-work': true,
   'pause-work': true,
+  'cancel-run': true,
   'resume-work': true,
   'rerun-checks': true,
   'internal-review': true,
@@ -122,6 +126,10 @@ const CONFIRM: Record<ActionId, boolean> = {
   mark: false,
   'preview-vars': true,
   'part-change': true,
+  'plan-edit-part': true,
+  'plan-add-part': true,
+  'plan-remove-part': true,
+  'plan-read': false,
 };
 
 export function listActions(ctx: ListContext): ActionView[] {
@@ -133,7 +141,9 @@ export function listActions(ctx: ListContext): ActionView[] {
     ...commentAction(ctx.detail),
   ];
 
-  return listed.map((a) => ({ ...a, place: PLACE[a.id] ?? 'menu', confirm: CONFIRM[a.id] }));
+  const actions = listed.map((a): ActionView => ({ ...a, place: PLACE[a.id] ?? 'menu', confirm: CONFIRM[a.id] }));
+
+  return ctx.detail?.issue?.readOnly ? onReadOnlyIssue(actions) : actions;
 }
 
 // Last, on any item, whatever its state: for when what ronin shows isn't
@@ -151,7 +161,7 @@ export const REFRESH: ActionView = {
 // Comentar, the box under the conversation of the item's issue or PR
 // (Doc.tsx): there's one for each of them the page shows.
 function commentAction(detail: ItemDetail | undefined): ListedAction[] {
-  if (!detail?.issue && !detail?.pr) return [];
+  if ((!detail?.issue || detail.issue.readOnly) && !detail?.pr) return [];
 
   return [{ id: 'comment', label: 'Comentar', command: 'comentar', help: 'El comentario sale a tu nombre.', preview: '' }];
 }
@@ -237,7 +247,7 @@ function blockedSpec(target: number | undefined, apps: string[]): ActionDraft {
   };
 }
 
-function baseActions({ ref, gh, detail, apps: paths = {} }: ListContext): ListedAction[] {
+function baseActions({ ref, gh, detail, apps: paths = {}, running = [] }: ListContext): ListedAction[] {
   const apps = Object.keys(paths);
   const actions: Array<ActionDraft> = [];
   const prNumber = ref.kind === 'pr' ? ref.number : ref.pr;
@@ -349,6 +359,8 @@ function baseActions({ ref, gh, detail, apps: paths = {} }: ListContext): Listed
       ...Object.keys(gh?.prIssue ?? {}).map(Number),
     ]);
     const link = (w: { linked?: Array<{ number: number; state: string }> } | undefined) => linkActions(w, ref.pr, detail, gh?.prs ?? [], taken);
+    // Closed and not ronin's: there's only importing it, in its head (#1292).
+    if (ref.pending?.closed) return finished([]);
     if (ref.pending) return finished([...pendingActions(ref.pending.repos, detail?.work?.tracker ?? 'el tracker', apps), ...link(undefined)]);
     const work = gh?.issues.find((i) => i.id === ref.id);
     if (!work) return finished(actions);
@@ -365,6 +377,7 @@ function baseActions({ ref, gh, detail, apps: paths = {} }: ListContext): Listed
     const pause = pauseActions(work, undefined);
     if (work.paused) actions.unshift(...pause);
     else actions.push(...pause);
+    actions.push(...cancelActions(running, undefined));
     actions.push(...closeWorkActions(work, undefined, tracker, ref.pr, openSpecOf(ref, gh)));
     return finished(actions);
   }
@@ -441,6 +454,7 @@ function baseActions({ ref, gh, detail, apps: paths = {} }: ListContext): Listed
   const pause = issue ? pauseActions(issue, ref.number) : [];
   if (issue?.paused) actions.unshift(...pause);
   else actions.push(...pause);
+  if (issue) actions.push(...cancelActions(running, ref.number));
   // Last: the ones that end it. ronin's, in the model; any other, on GitHub.
   if (issue) actions.push(...closeWorkActions(issue, ref.number, 'GitHub', prNumber, openSpecOf(ref, gh)));
   else if (open) {

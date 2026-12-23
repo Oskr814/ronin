@@ -51,6 +51,7 @@ describe('readIssueDoc', () => {
       stateReason: 'NOT_PLANNED',
       comments: [{ author: 'beto', body: 'Va con IVA' }],
     });
+    expect(doc).not.toHaveProperty('readOnly');
   });
 
   it("reads the GitHub issue of the code in a workspace on Linear, and says nothing where there's none", async () => {
@@ -66,7 +67,7 @@ describe('readIssueDoc', () => {
     const none = await readIssueDoc(REPO, 26);
 
     // Assert
-    expect(doc).toMatchObject({ number: 26, title: 'Del portal', author: 'ana', state: 'OPEN' });
+    expect(doc).toMatchObject({ number: 26, title: 'Del portal', author: 'ana', state: 'OPEN', readOnly: true });
     expect(none).toBeNull();
   });
 });
@@ -151,7 +152,7 @@ describe('what a person writes on an issue', () => {
     expect(later).toBeNull();
   });
 
-  it("writes on the code's GitHub issue in a workspace on Linear, and says not_found where there's none", async () => {
+  it("writes nothing on the code's GitHub issue in a workspace on Linear (#1294)", async () => {
     // Arrange
     const workspace = keyedWorkspace(REPO, repos.code);
     repos.issues = workspace.linear;
@@ -159,14 +160,15 @@ describe('what a person writes on an issue', () => {
     const ref = issueNumbered(workspace.github, 26, { title: 'Del portal' });
 
     // Act
-    await commentOnIssueAs('ana', REPO, 26, 'Va con IVA');
-    await closeIssueAs('ana', REPO, 26);
-    repos.code = { ...repos.code, integration: 'gitlab' };
-    const writing = commentOnIssueAs('ana', REPO, 26, 'Hola');
+    const writes = await Promise.allSettled([
+      commentOnIssueAs('ana', REPO, 26, 'Va con IVA'),
+      closeIssueAs('ana', REPO, 26),
+      createIssueAs('ana', REPO, { title: 'Otro', body: '' }),
+    ]);
 
     // Assert
-    expect(workspace.github.world.comments(ref)).toEqual([expect.objectContaining({ body: 'Va con IVA', author: ANA })]);
-    expect(await workspace.github.get(ref)).toMatchObject({ status: 'closed', closedReason: 'not_planned' });
-    await expect(writing).rejects.toMatchObject({ code: 'not_found' });
+    expect(writes.map((w) => w.status === 'rejected' && w.reason.code)).toEqual(['not_found', 'not_found', 'not_found']);
+    expect(workspace.github.world.comments(ref)).toEqual([]);
+    expect((await workspace.github.openWorks()).map((w) => w.title)).toEqual(['Del portal']);
   });
 });

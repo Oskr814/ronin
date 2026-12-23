@@ -33,7 +33,7 @@ export type { SkillPlace } from './skills.js';
 export { saidInSpec, saidToPrototypes, specIssueOf } from './spec.js';
 export { askedOfPart } from './parts-talk.js';
 export { sweepParts } from './summary.js';
-export { currentPart, isClosed, partName, partOf, partSays, threadOf } from './parts.js';
+export { currentPart, isClosed, partName, partOf, partSays, threadOf, workOfItems } from './parts.js';
 export type { PartState, SpecPart, SpecThread } from './parts.js';
 export { stopAnswer, sweepChats, tellConnection, wake } from './lifecycle.js';
 export { handoverTokens, keepsSession, switchLine } from './switch.js';

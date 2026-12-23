@@ -2,14 +2,14 @@ import type { ExternalRef } from '@platform/integrations/contract/common.js';
 import type { ExternalWork, WorkComment } from '@platform/integrations/contract/issues.js';
 import { IntegrationError } from '@platform/integrations/contract/errors.js';
 import { codeOf } from '@platform/integrations/registry/code-of.js';
-import { numberedIssues, trackerNumbered, type NumberedIssues } from '@platform/integrations/registry/numbered-issues.js';
+import { issueByNumber, trackerNumbered, type NumberedIssues } from '@platform/integrations/registry/numbered-issues.js';
 import type { Discussion } from './types.js';
 
 // An issue of the repo by its number, by the issues contract (#970): its
 // half of an item's page, what a number is, and the number of a work. The
-// issues people call by a number are numbered-issues.ts's: the repo's
-// tracker's when it numbers by repo, else the GitHub issues of its code (a
-// workspace on Linear or JIRA). A repo with neither has none: null.
+// issues people call by a number are numbered-issues.ts's. A GitHub issue of
+// a workspace on Linear or JIRA is still shown when someone opens its URL
+// (issueByNumber), and nothing is written on it (#1294).
 
 // How many comments the page shows: the last ones.
 const MAX_COMMENTS = 50;
@@ -43,10 +43,10 @@ export function issueDocOf(number: number, work: ExternalWork, comments: WorkCom
 
 const notFound = (error: unknown) => error instanceof IntegrationError && error.code === 'not_found';
 
-// The repo's issues by number; null where it has none.
-export async function numberedOf(repo: string): Promise<NumberedIssues | null> {
+// Where an issue of the repo is read from by its number; null where it has none.
+async function numberedOf(repo: string): Promise<NumberedIssues | null> {
   try {
-    return await numberedIssues(repo);
+    return await issueByNumber(repo);
   } catch (error) {
     if (notFound(error)) return null;
     throw error;
@@ -62,7 +62,7 @@ export async function readIssueDoc(repo: string, number: number): Promise<Discus
   const ref = numbered.ref(number);
   const [work, comments] = await Promise.all([numbered.issues.get(ref), numbered.issues.comments(ref, { last: MAX_COMMENTS })]);
 
-  return issueDocOf(number, work, comments);
+  return { ...issueDocOf(number, work, comments), ...(numbered.outsideTracker ? { readOnly: true as const } : {}) };
 }
 
 // What `number` is in the repo, for opening by its number something the

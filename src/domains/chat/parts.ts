@@ -122,7 +122,7 @@ export function partsFrom(tasks: TaskRow[]): { parts: SpecPart[]; current: numbe
 }
 
 // The work any of these items is of: its own issue, a part's, or one of its changes.
-async function workOf(db: Db, repo: string, items: string[]) {
+export async function workOfItems(db: Db, repo: string, items: string[]) {
   if (!items.length) return undefined;
 
   const keys = sql.join(items);
@@ -179,7 +179,7 @@ export async function specsOf(db: Db, repo: string): Promise<string[]> {
 // no spec's, or one of a spec without parts yet. Also one that's done: its
 // chat is still one.
 export async function threadOf(db: Db, repo: string, items: string[]): Promise<SpecThread | null> {
-  const work = await workOf(db, repo, items);
+  const work = await workOfItems(db, repo, items);
   if (!work?.key) return null;
 
   const [tasks, loose] = await Promise.all([

@@ -43,6 +43,9 @@ describe.skipIf(!TEST_DATABASE_URL)("the trackers' projects", () => {
     async search(): Promise<ExternalProject[]> {
       return this.epic ? [this.epic] : [];
     }
+    async works(): Promise<never[]> {
+      return [];
+    }
     async of(work: ExternalRef): Promise<ExternalRef | null> {
       this.asked.push(`of ${work.id}`);
       return this.epic?.children.some((c) => c.ref.id === work.id) ? this.epic.ref : null;

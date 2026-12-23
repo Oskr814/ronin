@@ -86,6 +86,28 @@ export function pauseActions(work: { status: string; paused?: unknown }, target:
   ];
 }
 
+// Cancelling what runs now for the work (#1192): the agent is cut, and the
+// work stays paused until someone resumes it.
+export function cancelActions(running: string[], target: number | undefined): Array<ActionDraft> {
+  if (!running.length) return [];
+
+  return [
+    {
+      id: 'cancel-run',
+      label: 'Cancelar la corrida',
+      command: 'cancelar la corrida',
+      ...(target !== undefined ? { target } : {}),
+      runs: running,
+      help: 'Corta ahora al agente y pausa el trabajo hasta Reanudar. Lo que ya subió queda en su rama; lo que no subió se pierde, y la corrida dice qué era.',
+      text: {
+        required: false,
+        label: 'Motivo (opcional: lo ve quien abra el trabajo)',
+        placeholder: 'Por ejemplo: va por un camino que no es, lo aclaro antes en el issue',
+      },
+    },
+  ];
+}
+
 // A paused work's Destrabar: it closes the block, and the pause stays.
 export function pausedUnblock<T extends ActionDraft>(action: T, paused: unknown): T {
   return paused ? { ...action, primary: false, help: 'Cierra el bloqueo. Sigue pausado: ronin lo retoma al Reanudar.' } : action;

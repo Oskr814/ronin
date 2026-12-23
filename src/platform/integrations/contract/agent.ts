@@ -98,6 +98,8 @@ export interface AgentWorkspace {
   // Told the agent's pid as soon as it starts (the actions server answers
   // only it and its descendants).
   onSpawn?: (pid: number) => void;
+  // Aborted when a person cancels the run (#1192): the agent stops, and it ends as `failed`.
+  signal?: AbortSignal;
 }
 
 export interface AgentResult {

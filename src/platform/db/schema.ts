@@ -197,6 +197,9 @@ export interface RunsTable {
   error: string | null;
   steps: ColumnType<number, number | undefined, number>;
   last_step: string | null;
+  // Who asked to cancel it, and when (#1192).
+  cancel_asked_by: ColumnType<string | null, string | null | undefined, string | null>;
+  cancel_asked_at: ColumnType<Date | null, string | null | undefined, string | null>;
   updated_at: Stamp;
 }
 

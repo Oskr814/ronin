@@ -31,7 +31,7 @@ function recorder(fail: Partial<Record<keyof Effects, Error>> = {}) {
     forgetFailure: step('forgetFailure'),
     resetChecksPending: step('resetChecksPending'),
     waitQuota: step('waitQuota'),
-    isQuotaCut: (error) => error instanceof QuotaCut,
+    isCut: (error) => error instanceof QuotaCut,
   };
 
   return { calls, effects };

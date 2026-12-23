@@ -2906,6 +2906,10 @@ details.ev-box .tc {
 }
 /* The changes not sent yet, over the box (ui/components/conversation/Unsent.tsx),
    as the preview's chat has them. */
+/* Cancelar la corrida, under what the run says of itself (#1192). */
+.kv + .run-cancel {
+  margin-top: var(--s-3);
+}
 .cv-unsent {
   position: relative;
   display: flex;
@@ -2921,26 +2925,6 @@ details.ev-box .tc {
 }
 .cv-unsent .sp {
   flex: 1;
-}
-.cv-unsent .cmt-acts {
-  display: flex;
-  gap: var(--s-2);
-  align-items: center;
-}
-.cv-unsent .cmt-acts .bad {
-  color: var(--crit);
-}
-/* How they're sent, over the bar: under it is the box. */
-.cv-unsent .cmt-send {
-  position: absolute;
-  bottom: calc(100% + var(--s-2));
-  left: 0;
-  right: 0;
-  z-index: 30;
-}
-.cv-unsent .cmt-send .dcomp {
-  margin: 0;
-  box-shadow: 0 8px 24px rgb(0 0 0 / 0.4);
 }
 .cv.cv-new > .ctx-foot {
   position: relative;
@@ -15307,4 +15291,79 @@ table.fdiff tr.inctx.flash td {
   margin: var(--s-1) 0 0;
   font-size: 12.5px;
   color: var(--muted);
+}
+
+/* La revisión antes de importar del tracker (#1292). */
+.dlg-imp {
+  width: min(860px, 100%);
+}
+.imp-t {
+  table-layout: fixed;
+}
+.imp-t th:first-child {
+  width: 42%;
+}
+.imp-t tbody tr {
+  cursor: default;
+}
+.imp-t tbody tr:hover td {
+  background: none;
+}
+.imp-t td {
+  overflow-wrap: anywhere;
+}
+.imp-t .ghi {
+  margin-right: var(--s-1);
+  vertical-align: -2px;
+}
+.imp-t .check:last-of-type {
+  margin-bottom: 0;
+}
+.imp-t select {
+  margin-top: var(--s-2);
+}
+.imp-t .odd td {
+  background: var(--crit-bg);
+}
+.imp-t td small.bad {
+  margin: var(--s-1) 0 0;
+  color: var(--crit);
+}
+.imp-wait,
+.dlg .imp-note {
+  margin: var(--s-4) 0;
+  color: var(--muted);
+}
+.item.trk .noimp {
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+@media (max-width: 760px) {
+  .imp-t,
+  .imp-t tbody,
+  .imp-t tr,
+  .imp-t td {
+    display: block;
+  }
+  .imp-t thead {
+    display: none;
+  }
+  .imp-t td:first-child {
+    border-bottom: 0;
+    padding-bottom: 0;
+  }
+  .imp-t td {
+    padding-left: 0;
+    padding-right: 0;
+  }
+  .imp-t .odd td {
+    padding-left: var(--s-2);
+    padding-right: var(--s-2);
+  }
+  .dlg-imp .foot-d {
+    flex-wrap: wrap;
+  }
+  .dlg-imp .foot-d .kbd-hint {
+    flex-basis: 100%;
+  }
 }

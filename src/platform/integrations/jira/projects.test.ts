@@ -27,7 +27,7 @@ const KIDS = [
 ];
 const ISSUES = [EPIC, ...KIDS];
 
-function setup() {
+function setup({ paged = false } = {}) {
   const asked: string[] = [];
   const reply = (body: unknown, status = 200): JiraReply => ({ status, headers: { get: () => null }, body });
   const transport = async (method: string, path: string): Promise<JiraReply> => {
@@ -47,6 +47,9 @@ function setup() {
       });
     if (url.pathname === '/rest/api/3/search/jql') {
       const jql = url.searchParams.get('jql') ?? '';
+      // By pages, when the import reads them whole.
+      if (jql.startsWith('parent = "SAN-20"') && url.searchParams.get('nextPageToken')) return reply({ issues: KIDS.slice(2), isLast: true });
+      if (jql.startsWith('parent = "SAN-20"') && paged) return reply({ issues: KIDS.slice(0, 2), isLast: false, nextPageToken: 'dos' });
       if (jql.startsWith('parent = "SAN-20"')) return reply({ issues: KIDS, isLast: true });
       if (jql.includes('issuetype in (10000)') && jql.includes('summary ~ "checkout"')) return reply({ issues: [EPIC], isLast: true });
       return reply({ issues: [], isLast: true });
@@ -80,6 +83,21 @@ describe('JIRA epics', () => {
       ['SAN-21', true, false],
       ['SAN-22', false, true],
       ['SAN-23', false, false],
+    ]);
+  });
+
+  it('gives all of its issues to import, page after page', async () => {
+    // Arrange
+    const { issues } = setup({ paged: true });
+
+    // Act
+    const works = await issues.projects.works({ connectionId: 'conn-jira', kind: 'project', id: '100' });
+
+    // Assert
+    expect(works.map((w) => [w.key, w.status])).toEqual([
+      ['SAN-21', 'closed'],
+      ['SAN-22', 'open'],
+      ['SAN-23', 'closed'],
     ]);
   });
 
