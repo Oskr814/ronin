@@ -39,6 +39,9 @@ export interface SlicePr {
   branch: string;
   draft: boolean;
   headSha?: string | null;
+  // Without them, the ones the model has stay (#1293).
+  title?: string;
+  author?: string | null;
 }
 
 // A slice as a plan leaves it (tasks.set): its title, and its detail when
@@ -177,6 +180,9 @@ export interface PullRequestStatus {
   baseRefName: string;
   isDraft: boolean;
   body: string;
+  // What the model keeps of it to show (#1293).
+  title?: string;
+  author?: string | null;
 }
 
 export interface StackedPr extends PullRequestStatus {

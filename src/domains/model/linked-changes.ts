@@ -28,6 +28,7 @@ export interface LinkedPr {
   branch: string;
   draft: boolean;
   headSha?: string | null;
+  author?: string | null;
 }
 
 const source = 'dashboard';
@@ -113,7 +114,11 @@ async function attach(trx: Querier, ctx: EventContext, work: WorkRef & { project
         url: pr.url,
       })
       .execute();
-  await trx.updateTable('changes').set({ work_id: work.id, linked_by: login, updated_at: now }).where('id', '=', changeId).execute();
+  await trx
+    .updateTable('changes')
+    .set({ work_id: work.id, linked_by: login, title: pr.title, ...(pr.author ? { author: pr.author } : {}), updated_at: now })
+    .where('id', '=', changeId)
+    .execute();
   await recordEvent(trx, ctx, { entity: { type: 'change', id: changeId }, kind: 'change.linked', payload: { work: work.id, pr: pr.number, by: login } });
   await enqueueLinkChange(trx, work, { number: pr.number, url: pr.url }, pr.title);
 }
@@ -179,6 +184,17 @@ export async function linkedPrMoved(db: Db, changeId: string, headSha: string): 
     .executeTakeFirst();
 
   return Number(moved.numUpdatedRows) > 0;
+}
+
+// Its title and author, as the tick read them (#1293).
+export async function linkedPrShown(db: Db, changeId: string, shown: { title?: string; author?: string | null }): Promise<void> {
+  if (!shown.title) return;
+
+  await db
+    .updateTable('changes')
+    .set({ title: shown.title, ...(shown.author ? { author: shown.author } : {}) })
+    .where('id', '=', changeId)
+    .execute();
 }
 
 // A linked pull request merged or closed without merging. The last one

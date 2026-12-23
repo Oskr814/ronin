@@ -69,7 +69,16 @@ export async function createChange(trx: Querier, ctx: EventContext, repo: string
 
   const { id } = await trx
     .insertInto('changes')
-    .values({ project_id: work.projectId, work_id: work.id, branch: pr.branch, state: 'open', draft: pr.draft, head_sha: pr.headSha ?? null })
+    .values({
+      project_id: work.projectId,
+      work_id: work.id,
+      branch: pr.branch,
+      state: 'open',
+      draft: pr.draft,
+      head_sha: pr.headSha ?? null,
+      title: pr.title ?? null,
+      author: pr.author ?? null,
+    })
     .returning('id')
     .executeTakeFirstOrThrow();
   await trx
@@ -89,11 +98,14 @@ export async function createChange(trx: Querier, ctx: EventContext, repo: string
 }
 
 export async function refreshChange(trx: Querier, ctx: EventContext, changeId: string, pr: SlicePr): Promise<void> {
-  const row = await trx.selectFrom('changes').select(['draft', 'head_sha', 'state']).where('id', '=', changeId).executeTakeFirstOrThrow();
+  const row = await trx.selectFrom('changes').select(['draft', 'head_sha', 'state', 'title', 'author']).where('id', '=', changeId).executeTakeFirstOrThrow();
   // Closed without merging and opened again (sliceClosed, #838).
   if (row.state === 'closed') await moveChange(trx, ctx, changeId, 'open', { payload: { reopened: true } });
 
   const head = pr.headSha ?? row.head_sha;
+  const title = pr.title ?? row.title;
+  const author = pr.author ?? row.author;
+  if (title !== row.title || author !== row.author) await trx.updateTable('changes').set({ title, author }).where('id', '=', changeId).execute();
   if (row.draft === pr.draft && row.head_sha === head) return;
 
   await trx.updateTable('changes').set({ draft: pr.draft, head_sha: head, updated_at: new Date().toISOString() }).where('id', '=', changeId).execute();

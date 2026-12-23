@@ -44,7 +44,15 @@ export async function runLinkAction(
       const pr = picked.pr !== undefined && action.prs?.some((p) => p.number === picked.pr) ? gh?.prs.find((p) => p.number === picked.pr) : undefined;
       if (!pr) throw new ActionError('Elige uno de los pull requests abiertos que no son de otro issue.');
 
-      const linked = { number: pr.number, url: pr.url, title: pr.title, branch: pr.headRefName, draft: pr.isDraft, headSha: pr.headRefOid ?? null };
+      const linked = {
+        number: pr.number,
+        url: pr.url,
+        title: pr.title,
+        branch: pr.headRefName,
+        draft: pr.isDraft,
+        headSha: pr.headRefOid ?? null,
+        author: pr.author,
+      };
       if (id === 'replace-pr') {
         await closeReplaced(session, repo, old!.number, pr.number);
         await replacePr(db, repo, ref.tracker, old!.number, linked, login);

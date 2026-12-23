@@ -1010,6 +1010,8 @@ export interface WorksTable {
   options: Json<Record<string, unknown>>;
   attempts: ColumnType<number, number | undefined, number>;
   runner_id: string | null;
+  // The tracker's project it's in (0112, #1293), as `tracker_projects` has it.
+  tracker_project_id: ColumnType<string | null, string | null | undefined, string | null>;
   created_at: Created;
   updated_at: Stamp;
   closed_at: Date | null;
@@ -1027,6 +1029,9 @@ export interface ChangesTable {
   attempts: ColumnType<number, number | undefined, number>;
   // Who linked it by hand to its work (#945); null for ronin's own.
   linked_by: ColumnType<string | null, string | null | undefined, string | null>;
+  // As its integration last gave them (0112, #1293); null until it's read.
+  title: ColumnType<string | null, string | null | undefined, string | null>;
+  author: ColumnType<string | null, string | null | undefined, string | null>;
   created_at: Created;
   updated_at: Stamp;
 }
@@ -1041,6 +1046,8 @@ export interface TasksTable {
   depends_on: ColumnType<number[], string | undefined, string>;
   state: TaskState;
   change_id: string | null;
+  // The tracker's project its issue is in (0112, #1293).
+  tracker_project_id: ColumnType<string | null, string | null | undefined, string | null>;
   created_at: Created;
   updated_at: Stamp;
 }

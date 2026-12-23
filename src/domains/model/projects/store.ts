@@ -1,6 +1,7 @@
 import { sql } from 'kysely';
 import type { Db } from '@platform/db/db.js';
 import type { ExternalProject, ProjectChild, ProjectKind } from '@platform/integrations/contract/projects.js';
+import { linkChildren } from './links.js';
 
 // The projects ronin knows (#954, tracker_projects): an epic, a Linear
 // project, a milestone or a parent issue, as its tracker last gave it. One
@@ -62,7 +63,8 @@ const stored = (r: Row): StoredProject => ({
   readAt: new Date(r.read_at),
 });
 
-// As the tracker gives it now. One known already keeps its repo.
+// As the tracker gives it now, with the works and parts that are in it
+// (links.ts). One known already keeps its repo.
 export async function saveProject(db: Db, where: { workspaceId: string; repo: string }, project: ExternalProject): Promise<StoredProject> {
   const values = {
     kind: project.kind,
@@ -81,8 +83,10 @@ export async function saveProject(db: Db, where: { workspaceId: string; repo: st
     .onConflict((oc) => oc.columns(['connection_id', 'external_id']).doUpdateSet(values))
     .returningAll()
     .executeTakeFirstOrThrow();
+  const saved = stored(row);
+  await linkChildren(db, saved);
 
-  return stored(row);
+  return saved;
 }
 
 export async function projectById(db: Db, id: string): Promise<StoredProject | null> {
@@ -153,11 +157,7 @@ export async function projectsToRead(db: Db, repo: string): Promise<StoredProjec
 
 // The works of `repo` still going whose project ronin didn't ask for in
 // the last day (or never), with their issue: up to `limit`.
-export async function worksToCheck(
-  db: Db,
-  repo: string,
-  limit: number,
-): Promise<Array<{ workId: string; workspaceId: string; connectionId: string; externalId: string }>> {
+export async function worksToCheck(db: Db, repo: string, limit: number): Promise<Array<{ workId: string; connectionId: string; externalId: string }>> {
   const rows = await db
     .selectFrom('works')
     .innerJoin('projects', 'projects.id', 'works.project_id')
@@ -170,7 +170,7 @@ export async function worksToCheck(
         .onRef('ref.connection_id', '=', 'workspaces.issues_connection_id'),
     )
     .leftJoin('work_project_checks as checked', 'checked.work_id', 'works.id')
-    .select(['works.id as workId', 'works.workspace_id as workspaceId', 'ref.connection_id as connectionId', 'ref.external_id as externalId'])
+    .select(['works.id as workId', 'ref.connection_id as connectionId', 'ref.external_id as externalId'])
     .where('projects.repo', '=', repo)
     .where('works.state', 'not in', ['done', 'discarded'])
     .where((eb) => eb.or([eb('checked.checked_at', 'is', null), eb('checked.checked_at', '<', sql<Date>`now() - interval '1 day'`)]))
@@ -178,7 +178,7 @@ export async function worksToCheck(
     .limit(limit)
     .execute();
 
-  return rows.map((r) => ({ workId: String(r.workId), workspaceId: String(r.workspaceId), connectionId: String(r.connectionId), externalId: r.externalId }));
+  return rows.map((r) => ({ workId: String(r.workId), connectionId: String(r.connectionId), externalId: r.externalId }));
 }
 
 export async function markChecked(db: Db, workId: string): Promise<void> {
