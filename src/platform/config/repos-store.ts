@@ -24,6 +24,7 @@ export async function reposInDb(db: Db): Promise<Array<Record<string, unknown>> 
       'projects.config',
       'workspaces.id as workspaceId',
       'workspaces.default_level as level',
+      'connections.id as agentConnectionId',
       'connections.config as agentConfig',
       'connections.integration as agentIntegration',
       'linear.id as linearId',
@@ -53,7 +54,9 @@ export async function reposInDb(db: Db): Promise<Array<Record<string, unknown>> 
           tasks.filter((t) => t.workspace_id === r.workspaceId && t.integration === integration).map((t) => [t.task_type, isLevel(t.level) ? t.level : null]),
         ),
       };
-      return withWorkspaceLinear(withWorkspaceAgent(r.config, models, r.agentConfig, r.agentIntegration), r.linearId, r.linearConfig);
+      const agent = withWorkspaceAgent(r.config, models, r.agentConfig, r.agentIntegration, r.agentConnectionId);
+
+      return withWorkspaceLinear(agent, r.linearId, r.linearConfig);
     });
   return entries.length ? entries : null;
 }
@@ -93,9 +96,13 @@ export function withWorkspaceAgent(
   models: ModelsOf | null | undefined,
   agentConfig: Record<string, unknown> | null | undefined,
   integration: string | null = 'claude',
+  connectionId: string | null = null,
 ): Record<string, unknown> {
   const out = { ...entry };
   delete out.codex;
+  // Its connection (#1302): what a conversation's session and a run name it by.
+  if (connectionId) out.agentConnectionId = String(connectionId);
+  else delete out.agentConnectionId;
   // A Codex account: its name and its CODEX_HOME.
   if (agentConfig && integration === 'codex') {
     const account = typeof agentConfig.account === 'string' ? agentConfig.account : 'default';
