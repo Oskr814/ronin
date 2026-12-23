@@ -17,11 +17,17 @@ const CODEX_EFFORTS = ['low', 'medium', 'high', 'xhigh'];
 export function AccountLevels({
   integration,
   account,
+  name,
+  title,
   levels,
   onSaved,
 }: {
   integration: string;
   account: string;
+  // The connection's name (#1302), when it has one of its own: a gateway's.
+  name?: string;
+  // Its own title, for the step of adding a connection.
+  title?: string;
   levels: LevelMap;
   onSaved: () => Promise<unknown>;
 }) {
@@ -30,11 +36,19 @@ export function AccountLevels({
   const list = useAgentModels(integration, account);
   const models = list?.models;
   const agent = AGENT_NAME[integration] ?? integration;
+  // What its selectors say they are of: the connection's own name, when it has one.
+  const label = name ?? agent;
   const missing = LEVELS.filter((l) => l !== 'ultra' && !levels[l]);
   const stale = staleModels(
     models,
     LEVELS.map((l) => levels[l]?.model ?? ''),
   );
+
+  // A gateway's model that another provider serves (#1302).
+  const foreign = (value: string | undefined) => {
+    const provider = models?.find((m) => m.value === value)?.provider;
+    return Boolean(provider && provider !== 'anthropic');
+  };
 
   const save = (level: Level, next: { model?: string | null; effort?: string | null }) =>
     change(async () => {
@@ -50,7 +64,7 @@ export function AccountLevels({
 
   return (
     <Sec
-      title={`Niveles de ${agent} · ${account}`}
+      title={title ?? `Niveles de ${name ?? `${agent} · ${account}`}`}
       lead={
         missing.length
           ? `Falta elegir el modelo de ${missing.map((l) => LEVEL_NAME[l]).join(', ')}: hasta entonces, esas tareas corren con el tamaño que ronin trae.`
@@ -65,12 +79,19 @@ export function AccountLevels({
       ) : null}
       {LEVELS.map((level) => {
         const now = levels[level];
-        const name = `de ${LEVEL_NAME[level]} con ${agent}`;
+        const name = `de ${LEVEL_NAME[level]} con ${label}`;
         return (
           <Row
             key={level}
             label={LEVEL_NAME[level]}
-            desc={LEVEL_HELP[level]}
+            desc={
+              <>
+                {LEVEL_HELP[level]}
+                {integration === 'claude' && foreign(now?.model) ? (
+                  <span className="conn-hint">No es un modelo de Anthropic: con Claude, las herramientas pueden fallar.</span>
+                ) : null}
+              </>
+            }
             ctl={
               <span className="aj-ctl-pair">
                 <ModelSelect

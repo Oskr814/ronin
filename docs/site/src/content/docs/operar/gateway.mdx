@@ -1,0 +1,87 @@
+---
+title: "Un gateway"
+description: "Conectar Claude a través de un gateway compatible con la API de Anthropic, como LiteLLM: qué pide ronin, cómo elige los niveles y qué pasa con el presupuesto."
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+Un workspace puede correr Claude a través de un **gateway**: un proxy que habla la API de Anthropic y reparte las llamadas entre los modelos que tiene, de Anthropic o de otros proveedores. Para ronin es una conexión más de Claude, junto a la de una suscripción: tiene sus niveles, su cuota y su lugar en el chat y al delegar.
+
+## Qué pide ronin
+
+Un gateway sirve si responde, con la clave en `Authorization: Bearer` o en `x-api-key`:
+
+- **`POST /v1/messages`**, la API de Anthropic, que es la que usa `claude`.
+- **`GET /v1/models`**, la lista de sus modelos. ronin los muestra todos para elegir los niveles.
+
+Y, si los tiene, ronin aprovecha dos más, que son los de LiteLLM:
+
+- **`GET /model/info`**, quién sirve cada modelo. Sin él, ronin lo deduce del nombre (`claude-…` es de Anthropic, `openai/gpt-5` de OpenAI).
+- **`GET /key/info`**, lo que la clave gastó y su presupuesto. Sin él, ronin no ve el presupuesto: el límite se nota cuando el gateway rechaza una llamada.
+
+No hace falta decir qué gateway es: ronin lo prueba al conectarlo.
+
+## Conectarlo
+
+En **Ajustes → Workspaces → *el workspace* → Claude**, *Agregar una conexión* y *Gateway*:
+
+1. **La conexión:** un nombre (el que se ve en el chat y al delegar, por ejemplo *Claude · gateway del equipo*), la URL del gateway (`https://gateway.example.com`, sin `/v1`) y su clave. Con *Conectar*, ronin le pide sus modelos: si la clave no sirve, lo dice («El gateway respondió 401: la clave no es válida») y no guarda nada. La clave se guarda cifrada con `RONIN_CONNECTIONS_KEY` y no se vuelve a mostrar.
+2. **Los niveles:** qué modelo del gateway es Rápido, Equilibrado y Avanzado (los tres son obligatorios) y, si se quiere, Ultra. Los modelos se ven agrupados por proveedor. Elegir uno que no es de Anthropic se puede, con un aviso: `claude` está hecho para los modelos de Anthropic, y con otros las herramientas pueden fallar.
+
+Conectado, aparece en *Conexiones* con su estado. **Agente por defecto** puede ser él, y en el chat y al delegar se puede elegir como cualquier otra conexión.
+
+## Cómo corre
+
+Cada corrida con el gateway corre `claude` con `ANTHROPIC_BASE_URL` (la URL) y `ANTHROPIC_AUTH_TOKEN` (la clave), en una configuración propia de la corrida, sin el inicio de sesión de ninguna cuenta. Los niveles también le dicen a `claude` qué es cada alias: Avanzado es `opus`, Equilibrado es `sonnet` y Rápido es `haiku`, así que los subagentes y las llamadas propias de `claude` también caen en modelos que el gateway tiene.
+
+## El presupuesto y los límites
+
+La fila de la conexión dice cómo está:
+
+- **Conectada:** responde. Con un gateway que informa su presupuesto, una barra muestra cuánto gastó la clave y cuánto puede gastar.
+- **Queda poco presupuesto:** la clave gastó el 80 % o más.
+- **Sin presupuesto:** la clave gastó todo. Las tareas que la usan esperan hasta que se sube el presupuesto en el gateway.
+- **Sin cuota:** el gateway rechazó una llamada por su límite (un 429 o un presupuesto agotado). Las tareas que la usan esperan, y ronin vuelve a probar cada 30 minutos.
+- **Sin respuesta:** el gateway no responde, o ya no acepta la clave.
+
+*Volver a probar* le pregunta al gateway en el momento: si responde y tiene presupuesto, lo que esperaba sigue. *Editar* cambia el nombre, la URL o la clave (la clave, solo si se escribe una nueva), y vuelve a probar. *Quitar* lo saca del workspace y borra su clave.
+
+## Guía: LiteLLM
+
+[LiteLLM](https://docs.litellm.ai/) tiene un proxy que habla la API de Anthropic y reparte entre proveedores. Lo mínimo para usarlo con ronin:
+
+1. **Sus modelos**, en el `config.yaml` del proxy. El `model_name` es el que ronin muestra:
+
+   ```yaml
+   model_list:
+     - model_name: claude-sonnet-4-5
+       litellm_params:
+         model: anthropic/claude-sonnet-4-5
+         api_key: os.environ/ANTHROPIC_API_KEY
+     - model_name: gpt-5
+       litellm_params:
+         model: openai/gpt-5
+         api_key: os.environ/OPENAI_API_KEY
+   general_settings:
+     master_key: os.environ/LITELLM_MASTER_KEY
+   ```
+
+2. **Una clave para ronin,** con su presupuesto, desde la interfaz de LiteLLM o con su API:
+
+   ```sh
+   curl -X POST https://gateway.example.com/key/generate \
+     -H "Authorization: Bearer $LITELLM_MASTER_KEY" \
+     -H "Content-Type: application/json" \
+     -d '{"key_alias": "ronin", "max_budget": 50}'
+   ```
+
+3. **En ronin,** la URL del proxy y esa clave, como arriba.
+
+<Aside>
+Con una clave con `max_budget`, ronin muestra lo que gastó en la fila de la conexión. Sin presupuesto en la clave, no hay barra, y el límite se nota cuando LiteLLM rechaza una llamada.
+</Aside>
+
+## Problemas
+
+- **«El gateway no responde en esa URL»:** el contenedor de ronin no llega a la URL. Con Docker, una URL de la máquina (`localhost`) es la del contenedor, no la de la máquina.
+- **Las tareas fallan con un modelo de otro proveedor:** `claude` le pide herramientas al modelo con el formato de Anthropic. Si el gateway no las traduce bien, el nivel se cambia a un modelo de Anthropic.
