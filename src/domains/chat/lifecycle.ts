@@ -2,6 +2,7 @@ import type { Db } from '@platform/db/db.js';
 import { publishQuietly } from '@platform/events/bus.js';
 import { log } from '@platform/logger.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
+import { entryWithConnection } from '@platform/agents/agent-entry.js';
 import { repoQuotaOut } from '@platform/quotas/gate.js';
 import { sameProcess } from '@platform/workers/process.js';
 import { launchWorker } from '@platform/workers/worker-launch.js';
@@ -38,6 +39,13 @@ async function claimed(db: Db, conversation: Conversation, session: ChatSession)
   if (sameProcess(session.pid, session.pidMark)) return false;
 
   return claimStart(db, conversation, session.login, { status: session.status, pid: session.pid });
+}
+
+// Another agent connection chosen (#1302): a process up on the one before
+// ends after its turn, and the next message starts one on this.
+export async function tellConnection(db: Db, conversation: Conversation, login: string, connection: string | null): Promise<void> {
+  const session = await getSession(db, conversation.id, login);
+  if (session && session.status !== 'idle') tell(db, { conversation: conversation.id, login, connection });
 }
 
 // The person stops the answer to them: its process hears it and stops the
@@ -79,7 +87,9 @@ export async function sweepChats(db: Db, branchOf: (conversation: Conversation) 
     if (!conversation) continue;
 
     if (await hasQueued(db, s.conversationId, s.login)) {
-      if (!out && (await wake(db, conversation, s.login, await branchOf(conversation)))) log.info(`chat ${s.conversationId}: se retoma lo que esperaba`);
+      // One with another agent connection (#1302) waits on that one's quota.
+      const waits = s.connectionId ? await repoQuotaOut(repo, new Date(), (entry) => entryWithConnection(db, entry, s.connectionId)) : out;
+      if (!waits && (await wake(db, conversation, s.login, await branchOf(conversation)))) log.info(`chat ${s.conversationId}: se retoma lo que esperaba`);
     } else if (await claimed(db, conversation, s)) {
       await failWorking(db, s.conversationId, s.login, 'La respuesta se cortó porque ronin se reinició.');
       await updateSession(db, conversation, s.login, { status: 'idle', pid: null });

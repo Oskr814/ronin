@@ -18,6 +18,8 @@ import type {
 import { IntegrationError } from '../contract/errors.js';
 import type { ActorProfile } from '@platform/db/schema.js';
 import { accountHome, CodexLoginMissingError, withCodexHome } from './home.js';
+import { agentGatewayOf } from '@platform/claude/claude-tokens.js';
+import { agentGatewayModels, GATEWAY_LIMIT_PATTERN, GATEWAY_RETRY_MS } from '../claude/gateway.js';
 import { asideLoginError, loginBack, loginLostError, recordLoginLost } from '@platform/agents/agent-login.js';
 import { codexEnv, codexExecArgs, codexModel, spawnCodex, type CodexOutcome } from './process.js';
 import { codexQuotaKey, readSessionRateLimits, recordCodexLimit, recordCodexUsage, type CodexRateLimits } from './quota.js';
@@ -127,7 +129,8 @@ export class CodexAgent implements AgentIntegration {
       ...(noTools ? {} : { subagents: await readJson<AgentSubagents>(task.subagentsFile), mcp: await readJson<AgentMcpConfig>(task.mcpConfigFile) }),
     };
     const sizes = await this.sizes();
-    const model = codexModel(task.model, sizes);
+    const gateway = Boolean(await agentGatewayOf('codex', this.account));
+    const model = codexModel(task.model, sizes, gateway);
     const args = codexExecArgs({
       ...(model ? { model } : {}),
       ...(task.session?.resume ? { resume: task.session.resume, ...(task.session.fork ? { fork: true } : {}) } : {}),
@@ -146,16 +149,16 @@ export class CodexAgent implements AgentIntegration {
           ...(workspace.runAs ? { runAs: workspace.runAs } : {}),
           label,
           setup,
-          mapModel: (m) => codexModel(m, sizes),
+          mapModel: (m) => codexModel(m, sizes, gateway),
           ...(task.session ? { keep: { dir: task.session.dir } } : {}),
         },
-        async (codexHome) => {
+        async (codexHome, extra) => {
           const ended = await spawnCodex({
             command: this.command,
             cwd: workspace.path,
             args,
             prompt: task.prompt,
-            env: codexEnv(this.baseEnv, { ...(workspace.env ?? {}), CODEX_HOME: codexHome }, this.capabilities.sealed),
+            env: codexEnv(this.baseEnv, { ...(workspace.env ?? {}), ...extra, CODEX_HOME: codexHome }, this.capabilities.sealed),
             label,
             timeoutMs: task.maxDurationMs ?? this.timeoutMs,
             ...(workspace.runAs ? { runAs: workspace.runAs } : {}),
@@ -186,6 +189,13 @@ export class CodexAgent implements AgentIntegration {
       throw new IntegrationError('quota_exhausted', `la cuenta de Codex ${this.account} se quedó sin cuota`, { resetAt: new Date(reset.resetAt) });
     }
     if (outcome.kind === 'login') throw await this.loginLostFor(task);
+    // A gateway that turned the key down for its limit (#1302): it gives no reset, so half an hour.
+    if (outcome.kind === 'failed' && gateway && GATEWAY_LIMIT_PATTERN.test(outcome.message)) {
+      const reset = await recordCodexLimit(this.account, new Date(this.now().getTime() + GATEWAY_RETRY_MS).toISOString(), this.now());
+      throw new IntegrationError('quota_exhausted', `el gateway de ${this.account} no acepta más llamadas: ${outcome.message}`, {
+        resetAt: new Date(reset.resetAt),
+      });
+    }
 
     return {
       status: outcome.kind,
@@ -206,6 +216,16 @@ export class CodexAgent implements AgentIntegration {
   // model/list of an app-server with the account's login (#1019), in a
   // CODEX_HOME made for it, as a run's: no turn, so no quota.
   async models(): Promise<AgentModel[]> {
+    // A gateway's (#1302): what it lists, by HTTP.
+    const gateway = await agentGatewayOf('codex', this.account);
+    if (gateway) {
+      try {
+        return await agentGatewayModels('codex', gateway);
+      } catch (error) {
+        throw new IntegrationError('unsupported', `no se pudieron leer los modelos de ${this.account}: ${(error as Error).message}`, { cause: error });
+      }
+    }
+
     try {
       return await withAccountAppServer(
         {
@@ -227,7 +247,7 @@ export class CodexAgent implements AgentIntegration {
   live(opts: LiveAgentOptions): LiveAgent {
     return new LiveCodex({
       ...opts,
-      resolveModel: async () => codexModel(opts.model, await this.sizes()),
+      resolveModel: async () => codexModel(opts.model, await this.sizes(), Boolean(await agentGatewayOf('codex', this.account))),
       command: this.command,
       account: this.account,
       codexHome: this.codexHome,

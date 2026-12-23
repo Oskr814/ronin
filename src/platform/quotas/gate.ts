@@ -1,3 +1,4 @@
+import type { RepoEntry } from '@platform/agents/repo-context.js';
 import { config } from '../config/config.js';
 import { activeRepo } from '../agents/repo-context.js';
 import { repoAgentResource } from '../agents/repo-agent.js';
@@ -74,10 +75,12 @@ export async function quotaWait(now = new Date()): Promise<AgentQuotaError | nul
 
 // Whether a repo's agent account is out now, for what launches workers
 // for many repos at once (the tick's sweeps).
-export async function repoQuotaOut(repo: string, now = new Date()): Promise<boolean> {
-  const entry = (await loadRepos()).find((e) => e.productRepo.toLowerCase() === repo.toLowerCase());
-  if (!entry) return false;
+// `entryOf`: the entry as it runs, when it's with another agent connection (#1302).
+export async function repoQuotaOut(repo: string, now = new Date(), entryOf?: (entry: RepoEntry) => Promise<RepoEntry>): Promise<boolean> {
+  const found = (await loadRepos()).find((e) => e.productRepo.toLowerCase() === repo.toLowerCase());
+  if (!found) return false;
 
+  const entry = entryOf ? await entryOf(found) : found;
   return !(await canLaunch(repoAgentResource(entry), now)).ok;
 }
 

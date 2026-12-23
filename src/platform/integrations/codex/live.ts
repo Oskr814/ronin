@@ -140,10 +140,10 @@ export class LiveCodex implements LiveAgent {
           setup: { sandbox: 'danger-full-access', ...(opts.effort ? { effort: opts.effort } : {}), pluginDir: opts.pluginDir },
           ...(opts.configDir ? { keep: { dir: opts.configDir } } : {}),
         },
-        async (codexHome) => {
+        async (codexHome, extra) => {
           const env = codexEnv(
             process.env,
-            { ...(opts.env ?? {}), [APP_PROCESS_ENV]: '1', ...(opts.user ? { HOME: opts.user.home } : {}), CODEX_HOME: codexHome },
+            { ...(opts.env ?? {}), ...extra, [APP_PROCESS_ENV]: '1', ...(opts.user ? { HOME: opts.user.home } : {}), CODEX_HOME: codexHome },
             true,
           );
           let exited!: () => void;
