@@ -10,7 +10,7 @@ import type { About, ChangeText, ChatMessage, CommentRef, FindingRef, ItemText, 
 
 const MAX_DIFF = 40_000;
 const MAX_BODY = 12_000;
-const MAX_HISTORY = 30_000;
+export const MAX_HISTORY = 30_000;
 const MAX_AROUND = 4_000;
 
 const cropped = (text: string, max: number) => (text.length > max ? `${text.slice(0, max)}\n[…recortado]` : text);

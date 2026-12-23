@@ -28,7 +28,7 @@ En **Ajustes → Workspaces → *el workspace* → Claude**, *Agregar una conexi
 1. **La conexión:** un nombre (el que se ve en el chat y al delegar, por ejemplo *Claude · gateway del equipo*), la URL del gateway (`https://gateway.example.com`, sin `/v1`) y su clave. Con *Conectar*, ronin le pide sus modelos: si la clave no sirve, lo dice («El gateway respondió 401: la clave no es válida») y no guarda nada. La clave se guarda cifrada con `RONIN_CONNECTIONS_KEY` y no se vuelve a mostrar.
 2. **Los niveles:** qué modelo del gateway es Rápido, Equilibrado y Avanzado (los tres son obligatorios) y, si se quiere, Ultra. Los modelos se ven agrupados por proveedor. Elegir uno que no es de Anthropic se puede, con un aviso: `claude` está hecho para los modelos de Anthropic, y con otros las herramientas pueden fallar.
 
-Conectado, aparece en *Conexiones* con su estado. **Agente por defecto** puede ser él, y en el chat y al delegar se puede elegir como cualquier otra conexión.
+Conectado, aparece en *Conexiones* con su estado. **Agente por defecto** puede ser él, y en el chat y al delegar se puede elegir como cualquier otra conexión. Una conversación que pasa de la suscripción al gateway (o al revés) sigue la misma sesión mientras el modelo sea de Anthropic; con uno de otro proveedor, ronin le pasa lo que se dijo.
 
 ## Cómo corre
 

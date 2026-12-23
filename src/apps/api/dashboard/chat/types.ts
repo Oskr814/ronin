@@ -161,6 +161,8 @@ export interface ChatSessionView {
   mode: ChatMode;
   // The agent connection it runs with (#1302): the one chosen, or the workspace's default; null without one.
   agent: string | null;
+  // About how many tokens another agent gets if it doesn't go on with the session: what was said.
+  handover: number;
   // What it runs with: what they chose, or the workspace's; '' when that's the agent's own default.
   model: string;
   effort: string;
@@ -179,11 +181,12 @@ export interface ChatSessionChosen {
 }
 
 export interface ChatOptions {
-  // The models of the connection it runs with.
-  models: Array<{ id: string; label: string; efforts: string[]; older?: boolean }>;
+  // The models of the connection it runs with; `provider`, when a gateway says who serves it (#1302).
+  models: Array<{ id: string; label: string; efforts: string[]; older?: boolean; provider?: string }>;
   // The agent connections of its workspace (#1302), to choose from: `how`
   // it connects; `why` it can't take the conversation now, or null.
-  agents: Array<{ id: string; name: string; agent: string; how: 'subscription' | 'gateway' | 'account'; default: boolean; why: string | null }>;
+  // `keeps`: whether moving to it goes on with the same session (#1302, domains/chat/switch.ts).
+  agents: Array<{ id: string; name: string; agent: string; how: 'subscription' | 'gateway' | 'account'; default: boolean; why: string | null; keeps: boolean }>;
   // The skills it offers with «/»; `changes`: only in Cambiar.
   skills: Array<{ name: string; description: string; changes: boolean }>;
   // What the person may ask of their own session: Compactar and Limpiar.

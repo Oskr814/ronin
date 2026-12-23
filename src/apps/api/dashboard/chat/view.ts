@@ -14,7 +14,8 @@ import type { ChatMessage, Conversation, ConversationKind } from '@domains/chat/
 import { chatActionView, type ChatActionView } from './actions/view.js';
 import { blockedOf } from './blocked.js';
 import { chatModelName, modelsOf } from './models.js';
-import { agentsOf, sessionEntry } from './agents.js';
+import { agentsOf, sessionEntry, withKeeps } from './agents.js';
+import { handoverTokens } from '@domains/chat/switch.js';
 import { marksOfConversation } from '@domains/review/findings/answers.js';
 import { shown, withMarks, type Talk } from './talk.js';
 import { listedIn, readMessageId, threadTalk, threadView, type ThreadPlace } from './thread.js';
@@ -76,6 +77,7 @@ export async function sessionOf(db: Db, viewed: Viewed, login: string, canWrite:
     mode: changeOf(viewed, canWrite).allowed ? (chosen?.mode ?? 'change') : 'ask',
     // `entry` is already the one it runs with (sessionEntry, #1302).
     agent: entry?.agentConnectionId ?? null,
+    handover: conversation ? await handoverTokens(db, conversation.id, login) : 0,
     model: chosen?.model ?? own.model,
     effort: chosen?.effort ?? own.effort,
     context: measured ? { used: session.contextUsed!, window: session.contextWindow! } : null,
@@ -129,7 +131,7 @@ export async function viewOf(db: Db, asked: Viewed, login: string, access: Acces
     sessionOf(db, viewed, login, canWrite),
     modelsOf(entry),
     viewed.kind === 'item' ? blockedOf(access, entry?.productRepo ?? null, items) : null,
-    agentsOf(db, entry),
+    agentsOf(db, entry).then((all) => withKeeps(db, entry, all, conversation, login)),
   ]);
 
   return {

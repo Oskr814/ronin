@@ -4,7 +4,7 @@ import type { Db } from '@platform/db/db.js';
 import { recordAgentModels } from '@platform/agents/agent-models.js';
 import { recordQuota } from '@platform/quotas/quotas.js';
 import type { Access, WorkspaceScope } from '@domains/access/types.js';
-import { getSession, startConversation } from '@domains/chat/store.js';
+import { addMessage, getSession, startConversation } from '@domains/chat/store.js';
 import type { Conversation } from '@domains/chat/types.js';
 import type { ChatSessionChosen, ChatView } from '../types.js';
 
@@ -76,7 +76,8 @@ describe.skipIf(!TEST_DATABASE_URL)('the agent connection of a session of the ch
   afterAll(async () => drop());
 
   beforeEach(async () => {
-    await db!.updateTable('conversation_sessions').set({ connection_id: null, model: null, effort: null }).execute();
+    await db!.updateTable('conversation_sessions').set({ connection_id: null, model: null, effort: null, agent: null, agent_session: null }).execute();
+    await db!.deleteFrom('conversation_messages').where('kind', '=', 'system').execute();
     await db!.deleteFrom('quotas').execute();
   });
 
@@ -89,9 +90,9 @@ describe.skipIf(!TEST_DATABASE_URL)('the agent connection of a session of the ch
 
     // Assert
     expect(view.options.agents).toEqual([
-      { id: ids.acme, name: 'Claude · acme', agent: 'claude', how: 'subscription', default: true, why: null },
-      { id: ids.gateway, name: 'Claude · gateway del equipo', agent: 'claude', how: 'gateway', default: false, why: null },
-      { id: ids.codex, name: 'Codex · equipo', agent: 'codex', how: 'account', default: false, why: 'Sin cuota hasta las 15:30 UTC' },
+      { id: ids.acme, name: 'Claude · acme', agent: 'claude', how: 'subscription', default: true, why: null, keeps: true },
+      { id: ids.gateway, name: 'Claude · gateway del equipo', agent: 'claude', how: 'gateway', default: false, why: null, keeps: true },
+      { id: ids.codex, name: 'Codex · equipo', agent: 'codex', how: 'account', default: false, why: 'Sin cuota hasta las 15:30 UTC', keeps: true },
     ]);
     expect(view.session.agent).toBe(ids.acme);
   });
@@ -117,5 +118,45 @@ describe.skipIf(!TEST_DATABASE_URL)('the agent connection of a session of the ch
     // Assert
     expect(both.session).toMatchObject({ agent: ids.gateway, model: 'gpt-5' });
     expect([refused.status, ((await refused.json()) as { error: string }).error]).toEqual([400, 'Esa conexión no está en el workspace.']);
+  });
+
+  it('says which connections go on with the session, and marks the move where it happened', async () => {
+    // Arrange
+    await choose({ conversation: conversation.id, model: 'opus' });
+    await addMessage(db!, conversation, { kind: 'person', author: 'ana-dev', text: '¿Dónde se calcula el envío gratis?', status: 'done' });
+    await db!.updateTable('conversation_sessions').set({ agent: 'claude', agent_session: 's-1' }).execute();
+    await recordAgentModels('claude', 'gateway-1', {
+      models: [
+        { value: 'gpt-5', name: 'gpt-5', provider: 'openai', efforts: [] },
+        { value: 'claude-sonnet-4-5', name: 'claude-sonnet-4-5', provider: 'anthropic', efforts: ['low'] },
+      ],
+    });
+    // The gateway's levels are another provider's.
+    await db!
+      .insertInto('agent_levels')
+      .values(
+        (['fast', 'balanced', 'advanced'] as const).map((level) => ({ integration: 'claude', account: 'gateway-1', level, model: 'gpt-5', updated_by: 'ana' })),
+      )
+      .onConflict((oc) => oc.doNothing())
+      .execute();
+    const before = (await (await call(`/?conversation=${conversation.id}`)).json()) as ChatView;
+
+    // Act
+    await choose({ conversation: conversation.id, agent: ids.gateway, model: 'claude-sonnet-4-5' });
+    await choose({ conversation: conversation.id, agent: ids.codex });
+    const view = (await (await call(`/?conversation=${conversation.id}`)).json()) as ChatView;
+
+    // Assert
+    expect(before.options.agents.map((a) => [a.name, a.keeps])).toEqual([
+      ['Claude · acme', true],
+      ['Claude · gateway del equipo', false],
+      ['Codex · equipo', false],
+    ]);
+    expect(before.session.handover).toBeGreaterThan(0);
+    const marks = view.messages.map((m) => m.text).filter((text) => text.startsWith('Ahora con'));
+    expect(marks).toEqual([
+      'Ahora con Claude · gateway del equipo: sigue la misma sesión.',
+      expect.stringMatching(/^Ahora con Codex · equipo: recibe lo que se dijo en la conversación, (menos de mil|unos \d+ mil) tokens\.$/),
+    ]);
   });
 });

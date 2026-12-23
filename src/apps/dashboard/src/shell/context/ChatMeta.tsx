@@ -24,11 +24,14 @@ export function ChatMeta({
   view,
   onError,
   onAsk,
+  onAgent,
 }: {
   item: string | null;
   view: ChatView;
   onError: (why: string | null) => void;
   onAsk: (what: 'compact' | 'fresh') => void;
+  // Another agent connection (#1302): the box asks first when it doesn't go on with the session.
+  onAgent: (agent: string) => void;
 }) {
   const choose = async (choice: Choice) => {
     try {
@@ -43,7 +46,7 @@ export function ChatMeta({
     <div className="cmeta">
       <Where item={item} view={view} />
       <span className="sp" />
-      <ModelMenu view={view} choose={choose} />
+      <ModelMenu view={view} choose={choose} onAgent={onAgent} />
       <ModeMenu view={view} choose={choose} />
       <ContextRing context={view.session.context} own={view.id ? view.options.context : { compact: false, clear: false }} onAsk={onAsk} />
     </div>
@@ -54,7 +57,7 @@ export function ChatMeta({
 const HOW = { subscription: 'Suscripción', gateway: 'Gateway', account: 'Cuenta' } as const;
 
 // The agent connection (#1302), the model and its effort, for this conversation.
-function ModelMenu({ view, choose }: { view: ChatView; choose: (c: Choice) => Promise<void> }) {
+function ModelMenu({ view, choose, onAgent }: { view: ChatView; choose: (c: Choice) => Promise<void>; onAgent: (agent: string) => void }) {
   const { models, agents = [] } = view.options;
   const { model, effort, agent } = view.session;
   const current = models.find((m) => m.id === model);
@@ -115,7 +118,7 @@ function ModelMenu({ view, choose }: { view: ChatView; choose: (c: Choice) => Pr
                   disabled={a.why !== null && a.id !== agent}
                   onClick={() => {
                     close();
-                    if (a.id !== agent) void choose({ agent: a.id });
+                    if (a.id !== agent) onAgent(a.id);
                   }}
                 >
                   <b>{a.name}</b>

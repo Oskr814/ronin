@@ -4,10 +4,11 @@ import { DomainError } from '@platform/errors.js';
 import { workspaceBySlug } from '@platform/integrations/registry/credentials.js';
 import { can } from '@domains/access/team.js';
 import { PERM_REFUSAL, visibleRepos } from '@domains/access/visible.js';
-import { chooseSession, getConversation, openConversation, startConversation } from '@domains/chat/store.js';
+import { chooseSession, getConversation, getSession, openConversation, startConversation } from '@domains/chat/store.js';
 import { tellConnection } from '@domains/chat/lifecycle.js';
 import { entryWithConnection } from '@platform/agents/agent-entry.js';
-import { chosenConnection, sessionEntry } from './agents.js';
+import { chosenConnection, sessionEntry, withKeeps } from './agents.js';
+import { handoverTokens, keepsSession, switchLine } from '@domains/chat/switch.js';
 import type { Conversation } from '@domains/chat/types.js';
 import { MISSING } from './send.js';
 import type { ChatOptions, ChatSessionChosen } from './types.js';
@@ -109,8 +110,18 @@ export async function chooseFor(who: Viewer, slug: string | null, asked: Session
     ...(effort !== undefined && effort !== now.effort ? { effort } : changes ? { effort: null } : {}),
     ...(switched ? { connectionId: switched.id } : {}),
   };
+  const before = changes ? await getSession(db, conversation.id, who.login) : null;
   await chooseSession(db, conversation, who.login, choice);
-  if (changes) await tellConnection(db, conversation, who.login, switched.id);
+  if (changes) {
+    await tellConnection(db, conversation, who.login, switched.id);
+    // Where it happened, only to them: whether it goes on with the session, or gets what was said.
+    if (before?.agentSession) {
+      const provider = models.find((m) => m.id === (asked.model ?? ''))?.provider;
+      const listed = provider === undefined ? await withKeeps(db, entry, [switched.agent], conversation, who.login) : null;
+      const keeps = listed ? listed[0]!.keeps : keepsSession(before.agent, { kind: switched.agent.agent, provider });
+      await switchLine(db, conversation, who.login, switched.agent.name, keeps, keeps ? 0 : await handoverTokens(db, conversation.id, who.login));
+    }
+  }
   // A spec's chat is one (#1209): the same in all of its parts.
   for (const other of place.viewed.thread?.conversations ?? []) {
     const found = other.id === conversation.id ? null : await getConversation(db, other.id);
