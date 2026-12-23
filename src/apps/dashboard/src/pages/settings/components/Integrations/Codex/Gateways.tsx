@@ -8,7 +8,7 @@ import { useModelsPage } from '@apps/dashboard/src/pages/settings/WorkspaceModel
 import { AccountLevels } from '@apps/dashboard/src/pages/settings/components/Models/AccountLevels.js';
 import { GatewayFields } from '../GatewayFields.js';
 import { GatewayRow } from '../GatewayRow.js';
-import { NewGatewayLevels } from '../NewGatewayLevels.js';
+import { NewGatewayLevels, usePendingGateway } from '../NewGatewayLevels.js';
 
 // The workspace's Codex through a gateway (#1302): codex with the
 // gateway's URL and key instead of a ChatGPT login. Added like Claude's: it's
@@ -20,7 +20,7 @@ export function CodexGateways({ w }: { w: WorkspaceRow }) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [adding, setAdding] = useState<string | null>(null);
+  const [adding, setAdding] = usePendingGateway(w.slug, 'codex');
   const gateways = w.agents.filter((a) => a.integration === 'codex' && a.kind === 'gateway');
   const levelsOf = (account: string | null) => page.data?.agents?.find((a) => a.integration === 'codex' && a.account === account)?.levels;
   const added = adding ? gateways.find((a) => a.id === adding) : undefined;

@@ -62,7 +62,7 @@ export function AccountLevels({
       const effort = next.effort === undefined ? (next.model === undefined ? (now?.effort ?? null) : null) : next.effort;
       await ok(client.api.settings.models[':integration'][':account'].levels.$post({ param: { integration, account }, json: { level, model, effort } }));
       await onSaved();
-      shell.toast(`Guardado: ${LEVEL_NAME[level]} de ${agent} es ${model}${effort ? ` · ${effort}` : ''}.`);
+      shell.toast(`Guardado: ${LEVEL_NAME[level]} de ${label} es ${model}${effort ? ` · ${effort}` : ''}.`);
     });
 
   return (
