@@ -8,14 +8,17 @@ import { checkChatAction } from './check.js';
 import { runChatAction } from './execute.js';
 import { takeChatAction } from './take.js';
 import { isPartChange, runPartChange } from './part-change.js';
-import { isPlanChange, runPlanChange } from './plan-change.js';
+import { isPlanChange, PLAN_MOVED, planMoved, runPlanChange } from './plan-change.js';
 import { isVars, varsGiven } from './vars.js';
 import { checkIssuesAction, failedWith, isIssuesAction, retriedIssuesInput, runWorkspaceAction } from './workspace.js';
 import { chatActionView, type ChatActionView } from './view.js';
 
-// What the person does on a card (#1081, 3.3): confirm it, cancel it, or
-// try again one that failed or went stale. Only who asked for it, since it
-// goes in their name (doubt 4); the rest see it, and have the page's buttons.
+// What the person does on a card (#1081, 3.3): try again one that failed or
+// went stale, cancel an answer held for the changes, or give the variables a
+// preview asks for, or confirm the new issues ronin wrote. The rest of what
+// the chat asks for is done at once (#1334): a card of it still pending was
+// left before that, and is confirmed as it was. Only who
+// asked for it, since it goes in their name (doubt 4).
 
 export interface Answered {
   status: 200 | 409;
@@ -131,12 +134,14 @@ export async function cancelChatAction(person: Person, id: string): Promise<Answ
   return cancelled ? answered(cancelled, login) : asItIs(id, login, NOT_PENDING);
 }
 
-// A new card, with every check made again: it waits to be confirmed like the first.
+// Again, with every check made again, and done at once: the click is theirs (#1334).
 export async function retryChatAction(person: Person, id: string, wake?: Wake): Promise<Answered> {
   const db = getDb();
   const login = person.session.login;
   const row = await cardFor(person, id);
   if (row.status !== 'failed' && row.status !== 'stale') return answered(row, login, 'Solo se vuelve a intentar lo que falló o quedó sin efecto.');
+  // Done at once, its number could be another part by now (#1241).
+  if (isPlanChange(row) && (await planMoved(row))) return answered(row, login, PLAN_MOVED);
 
   const again = await askChatAction(db, {
     conversationId: row.conversationId,
@@ -151,7 +156,7 @@ export async function retryChatAction(person: Person, id: string, wake?: Wake): 
     // A spec's (#1086) goes after the same answer of ronin's.
     spec: row.spec,
   });
-  const taken = (await takeChatAction(again.id, { wake })) ?? (await getChatAction(db, again.id));
+  const taken = (await takeChatAction(again.id, { wake, again: true })) ?? (await getChatAction(db, again.id));
   if (!taken) throw new DomainError(NOT_THERE, { status: 404 });
   if (taken.status === 'refused') return answered(taken, login, taken.error ?? NOT_PENDING);
 

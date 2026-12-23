@@ -359,7 +359,7 @@ describe.skipIf(!TEST_DATABASE_URL)("the workspace's chat", () => {
     });
   });
 
-  it('retries only what is left after a partial failure, with the same keys (#959)', async () => {
+  it('retries at once only what is left after a partial failure, with the same keys (#959, #1334)', async () => {
     // Arrange
     const row = await asked('issues.create', { issues: [issue('Envío gratis'), issue('Retiro en tienda')] });
     made.createIssueFor.mockImplementationOnce(made.createIssueFor.getMockImplementation()!).mockRejectedValueOnce(new DomainError('GitHub no responde.'));
@@ -367,10 +367,9 @@ describe.skipIf(!TEST_DATABASE_URL)("the workspace's chat", () => {
 
     // Act
     const again = await retry(row.id);
-    const confirmed = await confirm(again.body.id as string);
 
     // Assert
-    expect(again.body).toMatchObject({ status: 'pending', title: 'Crear el issue' });
+    expect(again.body).toMatchObject({ status: 'done', title: 'Crear el issue' });
     expect(again.body.notes).toContain('Ya se crearon: #41 «Envío gratis». No se crean otra vez.');
     expect(again.body.text).toMatchObject({ value: expect.not.stringContaining('Envío gratis') });
     expect(made.createIssueFor.mock.calls.map(([, , raw]) => (raw as { title: string }).title)).toEqual([
@@ -380,8 +379,7 @@ describe.skipIf(!TEST_DATABASE_URL)("the workspace's chat", () => {
     ]);
     expect(made.createIssueFor.mock.calls[2]![2]).toMatchObject({ key: keyOf(row.id, 1) });
     expect(made.createIssueFor.mock.calls[2]![4]).toEqual(new Date(row.createdAt));
-    expect(confirmed.body).toMatchObject({
-      status: 'done',
+    expect(again.body).toMatchObject({
       links: [
         { id: `${SHOP}#41`, label: 'Seguir en #41 →' },
         { id: `${SHOP}#43`, label: 'Seguir en #43 →' },
@@ -397,7 +395,6 @@ describe.skipIf(!TEST_DATABASE_URL)("the workspace's chat", () => {
 
     // Act
     const again = await retry(row.id);
-    await confirm(again.body.id as string);
     const twice = await retry(again.body.id as string);
 
     // Assert
@@ -408,7 +405,8 @@ describe.skipIf(!TEST_DATABASE_URL)("the workspace's chat", () => {
     expect(first![4]).toBeUndefined();
     expect(second![2]).toMatchObject({ key: keyOf(row.id, 0) });
     expect(second![4]).toEqual(new Date(row.createdAt));
-    expect(twice.body).toMatchObject({ status: 'done' });
+    expect(again.body).toMatchObject({ status: 'done' });
+    expect(twice.status).toBe(409);
   });
 
   it('starts again only the spec that failed, without making its issue again (#959)', async () => {
@@ -419,13 +417,12 @@ describe.skipIf(!TEST_DATABASE_URL)("the workspace's chat", () => {
 
     // Act
     const again = await retry(row.id);
-    const confirmed = await confirm(again.body.id as string);
 
     // Assert
     expect(failed.body).toMatchObject({ status: 'failed', outcome: 'No se pudo empezar el spec de «Tarifas por zona»: El spec no arrancó.' });
     expect(made.createIssueFor).toHaveBeenCalledTimes(1);
     expect(spec.askSpec).toHaveBeenCalledTimes(2);
-    expect(confirmed.body).toMatchObject({ status: 'done', links: [{ id: `${SHOP}#41`, label: 'Seguir en #41 →' }] });
+    expect(again.body).toMatchObject({ status: 'done', links: [{ id: `${SHOP}#41`, label: 'Seguir en #41 →' }] });
   });
 
   it("proposes from an item's chat the same card, saying where it comes from, and links the new issue (#1086)", async () => {

@@ -10,7 +10,7 @@ import { takeChatAction } from './take.js';
 // that says «lo cambié» can't go out before it. When the changes go, by
 // whatever way (the chat, Archivos, the preview), the answer is asked again
 // with the commit sent and taken as when it was asked: into the person's
-// pending review, or on a Publicar card. When they're discarded, it's
+// pending review, or published at once with its card (#1334). When they're discarded, it's
 // cancelled. The API looks on each notice of a PR's changes, and on starting.
 
 export const DROPPED = 'Los cambios no se enviaron: la respuesta no salió.';

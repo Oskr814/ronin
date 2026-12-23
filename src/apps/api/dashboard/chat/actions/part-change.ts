@@ -9,8 +9,8 @@ import { itemViewed } from '../viewed.js';
 import { GONE, NO_PERMISSION } from './check.js';
 
 // A change asked from a part that already merged, or from the spec (#1209):
-// ronin proposes to do it in the part in progress, and once confirmed it's
-// the person's message there, in Cambiar, as if they had written it on its page.
+// it's done in the part in progress, at once (#1334): the person's message
+// there, in Cambiar, as if they had written it on its page.
 
 export const isPartChange = (row: Pick<ChatAction, 'action'>) => row.action === PART_CHANGE;
 
@@ -50,8 +50,8 @@ export async function partChangeCard(row: ChatAction, person: Person): Promise<{
   };
 }
 
-// Confirmed: the same message however many times it's tried. The part on the
-// card, or none: another one in progress by now isn't what they confirmed.
+// Done: the same message however many times it's tried. The part on the
+// card, or none: another one in progress by now isn't what was asked.
 export async function runPartChange(row: ChatAction, person: Person): Promise<{ result: Record<string, unknown> } | { why: string }> {
   const found = await find(row, person);
   if (!found.ok) return { why: found.why };

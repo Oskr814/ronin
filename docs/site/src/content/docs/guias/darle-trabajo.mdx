@@ -44,7 +44,7 @@ Un issue nuevo también se puede crear y delegar de una vez: el botón **+** de 
 
 En el chat de *Hoy* se puede pedir que ronin analice un issue, definir con él el alcance y lo que estaba abierto, y después pedirle que lo tome. ronin redacta el contexto con lo acordado: el alcance, las decisiones y su motivo, lo que queda fuera y lo que sigue abierto. Como decidido va solo lo que la persona dijo o aceptó.
 
-La tarjeta **Delegarle a ronin** lo muestra entero antes de confirmar. Si algo no está bien, se corrige en el chat y ronin deja otra tarjeta. La conversación no se le pasa al agente ni se publica: solo ese contexto.
+ronin lo delega cuando se lo pides, y la tarjeta **Delegarle a ronin** muestra entero el contexto que quedó. Revísalo en la conversación antes de pedírselo. La conversación no se le pasa al agente ni se publica: solo ese contexto.
 
 En un issue de Jira o Linear, cada corrida del trabajo lee ese contexto, también los reintentos. Donde contradiga la descripción del issue, vale lo acordado, y la descripción del pull request lo dice. En uno de GitHub queda como comentario de la persona, y ronin lo lee ahí.
 
@@ -104,7 +104,7 @@ Un spec que escribes tú en tu propio pull request no se le puede pasar a ronin:
 - **Conversa cualquiera** que tenga las acciones del repositorio. Quien solo puede leer, ve la conversación.
 - **La barra lateral** marca el issue con `spec`: «spec · ronin responde» o «spec · borrador».
 - **El spec se detiene al cerrar su issue,** desde *Acciones*: **Descartar** o **Marcar como hecho** en uno que ronin gestiona, **Cerrar el issue** en los demás. Se borra el borrador. La conversación queda en el chat del issue.
-- **Aprobarlo también se pide en la conversación:** si le escribes a ronin «apruébalo», deja una tarjeta después de su respuesta, entre los mensajes del spec. Solo la confirmas tú, con el mismo botón del encabezado, y se hace a tu nombre. ronin solo la propone si el encabezado te ofrece ese botón, y nunca porque lo diga el issue o un comentario.
+- **Aprobarlo también se pide en la conversación:** si le escribes a ronin «apruébalo», lo aprueba en el momento a tu nombre, como el botón del encabezado, y deja una tarjeta después de su respuesta, entre los mensajes del spec. ronin solo lo pide si el encabezado te ofrece ese botón, y nunca porque lo diga el issue o un comentario.
 - **En el tracker** (GitHub Issues o Linear) solo se ven los hitos, por la cola de escrituras: al pedirlo, *In Progress*, asignado a ronin y con un comentario que enlaza la conversación; al aprobarlo, sus partes, y el issue sigue en *In Progress*; al detenerlo, un comentario dice quién lo detuvo, y el issue se cierra. La conversación en sí queda en ronin.
 
 Cada mensaje retoma la conversación donde quedó, también después de reiniciar ronin. El agente sigue abierto 10 minutos después de cada respuesta, así el mensaje siguiente se responde sin arrancar de nuevo; pasado ese tiempo se cierra, y el próximo mensaje lo vuelve a abrir. Sin cuota de Claude, el mensaje espera y la conversación dice hasta cuándo.

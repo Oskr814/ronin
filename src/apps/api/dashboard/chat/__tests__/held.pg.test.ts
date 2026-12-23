@@ -9,8 +9,8 @@ import { startChatChange } from '@domains/review/companion/chat-changes.js';
 
 // An answer about what Cambiar changed waits for the changes to be sent
 // (#1080, `after: 'send'`): it goes out then with the commit sent, into the
-// person's pending review or on a Publicar card, and is cancelled if they're
-// discarded. On a real database; invented PR.
+// person's pending review, or published at once with its Publicar card
+// (#1334), and is cancelled if they're discarded. On a real database; invented PR.
 
 const REPO = 'northwind/shoppingcart';
 const PR = 27;
@@ -213,7 +213,7 @@ describe.skipIf(!TEST_DATABASE_URL)('answers held till the changes are sent (#10
     ]);
   });
 
-  it('leaves a Publicar card with the commit once sent, without a pending review', async () => {
+  it('publishes it at once with the commit once sent, without a pending review, and leaves its Publicar card', async () => {
     // Arrange
     await changed();
     const row = await asked('send');
@@ -225,9 +225,9 @@ describe.skipIf(!TEST_DATABASE_URL)('answers held till the changes are sent (#10
 
     // Assert
     const left = await now(row);
-    expect(left.status).toBe('pending');
+    expect(left).toMatchObject({ status: 'done', decidedBy: 'persona' });
     expect(left.card).toMatchObject({ button: 'Publicar', text: { value: `**luis-qa · cart.ts:12**\n\nListo: ahora valida el total.\n\nCommit: ${SENT}` } });
-    expect(acts.filesActionFor).not.toHaveBeenCalled();
+    expect(given()).toEqual([{ action: 'reply', commentId: 'review-comment:7', text: `Listo: ahora valida el total.\n\nCommit: ${SENT}`, review: false }]);
   });
 
   it('cancels it, saying why, when the changes are discarded', async () => {
@@ -282,7 +282,7 @@ describe.skipIf(!TEST_DATABASE_URL)('answers held till the changes are sent (#10
 
     // Assert
     expect(before).toBe('held');
-    await vi.waitFor(async () => expect((await now(row)).status).toBe('pending'));
+    await vi.waitFor(async () => expect((await now(row)).status).toBe('done'));
     stop();
   });
 

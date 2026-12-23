@@ -159,7 +159,7 @@ async function converse(db: Db, row: SpecSession, checkout: LiveCheckout, base: 
       return waiting ? resumeText(waiting.resetAt) : null;
     },
     talk: async (since) => chatTalk(db, (await getSession(db, row.id)) ?? row, since),
-    actions: { asking: acting.asking, news: (conversation, since) => chatActionNews(db, conversation, since, { spec: row.id }) },
+    actions: { asking: acting.asking, news: (conversation, since) => chatActionNews(db, conversation, since, { spec: row.id, heard: acting.heard }) },
   });
   await conversation.recover();
   log.info(`spec ${row.issueKey}: responde${row.agentSession ? ', retoma la conversación' : ''}`);
