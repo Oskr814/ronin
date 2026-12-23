@@ -1,4 +1,3 @@
-import { config } from '@platform/config/config.js';
 import type { ExternalRef } from '@platform/integrations/contract/common.js';
 import { issueQuestions, questionsIn, visibleMarkdown } from '@platform/integrations/contract/change-body.js';
 import { linearRefFrom } from '@platform/linear/linear.js';
@@ -6,6 +5,10 @@ import type { RepoEntry } from '@platform/agents/repo-context.js';
 import { ReadCache } from '@platform/cache/read-cache.js';
 import { resolveIntegration } from '@platform/integrations/registry/registry.js';
 import { getDb } from '@platform/db/db.js';
+import { sameLogin } from '@platform/integrations/contract/login.js';
+import { publishQuietly } from '@platform/events/bus.js';
+import { loadItemDoc, saveItemDoc } from './doc-store.js';
+import { detailDiff, reconcileMs, sayMissed } from './reconcile.js';
 import type { Discussion, RepoGithub, ItemRef, GithubItemRef, WorkItemRef, ItemDetail, IssueView, SliceIssue, WorkSlice } from './types.js';
 import { readPrDoc } from './pr-doc.js';
 import { readIssueDoc } from './issue-doc.js';
@@ -213,8 +216,16 @@ async function fetchDetail(entry: RepoEntry, ref: ItemRef): Promise<ItemDetail> 
 
 // Items nobody opened in a while are dropped, so the cache doesn't grow with every item ever opened.
 const cache = new ReadCache<ItemDetail>({
+  // Kept in the base (#1293): one opened before opens at once.
+  store: {
+    load: (key) => loadItemDoc(getDb(), key),
+    save: (key, doc) => saveItemDoc(getDb(), key, doc),
+    // The page that got the old one asks for this one, without waiting for its next read.
+    caughtUp: (key) => publishQuietly(getDb(), { type: 'page', repo: key.slice(0, key.indexOf('#')) }),
+  },
   label: (key) => key,
-  ttlMs: () => config.dashboard.githubTtlSeconds * 1000,
+  ttlMs: reconcileMs,
+  reconciled: (key, before, after) => sayMissed(key, before.error || key.includes('#work:') ? [] : detailDiff(before, after)),
   forgetMs: 30 * 60_000,
   failed: (previous, error) => ({ ...(previous ?? { fetchedAt: '' }), error }),
 });
@@ -225,6 +236,9 @@ export function itemDetail(entry: RepoEntry, ref: ItemRef, changedSince = 0, now
   const key = ref.kind === 'work' ? `${repo}#work:${ref.id}:${ref.pr ?? ''}` : `${repo}#${ref.kind}${ref.number}:${ref.issue ?? ''}:${ref.pr ?? ''}`;
   const numbers = (ref.kind === 'work' ? [ref.pr] : [ref.number, ref.issue, ref.pr]).filter((n): n is number => n !== undefined);
   const tags = [repo, ...numbers.map((n) => `${repo}#${n}`), ...(ref.kind === 'work' ? [ref.id] : [])];
+  // A comment in Linear or JIRA doesn't always move its issue's date: while
+  // the page is open, the periodic queries ask for its last comment (watch/trackers.ts).
+
   return cache.get(key, () => fetchDetail(entry, ref), { tags, changedSince, now });
 }
 
@@ -233,6 +247,26 @@ export function itemDetail(entry: RepoEntry, ref: ItemRef, changedSince = 0, now
 // who wrote sees what they did; a webhook's doesn't.
 export function expireDetails(repo: string, number?: number, { wait = false }: { wait?: boolean } = {}): void {
   cache.expire(number === undefined ? repo : `${repo}#${number}`, { wait });
+}
+
+// The page of another tracker's issue, by its id in the dashboard (`<workspace>/ENG-12`).
+export function expireWorkDetails(id: string): void {
+  cache.expire(id, { wait: true });
+}
+
+// A write shown before it's done (optimistic.ts), on the pages that show
+// `number`: returns how to take it back.
+export function patchDetails(repo: string, number: number, change: (detail: ItemDetail) => ItemDetail): () => void {
+  return cache.patch(`${repo}#${number}`, change);
+}
+
+// The pull request with someone's review: where they stand now, and the
+// verdict, unless someone else asks for changes.
+export function addReviewDecision(pr: Discussion, author: string, state: 'APPROVED' | 'CHANGES_REQUESTED'): Discussion {
+  const others = (pr.decisions ?? []).filter((d) => !sameLogin(d.author, author));
+  const reviewDecision = others.some((d) => d.state === 'CHANGES_REQUESTED') ? 'CHANGES_REQUESTED' : state;
+
+  return { ...pr, reviewDecision, decisions: [...others, { author, state }] };
 }
 
 // A comment just posted from the dashboard, on the pages that show `number`:
@@ -244,6 +278,8 @@ export function addDetailComment(repo: string, number: number, comment: Discussi
     ...(d.pr?.number === number ? { pr: { ...d.pr, comments: [...d.pr.comments, comment].slice(-MAX_COMMENTS) } } : {}),
   }));
 }
+
+export const distrustDetails = (): void => cache.distrust();
 
 export function resetDetailCache(): void {
   cache.clear();

@@ -112,6 +112,8 @@ const CONFIRM: Record<ActionId, boolean> = {
   'retry-writes': true,
   'discard-writes': true,
   'live-edit': true,
+  // Only the page has it: the chat reads the item on its own.
+  refresh: false,
   'link-pr': true,
   'replace-pr': true,
   'unlink-pr': true,
@@ -133,6 +135,18 @@ export function listActions(ctx: ListContext): ActionView[] {
 
   return listed.map((a) => ({ ...a, place: PLACE[a.id] ?? 'menu', confirm: CONFIRM[a.id] }));
 }
+
+// Last, on any item, whatever its state: for when what ronin shows isn't
+// what the integration has (#1293).
+export const REFRESH: ActionView = {
+  id: 'refresh',
+  label: 'Actualizar',
+  command: 'volver a leer',
+  help: 'Vuelve a leer ahora el issue y su pull request. Para cuando lo que ves no coincide con lo que hay en la integración.',
+  preview: '',
+  place: 'menu',
+  confirm: CONFIRM.refresh,
+};
 
 // Comentar, the box under the conversation of the item's issue or PR
 // (Doc.tsx): there's one for each of them the page shows.
