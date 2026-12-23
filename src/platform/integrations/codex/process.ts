@@ -10,6 +10,7 @@ import { relative } from 'node:path';
 import { log } from '@platform/logger.js';
 import { sealedAgentEnv } from '@platform/agents/sealed-env.js';
 import type { AgentRunUser, AgentStats, AgentStep } from '../contract/agent.js';
+import type { CodexTokens } from './quota.js';
 
 // One `codex exec --json` run, start to end (#921), for the Codex agent
 // (agent.ts). Like Claude's (claude/process.ts), everything comes in
@@ -149,6 +150,9 @@ export interface CodexProcess {
   onSpawn?: (pid: number) => void;
   onStep?: (step: AgentStep) => void;
   onStats?: (stats: AgentStats) => void;
+  // What the session it goes on with had used before: codex counts a
+  // session's tokens from its beginning, a fork's from the original's.
+  usedBefore?: CodexTokens;
 }
 
 // How a run ended. `limit`: the account's plan ran out, until `resetAt` if
@@ -217,9 +221,11 @@ export function spawnCodex(run: CodexProcess): Promise<CodexOutcome> {
       } else if (event.type === 'turn.completed') {
         const usage = event.usage ?? {};
         stats.numTurns = (stats.numTurns ?? 0) + 1;
-        stats.inputTokens = (stats.inputTokens ?? 0) + (usage.input_tokens ?? 0);
-        stats.outputTokens = (stats.outputTokens ?? 0) + (usage.output_tokens ?? 0);
-        stats.cacheReadTokens = (stats.cacheReadTokens ?? 0) + (usage.cached_input_tokens ?? 0);
+        // The session's total so far, not the turn's: the last one counts.
+        const before = run.usedBefore ?? { input: 0, output: 0, cached: 0 };
+        stats.inputTokens = Math.max(0, (usage.input_tokens ?? 0) - before.input);
+        stats.outputTokens = Math.max(0, (usage.output_tokens ?? 0) - before.output);
+        stats.cacheReadTokens = Math.max(0, (usage.cached_input_tokens ?? 0) - before.cached);
         run.onStats?.({ ...stats });
       } else if (event.type === 'turn.failed') {
         failure = String(event.error?.message ?? 'el turno falló');
