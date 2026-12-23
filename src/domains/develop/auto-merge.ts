@@ -109,13 +109,13 @@ export function headIndex(candidates: AutoMergeCandidate[]): Map<string, number>
 // ones that can't be merged anymore. Costs one `gh pr list` per tick. Only
 // a merge or a turn-off is said on the PR; waiting is just logged, every
 // tick, so the PR doesn't fill up with "still waiting".
-export async function sweepAutoMerge(): Promise<void> {
+export async function sweepAutoMerge(): Promise<boolean> {
   await importLabels();
   const candidates = await openPrs();
   const on = await autoMergePrs(getDb(), activeRepo().productRepo);
   if (activeRepo().autoMerge !== false) await autoMergeNewSlicePrs(candidates, on);
   const turnedOn = candidates.filter((c) => on.has(c.status.number));
-  if (turnedOn.length === 0) return;
+  if (turnedOn.length === 0) return false;
   const heads = headIndex(candidates);
   // The slice PRs already open when the internal review arrived don't wait
   // for it (seedInternalReviews): only new work goes through it.
@@ -126,6 +126,7 @@ export async function sweepAutoMerge(): Promise<void> {
   }
   const { reviewed, failed } = internal;
   const own = await getOwnApprovals();
+  let merged = false;
   for (const candidate of turnedOn) {
     const prNumber = candidate.status.number;
     const blockers = autoMergeBlockers(candidate, heads, reviewed, failed, own, rootBranchName());
@@ -151,10 +152,13 @@ export async function sweepAutoMerge(): Promise<void> {
       await turnOff(prNumber, `el merge falló (${(error as Error).message.split('\n')[0].slice(0, 300)})`);
       continue;
     }
+    merged = true;
     await commentOnPr(prNumber, renderAutoMerged(), 'auto-merged').catch((error) =>
       log.error(`auto-merge pull request #${prNumber}: mergeado, pero no se pudo avisar en el pull request`, error),
     );
   }
+
+  return merged;
 }
 
 // The dashboard shows it merged at once, without waiting for the tick that notes it (#1171).
@@ -165,14 +169,15 @@ const tellMerged = (prNumber: number) => publishQuietly(getDb(), { type: 'github
 // they asked for the merge. Merged once ready, on the head approved; the
 // approval of one closed or merged by hand is forgotten. Without anything
 // approved there, not a single call to GitHub.
-export async function sweepOwnApproved(): Promise<void> {
+export async function sweepOwnApproved(): Promise<boolean> {
   const own = await getOwnApprovals();
-  if (Object.keys(own).length === 0) return;
+  if (Object.keys(own).length === 0) return false;
   const candidates = await openPrs();
   const open = new Set(candidates.map((c) => c.status.number));
   for (const n of Object.keys(own).map(Number)) if (!open.has(n)) await forgetOwnApproval(n);
   const heads = headIndex(candidates);
   const { reviewed, failed } = await getInternalReviews();
+  let merged = false;
   for (const candidate of candidates.filter((c) => approvedHere(own, c.status))) {
     const prNumber = candidate.status.number;
     const blockers = autoMergeBlockers(candidate, heads, reviewed, failed, own, rootBranchName());
@@ -186,10 +191,13 @@ export async function sweepOwnApproved(): Promise<void> {
       log.error(`aprobado en ronin, pull request #${prNumber}: el merge falló`, error);
       continue;
     }
+    merged = true;
     log.info(`aprobado en ronin, pull request #${prNumber}: mergeado`);
     tellMerged(prNumber);
     await forgetOwnApproval(prNumber).catch((error) => log.error(`aprobado en ronin, pull request #${prNumber}: no se pudo olvidar su aprobación`, error));
   }
+
+  return merged;
 }
 
 // The label a PR had to be merged as soon as it's approved and green,

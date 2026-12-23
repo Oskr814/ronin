@@ -139,6 +139,8 @@ En diciembre, el aviso marcó un repo con unos 1900 PRs abiertos: 415 s de media
 
 El aviso tampoco veía el límite de llamadas: el tick decía 0 llamadas a GitHub. Solo contaba las de `githubFetch`, y las del cliente de las conexiones (GraphQL y REST) no pasaban por ahí. Ahora también se cuentan.
 
+Los barridos y el descubrimiento hacían esa misma lectura con segundos de diferencia. Ahora el descubrimiento usa la de los barridos, salvo que el modelo tenga otros pull requests abiertos desde entonces o que el auto-merge haya mergeado alguno.
+
 ### Los despliegues, después
 
 La lectura de GitHub de cada repo (los releases y los PRs mergeados) ya se guardaba un minuto. Lo que tardaba era otra cosa:
