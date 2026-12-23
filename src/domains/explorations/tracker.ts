@@ -1,7 +1,7 @@
+import { randomUUID } from 'node:crypto';
 import { signedAs } from '@platform/integrations/contract/signature.js';
-import { commentOnIssueAsRonin } from '@platform/actions/ronin-writes.js';
-import { numberedIssues } from '@platform/integrations/registry/numbered-issues.js';
 import type { IssuesIntegration } from '@platform/integrations/contract/issues.js';
+import { issueByNumber, numberedIssues } from '@platform/integrations/registry/numbered-issues.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
 import { log } from '@platform/logger.js';
 import { createTrackerWork, delegateRepoIssue, otherTracker, workByKey } from '@domains/model/tracker-work.js';
@@ -15,8 +15,8 @@ import type { IssueId } from './types.js';
 // that tracker with origin `exploration` and handed to ronin, and closed and
 // commented on through the model and the issues contract. The finding keeps
 // the issue's number, or the work's key (ENG-12). A GitHub issue is closed
-// and commented on through its issues integration (numberedIssues,
-// commentOnIssueAsRonin), and created there too, as ronin (#970).
+// and commented on through its issues integration (issueByNumber, also once the
+// workspace moved to another tracker), and created there too, as ronin (#970).
 
 export interface NewExplorationIssue {
   title: string;
@@ -99,11 +99,11 @@ async function workOf(key: string) {
 // when it was closed already (GitHub's answer; the model takes it as it is).
 export async function closeExplorationIssue(id: IssueId, comment: string): Promise<boolean> {
   if (typeof id === 'number') {
-    const { issues, ref } = await numberedIssues(activeRepo().productRepo);
+    const { issues, ref } = await issueByNumber(activeRepo().productRepo);
     const issue = ref(id);
     if ((await issues.get(issue)).status === 'closed') return false;
 
-    await commentOnIssueAsRonin(id, comment);
+    await commentOnNumber(id, comment);
     return issues.close(issue, 'not_planned', null);
   }
 
@@ -114,8 +114,14 @@ export async function closeExplorationIssue(id: IssueId, comment: string): Promi
   return true;
 }
 
+async function commentOnNumber(id: number, body: string): Promise<void> {
+  const { issues, ref } = await issueByNumber(activeRepo().productRepo);
+
+  await issues.comment(ref(id), signedAs(issues.actor, body), `exploration-comment:${randomUUID()}`, { firstTry: true });
+}
+
 export async function commentOnExplorationIssue(id: IssueId, body: string): Promise<void> {
-  if (typeof id === 'number') return void (await commentOnIssueAsRonin(id, body));
+  if (typeof id === 'number') return commentOnNumber(id, body);
 
   await modelWrites('exploration').comment((await workOf(id)).ref, body);
 }

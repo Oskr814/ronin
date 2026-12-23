@@ -32,7 +32,7 @@ const conversation = async (number: number) => (await code.discussion(change(num
 const answerTableroMention = vi.fn();
 vi.mock('../commands/mentions.js', () => ({ answerTableroMention: (...args: unknown[]) => answerTableroMention(...args) }));
 
-const { executeAction, rootCheckout, bodyKeepsWhatItMust, pushRefusal } = await import('./executors.js');
+const { createIssue, executeAction, rootCheckout, bodyKeepsWhatItMust, pushRefusal } = await import('./executors.js');
 const { replayHeld } = await import('./stage.js');
 const { ActionRefused } = await import('./catalog.js');
 
@@ -517,18 +517,19 @@ describe('issue actions', () => {
     expect(replaced).toBe('- [ ] Slice 1: algo — PR: _pending_');
   });
 
-  it("changes it on the code's GitHub where the tracker does not number its issues by repo", async () => {
+  it("writes nothing on the code's GitHub where the tracker does not number its issues by repo (#1294)", async () => {
     const { checkout, scope } = await setup();
     const work = await issues.create({ title: 'Spike', body: 'Antes', project: { repo: REPO } }, 'k-1');
     tracker = new FakeIssues({ connectionId: 'conn-linear' });
     Object.assign(tracker, { workRef: undefined });
 
-    await executeAction({ ...scope, issue: { number: Number(work.ref.id), body: 'replace' } }, checkout, {
+    const change = executeAction({ ...scope, issue: { number: Number(work.ref.id), body: 'replace' } }, checkout, {
       name: 'issue.update-body',
       input: { body: 'Después' },
     });
 
-    expect((await issues.get(work.ref)).body).toBe('Después');
+    await expect(change).rejects.toThrow('no están en GitHub Issues');
+    expect((await issues.get(work.ref)).body).toBe('Antes');
   });
 });
 
@@ -606,42 +607,47 @@ describe('issue.create (#458)', () => {
   const input = { title: 'Backoffice: roles', body: 'Contexto', assignRonin: false };
   const run = (s: RunScope, over: Partial<typeof input & { fromCommentId: number }> = {}) =>
     withActiveRepo({ productRepo: 'northwind/shoppingcart', productRepoPath: '/tmp' }, () =>
-      executeAction(s, checkout, { name: 'issue.create', input: { ...input, ...over } }),
+      executeAction(s, checkout, { name: 'issue.create', input: { ...input, ...over } }, { openIssue }),
     );
+  // As domains/model/run-issue.ts does with GitHub Issues.
+  const openIssue = vi.fn(async ({ title, body }: { title: string; body: string; assignRonin: boolean }) => {
+    const issue = await createIssue(body, title);
+
+    return { ...issue, key: `#${issue.number}` };
+  });
 
   it('opens it as ronin, saying which PR and comment it came from', async () => {
     const opened = await run(scope());
 
     const [work] = await issues.openWorks({ project: { repo: REPO } });
 
-    expect(opened).toEqual({ number: 1, url: work!.url });
+    expect(opened).toEqual({ issue: '#1', url: work!.url });
     expect(work).toMatchObject({
       title: 'Backoffice: roles',
-      body: 'Contexto\n\n---\nSurgió en #42, en [este comentario](https://github.com/northwind/shoppingcart/pull/42#discussion_r300).',
+      body: 'Contexto\n\n---\nSurgió en [#42](https://github.com/northwind/shoppingcart/pull/42), en [este comentario](https://github.com/northwind/shoppingcart/pull/42#discussion_r300).',
       author: issues.actor.identity,
     });
   });
 
-  it('hands it to ronin in the model only when asked, never by assigning it (#838); one asked for from the tablero has no comment on GitHub', async () => {
-    const handOver = vi.fn(async () => {});
-    const ask = (assignRonin: boolean) =>
-      withActiveRepo({ productRepo: 'northwind/shoppingcart', productRepoPath: '/tmp' }, () =>
-        executeAction(
-          scope({ triggers: [{ id: 5, kind: 'command' }], newIssues: { max: 2 } }),
-          checkout,
-          { name: 'issue.create', input: { ...input, assignRonin } },
-          { handOver },
-        ),
-      );
+  it('passes on whether ronin takes it; one asked for from the tablero has no comment on GitHub', async () => {
+    openIssue.mockClear();
+    const asked = scope({ triggers: [{ id: 5, kind: 'command' }], newIssues: { max: 2 } });
 
-    await ask(false);
-    await ask(true);
+    await run(asked);
+    await run(asked, { assignRonin: true });
 
     const works = await issues.openWorks({ project: { repo: REPO } });
+    const footer = 'Surgió en [#42](https://github.com/northwind/shoppingcart/pull/42), a pedido desde el tablero de ronin.';
+    expect(works.map((w) => w.body)).toEqual(Array(2).fill(`Contexto\n\n---\n${footer}`));
+    expect(openIssue.mock.calls.map(([issue]) => issue.assignRonin)).toEqual([false, true]);
+  });
 
-    expect(works.map((w) => w.body)).toEqual(Array(2).fill('Contexto\n\n---\nSurgió en #42, a pedido desde el tablero de ronin.'));
-    expect(handOver).toHaveBeenCalledTimes(1);
-    expect(handOver).toHaveBeenCalledWith(2);
+  it('gives the key of one opened in another tracker', async () => {
+    openIssue.mockResolvedValueOnce({ key: 'ENG-12', url: 'https://linear.app/x/issue/ENG-12' } as never);
+
+    const opened = await run(scope());
+
+    expect(opened).toEqual({ issue: 'ENG-12', url: 'https://linear.app/x/issue/ENG-12' });
   });
 
   it('stops at the run’s limit', async () => {
@@ -649,17 +655,6 @@ describe('issue.create (#458)', () => {
     await run(s);
     await run(s);
     await expect(run(s)).rejects.toThrow('el máximo');
-  });
-
-  it("opens it on the code's GitHub where the tracker does not number its issues by repo (Linear, JIRA)", async () => {
-    tracker = new FakeIssues({ connectionId: 'conn-linear' });
-    Object.assign(tracker, { workRef: undefined });
-
-    const opened = await run(scope());
-
-    expect(opened).toEqual({ number: 1, url: expect.any(String) });
-    expect((await issues.openWorks()).map((w) => w.title)).toEqual(['Backoffice: roles']);
-    expect(await tracker.openWorks()).toEqual([]);
   });
 });
 

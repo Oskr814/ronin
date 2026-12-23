@@ -120,9 +120,9 @@ describe.skipIf(!TEST_DATABASE_URL)('the issues of an exploration', () => {
     await expect(closeExplorationIssue('ENG-9', 'no')).rejects.toThrow('ENG-9 no está en el modelo');
   });
 
-  // The installation's GitHub connection, as the repo's issues.
+  // The installation's GitHub connection, as the issues of a repo that isn't in a workspace yet.
   async function githubIssues(): Promise<FakeIssues> {
-    await db.updateTable('workspaces').set({ issues_connection_id: null }).execute();
+    await db.deleteFrom('projects').execute();
     const github = (
       await db
         .insertInto('connections')

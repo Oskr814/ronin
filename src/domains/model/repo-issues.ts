@@ -2,14 +2,16 @@ import { createHash } from 'node:crypto';
 import { activeRepo } from '@platform/agents/repo-context.js';
 import type { ExternalRef } from '@platform/integrations/contract/common.js';
 import type { ExternalWork, IssuesIntegration, WorkComment } from '@platform/integrations/contract/issues.js';
-import { numberedIssues } from '@platform/integrations/registry/numbered-issues.js';
+import { issueByNumber, numberedIssues } from '@platform/integrations/registry/numbered-issues.js';
 import { getDb } from '@platform/db/db.js';
 import { signedFor } from './repo-code.js';
+import { createTrackerWork, otherTracker } from './tracker-work.js';
 
-// An issue of the active repo on GitHub, by its number, through the issues
-// contract (#970, stage 2): the tracking issue of a spec, the issue a /spec
-// or a /prototype came from. Which connection numbers them is numberedIssues'
-// (registry/numbered-issues.ts). Each write is ronin's, with the
+// An issue of the active repo, by its number, through the issues contract
+// (#970, stage 2): the tracking issue of a spec, the issue a /spec or a
+// /prototype came from. Which connection numbers them is
+// registry/numbered-issues.ts's: one is read wherever it is, and written
+// only in the workspace's tracker (#1294). Each write is ronin's, with the
 // connection's own account.
 
 export interface RepoIssue {
@@ -23,8 +25,14 @@ export async function repoIssue(number: number): Promise<RepoIssue> {
   return { issues: numbered.issues, ref: numbered.ref(number) };
 }
 
+async function issueToRead(number: number): Promise<RepoIssue> {
+  const numbered = await issueByNumber(activeRepo().productRepo);
+
+  return { issues: numbered.issues, ref: numbered.ref(number) };
+}
+
 export async function readRepoIssue(number: number): Promise<ExternalWork> {
-  const { issues, ref } = await repoIssue(number);
+  const { issues, ref } = await issueToRead(number);
 
   return issues.get(ref);
 }
@@ -37,7 +45,7 @@ export async function setRepoIssueBody(number: number, body: string): Promise<vo
 
 // Its comments, the oldest first: the last `last`, or all of them.
 export async function repoIssueComments(number: number, last?: number): Promise<WorkComment[]> {
-  const { issues, ref } = await repoIssue(number);
+  const { issues, ref } = await issueToRead(number);
 
   return issues.comments(ref, last !== undefined ? { last } : {});
 }
@@ -50,10 +58,18 @@ export async function commentOnRepoIssue(number: number, body: string, what = 'c
   await issues.comment(ref, signedFor(issues, body), key);
 }
 
-// An issue ronin opens in the repo, once per key: opening it again returns
-// the one there is. Its URL.
+// An issue ronin opens for the repo, in its workspace's tracker, once per
+// key: opening it again returns the one there is. Its URL.
 export async function openRepoIssue(input: { title: string; body: string }, key: string): Promise<{ url: string }> {
-  const { issues, project } = await numberedIssues(activeRepo().productRepo);
+  const repo = activeRepo().productRepo;
+  const tracker = await otherTracker(repo);
+  if (tracker) {
+    const { work } = await createTrackerWork(tracker.db, repo, { title: input.title, body: signedFor(tracker.issues, input.body) }, key, { by: null });
+
+    return { url: work.url };
+  }
+
+  const { issues, project } = await numberedIssues(repo);
   const work = await issues.create({ title: input.title, body: signedFor(issues, input.body), project }, key);
 
   return { url: work.url };

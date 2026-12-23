@@ -592,6 +592,7 @@ describe('runAgentTask — fix-comments', () => {
             'pr.resolve-thread',
             'pr.update-body',
             'issue.create',
+            'issue.search',
             'git.push',
             'services.up',
             'services.run',
@@ -639,7 +640,7 @@ describe('runAgentTask — fix-findings from a person, on ronin’s PR', () => {
           threads: [],
           triggers: [{ id: 1, kind: 'issue' }],
           newIssues: { max: 3 },
-          allowed: ['pr.reply', 'pr.comment', 'pr.update-body', 'issue.create', 'git.push', 'services.up', 'services.run', 'result.report'],
+          allowed: ['pr.reply', 'pr.comment', 'pr.update-body', 'issue.create', 'issue.search', 'git.push', 'services.up', 'services.run', 'result.report'],
         }),
       }),
     );
@@ -711,7 +712,7 @@ describe('runAgentTask — fix-comments-external', () => {
           threads: [{ commentId: 55, threadId: 'PRRT_5' }],
           newIssues: { max: 3 },
           triggers: [{ id: 9, kind: 'issue' }],
-          allowed: ['pr.reply', 'pr.comment', 'pr.resolve-thread', 'issue.create', 'git.push', 'services.up', 'services.run', 'result.report'],
+          allowed: ['pr.reply', 'pr.comment', 'pr.resolve-thread', 'issue.create', 'issue.search', 'git.push', 'services.up', 'services.run', 'result.report'],
         },
       }),
     );
