@@ -7,13 +7,13 @@ import { sees } from '@domains/access/access.js';
 import type { DashboardEnv } from '@domains/access/types.js';
 import { projectById, touchOpened } from '@domains/model/projects/store.js';
 import { readProject, type ResolveIssues } from '@domains/model/projects/sync.js';
+import { reconcileMs } from '@apps/api/dashboard/items/reconcile.js';
 import { projectViews } from './view.js';
 
 // A project's page (#954), under /api/projects:
 //   GET /api/projects/:n   the project, with its issues and its description,
-//                          read again from its tracker when the last read is older than a minute
-
-const FRESH_MS = 60_000;
+//                          read again from its tracker when the periodic queries saw
+//                          something change (#1293), or every now and then
 
 export const resolveIssues: ResolveIssues = (connectionId) => connectionRegistry().resolve(connectionId, 'issues');
 
@@ -23,7 +23,7 @@ export function projectsRoutes() {
     const had = await projectById(db, c.req.param('n'));
     if (!had || !sees(c.env.access, had.repo)) return c.json({ error: 'No existe ese proyecto.' }, 404);
 
-    const stale = Date.now() - had.readAt.getTime() > FRESH_MS;
+    const stale = had.stale || Date.now() - had.readAt.getTime() > reconcileMs();
     const project = stale
       ? await readProject(db, resolveIssues, had).catch((error: unknown) => {
           log.error(`tablero: no se pudo leer ${had.key ?? had.title} de su tracker; se muestra lo último leído`, error);

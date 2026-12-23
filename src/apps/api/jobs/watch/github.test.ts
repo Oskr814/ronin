@@ -23,7 +23,7 @@ function world(over: Partial<GithubWatchDeps> = {}) {
     kind: async () => 'issues',
     list: async (repo) => {
       asked.push(repo);
-      return { changed: state.listChanged, numbers: state.listChanged ? [3] : [], etag: 'W/"1"' };
+      return { changed: state.listChanged, numbers: state.listChanged ? [3] : [], seen: { etag: 'W/"1"', at: null } };
     },
     change: async (repo, number) => {
       asked.push(`${repo}#${number}`);
@@ -114,6 +114,29 @@ describe('what changes on GitHub outside ronin (#1293)', () => {
     await watch.pass(T0 + 900_000);
 
     expect(vi.mocked(deps.learn).mock.calls).toEqual([[REPO, 480_000]]);
+  });
+
+  it("follows someone else's checks only while they run and someone looks, without a tick", async () => {
+    // Arrange
+    const others = [
+      { repo: REPO, number: 20, headSha: 'c3', checking: true },
+      { repo: REPO, number: 21, headSha: 'd4', checking: false },
+    ];
+    const { watch, state, asked, told, ticked, clear } = world({ changes: async () => [], shown: async () => others });
+    await watch.pass(T0);
+    const alone = asked.filter((what) => what.includes('#'));
+    clear();
+    state.viewing = new Set([REPO]);
+
+    // Act
+    await watch.pass(T0 + 5_000);
+
+    // Assert
+    expect(alone).toEqual([]);
+    expect(asked.filter((what) => what.includes('#'))).toEqual([`${REPO}#20`]);
+    // They had ended before the first look: the list still shows them running.
+    expect(told).toEqual([{ type: 'github', repo: REPO, numbers: [20] }]);
+    expect(ticked).toEqual([]);
   });
 
   it('with webhooks, says nothing of a change a delivery already brought (#617)', async () => {

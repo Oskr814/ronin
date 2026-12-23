@@ -2,10 +2,12 @@ import type { Db } from '@platform/db/db.js';
 import { log } from '@platform/logger.js';
 import type { LiveEvent } from '@platform/events/bus.js';
 import type { IssuesIntegration } from '@platform/integrations/contract/issues.js';
+import { staleProjects } from '@domains/model/projects/store.js';
 import { workItemId } from '@domains/model/keys.js';
 import { reposOfIssues, trackerSources, worksAwaitingAnswer, type TrackerSource, type WaitingWork } from '@domains/model/watched.js';
-import { SLOW_MS, VIEWED_MS, backoff } from './cadence.js';
+import { SLOW_MS, SOON_MS, VIEWED_MS, backoff } from './cadence.js';
 import { retryIn } from './github.js';
+import { openWorkOf, type OpenWork } from './store.js';
 
 // What changes in Linear and JIRA outside ronin (#1293). They have no ETag:
 // one query per workspace brings what was updated since the last one
@@ -13,14 +15,17 @@ import { retryIn } from './github.js';
 // without. What moved is told to the dashboard (`tracker`, with its issues),
 // and a tick of the repositories whose works it touches takes it from there.
 //
-// A work that waits for an answer is also asked for its last comment, soon
-// after ronin asks and each time later: there, a comment doesn't always move
-// the issue's date.
+// A comment doesn't always move the issue's date, so the last comment is
+// also asked for: of a work that waits for an answer, soon after ronin asks
+// and each time later; of a work whose page is open, every 15 s while it is.
 
 const SCOPE = 'watch';
 // Without a cursor yet, the tick's first read of the tracker brings one.
 const NO_CURSOR_MS = 60_000;
 const ANSWER_MAX_MS = 15 * 60_000;
+// What was seen of a page closed a while ago: when it opens again, a comment
+// made meanwhile is seen. Past this, its read is old anyway (reconcile.ts).
+const OPEN_KEPT_MS = 30 * 60_000;
 
 export interface TrackerWatchDeps {
   db: Db;
@@ -41,9 +46,16 @@ interface Answer extends Asked {
   quiet: number;
 }
 
+interface Opened {
+  last: string | null;
+  nextAt: number;
+  seenAt: number;
+}
+
 export class TrackerWatch {
   private readonly sources = new Map<string, Asked>();
   private readonly answers = new Map<string, Answer>();
+  private readonly opened = new Map<string, Opened>();
 
   constructor(private readonly deps: TrackerWatchDeps) {}
 
@@ -55,6 +67,7 @@ export class TrackerWatch {
       const viewed = source.repos.some((repo) => viewing.has(repo));
       try {
         await this.lookForAnswers(source, viewed, now);
+        await this.lookAtOpenWorks(source, viewing, now);
         if (now < known.nextAt && !(viewed && !known.viewed)) continue;
 
         const wait = await this.lookAt(source);
@@ -80,6 +93,7 @@ export class TrackerWatch {
         connectionId,
         items.map((work) => work.ref.id),
       );
+      await staleProjects(this.deps.db, { connectionId });
       for (const repo of repos) this.deps.tell({ type: 'tracker', repo, items: changed });
       for (const repo of working) await this.deps.tick(repo);
     }
@@ -130,5 +144,27 @@ export class TrackerWatch {
 
     this.deps.tell({ type: 'tracker', repo: work.repo, items: work.key ? [workItemId(work.key, workspace)] : [] });
     await this.deps.tick(work.repo);
+  }
+
+  private async lookAtOpenWorks({ connectionId, repos }: TrackerSource, viewing: Set<string>, now: number): Promise<void> {
+    const open = [...viewing].map(openWorkOf).filter((w): w is OpenWork => w !== null && w.connectionId === connectionId && repos.includes(w.repo));
+    for (const [key, seen] of this.opened) if (key.startsWith(`${connectionId} `) && now - seen.seenAt > OPEN_KEPT_MS) this.opened.delete(key);
+    for (const work of open) await this.lookAtOpenWork(work, now);
+  }
+
+  private async lookAtOpenWork(work: OpenWork, now: number): Promise<void> {
+    const key = `${work.connectionId} ${work.externalId}`;
+    const known = this.opened.get(key);
+    if (known && now < known.nextAt) {
+      known.seenAt = now;
+      return;
+    }
+
+    const issues = await this.deps.resolve(work.connectionId);
+    const last = (await issues.comments({ connectionId: work.connectionId, kind: 'work', id: work.externalId }, { last: 1 }))[0]?.ref.id ?? null;
+    this.opened.set(key, { last, nextAt: now + SOON_MS, seenAt: now });
+    if (!known || last === known.last) return;
+
+    this.deps.tell({ type: 'tracker', repo: work.repo, items: [work.item] });
   }
 }

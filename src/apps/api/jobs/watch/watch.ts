@@ -11,7 +11,8 @@ import { trackerNumbered } from '@platform/integrations/registry/numbered-issues
 import { connectionRegistry } from '@platform/integrations/registry/registry.js';
 import { log } from '@platform/logger.js';
 import { workingIssues } from '@domains/model/ingest.js';
-import { openChanges } from '@domains/model/watched.js';
+import { staleProjects } from '@domains/model/projects/store.js';
+import { openChanges, shownChanges } from '@domains/model/watched.js';
 import { enqueue, lastQueuedOrStarted } from '../store.js';
 import { GithubWatch } from './github.js';
 import { learnChecks, typicalChecks, viewingNow } from './store.js';
@@ -38,6 +39,8 @@ function githubWatch(db: Db): GithubWatch {
   return new GithubWatch({
     repos: async () => (await loadRepos()).map((entry) => entry.productRepo),
     changes: () => openChanges(db),
+    shown: () => shownChanges(db),
+    stale: (repo) => staleProjects(db, { repo }),
     viewing: () => viewingNow(db),
     waiting: async (repo) => (await workingIssues(db, repo)).size > 0,
     kind: async (repo) => ((await trackerNumbered(repo)) ? 'issues' : 'pulls'),

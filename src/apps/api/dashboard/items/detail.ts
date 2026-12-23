@@ -1,4 +1,3 @@
-import { config } from '@platform/config/config.js';
 import type { ExternalRef } from '@platform/integrations/contract/common.js';
 import { issueQuestions, questionsIn, visibleMarkdown } from '@platform/integrations/contract/change-body.js';
 import { linearRefFrom } from '@platform/linear/linear.js';
@@ -9,6 +8,7 @@ import { getDb } from '@platform/db/db.js';
 import { sameLogin } from '@platform/integrations/contract/login.js';
 import { publishQuietly } from '@platform/events/bus.js';
 import { loadItemDoc, saveItemDoc } from './doc-store.js';
+import { detailDiff, reconcileMs, sayMissed } from './reconcile.js';
 import type { Discussion, RepoGithub, ItemRef, GithubItemRef, WorkItemRef, ItemDetail, IssueView, SliceIssue, WorkSlice } from './types.js';
 import { readPrDoc } from './pr-doc.js';
 import { readIssueDoc } from './issue-doc.js';
@@ -224,7 +224,8 @@ const cache = new ReadCache<ItemDetail>({
     caughtUp: (key) => publishQuietly(getDb(), { type: 'page', repo: key.slice(0, key.indexOf('#')) }),
   },
   label: (key) => key,
-  ttlMs: () => config.dashboard.githubTtlSeconds * 1000,
+  ttlMs: reconcileMs,
+  reconciled: (key, before, after) => sayMissed(key, before.error || key.includes('#work:') ? [] : detailDiff(before, after)),
   forgetMs: 30 * 60_000,
   failed: (previous, error) => ({ ...(previous ?? { fetchedAt: '' }), error }),
 });
@@ -235,6 +236,9 @@ export function itemDetail(entry: RepoEntry, ref: ItemRef, changedSince = 0, now
   const key = ref.kind === 'work' ? `${repo}#work:${ref.id}:${ref.pr ?? ''}` : `${repo}#${ref.kind}${ref.number}:${ref.issue ?? ''}:${ref.pr ?? ''}`;
   const numbers = (ref.kind === 'work' ? [ref.pr] : [ref.number, ref.issue, ref.pr]).filter((n): n is number => n !== undefined);
   const tags = [repo, ...numbers.map((n) => `${repo}#${n}`), ...(ref.kind === 'work' ? [ref.id] : [])];
+  // A comment in Linear or JIRA doesn't always move its issue's date: while
+  // the page is open, the periodic queries ask for its last comment (watch/trackers.ts).
+
   return cache.get(key, () => fetchDetail(entry, ref), { tags, changedSince, now });
 }
 
@@ -274,6 +278,8 @@ export function addDetailComment(repo: string, number: number, comment: Discussi
     ...(d.pr?.number === number ? { pr: { ...d.pr, comments: [...d.pr.comments, comment].slice(-MAX_COMMENTS) } } : {}),
   }));
 }
+
+export const distrustDetails = (): void => cache.distrust();
 
 export function resetDetailCache(): void {
   cache.clear();

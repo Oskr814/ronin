@@ -7,9 +7,15 @@ vi.mock('../github.js', () => ({
   expireGithub: (repo: string, opts?: { wait?: boolean }) => expired.push(`repo ${repo}${waits(opts)}`),
   mergedOnGithub: (repo: string, numbers: number[]) => expired.push(`merged ${repo}#${numbers.join(',')}`),
   forgetGithub: (repo: string) => expired.push(`forgot ${repo}`),
+  distrustGithub: () => expired.push('every repo'),
 }));
 vi.mock('../service/snapshot.js', () => ({ forgetReadiness: () => expired.push('readiness') }));
-vi.mock('../detail.js', () => ({ expireDetails: (repo: string, n: number, opts?: { wait?: boolean }) => expired.push(`page ${repo}#${n}${waits(opts)}`) }));
+vi.mock('../detail.js', () => ({
+  expireDetails: (repo: string, n: number, opts?: { wait?: boolean }) => expired.push(`page ${repo}#${n}${waits(opts)}`),
+  expireWorkDetails: (id: string) => expired.push(`page ${id}`),
+  distrustDetails: () => expired.push('every page'),
+}));
+vi.mock('../tracker.js', () => ({ forgetOpen: () => expired.push('queues') }));
 vi.mock('../files.js', () => ({
   expireFiles: (repo: string, n: number, opts?: { wait?: boolean }) => expired.push(`files ${repo}#${n}${waits(opts)}`),
   expireReviewsOf: (repo: string, n: number) => expired.push(`mine ${repo}#${n}`),
@@ -120,7 +126,7 @@ describe('what the event bus changes on the dashboard', () => {
     expired.length = 0;
 
     applyLiveEvent({ type: 'ficha', repo: 'acme/tienda', number: 12 });
-    applyLiveEvent({ type: 'reconnected' });
+    applyLiveEvent({ type: 'chat' });
 
     expect(expired).toEqual([]);
   });
@@ -144,5 +150,24 @@ describe('what another domain changes on the dashboard', () => {
     notifyChange({ type: 'github', repo: 'acme/tienda', forget: true });
 
     expect(expired).toEqual(['repo acme/tienda', 'repo acme/tienda (waits)', 'forgot acme/tienda']);
+  });
+});
+
+// #1293: what the periodic queries saw, and what nobody could say.
+describe('what the trackers and a cut change on the dashboard', () => {
+  it("another tracker's issues: their pages, and the ones nobody delegated", () => {
+    expired.length = 0;
+
+    applyLiveEvent({ type: 'tracker', repo: 'acme/tienda', items: ['tienda/ENG-12'] });
+
+    expect(expired).toEqual(['page tienda/ENG-12', 'queues']);
+  });
+
+  it('everything, once the events are back after a cut', () => {
+    expired.length = 0;
+
+    applyLiveEvent({ type: 'reconnected' });
+
+    expect(expired).toEqual(['every repo', 'every page']);
   });
 });

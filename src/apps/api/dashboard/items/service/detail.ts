@@ -18,7 +18,7 @@ import type { ActionView, ItemRef } from '../types.js';
 import { repoAppPaths } from '@domains/runtime/manifest.js';
 import { workOfChange } from '../works.js';
 import type { MergeReadiness } from '@domains/develop/merge.js';
-import { touchViewing } from '@apps/api/jobs/watch/store.js';
+import { openWorkKey, touchViewing } from '@apps/api/jobs/watch/store.js';
 import { itemContext } from './context.js';
 import { readinessOf } from './merge.js';
 
@@ -116,10 +116,11 @@ export async function detail(access: Access, id: string, login: string) {
   // own, who writes from it too. `exploration`:
   // an exploration PR, whose page has its findings to review (#93).
   const ref = ctx.ref;
-  touchViewing(
-    getDb(),
-    refNumbers(ref).map((n) => `${ctx.entry.productRepo}#${n}`),
-  );
+  const repo = ctx.entry.productRepo;
+  // A work of Linear or JIRA: its comments are asked for while it's open.
+  const work =
+    ref.kind === 'work' && !ref.pending ? [openWorkKey({ connectionId: ref.tracker.connectionId, externalId: ref.tracker.id, repo, item: ref.id })] : [];
+  touchViewing(getDb(), [...refNumbers(ref).map((n) => `${repo}#${n}`), ...work]);
   const pr = ref.kind === 'pr' ? ctx.gh?.prs.find((p) => p.number === ref.number) : undefined;
   return {
     ref: ctx.ref,

@@ -1,7 +1,7 @@
 import { log } from '@platform/logger.js';
 import type { LiveEvent } from '@platform/events/bus.js';
 import { IntegrationError } from '@platform/integrations/contract/errors.js';
-import { NOTHING_SEEN, type ChangeProbe, type ChangeSeen, type ListProbe } from '@platform/integrations/github/probe.js';
+import { NO_LIST, NOTHING_SEEN, type ChangeProbe, type ChangeSeen, type ListProbe, type ListSeen } from '@platform/integrations/github/probe.js';
 import type { OpenChange } from '@domains/model/watched.js';
 import { SLOW_MS, VIEWED_MS, nextLook, type Viewed } from './cadence.js';
 
@@ -32,13 +32,17 @@ const AT_ONCE = 5;
 export interface GithubWatchDeps {
   repos: () => Promise<string[]>;
   changes: () => Promise<OpenChange[]>;
+  // Other people's, which the dashboard also lists: only while someone looks.
+  shown?: () => Promise<OpenChange[]>;
+  // A project whose issues are this repository's may have changed.
+  stale?: (repo: string) => Promise<void>;
   viewing: () => Promise<Set<string>>;
   // Whether a work of the repository waits for something outside.
   waiting: (repo: string) => Promise<boolean>;
   // Which list says what changed: its issues', or only its pull requests'
   // when its issues are in another tracker.
   kind: (repo: string) => Promise<'issues' | 'pulls'>;
-  list: (repo: string, last: string | null, kind: 'issues' | 'pulls') => Promise<ListProbe>;
+  list: (repo: string, last: ListSeen, kind: 'issues' | 'pulls') => Promise<ListProbe>;
   change: (repo: string, number: number, last: ChangeSeen, opts: { checks: boolean }) => Promise<ChangeProbe>;
   // How long each repository's checks usually take, and one more to learn from.
   typical: () => Promise<Map<string, number>>;
@@ -61,7 +65,7 @@ interface Watched {
 }
 
 interface Listed {
-  etag: string | null;
+  seen: ListSeen;
   kind: 'issues' | 'pulls';
   nextAt: number;
   at: number;
@@ -77,7 +81,10 @@ export class GithubWatch {
   async pass(now = Date.now()): Promise<void> {
     const [repos, viewing, open, typical] = await Promise.all([this.deps.repos(), this.deps.viewing(), this.deps.changes(), this.deps.typical()]);
     const served = new Set(repos);
-    const watched = open.filter((c) => served.has(c.repo));
+    const own = new Set(open.map((c) => `${c.repo}#${c.number}`));
+    const others = viewing.size && this.deps.shown ? await this.deps.shown() : [];
+    const looked = others.filter((c) => !own.has(`${c.repo}#${c.number}`) && (viewing.has(`${c.repo}#${c.number}`) || (viewing.has(c.repo) && c.checking)));
+    const watched = [...open, ...looked].filter((c) => served.has(c.repo));
     const keys = new Set(watched.map((c) => `${c.repo}#${c.number}`));
     for (const key of this.changes.keys()) if (!keys.has(key)) this.changes.delete(key);
     for (const repo of this.lists.keys()) if (!served.has(repo)) this.lists.delete(repo);
@@ -90,7 +97,7 @@ export class GithubWatch {
   }
 
   private async lookAtList(repo: string, viewed: boolean, now: number): Promise<void> {
-    const known = this.lists.get(repo) ?? { etag: null, kind: 'issues' as const, nextAt: 0, at: 0, viewed: false };
+    const known = this.lists.get(repo) ?? { seen: NO_LIST, kind: 'issues' as const, nextAt: 0, at: 0, viewed: false };
     // Just opened: asked for now.
     const opened = viewed && !known.viewed;
     if (!opened && now < known.nextAt) return;
@@ -98,8 +105,8 @@ export class GithubWatch {
     const every = viewed ? VIEWED_MS : (await this.deps.waiting(repo)) ? LIST_WAITING_MS : LIST_IDLE_MS;
     try {
       const kind = await this.deps.kind(repo);
-      const { changed, numbers, etag } = await this.deps.list(repo, kind === known.kind ? known.etag : null, kind);
-      this.lists.set(repo, { etag, kind, nextAt: now + every, at: now, viewed });
+      const { changed, numbers, seen } = await this.deps.list(repo, kind === known.kind ? known.seen : NO_LIST, kind);
+      this.lists.set(repo, { seen, kind, nextAt: now + every, at: now, viewed });
       if (changed) await this.moved(repo, numbers, true, known.at);
     } catch (error) {
       this.lists.set(repo, { ...known, viewed, nextAt: now + retryIn(error, now) });
@@ -107,7 +114,7 @@ export class GithubWatch {
     }
   }
 
-  private async lookAtChange({ repo, number, headSha }: OpenChange, viewing: Set<string>, typicalMs: number | null, now: number): Promise<void> {
+  private async lookAtChange({ repo, number, headSha, checking }: OpenChange, viewing: Set<string>, typicalMs: number | null, now: number): Promise<void> {
     const key = `${repo}#${number}`;
     const known = this.changes.get(key) ?? { seen: NOTHING_SEEN, headSha, quiet: 0, nextAt: 0, at: 0, viewed: null, over: false };
     if (known.over) return;
@@ -124,7 +131,10 @@ export class GithubWatch {
       const waiting = { quiet, viewed, checks, checksSince: seen.runs?.startedAt ?? null, typicalMs };
       this.changes.set(key, { seen, headSha, quiet, nextAt: now + nextLook(waiting, now), at: now, viewed, over: !open });
 
-      if (changed) await this.moved(repo, [number], decides, known.at);
+      // Someone else's (`checking` says it): the list had its checks running, and they had ended before the first look.
+      const others = checking !== undefined;
+      const ended = checking === true && !known.at && checks !== 'pending';
+      if (changed || ended) await this.moved(repo, [number], decides && !others, known.at);
       const { runs } = seen;
       if (known.seen.runs?.state === 'pending' && known.seen.sha === seen.sha && runs?.startedAt && runs.endedAt) {
         await this.deps.learn(repo, runs.endedAt - runs.startedAt);
@@ -140,6 +150,7 @@ export class GithubWatch {
     const delivered = this.deps.delivered ? await this.deps.delivered(repo) : null;
     if (delivered && delivered.getTime() >= since) return;
 
+    await this.deps.stale?.(repo);
     this.deps.tell({ type: 'github', repo, numbers });
     if (decides) await this.deps.tick(repo);
   }

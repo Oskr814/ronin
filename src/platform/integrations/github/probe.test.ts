@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { GithubClient } from './client.js';
-import { NOTHING_SEEN, probeChange, probeList, type ChangeSeen } from './probe.js';
+import { NO_LIST, NOTHING_SEEN, probeChange, probeList, type ChangeSeen, type ListSeen } from './probe.js';
 import { startGithubSimulator, type RunningSimulator } from './simulator/server.js';
 
 // Whether something changed in a repository, without webhooks (#503, #1293),
@@ -32,33 +32,51 @@ describe('the probes of a repository', () => {
   };
 
   describe('its list', () => {
-    const list = (last: string | null, kind: 'issues' | 'pulls' = 'issues') => probeList(client, REPO, last, kind);
+    const list = (last: ListSeen = NO_LIST, kind: 'issues' | 'pulls' = 'issues') => probeList(client, REPO, last, kind);
 
     it('only takes the picture the first time', async () => {
-      const first = await list(null);
+      const first = await list();
 
-      expect(first).toEqual({ changed: false, numbers: [], etag: expect.stringMatching(/^W\//) });
+      expect(first).toEqual({ changed: false, numbers: [], seen: { etag: expect.stringMatching(/^W\//), at: expect.any(String) } });
     });
 
     it('spends nothing when nothing changed: GitHub answers 304', async () => {
-      const { etag } = await list(null);
+      const { seen } = await list();
 
-      const again = await list(etag);
+      const again = await list(seen);
 
-      expect(again).toEqual({ changed: false, numbers: [], etag });
+      expect(again).toEqual({ changed: false, numbers: [], seen });
       expect(readings.at(-1)).toEqual(readings.at(-2));
     });
 
     it('sees an issue that changed, and not when only its pull requests are asked for', async () => {
-      const [issues, pulls] = [await list(null), await list(null, 'pulls')];
+      const [issues, pulls] = [await list(), await list(NO_LIST, 'pulls')];
       gh.sim.advance(1000);
       gh.sim.setLabels(gh.sim.item(REPO, 1), ['ronin:blocked']);
 
-      const [byIssues, byPulls] = [await list(issues.etag), await list(pulls.etag, 'pulls')];
+      const [byIssues, byPulls] = [await list(issues.seen), await list(pulls.seen, 'pulls')];
 
       expect(byIssues).toMatchObject({ changed: true, numbers: [1] });
       expect(byPulls.changed).toBe(false);
     });
+  });
+
+  it('says every one that changed since the last time, not only the last', async () => {
+    // Arrange
+    gh.sim.createIssue(REPO, { title: 'Cupones', by: 'ana' });
+    gh.sim.createIssue(REPO, { title: 'Envíos', by: 'ana' });
+    gh.sim.advance(1000);
+    gh.sim.setLabels(gh.sim.item(REPO, 3), ['a']);
+    const { seen } = await probeList(client, REPO, NO_LIST, 'issues');
+    gh.sim.advance(1000);
+    gh.sim.setLabels(gh.sim.item(REPO, 1), ['b']);
+    gh.sim.setLabels(gh.sim.item(REPO, 2), ['b']);
+
+    // Act
+    const after = await probeList(client, REPO, seen, 'issues');
+
+    // Assert
+    expect(after.numbers).toEqual(expect.arrayContaining([1, 2]));
   });
 
   describe('a pull request', () => {

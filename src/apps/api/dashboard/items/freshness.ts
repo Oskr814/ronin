@@ -1,8 +1,8 @@
 import { expireExploration } from '@domains/explorations/review.js';
-import { expireDetails, expireWorkDetails } from './detail.js';
+import { distrustDetails, expireDetails, expireWorkDetails } from './detail.js';
 import { expireFiles, expireReviewsOf } from './files.js';
 import { expireCommits } from './commits.js';
-import { expireGithub, forgetGithub, mergedOnGithub } from './github.js';
+import { distrustGithub, expireGithub, forgetGithub, mergedOnGithub } from './github.js';
 import { forgetOpen } from './tracker.js';
 import { forgetReadiness } from './service/snapshot.js';
 import type { LiveEvent } from '@platform/events/bus.js';
@@ -102,6 +102,12 @@ export function expireItem(repo: string, numbers: number[], { files = true } = {
 // The page reads again on the same event (shell/state.ts, listenLive); the
 // request waits for the read this starts.
 export function applyLiveEvent(event: LiveEvent): void {
+  // The events were cut for a while: what changed meanwhile nobody said.
+  if (event.type === 'reconnected') {
+    distrustGithub();
+    distrustDetails();
+    return;
+  }
   const repo = event.repo;
   if (!repo) return;
   // The changes asked of a PR's companion moved (#1028): one sent pushed,
