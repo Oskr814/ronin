@@ -2,13 +2,14 @@ import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { sql } from 'kysely';
-import { claudeAccountToken } from '@platform/claude/claude-tokens.js';
+import { claudeAccountToken, claudeGatewayOf } from '@platform/claude/claude-tokens.js';
 import { removeRunConfigDir } from '@platform/claude/run-config.js';
 import { config } from '@platform/config/config.js';
 import { getDb } from '@platform/db/db.js';
 import { log } from '@platform/logger.js';
 import { recordQuota } from '@platform/quotas/quotas.js';
 import { claudeArgs, claudeEnv, spawnClaude, type ClaudeOutcome } from './process.js';
+import { gatewayEnv } from './claude-config.js';
 import { claudeQuotaKey } from './quota.js';
 
 // A Claude account's quota asked again (#906): its quota only moves with
@@ -88,14 +89,17 @@ async function settle(account: string, outcome: ClaudeOutcome, at: Date): Promis
 // the models are asked, #1019). With the account's token it's also the
 // run's config; else the account's login is.
 export async function withProbeConfig<T>(account: string, claudeConfigDir: string, fn: (cwd: string, vars: Record<string, string>) => Promise<T>): Promise<T> {
-  const token = await claudeAccountToken(account);
+  const [token, gateway] = await Promise.all([claudeAccountToken(account), claudeGatewayOf(account)]);
   const dir = await mkdtemp(join(tmpdir(), 'ronin-probe-'));
   try {
-    const vars: Record<string, string> = token
-      ? { CLAUDE_CONFIG_DIR: dir, CLAUDE_CODE_OAUTH_TOKEN: token }
-      : claudeConfigDir
-        ? { CLAUDE_CONFIG_DIR: claudeConfigDir }
-        : {};
+    // Through a gateway (#1302): its URL and its key.
+    const vars: Record<string, string> = gateway
+      ? (gatewayEnv({}, gateway, dir) as Record<string, string>)
+      : token
+        ? { CLAUDE_CONFIG_DIR: dir, CLAUDE_CODE_OAUTH_TOKEN: token }
+        : claudeConfigDir
+          ? { CLAUDE_CONFIG_DIR: claudeConfigDir }
+          : {};
     return await fn(dir, vars);
   } finally {
     await removeRunConfigDir(dir).catch((error) => log.error(`cuota ${account}: no se pudo borrar la configuración de la prueba`, error));

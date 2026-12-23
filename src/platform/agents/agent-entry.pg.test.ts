@@ -95,6 +95,36 @@ describe.skipIf(!TEST_DATABASE_URL)('the entry of a repo with one of its agent c
     expect(other.agentConnectionId).toBe(codex);
   });
 
+  it("runs with a gateway's account, by its name, without the default's folder (#1302)", async () => {
+    // Arrange
+    const gateway = String(
+      (
+        await db
+          .insertInto('connections')
+          .values({
+            integration: 'claude',
+            name: 'Claude · gateway',
+            roles: ['agent'],
+            actor_profile: 'service_account',
+            credential_kind: 'gateway',
+            config: JSON.stringify({ account: 'gateway-1', baseUrl: 'https://gateway.example.com' }),
+          })
+          .returning('id')
+          .executeTakeFirstOrThrow()
+      ).id,
+    );
+    const workspace = (await db.selectFrom('workspaces').select('id').executeTakeFirstOrThrow()).id;
+    await db.insertInto('workspace_agents').values({ workspace_id: workspace, connection_id: gateway }).execute();
+
+    // Act
+    const other = await entryWithConnection(db, entry, gateway);
+
+    // Assert
+    expect(other.claudeConfigDir).toBeUndefined();
+    expect((await runs(other)).account).toBe('gateway-1');
+    expect((await entryWithConnection(db, other, acme)).claudeAccount).toBeUndefined();
+  });
+
   it("is the workspace's default agent when the connection is gone", async () => {
     // Act
     const other = await entryWithConnection(db, entry, '999999');

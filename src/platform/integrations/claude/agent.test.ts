@@ -7,8 +7,11 @@ import { useTestDb } from '@platform/db/use-test-db.js';
 // The quota registry and the repo's state are in the database (#831).
 useTestDb(['quotas', 'repo_state', 'claude_usage', 'claude_usage_history']);
 
-const tokens = vi.hoisted(() => ({ byAccount: {} as Record<string, string> }));
-vi.mock('@platform/claude/claude-tokens.js', () => ({ claudeAccountToken: async (account: string) => tokens.byAccount[account] ?? null }));
+const tokens = vi.hoisted(() => ({ byAccount: {} as Record<string, string>, gateways: {} as Record<string, { baseUrl: string; key: string }> }));
+vi.mock('@platform/claude/claude-tokens.js', () => ({
+  claudeAccountToken: async (account: string) => tokens.byAccount[account] ?? null,
+  claudeGatewayOf: async (account: string) => tokens.gateways?.[account] ?? null,
+}));
 const runDirs = vi.hoisted(() => ({ made: [] as string[], removed: [] as string[] }));
 vi.mock('@platform/claude/run-config.js', async () => {
   const fs = await import('node:fs');
@@ -284,6 +287,26 @@ describe('the quota', () => {
 
     expect(error.resetAt?.toISOString()).toBe('2099-01-01T05:00:00.000Z');
     expect(await quotaFor(claudeQuotaKey('northwind'))).toMatchObject({ state: 'exhausted', window: 'five_hour' });
+  });
+
+  it('turned down by its gateway (#1302): quota_exhausted, tried again in half an hour', async () => {
+    // Arrange
+    tokens.gateways.northwind = { baseUrl: 'https://gateway.example.com', key: 'sk-prueba' };
+    scriptRun(worktree, {
+      stdout: [fx.init('s'), fx.result({ text: 'API Error: 400 Budget has been exceeded! Current cost: 50.1, Max budget: 50', sessionId: 's', isError: true })],
+      exitCode: 1,
+    });
+    const agent = agentFor();
+
+    // Act
+    const error = await expectIntegrationError(agent.run({ runId: 'run-1', prompt: 'do it' }, { path: worktree }), 'quota_exhausted');
+
+    // Assert
+    expect(error.resetAt!.getTime() - Date.now()).toBeGreaterThan(29 * 60_000);
+    expect(await quotaFor(claudeQuotaKey('northwind'))).toMatchObject({ state: 'exhausted' });
+    await expectIntegrationError(agent.run({ runId: 'run-2', prompt: 'do it' }, { path: worktree }), 'quota_exhausted');
+    expect(callsIn(worktree)).toHaveLength(1);
+    delete tokens.gateways.northwind;
   });
 
   it('without a working login (#921): unauthorized, and the account waits for a new token', async () => {

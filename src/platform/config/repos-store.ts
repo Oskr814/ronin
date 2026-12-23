@@ -100,6 +100,7 @@ export function withWorkspaceAgent(
 ): Record<string, unknown> {
   const out = { ...entry };
   delete out.codex;
+  delete out.claudeAccount;
   // Its connection (#1302): what a conversation's session and a run name it by.
   if (connectionId) out.agentConnectionId = String(connectionId);
   else delete out.agentConnectionId;
@@ -115,6 +116,10 @@ export function withWorkspaceAgent(
     const dir = agentConfig.claudeConfigDir;
     if (typeof dir === 'string' && dir) out.claudeConfigDir = dir;
     else delete out.claudeConfigDir;
+    // One without a folder of its own, a gateway's (#1302): its account by name.
+    const account = agentConfig.account;
+    if (!out.claudeConfigDir && typeof account === 'string' && account) out.claudeAccount = account;
+    else delete out.claudeAccount;
   }
   // Of a repo's own `agent` block, only its reviewers' model is still read.
   const own = (entry.agent as Record<string, unknown> | undefined) ?? {};
