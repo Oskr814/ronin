@@ -37,7 +37,8 @@ Exactamente un objeto JSON en el archivo que dice la corrida. Un issue tiene est
  "descripcion": "<el cuerpo del issue en markdown en español: ## Qué, ## Por qué, y lo que encontraste en el código que importa (áreas, archivos) cuando ayuda; termina con una línea que diga que viene de la reunión <R-n>>",
  "por_que": "<una oración para quien revisa: por qué es trabajo nuevo y no algo que ya existe>",
  "citas": [<números de las líneas de las notas que lo justifican>],
- "ciclo": "actual" | "proximo"}
+ "ciclo": "actual" | "proximo",
+ "asignado": "<solo si las notas dicen quién lo toma: su nombre tal cual en linear.people>"}
 ```
 
 Y el objeto entero:
@@ -51,7 +52,8 @@ Y el objeto entero:
 ```
 
 - **`"ciclo"`,** solo con Linear: en un issue, solo cuando las notas dicen cuándo; en un comentario, solo cuando la reunión decidió moverlo.
-- **Sin Linear:** `"proyectos"` va vacío, y no van `"ciclo"`, `"proyecto"` ni `"lider"`.
+- **`"asignado"`,** solo con Linear, y solo cuando las notas dicen que esa persona lo va a hacer. Que alguien lo pida, lo reporte u opine no la asigna. Si el nombre de las notas puede ser de más de una persona, no va.
+- **Sin Linear:** `"proyectos"` va vacío, y no van `"ciclo"`, `"proyecto"`, `"asignado"` ni `"lider"`.
 
 ## Un ajuste
 

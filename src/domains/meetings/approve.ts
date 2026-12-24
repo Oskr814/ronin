@@ -54,6 +54,8 @@ export interface Choice {
   title?: string;
   body?: string;
   lead?: string;
+  // Empty: nobody.
+  assignee?: string;
   project?: string;
   cycle?: ProposedCycle | '';
 }
@@ -82,6 +84,7 @@ export function parseChoices(raw: unknown, meeting: Meeting): Choice[] {
       ...(title !== undefined ? { title } : {}),
       ...(body !== undefined ? { body } : {}),
       ...(str(r.lead) !== undefined ? { lead: str(r.lead) } : {}),
+      ...(str(r.assignee) !== undefined ? { assignee: str(r.assignee) } : {}),
       ...(str(r.project) !== undefined ? { project: str(r.project) } : {}),
       ...(cycle !== undefined ? { cycle } : {}),
     };
@@ -189,11 +192,17 @@ async function approve(entry: RepoEntry, n: number, session: Session, raw: unkno
     const choice = chosen.get(proposal.id)!;
     const cycle = cycleId(ctx, choice.cycle ?? proposal.cycle);
     if (tracker) {
+      // Someone who left the team isn't there: said, not left without anybody.
+      const name = ctx ? (choice.assignee ?? proposal.assignee) : undefined;
+      const assignee = name ? ctx?.people.find((x) => x.name === name) : undefined;
+      if (name && !assignee) throw new Error(`"${name}" ya no está en el equipo del tracker: elige a otra persona o déjalo sin asignar.`);
+
       const made = await tracker.issues.create(
         {
           title: choice.title ?? proposal.title,
           body: `${choice.body ?? proposal.body}\n\n${footer}`,
           project: { repo: entry.productRepo },
+          ...(assignee ? { assignee: { id: assignee.id } } : {}),
           ...(tracker.issues.capabilities.planning && projectId ? { projectId } : {}),
           ...(tracker.issues.capabilities.planning && cycle ? { cycleId: cycle } : {}),
         },

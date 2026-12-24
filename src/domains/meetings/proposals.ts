@@ -3,7 +3,7 @@ import type { Discarded, Proposals, ProposedComment, ProposedCycle, ProposedIssu
 // What ronin's agent proposes out of a meeting's notes (#62), checked
 // against what's really there before anyone sees it: every proposal cites
 // lines the notes have, a comment goes on an issue that's open, an issue's
-// project and a project's lead are the Linear team's. What doesn't hold is
+// project and a project's lead are the Linear team's, and so is who takes an issue. What doesn't hold is
 // dropped (and said in the log), never fixed by guessing.
 
 export const LIMITS = { projects: 5, projectIssues: 10, issues: 15, comments: 10, discarded: 20 };
@@ -59,7 +59,19 @@ export function parseProposals(raw: string, ctx: ProposalContext): Parsed {
     const project = !inProject && ctx.linear ? byName(ctx.linear.projects, x.proyecto) : undefined;
     if (!inProject && x.proyecto && !project) dropped.push(`proyecto "${String(x.proyecto)}" del issue "${title}": no existe en Linear`);
     const cycle = ctx.linear ? cycleOf(x.ciclo) : undefined;
-    return { id, title, body, why: text(x.por_que, MAX.why), cites: c, ...(project ? { project } : {}), ...(cycle ? { cycle } : {}) };
+    const assignee = ctx.linear ? byName(ctx.linear.people, x.asignado) : undefined;
+    if (ctx.linear && x.asignado && !assignee) dropped.push(`asignado "${String(x.asignado)}" del issue "${title}": no es del equipo de Linear`);
+
+    return {
+      id,
+      title,
+      body,
+      why: text(x.por_que, MAX.why),
+      cites: c,
+      ...(project ? { project } : {}),
+      ...(cycle ? { cycle } : {}),
+      ...(assignee ? { assignee } : {}),
+    };
   };
 
   const projects: ProposedProject[] = [];

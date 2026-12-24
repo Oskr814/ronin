@@ -35,6 +35,30 @@ export function IssueCard({ c, i, kid = false }: { c: Ctx; i: Issue; kid?: boole
         <LinIcon /> {i.project}
       </span>
     ) : null;
+  // Only where the page knows who's on the team: Linear.
+  const assigneeField =
+    planning && changing(c, i.id) ? (
+      <Select
+        key="assignee"
+        c={c}
+        field="assignee"
+        id={i.id}
+        value={i.assignee ?? ''}
+        label={
+          <>
+            <LinIcon /> Asignado
+          </>
+        }
+        options={[
+          ['', 'sin asignar'],
+          ...[...new Set([...(i.assignee ? [i.assignee] : []), ...planning.people.map((x) => x.name)])].map((x): [string, string] => [x, x]),
+        ]}
+      />
+    ) : i.assignee ? (
+      <span key="assignee">
+        <LinIcon /> asignado a {i.assignee}
+      </span>
+    ) : null;
   return (
     <div className={`reu-pr ${kid ? 'reu-kid' : ''} ${isOff(c, i.id) ? 'off' : ''}`}>
       <div className="reu-h">
@@ -43,7 +67,7 @@ export function IssueCard({ c, i, kid = false }: { c: Ctx; i: Issue; kid?: boole
         <Title c={c} id={i.id} value={i.title} label="Título del issue" />
       </div>
       {i.why && <div className="reu-why">{i.why}</div>}
-      <Meta parts={[projectField, cycleField(c, i.id, i.cycle)]} />
+      <Meta parts={[projectField, cycleField(c, i.id, i.cycle), assigneeField]} />
       <div className="reu-xs">
         <FromNotes c={c} k={`q-${i.id}`} cites={i.cites} />
         <Text c={c} k={`b-${i.id}`} id={i.id} label="Descripción" body={i.body} />

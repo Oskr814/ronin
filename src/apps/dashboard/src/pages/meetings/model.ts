@@ -37,6 +37,7 @@ export interface Form {
   title: Record<string, string>;
   body: Record<string, string>;
   lead: Record<string, string>;
+  assignee: Record<string, string>;
   project: Record<string, string>;
   cycle: Record<string, string>;
 }
@@ -44,7 +45,7 @@ export type Field = Exclude<keyof Form, 'on'>;
 
 export function newForm(d: Detail): Form {
   const p = d.proposals!;
-  const f: Form = { on: {}, title: {}, body: {}, lead: {}, project: {}, cycle: {} };
+  const f: Form = { on: {}, title: {}, body: {}, lead: {}, assignee: {}, project: {}, cycle: {} };
   for (const x of [...p.projects.flatMap((x) => [x, ...x.issues]), ...p.issues, ...p.comments]) f.on[x.id] = !d.results[x.id]?.ok;
   return f;
 }
@@ -69,7 +70,7 @@ export function approveItems(d: Detail, f: Form) {
   const ids = [...p.projects.flatMap((x) => [x.id, ...x.issues.map((i) => i.id)]), ...p.issues.map((i) => i.id), ...p.comments.map((c) => c.id)].filter(
     (id) => f.on[id] && !created(d, id),
   );
-  const fields: Field[] = ['title', 'body', 'lead', 'project', 'cycle'];
+  const fields: Field[] = ['title', 'body', 'lead', 'assignee', 'project', 'cycle'];
   return ids.map((id) => ({ id, ...fields.reduce((o, k) => (f[k][id] !== undefined ? { ...o, [k]: f[k][id] } : o), {}) }));
 }
 

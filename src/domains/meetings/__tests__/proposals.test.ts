@@ -111,6 +111,21 @@ describe('parseProposals', () => {
     ]);
   });
 
+  it("assigns an issue to someone of the team the notes name, and to nobody when they aren't there (#1146)", () => {
+    // Arrange
+    const issues = [issue('Exportar', { asignado: 'luis gomez' }), issue('Imprimir', { asignado: 'Marta' })];
+
+    // Act
+    const out = parse({ issues });
+    const github = parse({ issues }, { ...CTX, linear: null });
+
+    // Assert
+    expect(out.issues.map((i) => i.assignee)).toEqual(['Luis Gómez', undefined]);
+    expect(out.dropped).toEqual([expect.stringContaining('asignado "Marta"')]);
+    expect(github.issues.map((i) => i.assignee)).toEqual([undefined, undefined]);
+    expect(github.dropped).toEqual([]);
+  });
+
   it('without Linear, has no projects: their issues stand alone, with no project, cycle nor lead', () => {
     const out = parse(
       {

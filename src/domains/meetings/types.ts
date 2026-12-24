@@ -41,6 +41,8 @@ export interface ProposedIssue {
   // An existing Linear project, by name; an issue of a new project goes inside it instead.
   project?: string;
   cycle?: ProposedCycle;
+  // Who takes it (#1146), one of the Linear team's by name, if the notes say so.
+  assignee?: string;
 }
 
 export interface ProposedProject {

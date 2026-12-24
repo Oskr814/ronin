@@ -178,7 +178,7 @@ export function Proposals({ d, cites, onDone }: { d: Detail; cites: Cites; onDon
         <div className="pd-now">
           <div className="k">{ICON.ok} Creado</div>
           <div className="t">Se creó todo lo aprobado</div>
-          <div className="d">Lo que no se marcó quedó fuera. Los issues se crearon sin asignar: el equipo decide quién los toma.</div>
+          <div className="d">Lo que no se marcó quedó fuera. Los issues sin asignar los toma quien decida el equipo.</div>
         </div>
       )}
       {d.status === 'discarded' && (

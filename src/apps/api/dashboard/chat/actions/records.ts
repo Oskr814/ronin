@@ -94,6 +94,7 @@ const issueView = (m: Meeting, i: ProposedIssue) => ({
   why: i.why,
   ...(i.project ? { project: i.project } : {}),
   ...(i.cycle ? { cycle: i.cycle } : {}),
+  ...(i.assignee ? { assignee: i.assignee } : {}),
   ...outcomeOf(m, i.id),
 });
 
