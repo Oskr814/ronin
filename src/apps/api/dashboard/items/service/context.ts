@@ -3,6 +3,7 @@ import { log } from '@platform/logger.js';
 import { withActiveRepo, type RepoEntry } from '@platform/agents/repo-context.js';
 import { getDb } from '@platform/db/db.js';
 import type { Access } from '@domains/access/types.js';
+import { can } from '@domains/access/team.js';
 import { visibleRepos, visibleRuns } from '@domains/access/visible.js';
 import { HISTORY_DAYS, itemKey } from '@platform/agents/runs.js';
 import { autoMergeOf } from '@domains/model/pr-flags.js';
@@ -15,7 +16,7 @@ import { prFiles, warmPrFiles } from '../files.js';
 import { itemKindOf } from '../issue-doc.js';
 import { repoGithub } from '../github.js';
 import { itemRunKeys } from '../list.js';
-import { pendingTrackerIssue } from '../tracker.js';
+import { pageRepo, pendingTrackerIssue } from '../tracker.js';
 import { importStateOf } from './import-state.js';
 import { closedSlice, closedWork } from '../works.js';
 import { roninBranchOf } from '@platform/git/ronin-branch.js';
@@ -103,21 +104,24 @@ async function closedWorkRef(access: Access, id: string) {
 const PENDING_ID = /^([\w-]+)\/([A-Za-z][A-Za-z0-9_]*-\d+)$/;
 
 // An open issue of a workspace's tracker the model doesn't have yet (#699):
-// its page, with the id it'll keep once delegated, in its project's repo or,
-// with none known, its workspace's first the person sees.
+// its page, with the id it'll keep once delegated, in the repo pageRepo says.
 async function pendingWorkRef(access: Access, id: string) {
   const match = PENDING_ID.exec(id);
   if (!match) return null;
   const repos = await visibleRepos(access);
   const found = await pendingTrackerIssue(repos, match[1], match[2]);
-  const entry = found && repos.find((r) => r.productRepo === (found.repo ?? found.repos[0]));
-  if (!found || !entry) return null;
+  if (!found) return null;
+
+  const { own, repo } = pageRepo(found, (r) => can(access, r, 'acciones'));
+  const entry = repos.find((r) => r.productRepo === own);
+  if (!entry) return null;
+
   const ref: ItemRef = {
     kind: 'work',
     id,
     key: found.key,
     tracker: found.tracker,
-    pending: { workspace: match[1], repos: found.repos, ...(found.repo ? { repo: found.repo } : {}), closed: found.closed },
+    pending: { workspace: match[1], repos: found.repos, ...(repo ? { repo } : {}), closed: found.closed },
   };
   return { entry, ref, gh: await repoGithub(entry), changedSince: 0 };
 }

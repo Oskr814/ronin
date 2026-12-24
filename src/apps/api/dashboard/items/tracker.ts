@@ -51,7 +51,7 @@ export async function trackerQueues(repos: RepoEntry[]): Promise<TrackerQueue[]>
 // One of those issues by its key, for its page (#699): where it'd be
 // delegated, and its issue in the tracker. Null when the model has it
 // already, or it isn't the person's to see. A closed one can only be imported (#1292).
-// `repo`: the only one there is, or its project's; none when nothing says which.
+// `repo`: the only one there is, or the one its project is worked on in; none when nothing says which.
 export async function pendingTrackerIssue(
   repos: RepoEntry[],
   workspace: string,
@@ -84,6 +84,17 @@ async function searchByKey(connectionId: string, key: string): Promise<(TrackerI
     .executeTakeFirst();
 
   return had ? null : { ...issueOf(found), closed: found.status === 'closed' };
+}
+
+// The repo its page is in: its project's or, with none known, its
+// workspace's first; and among those, one the person can act in, so its
+// Acciones don't depend on a repo it may not be done in. `repo`, the one
+// Delegar starts on, only if they can act there.
+export function pageRepo(found: { repos: string[]; repo?: string }, canAct: (repo: string) => boolean): { own: string; repo?: string } {
+  const { repos, repo } = found;
+  if (repo && canAct(repo)) return { own: repo, repo };
+
+  return { own: repos.find(canAct) ?? repo ?? repos[0]! };
 }
 
 // The repo it's done in: the one picked, or its page's. Delegated with

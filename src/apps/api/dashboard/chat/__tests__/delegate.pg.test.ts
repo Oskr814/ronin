@@ -59,6 +59,8 @@ const pages = vi.hoisted(() => {
     // Ronin doesn't have these: their page is in the first of their workspace's repos.
     'tienda/SAN-50': work('northwind/backoffice', 'SAN-50', 'Reembolsos', ['assign'], ['northwind/backoffice', 'northwind/payments', 'northwind/shoppingcart']),
     'tienda/SAN-51': work('northwind/backoffice', 'SAN-51', 'Recibos', ['assign'], ['northwind/backoffice', 'northwind/payments']),
+    // Its page moved to its project's repo, with its conversation opened in the shop.
+    'tienda/SAN-52': work('northwind/payments', 'SAN-52', 'Cuotas', ['assign', 'explore'], ['northwind/payments', 'northwind/shoppingcart']),
     'northwind/shoppingcart#12': {
       entry: { productRepo: 'northwind/shoppingcart' },
       ref: { kind: 'issue', number: 12 },
@@ -288,5 +290,26 @@ describe.skipIf(!TEST_DATABASE_URL)("delegating an issue that exists from the wo
     expect(own).toMatchObject({ status: 'done', item: `${SHOP}#12` });
     expect(own.card?.item).toBeUndefined();
     expect(other).toMatchObject({ status: 'refused', error: ONLY_THIS });
+  });
+
+  it("does in its page's repository what the chat of an issue ronin doesn't have asks, though it was opened in another", async () => {
+    // Arrange
+    const ask = async (name: string, action: string, item: string) => {
+      const row = await askChatAction(db!, { conversationId: conversation, messageN: message, repo: SHOP, item, name, action, input: {}, askedBy: 'persona' });
+      await takeChatAction(row.id);
+
+      return getChatAction(db!, row.id);
+    };
+
+    // Act
+    const read = await ask('page.actions', 'page.actions', 'tienda/SAN-52');
+    const explored = await ask('issue.explore', 'explore', 'tienda/SAN-52');
+    const elsewhere = await ask('page.actions', 'page.actions', 'tienda/SAN-41');
+
+    // Assert
+    expect(read).toMatchObject({ status: 'done', repo: API });
+    expect(explored).toMatchObject({ status: 'done', repo: API });
+    expect(acts.itemActionFor).toHaveBeenCalledExactlyOnceWith(expect.anything(), 'tienda/SAN-52', { action: 'explore' }, undefined);
+    expect(elsewhere).toMatchObject({ status: 'refused', repo: SHOP });
   });
 });
