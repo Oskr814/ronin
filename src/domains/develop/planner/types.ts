@@ -23,9 +23,6 @@ export type ChecksState = 'passing' | 'pending' | 'failing';
 
 // Why the checks of a change fail, read only when the decision needs it.
 export interface Failure {
-  // Every failing check failed because the repo's Actions minutes ran out
-  // (#474): nothing in the code to fix.
-  outOfMinutes: boolean;
   // Its fingerprint (failure-signature.ts); null when the checks can't be read.
   signature: string | null;
   // How many times that signature was seen before.
@@ -81,8 +78,7 @@ export interface WorkSnapshot {
   paused: boolean;
 }
 
-export type WaitReason =
-  'draft' | 'base' | 'approved' | 'changes_requested' | 'quota' | 'turn' | 'checks_running' | 'actions_minutes' | 'review' | 'paused' | 'plan';
+export type WaitReason = 'draft' | 'base' | 'approved' | 'changes_requested' | 'quota' | 'turn' | 'checks_running' | 'review' | 'paused' | 'plan';
 
 // Why it blocks: the causes Métricas groups the blocks by, but the tick's own.
 export type BlockReason = Exclude<BlockCause, 'needs_info' | 'exception'>;

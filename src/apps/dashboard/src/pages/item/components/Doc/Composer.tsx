@@ -55,7 +55,7 @@ export function Composer({ item, tab, number }: { item: SnapshotItem; tab: 'issu
         ref={area}
         rows={3}
         maxLength={4000}
-        placeholder={`Comentar en ${tab === 'pr' ? w.change.the : w.issue.the}… ronin lo lee con el resto de la conversación`}
+        placeholder={`Comentar en ${tab === 'pr' ? w.change.the : w.issue.the}… Se lee con el resto de la conversación`}
         value={text}
         onChange={(e) => {
           setText(e.target.value);
@@ -68,8 +68,7 @@ export function Composer({ item, tab, number }: { item: SnapshotItem; tab: 'issu
       />
       <div className="cf">
         <span>
-          Comentas como {session.me} en {(tab === 'pr' ? w.change : w.issue).ref(number)}. ronin lo lee con el resto cuando lo trabaja. Para pedirle algo, usa
-          Acciones.
+          Comentas como {session.me} en {(tab === 'pr' ? w.change : w.issue).ref(number)}. Se lee con el resto al trabajar en él. Para pedir algo, usa Acciones.
         </span>
         <span className="kbd-hint">
           <kbd>Ctrl</kbd> <kbd>Enter</kbd>

@@ -146,7 +146,7 @@ describe('JiraIssues: a spec approved in ronin, in the epic of its parts (#1141)
     const [epic] = epics();
     expect(epics()).toHaveLength(1);
     expect(placed).toEqual({ url: `${sim.site}/browse/${epic!.key}` });
-    expect(adfToMarkdown(epic!.description)).toBe('[El spec, aprobado en ronin](https://ronin.example.test/default/issues/APP-1)\n\nR1. A CSV.');
+    expect(adfToMarkdown(epic!.description)).toBe('[El spec aprobado](https://ronin.example.test/default/issues/APP-1)\n\nR1. A CSV.');
     expect(work.parent).toBe(epic!.key);
     expect(childrenOf(epic!.key).filter((c) => c.id !== work.id)).toHaveLength(2);
   });
@@ -164,7 +164,7 @@ describe('JiraIssues: a spec approved in ronin, in the epic of its parts (#1141)
     // Assert
     expect(epics()).toHaveLength(1);
     expect(adfToMarkdown(work.description)).toBe(
-      'Lo que pidió el equipo.\n\n## Spec\n\n[El spec, aprobado en ronin](https://ronin.example.test/default/issues/APP-1)\n\nR1. A CSV.',
+      'Lo que pidió el equipo.\n\n## Spec\n\n[El spec aprobado](https://ronin.example.test/default/issues/APP-1)\n\nR1. A CSV.',
     );
   });
 

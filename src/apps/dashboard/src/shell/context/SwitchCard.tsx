@@ -36,10 +36,10 @@ export function SwitchCard({ view, agent, onCancel, onSwitch }: { view: ChatView
       }
     >
       <p>
-        {to.name} no puede seguir la sesión{from ? ` de ${from.name}` : ''}: ronin le pasa lo que se dijo en esta conversación y empieza sin caché.
+        {to.name} no puede seguir la sesión{from ? ` de ${from.name}` : ''}: recibe lo que se dijo en esta conversación y empieza sin caché.
       </p>
       <p className="cv-cost">
-        {thousands(view.session.handover)}. Los resultados de las herramientas no pasan: si hacen falta, ronin vuelve a leer los archivos.
+        {thousands(view.session.handover)}. Los resultados de las herramientas no pasan: si hacen falta, se vuelven a leer los archivos.
       </p>
     </Card>
   );

@@ -104,7 +104,7 @@ export function General({ d }: { d: Page }) {
         {row('tick.intervalMinutes')}
         {row('tick.concurrency')}
       </Sec>
-      <Sec title="Chat con ronin">{row('chat.maxLive')}</Sec>
+      <Sec title="Chat">{row('chat.maxLive')}</Sec>
     </>
   );
 }

@@ -38,7 +38,7 @@ export function LinkedPrTab({ item, pr }: { item: SnapshotItem; pr: Linked }) {
         <span className="chip plain">{linkedState(pr, w)}</span>
         {pr.branch ? <span className="m">{pr.branch}</span> : null}
       </div>
-      <p className="m">Vinculado a mano: ronin no lo trabaja. Su descripción y sus archivos están en su página.</p>
+      <p className="m">Vinculado a mano: no se trabaja en él. Su descripción y sus archivos están en su página.</p>
       <p>
         <button className="btn-s" onClick={() => void openSlice(item, pr.number)}>
           Abrir {ref}

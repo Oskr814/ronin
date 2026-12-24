@@ -22,6 +22,7 @@ export type ItemStatus = 'running' | 'blocked' | 'waiting' | 'open' | RunState;
 export interface CheckView {
   name: string;
   outcome: 'passed' | 'pending' | 'failed';
+  url?: string;
 }
 
 export interface SliceView {
@@ -244,7 +245,7 @@ export function buildItems(repos: string[], runs: RunSummary[], github: Array<Re
       const specIssue = issue.number !== undefined ? String(issue.number) : own ? branchIdOf(own.key) : undefined;
       const spec = gh.specs?.find((s) => s.issue === specIssue);
       let note: string | undefined;
-      if (spec) note = spec.working ? 'spec · ronin responde' : 'spec · borrador';
+      if (spec) note = spec.working ? 'spec · respondiendo' : 'spec · borrador';
       else if (!running && !blocked && own?.paused) note = 'pausado';
       else if (!running && !blocked) {
         if (tracked) note = movingPr ? prNote(movingPr) : staged ? 'en curso' : nextSlice ? `por arrancar la parte ${nextSlice.index + 1}` : 'en curso';

@@ -27,4 +27,18 @@ describe('blockDetail (#1189)', () => {
       'ronin necesita información para seguir con este issue, en la parte 2 (Exportar a CSV). Falta el permiso del bucket.\nPreguntas:\n1. ¿Dónde se guarda el CSV? (En el bucket · Se descarga)',
     );
   });
+
+  it('says which checks fail, with their link, and what was tried', () => {
+    const record = {
+      reason: 'La misma falla se repite',
+      url: 'https://x/issues/1',
+      excerpt: 'ronin intentó arreglarlo 2 veces.',
+      checks: [{ name: 'test', url: 'https://ci.example.com/jobs/1' }, { name: 'lint' }],
+      at,
+    };
+
+    const detail = blockDetail(record);
+
+    expect(detail).toBe('La misma falla se repite.\nFallan: test (https://ci.example.com/jobs/1), lint.\nronin intentó arreglarlo 2 veces.');
+  });
 });

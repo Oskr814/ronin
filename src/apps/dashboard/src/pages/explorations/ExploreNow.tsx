@@ -14,13 +14,9 @@ import { at, rowOf, useExplorations } from './model.js';
 
 type Where = 'noche' | 'funciones' | 'foco';
 const WHERE: Array<[Where, string, string]> = [
-  [
-    'noche',
-    'Como de noche',
-    'ronin elige: primero las nuevas y las que cambiaron, después las marcadas alta, la que hace más tiempo que no se explora, y una al azar.',
-  ],
+  ['noche', 'Como de noche', 'Primero las nuevas y las que cambiaron, después las marcadas alta, la que hace más tiempo que no se explora, y una al azar.'],
   ['funciones', 'Estas funciones', 'Se eligen del inventario de la aplicación.'],
-  ['foco', 'Un foco en palabras', 'Cuentas qué mirar; ronin elige las funciones que tocan eso y qué revisar en cada una.'],
+  ['foco', 'Un foco en palabras', 'Cuentas qué mirar, y se eligen las funciones que tocan eso y qué revisar en cada una.'],
 ];
 const FOCUS_MAX = 4000;
 const inventoryOf = (repo: string, app: string) => ok(client.api.explorations[':owner'][':name'][':app'].inventory.$get(at(repo, app)));
@@ -76,7 +72,7 @@ export function ExploreNow({ repo, app, onClose }: { repo: string; app: string; 
         }),
       );
       shell.toast(
-        `ronin está levantando ${app} para explorarla${done.until ? ` hasta las ${hhmm(done.until)}` : ''}.${done.night ? ' Esta noche no corre otra.' : ''} La corrida se sigue en Corridas.`,
+        `Levantando ${app} para explorarla${done.until ? ` hasta las ${hhmm(done.until)}` : ''}.${done.night ? ' Esta noche no corre otra.' : ''} La corrida se sigue en Corridas.`,
       );
       // Its runs are read again, the new one among them.
       void queryClient.resetQueries({ queryKey: ['exploration-runs'] });

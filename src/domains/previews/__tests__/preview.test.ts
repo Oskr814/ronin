@@ -346,7 +346,7 @@ describe('renderPreviewFailed', () => {
 
     const body = renderPreviewFailed(error);
 
-    expect(body).toContain('ronin intentó ajustar cómo levantarla, sin éxito:\n- Construye con pnpm --filter → siguió fallando: x');
+    expect(body).toContain('Intenté ajustar cómo levantarla, sin éxito:\n- Construye con pnpm --filter → siguió fallando: x');
     expect(body).toContain('Exec format error');
   });
 });
@@ -357,7 +357,7 @@ describe('renderPreviewReady after a repair', () => {
 
     const body = renderPreviewReady(result, 'ronin-agent');
 
-    expect(body).toContain('🔧 ronin ajustó cómo levantar la aplicación: Construye con pnpm --filter');
+    expect(body).toContain('🔧 Ajusté cómo levantar la aplicación: Construye con pnpm --filter');
   });
 });
 

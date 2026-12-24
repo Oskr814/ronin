@@ -339,4 +339,28 @@ describe.skipIf(!TEST_DATABASE_URL)('writing to the chat', () => {
     expect(view.branch).toBeNull();
     expect(view.options.change).toEqual({ allowed: false, reason: 'Su rama es de un fork.' });
   });
+
+  it('takes back the message of the box to edit it, with its files; not one ronin already reads', async () => {
+    // Arrange
+    const withdraw = (id: string, n: number) =>
+      call(`/${id}/messages/${n}/withdraw`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+    const sent = (await (await send({ item: item(12), hold: '1' }, [new File(['x'], 'nota.md', { type: 'text/markdown' })])).json()) as {
+      conversation: string;
+      n: number;
+      editMs?: number;
+    };
+    const unheld = (await (await send({ item: item(12), text: 'Analizar este pull request' })).json()) as { n: number; editMs?: number };
+    const kept = existsSync(join(root, sent.conversation)) ? readdirSync(join(root, sent.conversation), { recursive: true }) : [];
+
+    // Act
+    const taken = await withdraw(sent.conversation, sent.n);
+    const refused = await withdraw(sent.conversation, unheld.n);
+
+    // Assert
+    expect([sent.editMs, unheld.editMs]).toEqual([3000, undefined]);
+    expect(taken.status).toBe(200);
+    expect(await errorOf(refused)).toEqual([409, 'El mensaje ya se está leyendo: no se puede editar.']);
+    expect((await read(12)).messages.map((m) => m.text)).toEqual(['Analizar este pull request']);
+    expect(readdirSync(join(root, sent.conversation), { recursive: true }).length).toBe(kept.length - 1);
+  });
 });

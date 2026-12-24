@@ -114,7 +114,7 @@ describe("the chat over the preview, in the preview's panel", () => {
 
     // Assert
     expect(container.querySelector('.pvt a.url')?.getAttribute('href')).toBe('/api/live/s1/enter');
-    expect(container.textContent).toContain('Desde aquí, la URL abre la aplicación con el chat de ronin: pides un cambio y lo ves en segundos.');
+    expect(container.textContent).toContain('Desde aquí, la URL abre la aplicación con el chat: pides un cambio y lo ves en segundos.');
     expect(screen.queryByRole('button', { name: /Pedir cambios en la preview/ })).toBeNull();
     expect(screen.queryByRole('button', { name: /Cerrar el chat/ })).toBeNull();
   });
@@ -124,7 +124,7 @@ describe("the chat over the preview, in the preview's panel", () => {
     const { container } = show({ me: 'luis-qa', admin: false });
 
     // Assert
-    expect(container.textContent).toContain('la URL abre la aplicación con el chat de ronin: ves lo que se pide.');
+    expect(container.textContent).toContain('la URL abre la aplicación con el chat: ves lo que se pide.');
   });
 });
 

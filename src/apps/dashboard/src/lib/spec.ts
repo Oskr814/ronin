@@ -89,7 +89,7 @@ export async function approveSpec(id: string): Promise<void> {
 export async function askOfSpecHead(id: string): Promise<string> {
   await approveSpec(id);
 
-  return 'Listo: el spec quedó aprobado. ronin arma sus partes y empieza la primera.';
+  return 'Listo: el spec quedó aprobado. Se arman sus partes y empieza la primera.';
 }
 
 // Stops the answer under way (#931): what it wrote stays, and the spec goes on.

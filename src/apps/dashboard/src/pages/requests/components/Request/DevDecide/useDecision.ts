@@ -53,10 +53,10 @@ export function useDecision(d: Detail, item: string | null | undefined, f: Facts
         kind === 'decline'
           ? `Cerraste P-${d.number}: ${who} recibe el motivo.`
           : kind === 'redirect'
-            ? `ronin rehace la propuesta de P-${d.number} con tu enfoque; ${who} la ve antes de que vuelva a decidirse.`
+            ? `La propuesta de P-${d.number} se rehace con tu enfoque; ${who} la ve antes de que vuelva a decidirse.`
             : kind === 'deploy'
               ? `Aprobaste P-${d.number}: ronin lo hace, aprueba ${w.change.the} a tu nombre y lo mergea con el CI en verde.`
-              : `Aprobaste P-${d.number}: ronin lo hace y ${w.change.the} espera la aprobación de un dev.`,
+              : `Aprobaste P-${d.number}: se hace y ${w.change.the} espera la aprobación de un dev.`,
       );
     } catch (e) {
       setSending(false);
@@ -72,7 +72,7 @@ export function useDecision(d: Detail, item: string | null | undefined, f: Facts
     setError(null);
     try {
       await startSpec(item, { ...(app ? { app } : {}), ...(start.trim() ? { text: start.trim() } : {}) });
-      shell.toast(`Listo: ronin lee ${issue} y el código, y conversa el spec contigo ahí.`);
+      shell.toast(`Listo: el spec se conversa en ${issue}, después de leerlo con el código.`);
       setSending(false);
       setOpen(null);
       shell.openItem(item);

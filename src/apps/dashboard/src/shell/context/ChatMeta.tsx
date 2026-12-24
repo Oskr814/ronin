@@ -25,13 +25,23 @@ export function ChatMeta({
   onError,
   onAsk,
   onAgent,
+  moving,
+  moveError,
+  showModels,
 }: {
   item: string | null;
   view: ChatView;
   onError: (why: string | null) => void;
   onAsk: (what: 'compact' | 'fresh') => void;
   // Another agent connection (#1302): the box asks first when it doesn't go on with the session.
-  onAgent: (agent: string) => void;
+  // It says whether it moves at once: if not, the menu gives way to the question.
+  onAgent: (agent: string) => boolean;
+  // The agent it's moving to, until its models are read (#1354).
+  moving: string | null;
+  // Why it didn't move: the menu, still open, covers the box's error.
+  moveError: string | null;
+  // Goes up once it moved after asking: the menu opens again, on the new agent's models.
+  showModels: number;
 }) {
   const choose = async (choice: Choice) => {
     try {
@@ -46,7 +56,7 @@ export function ChatMeta({
     <div className="cmeta">
       <Where item={item} view={view} />
       <span className="sp" />
-      <ModelMenu view={view} choose={choose} onAgent={onAgent} />
+      <ModelMenu view={view} choose={choose} onAgent={onAgent} moving={moving} moveError={moveError} shows={showModels} />
       <ModeMenu view={view} choose={choose} />
       <ContextRing context={view.session.context} own={view.id ? view.options.context : { compact: false, clear: false }} onAsk={onAsk} />
     </div>
@@ -57,7 +67,22 @@ export function ChatMeta({
 const HOW = { subscription: 'Suscripción', gateway: 'Gateway', account: 'Cuenta' } as const;
 
 // The agent connection (#1302), the model and its effort, for this conversation.
-function ModelMenu({ view, choose, onAgent }: { view: ChatView; choose: (c: Choice) => Promise<void>; onAgent: (agent: string) => void }) {
+// Choosing another agent leaves the menu open, to choose one of its models (#1354).
+function ModelMenu({
+  view,
+  choose,
+  onAgent,
+  moving,
+  moveError,
+  shows,
+}: {
+  view: ChatView;
+  choose: (c: Choice) => Promise<void>;
+  onAgent: (agent: string) => boolean;
+  moving: string | null;
+  moveError: string | null;
+  shows: number;
+}) {
   const { models, agents = [] } = view.options;
   const { model, effort, agent } = view.session;
   const current = models.find((m) => m.id === model);
@@ -67,7 +92,7 @@ function ModelMenu({ view, choose, onAgent }: { view: ChatView; choose: (c: Choi
   const who = agents.length > 1 && runs ? `${runs.name} · ` : '';
   if (!models.length && agents.length < 2)
     return (
-      <span className="cmi" title="El modelo con el que responde ronin">
+      <span className="cmi" title="El modelo con el que responde">
         {name} {effort && <span className="ef">{effort}</span>}
       </span>
     );
@@ -90,12 +115,14 @@ function ModelMenu({ view, choose, onAgent }: { view: ChatView; choose: (c: Choi
         </button>
       ));
   const older = models.some((m) => m.older);
+  const chosen = moving ?? agent;
   const what = agents.length > 1 ? 'Agente, modelo y esfuerzo' : 'Modelo y esfuerzo';
 
   return (
     <Menu
       label={`${agents.length > 1 && runs ? `Agente: ${runs.name}, ` : ''}Modelo: ${name}${effort ? `, esfuerzo ${effort}` : ''}`}
       title={what}
+      shows={shows}
       button={
         <>
           {who ? <span className="who">{who}</span> : null}
@@ -114,11 +141,10 @@ function ModelMenu({ view, choose, onAgent }: { view: ChatView; choose: (c: Choi
                   type="button"
                   role="menuitemradio"
                   className="conn"
-                  aria-checked={a.id === agent}
+                  aria-checked={a.id === chosen}
                   disabled={a.why !== null && a.id !== agent}
                   onClick={() => {
-                    close();
-                    if (a.id !== agent) onAgent(a.id);
+                    if (!moving && a.id !== agent && !onAgent(a.id)) close();
                   }}
                 >
                   <b>{a.name}</b>
@@ -127,11 +153,21 @@ function ModelMenu({ view, choose, onAgent }: { view: ChatView; choose: (c: Choi
               ))}
             </>
           ) : null}
-          {models.length ? <h5>Modelo</h5> : null}
-          {listed(false, close)}
-          {older && <h5>Anteriores</h5>}
-          {older && listed(true, close)}
-          {Boolean(current?.efforts.length) && (
+          {moveError && (
+            <p className="d reading" role="alert">
+              {moveError}
+            </p>
+          )}
+          {models.length || moving ? <h5>Modelo</h5> : null}
+          {moving && (
+            <p className="d reading" role="status">
+              Leyendo sus modelos…
+            </p>
+          )}
+          {!moving && listed(false, close)}
+          {!moving && older && <h5>Anteriores</h5>}
+          {!moving && older && listed(true, close)}
+          {!moving && Boolean(current?.efforts.length) && (
             <>
               <h5>Esfuerzo</h5>
               <div className="seg" role="group" aria-label="Esfuerzo">
@@ -153,7 +189,7 @@ function ModeMenu({ view, choose }: { view: ChatView; choose: (c: Choice) => Pro
   const { mode } = view.session;
   const { change } = view.options;
   const menu = (close: () => void) => (
-    <div className="cpop cmenu" role="menu" aria-label="Qué puede tocar ronin">
+    <div className="cpop cmenu" role="menu" aria-label="Qué puede tocar">
       {(['ask', 'change'] as const).map((k) => {
         const off = k === 'change' && !change.allowed;
 
@@ -172,7 +208,7 @@ function ModeMenu({ view, choose }: { view: ChatView; choose: (c: Choice) => Pro
             <b>{MODES[k].title}</b>
             <span className="d">
               {off
-                ? (change.reason ?? 'Aquí ronin solo responde.')
+                ? (change.reason ?? 'Aquí solo responde.')
                 : k === 'change' && view.branch
                   ? `Hace commits en la rama ${view.branch}, que ves antes de mandar.`
                   : MODES[k].says}
@@ -184,14 +220,14 @@ function ModeMenu({ view, choose }: { view: ChatView; choose: (c: Choice) => Pro
   );
   if (mode !== 'change')
     return (
-      <Menu label="Modo: Preguntar" title="Qué puede tocar ronin" button="Preguntar">
+      <Menu label="Modo: Preguntar" title="Qué puede tocar" button="Preguntar">
         {menu}
       </Menu>
     );
 
   return (
     <span className="mpill">
-      <Menu label="Modo: Cambiar" title="Qué puede tocar ronin" button="Cambiar">
+      <Menu label="Modo: Cambiar" title="Qué puede tocar" button="Cambiar">
         {menu}
       </Menu>
       <button type="button" className="x" aria-label="Volver a Preguntar" title="Volver a Preguntar" onClick={() => void choose({ mode: 'ask' })}>
@@ -251,10 +287,10 @@ function ContextRing({
           </div>
           <p className="d">
             {full
-              ? 'Queda poco: al compactar, ronin sigue con un resumen de lo anterior.'
-              : 'Lo que lleva tu sesión con ronin. Cada persona tiene la suya sobre la misma conversación.'}
+              ? 'Queda poco: al compactar, sigue con un resumen de lo anterior.'
+              : 'Lo que lleva tu sesión. Cada persona tiene la suya sobre la misma conversación.'}
           </p>
-          {own.clear && <p className="d">Limpiar no borra la conversación: ronin sigue con lo que dicen el issue y su cambio.</p>}
+          {own.clear && <p className="d">Limpiar no borra la conversación: sigue con lo que dicen el issue y su cambio.</p>}
           {(own.compact || own.clear) && (
             <div className="acts">
               {own.clear && (

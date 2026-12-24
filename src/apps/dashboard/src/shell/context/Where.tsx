@@ -58,7 +58,7 @@ export function Where({ item, view }: { item: string | null; view: ChatView }) {
   if (!view.repo || repos.length < 2) return null;
 
   return (
-    <span className="cmi" title={`El repositorio en el que lee ronin: ${view.repo}`}>
+    <span className="cmi" title={`El repositorio en el que se lee: ${view.repo}`}>
       <svg viewBox="0 0 24 24" aria-hidden="true">
         <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
       </svg>

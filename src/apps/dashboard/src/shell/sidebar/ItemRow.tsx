@@ -99,7 +99,7 @@ export function ItemRow({ item, hit }: { item: Item; hit: number | null }) {
         {item.spec && (
           <span
             className={`pvtag ${item.spec.working ? 'prep' : 'live'}`}
-            title={item.spec.working ? 'Spec: ronin responde' : 'Spec: borrador, espera al equipo'}
+            title={item.spec.working ? 'Spec: respondiendo…' : 'Spec: borrador, espera al equipo'}
           >
             spec
           </span>
@@ -142,7 +142,7 @@ export function ItemRow({ item, hit }: { item: Item; hit: number | null }) {
                 : slice.prNumber !== null
                   ? `Abrir ${w.change.the} ${w.change.ref(slice.prNumber)}`
                   : slice.index === working
-                    ? `ronin la está implementando: abrir ${w.issue.ref(item.number ?? '')}`
+                    ? `En curso: abrir ${w.issue.ref(item.number ?? '')}`
                     : undefined
             }
             onClick={() => void openSliceOf(item, slice)}

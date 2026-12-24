@@ -182,7 +182,7 @@ async function aloneStep(db: Db, change: ChangeAutonomy, technical: WorkTechnica
   if (pr.reviewDecision === 'CHANGES_REQUESTED') {
     const lower = await lowerLevel(db, at, `alguien pidió cambios en el pull request #${pr.number}`);
     await save(db, { ...change, stoppedAt: now.toISOString() });
-    await say(pr.number, `Lo frenaron: ronin ya no lo aprueba solo${lower ? `, y ${change.scope} de ${change.app} bajó a «${LEVEL_NAME[lower]}»` : ''}.`);
+    await say(pr.number, `Lo frenaron: ya no se aprueba solo${lower ? `, y ${change.scope} de ${change.app} bajó a «${LEVEL_NAME[lower]}»` : ''}.`);
 
     return 'stopped';
   }
@@ -207,7 +207,7 @@ async function aloneStep(db: Db, change: ChangeAutonomy, technical: WorkTechnica
       await save(db, { ...change, gatedSha: pr.headRefOid, reasons: [], until: new Date(now.getTime() + waitMs).toISOString() });
       await say(
         pr.number,
-        `Pasó los controles (${change.scope}, ${LEVEL_NAME.tacit}): si nadie pide cambios en ${hours(waitMs)}, ronin lo aprueba y se mergea solo.`,
+        `Pasó los controles (${change.scope}, ${LEVEL_NAME.tacit}): si nadie pide cambios en ${hours(waitMs)}, se aprueba y se mergea solo.`,
       );
     } else if (!gated) await save(db, { ...change, gatedSha: pr.headRefOid, reasons: [] });
 

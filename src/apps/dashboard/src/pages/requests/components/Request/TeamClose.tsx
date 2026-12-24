@@ -65,7 +65,7 @@ export function TeamClose({ d }: { d: Detail }) {
       <label className="field">
         <span>
           Por qué se cierra. Le llega a {who} con estas palabras, en el portal y por correo.
-          {d.status === 'thinking' ? ' Si ronin lo está leyendo, termina y no le cambia nada.' : ''}
+          {d.status === 'thinking' ? ' Si se está leyendo, termina y no le cambia nada.' : ''}
           {big ? closesIssue : ''}
         </span>
         <textarea

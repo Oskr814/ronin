@@ -11,7 +11,8 @@ vi.mock('@platform/config/repos.js', async (original) => ({
 vi.mock('@platform/integrations/github/runner-token.js', () => ({ runnerGithubToken: async () => ({ git: 'gh-lee', agent: 'gh-lee' }) }));
 vi.mock('@platform/claude/claude-tokens.js', () => ({ claudeAccountToken: async () => opened.claude, claudeGatewayOf: async () => opened.gateway }));
 
-const { addEvents, assignRun, endRun, runNews } = await import('@platform/runners/runs.js');
+const { addCall, addEvents, answerCall, callAnswer, endRun, runNews } = await import('@platform/runners/runs.js');
+const { placeRun } = await import('@platform/runners/placement.js');
 const { handOver } = await import('../hand-over.js');
 const { addRunner, joinRunner, listRunners, machineOf } = await import('../store.js');
 
@@ -30,6 +31,13 @@ const launch = (runId: string): RemoteLaunch => ({
   timeoutMs: 1_000,
   files: [],
 });
+
+// Its row, and the runner it went to; null when it stays in the central node.
+async function assignRun(db: Db, run: RemoteLaunch): Promise<{ id: string; runner: string } | null> {
+  const placed = await placeRun(db, run);
+
+  return typeof placed === 'string' ? null : { id: placed.run, runner: placed.runner.name };
+}
 
 describe.skipIf(!TEST_DATABASE_URL)('handing a run over to a runner', () => {
   let db: Db;
@@ -136,6 +144,33 @@ describe.skipIf(!TEST_DATABASE_URL)('handing a run over to a runner', () => {
     expect(next?.runner).toBe('taller');
   });
 
+  it('takes an action sent twice as one, and answers it only to its machine', async () => {
+    const machine = await join(shop, 'taller');
+    const other = await join(shop, 'otra');
+    const { id } = (await assignRun(db, launch('r1')))!;
+    const owner = (await handOver(db, machine)) ? machine : other;
+    if (owner === other) await handOver(db, other);
+    const stranger = owner === machine ? other : machine;
+    const call = {
+      id: '0b6f1a52-6d0f-4a53-9a53-0d5b0d3e6a11',
+      name: 'pr.create',
+      input: { body: 'a\0b' },
+      tree: { head: 'a'.repeat(40), branch: null, bundle: '' },
+    };
+
+    await addCall(db, owner.id, id, call);
+    await addCall(db, owner.id, id, call);
+    const pending = await callAnswer(db, owner.id, id, call.id);
+    const { calls } = (await runNews(db, id, { event: '0', call: '0' }, false))!;
+    await answerCall(db, calls[0].id, { status: 200, payload: { ok: true } });
+
+    expect(calls.map((c) => c.call.input)).toEqual([{ body: 'ab' }]);
+    expect(pending).toEqual({ answer: null });
+    expect(await callAnswer(db, owner.id, id, call.id)).toEqual({ answer: { status: 200, payload: { ok: true } } });
+    expect(await callAnswer(db, stranger.id, id, call.id)).toBeNull();
+    expect(await addCall(db, stranger.id, id, call)).toBeNull();
+  });
+
   it('ends as one the runner could not start when its credentials do not open', async () => {
     opened.claude = null;
     const machine = await join(shop, 'taller');
@@ -144,6 +179,6 @@ describe.skipIf(!TEST_DATABASE_URL)('handing a run over to a runner', () => {
     const run = await handOver(db, machine);
 
     expect(run).toBeNull();
-    expect((await runNews(db, id, '0', false))?.ended?.outcome.kind).toBe('unable');
+    expect((await runNews(db, id, { event: '0', call: '0' }, false))?.ended?.outcome.kind).toBe('unable');
   });
 });

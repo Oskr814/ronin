@@ -51,7 +51,6 @@ export async function readChecks(person: Person, id: string): Promise<{ result: 
       failed: failed.map((c) => ({
         name: c.name,
         ...(c.url ? { url: c.url } : {}),
-        ...(c.outOfMinutes ? { outOfMinutes: true } : {}),
         log: c.log ? maskCredentials(tail(c.log)) : null,
       })),
       ...(repo.code.ci ? {} : { note: 'El CI de este repositorio no es del host del código: no hay logs que leer.' }),

@@ -13,10 +13,10 @@ describe('approving a spec', () => {
 
     // Assert
     expect(texts[0]).toBe(
-      'Como ana-dev, lo apruebas: queda fijo. ronin crea un proyecto en Linear con el spec en sus documentos, pasa el issue al proyecto y arma ahí sus partes, una por sub-issue',
+      'Como ana-dev, lo apruebas: queda fijo. Se crea un proyecto en Linear con el spec en sus documentos, el issue pasa al proyecto y ahí se arman sus partes, una por sub-issue',
     );
     expect(texts[1]).toContain('crea en JIRA el épico de sus partes, con el spec en su descripción');
-    expect(texts[2]).toContain('deja el spec al final del issue y arma sus partes en GitHub');
+    expect(texts[2]).toContain('El spec queda al final del issue y sus partes se arman en GitHub');
   });
 });
 
@@ -30,7 +30,7 @@ describe('delegating an issue of another tracker', () => {
     const [without, withContext] = ['', 'Solo el carrito'].map(said);
 
     // Assert
-    expect(without).toBe('Se lo delegas a ronin como ana-dev: Jira lo muestra delegado, sin comentario');
-    expect(withContext).toBe('Se lo delegas a ronin como ana-dev: Jira lo muestra delegado, con el contexto como comentario, a pedido tuyo');
+    expect(without).toBe('Lo delegas como ana-dev: Jira lo muestra delegado, sin comentario');
+    expect(withContext).toBe('Lo delegas como ana-dev: Jira lo muestra delegado, con el contexto como comentario, a pedido tuyo');
   });
 });

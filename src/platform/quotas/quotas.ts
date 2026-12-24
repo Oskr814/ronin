@@ -10,9 +10,8 @@ import { getDb } from '../db/db.js';
 //   claude:<account>     a Claude account (integrations/claude/quota.ts),
 //                        from the rate_limit_event of every run and the run
 //                        the limit stopped. Named like its agent connection.
-//   github-api:<login>   the GitHub API for ronin's own token, and
-//   actions:<owner/name> a repo's Actions minutes (integrations/github/
-//                        quota.ts).
+//   github-api:<login>   the GitHub API for ronin's own token
+//                        (integrations/github/quota.ts).
 //
 // The registry only keeps them, says what each is now and gates on them
 // (gate.ts). quotaFor() is what decides whether something may launch:
@@ -29,16 +28,16 @@ export type QuotaState = 'available' | 'exhausted' | 'unknown';
 // registry keeps without reading them.
 interface QuotaCore {
   resource: string;
-  // The resource's prefix: claude, github-api, actions.
+  // The resource's prefix: claude, github-api.
   kind: string;
-  // The account, the login or the repo.
+  // The account or the login.
   name: string;
   state: QuotaState;
   // When it comes back; only while exhausted.
   resetAt?: string;
   // resetAt is a guess (nothing said when): the time to try again, not a fact.
   resetEstimated?: true;
-  // What said so: 'rate_limit_event', 'claude-run', 'headers', 'ci'…
+  // What said so: 'rate_limit_event', 'claude-run', 'headers'…
   source: string;
   measuredAt?: string;
 }

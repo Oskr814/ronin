@@ -84,6 +84,7 @@ export {
   commentOnPr,
   decisionWithoutRule,
   failedChecksOf,
+  failingChecksOf,
   mergeApprovedPr,
   openPrs,
   openRoninPrs,

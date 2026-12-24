@@ -6,7 +6,7 @@ import { readStateDb, writeStateDb } from './local-state-db.js';
 import type { AutoDeployState, BlockRecord, LabelsImported, LocalState, OwnApproval } from './local-state-types.js';
 
 // The state's shape is in local-state-types.ts.
-export type { AutoDeployState, BlockRecord, LabelsImported, LocalState, OwnApproval } from './local-state-types.js';
+export type { AutoDeployState, BlockCheck, BlockRecord, LabelsImported, LocalState, OwnApproval } from './local-state-types.js';
 
 // Serializes the read-modify-write span of a repo's state: tick() runs
 // several issues' pipelines concurrently (see concurrency.ts), and the event
@@ -91,14 +91,30 @@ export async function forgetFailureSignature(prNumber: number, hash: string): Pr
   });
 }
 
+const FIX_REPORT_MAX = 600;
+
+// What a run that tried to fix the PR's checks reported.
+export async function recordFixReport(prNumber: number, summary: string): Promise<void> {
+  return withLocalStateLock(async () => {
+    const state = await readLocalState();
+    state.fixReports[prNumber] = [...(state.fixReports[prNumber] ?? []), summary.slice(0, FIX_REPORT_MAX)];
+    await writeLocalState(state);
+  });
+}
+
+export async function fixReportsOf(prNumber: number): Promise<string[]> {
+  return (await readLocalState()).fixReports[prNumber] ?? [];
+}
+
 // Called with every open ronin PR, so a merged or closed one drops out.
 export async function pruneFailureSignatures(openPrNumbers: number[]): Promise<void> {
   return withLocalStateLock(async () => {
     const state = await readLocalState();
     const keep = new Set(openPrNumbers.map(String));
-    const stale = Object.keys(state.failureSignatures).filter((key) => !keep.has(key));
+    const kept = [state.failureSignatures, state.fixReports];
+    const stale = kept.flatMap((byPr) => Object.keys(byPr)).filter((key) => !keep.has(key));
     if (stale.length === 0) return;
-    for (const key of stale) delete state.failureSignatures[key];
+    for (const byPr of kept) for (const key of stale) delete byPr[key];
     await writeLocalState(state);
   });
 }

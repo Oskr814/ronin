@@ -98,7 +98,7 @@ const ORDER: DecideId[] = ['approve', 'request-changes', 'merge', 'close-pr', 't
 function helpOf(id: DecideId, pr: Discussion): string {
   const { help } = WRITTEN[id];
 
-  return id === 'approve' && pr.mergeable !== 'CONFLICTING' ? `${help} ronin lo mergea cuando pasen los checks.` : help;
+  return id === 'approve' && pr.mergeable !== 'CONFLICTING' ? `${help} Se mergea cuando pasen los checks.` : help;
 }
 
 // `preview` is empty: none of them is a command left as a comment.

@@ -146,7 +146,7 @@ function Summary({ asks, picked, onSend }: { asks: SpecQuestion[]; picked: Recor
         ))}
       </ul>
       <div className="qacts">
-        {n < asks.length && <span className="tot">Lo que quede sin responder, ronin lo vuelve a preguntar.</span>}
+        {n < asks.length && <span className="tot">Lo que quede sin responder se vuelve a preguntar.</span>}
         <button type="button" className="btn-s primary" disabled={n === 0} onClick={onSend}>
           {n === 1 ? 'Enviar la respuesta' : `Enviar ${n} respuestas`}
         </button>

@@ -20,6 +20,14 @@ export function keepDraft(key: string, text: string): void {
 // Changes each time the page puts something in a box: the box reads its draft again.
 export const draftFills = (): number => fills;
 
+// A message taken back to edit it (#1356), over what was written since.
+export function returnToBox(key: string, text: string): void {
+  const now = chatDraft(key).trim();
+  keepDraft(key, [text, now].filter(Boolean).join('\n\n'));
+  fills++;
+  changed();
+}
+
 // `text` in the item's box, below what's already written, and its lines as a chip; the chat shows.
 export function putInChat(item: string, text: string, ref?: ChatRef): void {
   const now = chatDraft(item).trimEnd();

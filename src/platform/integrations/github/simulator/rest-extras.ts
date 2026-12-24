@@ -164,12 +164,6 @@ route('GET', `${REPO}/actions/jobs/(\\d+)/logs`, (ctx) => {
   return { body: job.log ?? '', contentType: 'text/plain; charset=utf-8' };
 });
 
-route('GET', `${REPO}/check-runs/(\\d+)/annotations`, (ctx) => {
-  jobOf(ctx);
-
-  return { body: [] };
-});
-
 // ── Tags and releases ──
 
 function releaseJson(repo: SimRepo, release: SimRelease, api: string) {

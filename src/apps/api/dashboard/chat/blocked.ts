@@ -25,6 +25,7 @@ export async function blockedOf(access: Access, repo: string | null, items: stri
       reason: record?.reason ?? issue.block?.reason ?? null,
       cause: record?.cause ?? null,
       excerpt: record?.excerpt ?? null,
+      ...(record?.checks?.length ? { checks: record.checks } : {}),
     };
   } catch (error) {
     // Unread, the conversation goes on without it: the page's head says it too.

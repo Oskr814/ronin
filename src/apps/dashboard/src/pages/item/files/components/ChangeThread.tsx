@@ -11,7 +11,7 @@ export function ChangeThread({ item, repo, c }: { item: string; repo: string; c:
   return (
     <details className="dthread asked" open data-change={c.id}>
       <summary>
-        <span>Pedido a ronin, {linesLabel(c)}</span>
+        <span>Pedido, {linesLabel(c)}</span>
         <span className={`chip ${tone}`}>{said}</span>
       </summary>
       <ChangeMsgs c={c} repo={repo} item={item} onLines />

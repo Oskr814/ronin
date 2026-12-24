@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@platform/db/db.js';
 import { TEST_DATABASE_URL, testDb } from '@platform/db/testing.js';
-import type { RemoteEvent, RemoteLaunch } from '@platform/runners/protocol.js';
+import type { RemoteCall, RemoteEvent, RemoteLaunch } from '@platform/runners/protocol.js';
 import { createTailnetHandler } from '@apps/api/http/tailnet.js';
 
 const at = vi.hoisted(() => ({ db: null as unknown }));
@@ -25,6 +25,7 @@ vi.mock('@platform/claude/claude-tokens.js', async (original) => ({
 }));
 
 const { addRunner } = await import('@domains/runners/store.js');
+const { applyTree } = await import('@platform/runners/tree.js');
 const { runOnRunner } = await import('@platform/runners/remote.js');
 const { joinCommand, runCommand } = await import('./commands.js');
 
@@ -32,6 +33,17 @@ const { joinCommand, runCommand } = await import('./commands.js');
 const AGENT = `#!/usr/bin/env node
 const { readFileSync, writeFileSync, existsSync } = require('node:fs');
 const prompt = process.argv[process.argv.indexOf('-p') + 1];
+if (prompt.includes('programa')) {
+  const { spawnSync } = require('node:child_process');
+  const sh = (file, ...args) => spawnSync(file, args, { encoding: 'utf8' });
+  writeFileSync('app.txt', 'adiós');
+  sh('git', 'commit', '-qam', 'dos');
+  writeFileSync('nota.txt', 'sin commit');
+  const push = sh('ronin-act', 'git.push');
+  const up = sh('ronin-act', 'services.up', '--json', '{"services":["db"]}');
+  console.log(JSON.stringify({ type: 'result', result: JSON.stringify({ push: push.stdout + push.stderr, up: up.stderr, herramienta: sh('herramienta').stdout }) }));
+  process.exit(0);
+}
 const out = /salida: (\\S+)/.exec(prompt)[1];
 const say = (event) => console.log(JSON.stringify(event));
 say({ type: 'system', subtype: 'init', session_id: 's1' });
@@ -105,6 +117,7 @@ describe.skipIf(!TEST_DATABASE_URL)('a run on another machine', () => {
     root = await mkdtemp(join(tmpdir(), 'ronin-remote-'));
     vi.stubEnv('CLAUDE_COMMAND', join(root, 'claude'));
     vi.stubEnv('RONIN_AGENT_UID_BASE', '');
+    vi.stubEnv('DOCKER_HOST', '');
     await writeFile(join(root, 'claude'), AGENT);
     await chmod(join(root, 'claude'), 0o755);
 
@@ -174,6 +187,51 @@ describe.skipIf(!TEST_DATABASE_URL)('a run on another machine', () => {
     expect(await readFile(join(machine.dir, 'repos', (await readdir(join(machine.dir, 'repos')))[0], 'config'), 'utf8')).not.toContain('gh-secreto');
   });
 
+  it('writes code there, with its environment, and asks the central node for its actions', async () => {
+    const central = join(root, 'central');
+    execFileSync('git', ['clone', '-q', join(root, 'origin'), central]);
+    const git = (...args: string[]) => execFileSync('git', args, { cwd: central, encoding: 'utf8' }).trim();
+    const action = (name: string) => ({ name, summary: name, inputSchema: { type: 'object', properties: { services: { type: 'array' } } } });
+    const calls: string[] = [];
+    const call = async ({ name, tree }: RemoteCall) => {
+      await applyTree(central, tree, null);
+      calls.push(`${name} ${git('log', '-1', '--format=%s %an')} ${git('status', '--porcelain')}`);
+
+      return { status: 200, payload: { ok: true, sha: git('rev-parse', 'HEAD') } };
+    };
+    const setup = {
+      steps: [{ run: `mkdir -p {{tools}}/bin && printf '#!/bin/sh\\necho preparada' > {{tools}}/bin/herramienta && chmod +x {{tools}}/bin/herramienta` }],
+      path: ['{{tools}}/bin'],
+    };
+
+    const end = await runOnRunner(
+      {
+        ...launch,
+        prompt: 'programa',
+        strip: [],
+        files: [],
+        tools: { setup, key: 'a'.repeat(16), baseSha: launch.sha, timeoutMs: 10_000 },
+        work: {
+          branch: 'ronin/7/slice-1',
+          author: { name: 'ronin', email: 'ronin@example.com' },
+          actions: [action('git.push'), action('services.up')],
+          services: { baseSha: launch.sha, manifest: null },
+        },
+      },
+      { ...sink, call },
+      undefined,
+      fast,
+    );
+
+    const said = JSON.parse((end!.outcome as { output: string }).output);
+    expect(calls).toEqual(['git.push dos ronin ?? nota.txt']);
+    expect(said.push).toContain(git('rev-parse', 'HEAD'));
+    expect(said.up).toContain('esta máquina no tiene Docker');
+    expect(said.herramienta).toBe('preparada\n');
+    expect(end!.tree).toMatchObject({ head: git('rev-parse', 'HEAD'), branch: 'ronin/7/slice-1' });
+    expect(await db.selectFrom('runner_run_calls').selectAll().execute()).toEqual([]);
+  });
+
   it('says the limit it hit, for the account', async () => {
     const end = await runOnRunner({ ...launch, prompt: `límite ${launch.prompt}` }, sink, undefined, fast);
 
@@ -201,6 +259,37 @@ describe.skipIf(!TEST_DATABASE_URL)('a run on another machine', () => {
 
     expect([broken, lost, await off]).toEqual([null, null, null]);
     expect(said.filter((text) => text.endsWith('Sigue en el nodo central.'))).toHaveLength(3);
+  });
+
+  it('waits for a runner when the workspace does not use the central node', async () => {
+    await db.updateTable('workspaces').set({ central_runs: 'never' }).execute();
+    const pause = (on: boolean) =>
+      db
+        .updateTable('runners')
+        .set({ paused_at: on ? new Date().toISOString() : null })
+        .execute();
+    await pause(true);
+
+    const running = runOnRunner(launch, sink, undefined, { ...fast, waitMs: 20 });
+    await vi.waitFor(() => expect(said).toEqual(['Espera un runner libre.']));
+    await pause(false);
+    const end = await running;
+    const broken = await runOnRunner({ ...launch, sha: 'a'.repeat(40) }, sink, undefined, { ...fast, waitMs: 20 });
+
+    expect(end?.outcome).toEqual({ kind: 'succeeded', output: 'listo' });
+    expect(broken?.outcome).toMatchObject({ kind: 'failed', message: expect.stringContaining('Ningún runner del workspace pudo correrla') });
+  });
+
+  it('stops waiting when a person cancels it', async () => {
+    await db.updateTable('workspaces').set({ central_runs: 'never' }).execute();
+    await db.updateTable('runners').set({ paused_at: new Date().toISOString() }).execute();
+    const cancel = new AbortController();
+
+    const running = runOnRunner(launch, sink, cancel.signal, { ...fast, waitMs: 20 });
+    await vi.waitFor(() => expect(said).toHaveLength(1));
+    cancel.abort();
+
+    expect((await running)?.outcome).toMatchObject({ kind: 'failed', message: 'la corrida se canceló' });
   });
 
   it('takes no run without a free runner of its workspace', async () => {

@@ -91,8 +91,7 @@ describe("the companion's actions", () => {
 
     // Assert
     expect(result).toEqual({ issue: '#40', url: 'https://github.com/northwind/shoppingcart/issues/40' });
-    const footer =
-      'Surgió en [#12](https://github.com/northwind/shoppingcart/pull/12), en `src/cart.ts` líneas 10–20, a pedido de `persona` desde el tablero de ronin.';
+    const footer = 'Surgió en [#12](https://github.com/northwind/shoppingcart/pull/12), en `src/cart.ts` líneas 10–20, a pedido de `persona`.';
     expect(h.openIssue).toHaveBeenCalledWith({ title: 'Carrito: redondeo', body: `El total redondea mal.\n\n---\n${footer}`, assignRonin: false }, 'persona');
   });
 
@@ -160,6 +159,6 @@ describe('issueFooter', () => {
     // Assert
     expect(line).toContain('en `src/cart.ts` línea 4,');
     expect(file).toContain('en `src/cart.ts`, a pedido');
-    expect(page).toBe('---\nSurgió en [#12](https://github.com/northwind/shoppingcart/pull/12), a pedido de `persona` desde el tablero de ronin.');
+    expect(page).toBe('---\nSurgió en [#12](https://github.com/northwind/shoppingcart/pull/12), a pedido de `persona`.');
   });
 });

@@ -22,6 +22,8 @@ export interface ThreadParts {
   // After when, in words: a person's message not answered yet («en cola»),
   // or who it went to («al equipo»).
   note?: (m: Message) => string | null;
+  // On that same line: what the person can do with it (Editar).
+  action?: (m: Message) => ReactNode;
   // Under the message: what it changed, the suggested answers, a card.
   below?: (m: Message) => ReactNode;
   // Above a person's bubble: what the message points at (the chat's comments and lines).
@@ -48,6 +50,7 @@ export function MessageView({ m, parts }: { m: Message; parts: ThreadParts }) {
     <div className="who">
       <b>{m.author}</b> <span>{parts.when(m.at)}</span>
       {note && <span> · {note}</span>}
+      {mine && parts.action?.(m)}
     </div>
   );
 

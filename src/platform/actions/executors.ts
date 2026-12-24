@@ -388,7 +388,7 @@ export async function executeAction(
       const asked = action.input.fromCommentId !== undefined ? scope.triggers.find((t) => t.id === action.input.fromCommentId) : scope.triggers[0];
       const url = asked ? commentUrl(pr, asked) : null;
       // Where it came from, written by ronin: the agent can't leave it out.
-      const footer = `---\nSurgió en ${changeLink(pr)}${url ? `, en [este comentario](${url})` : ', a pedido desde el tablero de ronin'}.`;
+      const footer = `---\nSurgió en ${changeLink(pr)}${url ? `, en [este comentario](${url})` : ''}.`;
       if (!openIssue) throw new ActionRefused('esta corrida no abre issues');
       // In the workspace's tracker, and handed to ronin there (domains/model/run-issue.ts).
       const issue = await openIssue({ title: action.input.title, body: `${action.input.body}\n\n${footer}`, assignRonin: action.input.assignRonin });

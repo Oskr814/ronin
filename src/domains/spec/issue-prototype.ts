@@ -49,7 +49,7 @@ function imageTag(img: PublishedImage): string {
 // `asker`: who asked from the tablero, said since the comment is ronin's.
 export function renderPrototypeComment(result: PrototypeResult, login: string, asker?: string): string {
   const lines = [`### Prototipo en \`${result.appName}\``, ''];
-  if (asker) lines.push(`_Lo pidió ${asker} desde el tablero._`, '');
+  if (asker) lines.push(`_Lo pidió ${asker}._`, '');
   lines.push(result.mensaje ?? result.resumen, '');
   const pairs = Math.max(result.antes.length, result.despues.length);
   for (let i = 0; i < pairs; i++) {
