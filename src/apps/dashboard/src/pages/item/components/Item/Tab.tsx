@@ -1,14 +1,17 @@
 import { specOwnFiles } from '@apps/dashboard/src/lib/item.js';
 import { Suspense, useEffect, type MutableRefObject } from 'react';
-import type { UseQueryResult } from '@tanstack/react-query';
+import { useQueryClient, type UseQueryResult } from '@tanstack/react-query';
 import { Skeleton } from '@apps/dashboard/src/lib/runs.js';
 import { lazyNamed } from '@apps/dashboard/src/shell/lazy.js';
 import { DocPage } from '@apps/dashboard/src/pages/item/Doc.js';
 import type { FichaKeys } from '@apps/dashboard/src/pages/item/Fichas.js';
 import type { FichaAsked } from '@apps/dashboard/src/pages/item/fichas.js';
 import type { FilesKeys } from '@apps/dashboard/src/pages/item/files/Files.js';
-import { LiveFiles, useFilesSource } from '@apps/dashboard/src/pages/item/files/LiveFiles.js';
-import type { FilesRead } from '@apps/dashboard/src/pages/item/files/model.js';
+import { LiveFiles } from '@apps/dashboard/src/pages/item/files/LiveFiles.js';
+import { RunFiles } from '@apps/dashboard/src/pages/item/files/RunFiles.js';
+import { chooseRun, forgetRun, settleRun, useRunSource } from '@apps/dashboard/src/pages/item/files/run-source.js';
+import { useFilesSource } from '@apps/dashboard/src/pages/item/files/SourceSwitch.js';
+import { reloadFiles, type FilesRead } from '@apps/dashboard/src/pages/item/files/model.js';
 import { SpecFiles } from '@apps/dashboard/src/pages/item/files/SpecFiles.js';
 import { Slices } from '@apps/dashboard/src/pages/item/components/Doc/Slices.js';
 import { SpecDraft } from '@apps/dashboard/src/pages/item/SpecDraft.js';
@@ -56,6 +59,24 @@ export function Tab({
   const commit = useChosenCommit(v.item.id, commits.data);
   // A link that asks for a commit (the chat's, the preview's «Ver»).
   useEffect(() => takeAddressCommit(v.item.id), [v.item.id]);
+  // The run going on (#1345): who reads the pull request when it starts stays there.
+  const run = useRunSource(v);
+  const inFiles = v.doc === 'files';
+  const known = v.runs !== null && (Boolean(v.runFiles) || !v.runs.some((r) => r.state === 'running'));
+  const reading = inFiles && known && run.others && !run.shown && run.phase !== 'done';
+  useEffect(() => {
+    if (reading) chooseRun(v.item.id, 'pr');
+  }, [reading, v.item.id]);
+  useEffect(() => (inFiles ? () => forgetRun(v.item.id) : undefined), [inFiles, v.item.id]);
+  // What it left is on the pull request: shown without Recargar.
+  const qc = useQueryClient();
+  useEffect(() => {
+    if (run.phase !== 'done') return;
+
+    settleRun(v.item.id);
+    reloadFiles(qc, v.item.id);
+  }, [run.phase, qc, v.item.id]);
+  const runOption = run.phase === 'live' || run.phase === 'ended' ? { count: v.runFiles!.files.length, going: run.phase === 'live', shown: false } : null;
   if (!d)
     return (
       <div className="doc" id="doc">
@@ -78,7 +99,8 @@ export function Tab({
     </div>
   );
   if (cur === 'spec') body = <SpecDraft item={v.item} parts={<Slices item={v.item} />} />;
-  else if (cur === 'files' && ((!d.pr && v.item.spec) || specOwnFiles(v.item, d))) body = <SpecFiles item={v.item} />;
+  else if (cur === 'files' && run.shown) body = <RunFiles v={v} prCount={d.pr ? (v.files.data?.count ?? d.pr.changedFiles ?? null) : null} />;
+  else if (cur === 'files' && ((!d.pr && v.item.spec) || specOwnFiles(v.item, d))) body = <SpecFiles item={v.item} run={runOption} />;
   else if (cur === 'files' && source === 'live') body = <LiveFiles item={v.item} prCount={v.files.data?.count ?? d.pr?.changedFiles ?? null} />;
   else if (cur === 'files' && commit && commits.data) body = <CommitFiles item={v.item} view={commits.data} refName={commit} />;
   else if (cur === 'files')

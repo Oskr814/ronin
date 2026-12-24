@@ -8,7 +8,8 @@ import { fileContent, personFiles } from '../files.js';
 import { pendingView } from '../files-view.js';
 import { filesContext } from '../service.js';
 import { filesActionFor } from '../service/acts.js';
-import { MAX_BODY, NO_PR } from './shared.js';
+import { runFilesOf } from '../run-files.js';
+import { MAX_BODY, NO_ITEM, NO_PR } from './shared.js';
 import type { Wake } from '../types.js';
 import { visitFiles } from '../visits.js';
 
@@ -21,6 +22,12 @@ export function filesRoutes({ wake }: { wake?: Wake } = {}) {
       .get('/:id/files', async (c) => {
         const ctx = await filesContext(c.env.access, c.req.param('id'));
         return ctx ? c.json({ pr: ctx.prNumber, ...ctx.files }, 200) : c.json(NO_PR, 404);
+      })
+      // What its run going on has changed so far (#1345): `seen`, the version the page has.
+      .get('/:id/run-files', zValidator('query', z.object({ seen: z.string().max(64).optional() })), async (c) => {
+        const view = await runFilesOf(c.env.access, c.req.param('id'), c.req.valid('query').seen);
+
+        return view ? c.json(view, 200) : c.json(NO_ITEM, 404);
       })
       // Only a file the PR changes, so the endpoint can't read just anything from the repo.
       // The query typed, for the client: the path is checked below.

@@ -5,6 +5,7 @@ import type { Planning } from '@platform/integrations/contract/issues.js';
 import type { ItemDetail, ItemRun, ShownRun, Snapshot } from '../api.js';
 import { docOf, docTabsOf, hasPreview, headActions, reviewsDraft, type ItemAction } from '../lib/item.js';
 import { md } from '../lib/md.js';
+import { hasRunFiles, runFilesOf, runFilesQuery, RUN_FILES_EVERY_MS, type RunFilesRead } from '../lib/run-files.js';
 import {
   canDo,
   changed,
@@ -216,6 +217,8 @@ export interface ItemView {
   // The run shown (runs[runIdx]) once read, with its lines as they come.
   run: ShownRun | null;
   runIdx: number;
+  // What its run going on has changed so far (#1345); null without one.
+  runFiles: RunFilesRead | null;
   view: ItemViewMode;
   // The page's tabs ([key, label]) and the one shown, once the detail is
   // read.
@@ -244,6 +247,10 @@ export function useItem(key: string): ItemView | null {
   // What was asked of ronin on it, read with its runs: whether its head has the preview's chip (#518, #1082).
   const commands = useQuery({ queryKey: commandsKey(key), queryFn: async () => itemCommands(key), enabled: false });
   const listed = runs.data ?? (listedItem?.lastRun ? [listedItem.lastRun as ItemRun] : []);
+  // While one goes, and once more after, to know that it ended.
+  const writing = listed.some((r) => r.state === 'running') || Boolean(runFilesOf(key)?.run);
+  const runFiles =
+    useQuery({ ...runFilesQuery(key), enabled: Boolean(listedItem) && writing, refetchInterval: writing ? RUN_FILES_EVERY_MS : false }).data ?? null;
   const shown = listed.length ? listed[Math.min(S.runIdx[key] ?? 0, listed.length - 1)] : null;
   const run = useQuery({ ...runQuery(shown?.runId ?? ''), enabled: Boolean(shown) });
   const read = shown && run.data?.runId === shown.runId ? run.data : null;
@@ -260,13 +267,14 @@ export function useItem(key: string): ItemView | null {
     // Its preview's PR as its page read it: a part's issue's (#1002) isn't in the snapshot's item.
     const item = withPagePreview(listedItem, snap, d?.preview?.prNumber);
     const exploration = xplOfItem(key, xplRows(snap));
-    const tabs = d ? docTabsOf(item, d, Boolean(exploration), wordsOfRepo(item.repo)) : [];
+    const tabs = d ? docTabsOf(item, d, Boolean(exploration), wordsOfRepo(item.repo), hasRunFiles(runFiles)) : [];
     return {
       item,
       detail: detailOf(detail),
       runs: runs.data ?? null,
       run: read && { runId: read.runId, summary: read.summary, lines: read.lines },
       runIdx: S.runIdx[key] ?? 0,
+      runFiles,
       view: viewOf(item),
       tabs,
       doc: docOf(tabs, S.doc[key]),
@@ -277,7 +285,7 @@ export function useItem(key: string): ItemView | null {
     };
     // `detail` and `listed` are read through detail.data, detail.error, runs.data and listedItem.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [version, snap, key, listedItem, detail.data, detail.error, runs.data, commands.data, read]);
+  }, [version, snap, key, listedItem, detail.data, detail.error, runs.data, commands.data, read, runFiles]);
 }
 
 // An item shown outside of its page (a request's issue or PR, #158): what

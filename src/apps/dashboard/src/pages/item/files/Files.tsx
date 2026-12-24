@@ -1,4 +1,6 @@
-import { SourceSwitch } from './LiveFiles.js';
+import { RunDone } from './RunFiles.js';
+import { SourceSwitch } from './SourceSwitch.js';
+import { useRunSource } from './run-source.js';
 import { useQueryClient, type UseQueryResult } from '@tanstack/react-query';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, type MutableRefObject } from 'react';
 import { useWords } from '@apps/dashboard/src/shell/hooks.js';
@@ -54,6 +56,8 @@ export interface FilesKeys {
 export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<FilesRead>; review: Review; keys: MutableRefObject<FilesKeys | null> }) {
   const w = useWords()(v.item.repo);
   const key = v.item.id;
+  const { phase } = useRunSource(v);
+  const run = phase === 'live' || phase === 'ended' ? { count: v.runFiles!.files.length, going: phase === 'live', shown: false } : null;
   const [, redraw] = useReducer((n: number) => n + 1, 0);
   const [cur, setCur] = useViewState<string | null>(`files:${key}:cur`, null);
   const [fold, setFold] = useViewState<Record<string, boolean>>(`files:${key}:fold`, {});
@@ -158,9 +162,9 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
   if (!all.length)
     return (
       <div className="doc" id="doc">
-        {v.item.preview?.live && (
+        {(v.item.preview?.live || run) && (
           <div className="ftool">
-            <SourceSwitch item={v.item} prCount={0} />
+            <SourceSwitch item={v.item} prCount={0} run={run} />
           </div>
         )}
         <div className="empty">{data.error ? `GitHub no respondió: ${data.error}` : <b>{capital(w.change.the)} no cambia ningún archivo</b>}</div>
@@ -254,7 +258,9 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
             review={<ReviewButton v={v} review={review} pending={pending.length} own={review0} />}
             arrived={arrived}
             redraw={redraw}
+            run={run}
           />
+          {phase === 'done' && <RunDone v={v} />}
           <div className="fcards">
             {files.map((f) => (
               <FileCard

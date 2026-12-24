@@ -34,7 +34,7 @@ export interface LiveFile {
 
 export const MAX_PATCH_CHARS = 200_000;
 
-async function git(c: LiveCheckout, args: string[], env: Record<string, string> = {}): Promise<string> {
+async function git(c: Pick<LiveCheckout, 'dir' | 'user'>, args: string[], env: Record<string, string> = {}): Promise<string> {
   const opts = { cwd: c.dir, maxBuffer: 64 * 1024 * 1024 };
   const { stdout } = await host().exec('git', args, c.user ? asAgent(c.user, { ...opts, env }) : { ...opts, env: { ...process.env, ...env } });
 
@@ -105,7 +105,18 @@ async function removeFile(c: LiveCheckout, path: string): Promise<void> {
 export async function pendingFiles(c: LiveCheckout, base: string, tree: string, touched: Map<string, number[]>): Promise<LiveFile[]> {
   const paths = [...touched.keys()];
   if (!tree || !paths.length) return [];
-  const diff = (args: string[]) => git(c, ['diff', ...args, '--no-renames', base, tree, '--', ...paths]);
+
+  return (await filesBetween(c, base, tree, paths)).map((f) => ({ ...f, requests: touched.get(f.path) ?? [] }));
+}
+
+// What changes from one tree to another, file by file; `paths`, only those.
+export async function filesBetween(
+  c: Pick<LiveCheckout, 'dir' | 'user'>,
+  base: string,
+  tree: string,
+  paths: string[] = [],
+): Promise<Array<Omit<LiveFile, 'requests'>>> {
+  const diff = (args: string[]) => git(c, ['diff', ...args, '--no-renames', '--no-ext-diff', '--no-textconv', base, tree, '--', ...paths]);
   const numstat = await diff(['--numstat', '-z']);
   const status = await diff(['--name-status', '-z']);
   const patches = splitPatch(await diff(['--no-color']));
@@ -127,7 +138,6 @@ export async function pendingFiles(c: LiveCheckout, base: string, tree: string, 
         additions: add === '-' ? 0 : Number(add),
         deletions: del === '-' ? 0 : Number(del),
         patch: patch.length > MAX_PATCH_CHARS ? '' : patch,
-        requests: touched.get(path) ?? [],
       };
     });
 }

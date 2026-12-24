@@ -4,6 +4,7 @@ import { when } from '@apps/dashboard/src/lib/format.js';
 import { Dot } from '@apps/dashboard/src/lib/runs.js';
 import { lastAnswerN, useSpec, useSpecFiles, useSpecVersionFiles, useSpecVersions, type SpecSession } from '@apps/dashboard/src/lib/spec.js';
 import { DraftFiles, type DraftFile } from './LiveFiles.js';
+import { SourceSwitch, type RunOption } from './SourceSwitch.js';
 import { SpecVersionPicker } from './components/SpecVersionPicker.js';
 
 // Archivos of an issue whose spec is being talked over (#772), before its
@@ -13,7 +14,7 @@ import { SpecVersionPicker } from './components/SpecVersionPicker.js';
 // A spec in ronin (#1141) has no pull request: Archivos is always its
 // files, by their path in its folder, approved or not, with its versions
 // above them (SpecVersionPicker).
-export function SpecFiles({ item }: { item: SnapshotItem }) {
+export function SpecFiles({ item, run }: { item: SnapshotItem; run?: RunOption | null }) {
   const conversation = useSpec(item.id).data;
   const session = conversation?.session ?? null;
   const local = Boolean(session?.specRepo);
@@ -32,7 +33,13 @@ export function SpecFiles({ item }: { item: SnapshotItem }) {
     recent: last !== null && f.changedIn === last,
     ...(last !== null && f.changedIn === last ? { tag: 'última respuesta', tagTitle: 'Lo cambió la última respuesta de ronin' } : {}),
   }));
-  const picker = local && <SpecVersionPicker versions={versions} chosen={chosen} now={files.length} choose={setChosen} />;
+  const versionPicker = local && <SpecVersionPicker versions={versions} chosen={chosen} now={files.length} choose={setChosen} />;
+  const picker = (versionPicker || run) && (
+    <>
+      {run && <SourceSwitch item={item} prCount={files.length} run={run} spec />}
+      {versionPicker}
+    </>
+  );
 
   if (chosen && session)
     return (

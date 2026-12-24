@@ -22,7 +22,9 @@ export type TaskCheckout =
   // Claude Code would load from it, and the checkout goes once it ends.
   // `dir`: a clone of its own, apart from the one a review of the same PR
   // uses at the same time (agent's user only).
-  | { kind: 'untrusted-pr-head'; prNumber: number; sha: string; dir?: string }
+  // `staged`: a change of ronin's that isn't published yet, whose commits
+  // the dashboard shows while it's reviewed (#1345, run-changes.ts).
+  | { kind: 'untrusted-pr-head'; prNumber: number; sha: string; dir?: string; staged?: boolean }
   // The branch of an open, same-repo PR, detached: a person's branch is
   // routinely checked out in the primary worktree at the same time (the
   // human who asked is often the one actively developing it there), and a

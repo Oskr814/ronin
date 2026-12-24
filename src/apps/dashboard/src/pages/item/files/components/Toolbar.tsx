@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import type { SnapshotItem } from '@apps/dashboard/src/shell/hooks.js';
-import { SourceSwitch } from '../LiveFiles.js';
+import { SourceSwitch, type RunOption } from '../SourceSwitch.js';
 import type { PrFile } from '../diff.js';
 import type { PrFiles } from '../model.js';
 import { prefs, saveDiffMode } from '../prefs.js';
@@ -27,6 +27,8 @@ interface Props {
   // Commits that arrived while the page is shown (#955): what they are, and how to show them.
   arrived: { title: string; reload(): void } | null;
   redraw(): void;
+  // The run going on (#1345), to see its files instead.
+  run: RunOption | null;
 }
 
 const RELOAD = (
@@ -49,7 +51,7 @@ const RELOAD = (
 // Above the diffs: the tree's button, which commits (#946), where the files come from,
 // unified or side by side, the count, the review,
 // how many files were viewed, and Recargar when commits arrived.
-export function Toolbar({ item, data, files, shown, tree, setTree, findings, seen, review, arrived, redraw }: Props) {
+export function Toolbar({ item, data, files, shown, tree, setTree, findings, seen, review, arrived, redraw, run }: Props) {
   const add = files.reduce((s, f) => s + f.additions, 0);
   const del = files.reduce((s, f) => s + f.deletions, 0);
   const url = /^[\w.-]+\/[\w.-]+$/.test(item.repo) && data.pr ? githubWebUrl(`${item.repo}/pull/${data.pr}`) : null;
@@ -62,7 +64,7 @@ export function Toolbar({ item, data, files, shown, tree, setTree, findings, see
     <div className="ftool" ref={measureToolbar}>
       <TreeButton tree={tree} setTree={setTree} findings={findings} />
       <CommitPicker item={item.id} repo={item.repo} />
-      <SourceSwitch item={item} prCount={files.length} />
+      <SourceSwitch item={item} prCount={files.length} run={run} />
       <span className="seg">
         <button aria-pressed={prefs.mode === 'unified'} onClick={() => setMode('unified')}>
           Unificado
