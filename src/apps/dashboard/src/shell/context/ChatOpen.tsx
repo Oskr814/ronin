@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 
 // What's fixed at the page's foot, which the button goes above: a meeting's
-// bar to approve, a conversation's box.
-const FOOT = '.reu-approve, .chat-composer';
+// bar to approve, a conversation's box, the picker of a gateway's models.
+const FOOT = '.reu-approve, .chat-composer, .gwm-foot';
 const GAP = 12;
 
 // The button that shows the hidden chat (#1237): it floats on the right,

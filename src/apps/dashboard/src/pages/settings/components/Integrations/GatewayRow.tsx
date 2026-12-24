@@ -2,13 +2,19 @@ import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { client, ok } from '@apps/dashboard/src/api.js';
 import { useShell } from '@apps/dashboard/src/shell/hooks.js';
-import type { GatewayState, WorkspaceRow } from '@apps/dashboard/src/pages/settings/model.js';
+import type { AgentModels, GatewayState, WorkspaceRow } from '@apps/dashboard/src/pages/settings/model.js';
 import { Row, useChange } from '@apps/dashboard/src/pages/settings/parts.js';
+import { useModelsPage } from '@apps/dashboard/src/pages/settings/WorkspaceModels.js';
+import { useAgentModels } from '../Models/useAgentModels.js';
 import { GatewayFields, type GatewayDraft } from './GatewayFields.js';
+import { GatewayModels } from './GatewayModels.js';
+import { modelCount, type Show } from './gateway-models.js';
+import { useGatewayPick } from './useGatewayPick.js';
 
 // A workspace's Claude or Codex through a gateway (#1302), in its Conexiones: how it
 // is now (asked to the gateway when the page opens), what its key has
-// spent when the gateway says, and Volver a probar, Editar and Quitar.
+// spent when the gateway says, and Volver a probar, Modelos (which ones are
+// used, #1353), Editar and Quitar.
 
 type Agent = WorkspaceRow['agents'][number];
 
@@ -32,7 +38,7 @@ function Budget({ budget }: { budget: NonNullable<GatewayState['budget']> }) {
   );
 }
 
-function Status({ agent, state }: { agent: Agent; state: GatewayState | undefined }) {
+function Status({ agent, state, list }: { agent: Agent; state: GatewayState | undefined; list: AgentModels | null }) {
   const url = state?.baseUrl || agent.baseUrl || '';
   if (!state) return <span className="conn-meta">{url} · Probando la conexión…</span>;
 
@@ -59,7 +65,7 @@ function Status({ agent, state }: { agent: Agent; state: GatewayState | undefine
     );
 
   const low = state.budget !== null && state.budget.spent >= state.budget.max * 0.8;
-  const meta = `${url} · ${state.models} modelo${state.models === 1 ? '' : 's'}`;
+  const meta = `${url} · ${modelCount(list, state.models)}`;
 
   return (
     <>
@@ -70,7 +76,28 @@ function Status({ agent, state }: { agent: Agent; state: GatewayState | undefine
   );
 }
 
-export function GatewayRow({ slug, agent, after }: { slug: string; agent: Agent; after: (next: unknown) => Promise<void> }) {
+// The models that came after the last pick: none is used until someone marks it.
+const Fresh = ({ n, onOpen }: { n: number; onOpen: () => void }) => (
+  <span className="gwm-fresh">
+    {n === 1 ? '1 modelo nuevo sin activar.' : `${n} modelos nuevos sin activar.`}{' '}
+    <button type="button" onClick={onOpen} data-gwfresh>
+      {n === 1 ? 'Verlo' : 'Verlos'}
+    </button>
+  </span>
+);
+
+export function GatewayRow({
+  slug,
+  agent,
+  after,
+  adding = false,
+}: {
+  slug: string;
+  agent: Agent;
+  after: (next: unknown) => Promise<void>;
+  // Just connected: its models are being picked in its own step (NewGatewayModels.tsx).
+  adding?: boolean;
+}) {
   const shell = useShell();
   const change = useChange();
   const queryClient = useQueryClient();
@@ -84,6 +111,10 @@ export function GatewayRow({ slug, agent, after }: { slug: string; agent: Agent;
     staleTime: 60_000,
   });
   const state = query.data;
+  const list = useAgentModels(agent.integration, agent.account);
+  const page = useModelsPage(slug).data;
+  const { picked, pick, save: savePick, busy: saving, error: pickError } = useGatewayPick(slug, agent.id);
+  const [show, setShow] = useState<Show>('all');
   const stuck = state?.state === 'out' || state?.state === 'down';
 
   const check = () =>
@@ -92,6 +123,17 @@ export function GatewayRow({ slug, agent, after }: { slug: string; agent: Agent;
       queryClient.setQueryData(gatewayKey(slug, agent.id), next);
       shell.toast(next.state === 'ok' ? `${agent.name} responde: sus tareas siguen.` : `${agent.name} todavía no se puede usar.`);
     });
+  const openModels = (which: Show) => {
+    if (!list) return;
+    setShow(which);
+    pick(new Set(list.chosen ?? list.models.map((m) => m.value)));
+  };
+  const saveModels = async () => {
+    if (!picked || !list || !(await savePick(picked))) return;
+    shell.toast(`Guardado: ${agent.name} usa ${picked.size} de ${list.models.length} modelos.`);
+    // The list was long: back to the row it's of.
+    document.querySelector(`[data-gwpick="${agent.id}"]`)?.closest('.aj-row')?.scrollIntoView?.({ block: 'center' });
+  };
   const remove = () =>
     change(async () => {
       if (!confirm(`¿Quitar ${agent.name}? Las tareas que corren con esta conexión pasan al agente por defecto.`)) return;
@@ -140,12 +182,13 @@ export function GatewayRow({ slug, agent, after }: { slug: string; agent: Agent;
       />
     );
 
-  return (
+  const row = (
     <Row
       label={label}
       desc={
         <>
-          <Status agent={agent} state={state} />
+          <Status agent={agent} state={state} list={list} />
+          {list?.fresh?.length ? <Fresh n={list.fresh.length} onOpen={() => openModels('new')} /> : null}
           {state?.budget && state.state !== 'down' ? <Budget budget={state.budget} /> : null}
         </>
       }
@@ -154,6 +197,11 @@ export function GatewayRow({ slug, agent, after }: { slug: string; agent: Agent;
           {stuck ? (
             <button className="btn-s primary" data-gwcheck={agent.id} onClick={() => void check()}>
               Volver a probar
+            </button>
+          ) : null}
+          {list?.models.length && !adding ? (
+            <button className="btn-s" data-gwpick={agent.id} aria-expanded={picked !== null} onClick={() => (picked ? pick(null) : openModels('all'))}>
+              Modelos
             </button>
           ) : null}
           <button className="btn-s" data-gwedit={agent.id} onClick={() => setEditing(true)}>
@@ -165,5 +213,44 @@ export function GatewayRow({ slug, agent, after }: { slug: string; agent: Agent;
         </span>
       }
     />
+  );
+  if (!picked || !list || adding) return row;
+
+  return (
+    <>
+      {row}
+      <div className="aj-row">
+        <div className="wide">
+          <GatewayModels
+            key={show}
+            list={list}
+            levels={page?.agents?.find((a) => a.id === agent.id)?.levels ?? {}}
+            exceptions={page?.exceptions ?? []}
+            picked={picked}
+            onPick={pick}
+            start={show}
+            error={pickError}
+            head={
+              <div>
+                <b>Modelos de {agent.name}</b>
+                <p className="help">
+                  El chat, Delegar a ronin y los niveles ofrecen solo los marcados.{list.chosen ? '' : ' Todavía nadie eligió: se usan todos.'}
+                </p>
+              </div>
+            }
+            actions={
+              <>
+                <button type="button" className="btn-s" disabled={saving} onClick={() => pick(null)}>
+                  Cancelar
+                </button>
+                <button type="button" className="btn-s primary" disabled={saving || !picked.size} onClick={() => void saveModels()} data-gwpicksave>
+                  Guardar
+                </button>
+              </>
+            }
+          />
+        </div>
+      </div>
+    </>
   );
 }

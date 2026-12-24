@@ -220,6 +220,9 @@ export interface AgentModels {
   integration: string;
   account: string;
   models: AgentModel[];
+  // The ones used of a gateway's (#1353), null for all; and the ones that came after picking them.
+  chosen?: string[] | null;
+  fresh?: string[];
   measuredAt: string | null;
   triedAt: string;
   error: string | null;

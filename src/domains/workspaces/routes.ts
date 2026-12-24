@@ -44,6 +44,7 @@ import {
   useWorkspaceCodex,
 } from './codex-accounts.js';
 import { accountsView, probeAccountQuota, removeAccountToken, setAccountToken } from './claude-accounts.js';
+import { chooseGatewayModels } from './gateway-models.js';
 import { agentModelsView, askAgentModels } from './agent-models.js';
 import { modelsPageView, setAgentLevel, setTaskLevel, setWorkspaceLevel } from './model-levels.js';
 import { notifyChange } from '@platform/events/changes.js';
@@ -99,6 +100,7 @@ const inWorkspace = zValidator(
 //   POST /workspaces/<slug>/claude          { token }: its Claude account, by its token (#713); …/claude/remove takes it out
 //   POST /workspaces/<slug>/gateways        { name, url, key }: its Claude through a gateway, checked (#1302, workspaces/gateways.ts)
 //   GET  /workspaces/<slug>/gateways/<id>   how it is now: its models, its budget, whether it answers
+//   POST /workspaces/<slug>/gateways/<id>/models  { models }: which of its models are used (#1353, workspaces/gateway-models.ts)
 //   POST /workspaces/<slug>/gateways/<id>   { name?, url?, key? }: edits it; …/check tries it again, …/remove takes it out
 //   POST /workspaces/<slug>/codex/login     { account }: `codex login --device-auth` for its Codex (#1019, workspaces/codex-accounts.ts)
 //   POST /workspaces/<slug>/codex           { account }: a Codex account already signed in; …/codex/remove takes it out
@@ -227,6 +229,10 @@ export function settingsRoutes() {
       .post('/workspaces/:slug/gateways/:id/remove', workspaces, onlyJson, async (c) => {
         await removeWorkspaceGateway(c.env.session.login, c.req.param('slug') ?? '', c.req.param('id'));
         return c.json(await workspacesView(), 200);
+      })
+      .post('/workspaces/:slug/gateways/:id/models', workspaces, onlyJson, json(), anyObject(), async (c) => {
+        await chooseGatewayModels(c.env.session.login, c.req.param('slug') ?? '', c.req.param('id'), c.req.valid('json'));
+        return c.json(await agentModelsView(), 200);
       })
       .post('/workspaces/:slug/gateways/:id', workspaces, onlyJson, json(), anyObject(), async (c) => {
         await editWorkspaceGateway(c.env.session.login, c.req.param('slug') ?? '', c.req.param('id'), c.req.valid('json'));

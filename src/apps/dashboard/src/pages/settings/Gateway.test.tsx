@@ -40,12 +40,24 @@ const MODELS = [
 let agents: Array<Record<string, unknown>> = [CLAUDE];
 let state: Record<string, unknown> = {};
 let refuse: string | null = null;
+let list: { models: typeof MODELS; chosen: string[] | null; fresh: string[] } = { models: MODELS, chosen: null, fresh: [] };
+let levels: Record<string, unknown> = {};
+let exceptions: unknown[] = [];
+const lists = () => {
+  const at = new Date().toISOString();
+
+  return { lists: ['claude', 'codex'].map((integration) => ({ integration, account: 'gateway-12', ...list, measuredAt: at, triedAt: at, error: null })) };
+};
 const calls: Array<{ path: string; body: unknown }> = [];
 
 beforeEach(() => {
+  sessionStorage.clear();
   calls.length = 0;
   agents = [CLAUDE];
   refuse = null;
+  list = { models: MODELS, chosen: null, fresh: [] };
+  levels = {};
+  exceptions = [];
   state = { id: '12', baseUrl: 'https://gateway.example.com', models: 2, budget: { spent: 18.4, max: 50 }, state: 'ok', resetAt: null, error: null };
   vi.stubGlobal('confirm', () => true);
   vi.stubGlobal(
@@ -65,25 +77,25 @@ beforeEach(() => {
         agents = [CLAUDE, body?.agent === 'codex' ? { ...GATEWAY, name: 'Codex · gateway del equipo', integration: 'codex' } : GATEWAY];
         return json(workspaces({ connected: '12' }));
       }
+      if (path === '/api/settings/workspaces/default/gateways/12/models') {
+        if (refuse) return json({ error: refuse }, 409);
+        list = { ...list, chosen: body.models, fresh: [] };
+        return json(lists());
+      }
       if (path === '/api/settings/workspaces/default/gateways/12/check') return json({ ...state, state: 'ok' });
       if (path === '/api/settings/workspaces/default/gateways/12') return json(state);
       if (path === '/api/settings') return json(PAGE);
       if (path === '/api/settings/accounts') return json({ plans: [], cuentas: [] });
       if (path === '/api/settings/integrations') return json(INTEGRATIONS);
       if (path === '/api/settings/codex') return json({ accounts: [] });
-      if (path === '/api/settings/models') {
-        const at = new Date().toISOString();
-        return json({
-          lists: ['claude', 'codex'].map((integration) => ({ integration, account: 'gateway-12', models: MODELS, measuredAt: at, triedAt: at, error: null })),
-        });
-      }
+      if (path === '/api/settings/models') return json(lists());
       if (path === '/api/settings/workspaces/default/models')
         return json({
           slug: 'default',
           name: 'Northwind',
           level: 'balanced',
-          agents: agents.map((a) => ({ ...a, levels: {}, missing: [] })),
-          exceptions: [],
+          agents: agents.map((a) => ({ ...a, levels: a.id === '12' ? levels : {}, missing: [] })),
+          exceptions,
           tasks: [],
         });
       return json(workspaces());
@@ -101,6 +113,7 @@ const show = (view: Partial<SettingsView>) => {
   return showPage(<Settings />, { snap: testSnapshot({ repos: ['acme/tienda'] }) }).shell;
 };
 
+const box = (model: string) => document.querySelector<HTMLInputElement>(`[data-gwmodel="${model}"]`)!;
 const row = (id: string) => document.querySelector(`[data-gwedit="${id}"]`)!.closest('.aj-row')!;
 
 describe('Ajustes → a workspace → Claude → a gateway (#1302)', () => {
@@ -154,8 +167,11 @@ describe('Ajustes → a workspace → Claude → a gateway (#1302)', () => {
       path: '/api/settings/workspaces/default/gateways',
       body: { name: 'Claude · gateway del equipo', url: 'https://gateway.example.com', key: 'sk-prueba' },
     });
-    expect(await screen.findByText('Paso 2 de 2 · Niveles de Claude · gateway del equipo')).toBeTruthy();
-    await waitFor(() => expect(document.querySelector('.conn-models')!.textContent).toBe('claude-sonnet-4-5gpt-5'));
+    expect(await screen.findByText('Paso 2 de 3 · Modelos de Claude · gateway del equipo')).toBeTruthy();
+    expect(screen.getByText('Elige al menos uno')).toBeTruthy();
+    fireEvent.click(document.querySelector('[data-gwall]')!);
+    expect(await screen.findByText('Paso 3 de 3 · Niveles de Claude · gateway del equipo')).toBeTruthy();
+    expect(calls.at(-1)).toEqual({ path: '/api/settings/workspaces/default/gateways/12/models', body: { models: ['claude-sonnet-4-5', 'gpt-5'] } });
     const fast = screen.getByLabelText('Modelo de Rápido con Claude · gateway del equipo') as HTMLSelectElement;
     expect([...fast.querySelectorAll('optgroup')].map((g) => g.label)).toEqual(['Anthropic', 'OpenAI']);
   });
@@ -180,7 +196,72 @@ describe('Ajustes → a workspace → Claude → a gateway (#1302)', () => {
         body: { name: 'Codex · gateway del equipo', url: 'https://gateway.example.com', key: 'sk-prueba', agent: 'codex' },
       }),
     );
-    expect(await screen.findByText('Paso 2 de 2 · Niveles de Codex · gateway del equipo')).toBeTruthy();
-    await waitFor(() => expect([...document.querySelectorAll('.conn-models .other')].map((m) => m.textContent)).toEqual(['claude-sonnet-4-5']));
+    expect(await screen.findByText('Paso 2 de 3 · Modelos de Codex · gateway del equipo')).toBeTruthy();
+    expect([...document.querySelectorAll('.gwm-h b')].map((g) => g.textContent)).toEqual(['OpenAI', 'Anthropic']);
+    fireEvent.click(box('gpt-5'));
+    fireEvent.click(document.querySelector('[data-gwnext]')!);
+    expect(await screen.findByText('Se ofrece el modelo elegido')).toBeTruthy();
+  });
+
+  it('picks the models used: a level keeps its own and says where, and the rest of the page offers the picked ones (#1353)', async () => {
+    // Arrange
+    agents = [CLAUDE, GATEWAY];
+    levels = { fast: { model: 'gpt-5' } };
+    exceptions = [{ task: 'review-pr', integration: 'claude', level: 'fast', ronin: false }];
+    show({ integration: 'claude' });
+    fireEvent.click(await screen.findByText('Modelos'));
+    // With every model used, its groups start folded.
+    fireEvent.click(screen.getByText('OpenAI', { selector: 'b' }));
+
+    // Act
+    const used = box('gpt-5');
+    const said = used.closest('.gwm-m')!.textContent;
+    fireEvent.click(document.querySelector('[data-gwgroup="anthropic"]')!);
+    fireEvent.click(document.querySelector('[data-gwpicksave]')!);
+
+    // Assert
+    expect(used.disabled).toBe(true);
+    expect(said).toContain('En uso: nivel Rápido, con la excepción de');
+    await waitFor(() => expect(row('12').textContent).toContain('1 de 2 modelos'));
+    expect(calls.at(-1)?.body).toEqual({ models: ['gpt-5'] });
+    const balanced = screen.getByLabelText('Modelo de Equilibrado con Claude · gateway del equipo');
+    expect([...balanced.querySelectorAll('option')].map((o) => o.textContent)).toEqual(['Elegir un modelo', 'gpt-5']);
+  });
+
+  it('says how many models are new, shows them unmarked, and why a pick was refused', async () => {
+    // Arrange
+    agents = [CLAUDE, GATEWAY];
+    list = { models: MODELS, chosen: ['claude-sonnet-4-5'], fresh: ['gpt-5'] };
+    refuse = 'Uno de esos modelos ya no está en el gateway.';
+    show({ integration: 'claude' });
+
+    // Act
+    fireEvent.click(await screen.findByText('Verlo'));
+    const seen = [...document.querySelectorAll<HTMLInputElement>('[data-gwmodel]')].map((b) => [b.dataset.gwmodel, b.checked]);
+    fireEvent.click(box('gpt-5'));
+    fireEvent.click(document.querySelector('[data-gwpicksave]')!);
+
+    // Assert
+    expect(row('12').textContent).toContain('1 modelo nuevo sin activar.');
+    expect(seen).toEqual([['gpt-5', false]]);
+    expect((await screen.findByRole('alert')).textContent).toBe('Uno de esos modelos ya no está en el gateway.');
+    fireEvent.click(screen.getByText('Cancelar'));
+  });
+
+  it('finds a model by its name or its provider, and unmarks only what is in sight', async () => {
+    // Arrange
+    agents = [CLAUDE, GATEWAY];
+    show({ integration: 'claude' });
+    fireEvent.click(await screen.findByText('Modelos'));
+
+    // Act
+    fireEvent.change(screen.getByLabelText('Buscar un modelo'), { target: { value: 'openai' } });
+    const found = [...document.querySelectorAll<HTMLInputElement>('[data-gwmodel]')].map((b) => b.dataset.gwmodel);
+    fireEvent.click(document.querySelector('[data-gwgroup="openai"]')!);
+
+    // Assert
+    expect(found).toEqual(['gpt-5']);
+    expect(screen.getByText('1 de 2 elegidos')).toBeTruthy();
+    fireEvent.click(screen.getByText('Cancelar'));
   });
 });

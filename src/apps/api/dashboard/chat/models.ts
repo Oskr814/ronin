@@ -1,5 +1,5 @@
 import { EFFORTS, MODELS } from '@platform/config/settings.js';
-import { agentModelsOf } from '@platform/agents/agent-models.js';
+import { agentModelsOf, offeredModels } from '@platform/agents/agent-models.js';
 import { agentModelName, repoAccount } from '@platform/agents/repo-agent.js';
 import type { RepoEntry } from '@platform/agents/repo-context.js';
 import type { AgentModel } from '@platform/integrations/contract/agent.js';
@@ -13,10 +13,15 @@ import type { ChatOptions } from './types.js';
 
 // The account's list. A Codex account nobody read yet has none: it's asked
 // once (readModelsOnce), and the next read of the chat has it.
-export async function modelsOf(entry: RepoEntry | null): Promise<ChatOptions['models']> {
+//
+// Of a gateway's, the ones used (#1353); and `running`, the one the session
+// has, though it isn't used any more: it goes on until another is chosen.
+export async function modelsOf(entry: RepoEntry | null, running?: string): Promise<ChatOptions['models']> {
   const { kind, account } = repoAccount(entry);
   const known = await agentModelsOf(kind, account);
-  const list = known?.models ?? [];
+  const offered = offeredModels(known);
+  const removed = known?.models.find((m) => m.value === running && !offered.includes(m));
+  const list = removed ? [removed, ...offered] : offered;
   if (list.length)
     return list.map((m) => ({
       id: m.value,
@@ -24,6 +29,7 @@ export async function modelsOf(entry: RepoEntry | null): Promise<ChatOptions['mo
       efforts: m.efforts,
       ...(m.older ? { older: true } : {}),
       ...(m.provider ? { provider: m.provider } : {}),
+      ...(m === removed ? { removed: true } : {}),
     }));
 
   if (entry?.codex) readModelsOnce({ integration: 'codex', account, dir: entry.codex.home }, known);

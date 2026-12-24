@@ -10,7 +10,7 @@ vi.mock('@platform/workers/worker-launch.js', () => ({ launchWorker: () => undef
 
 const { seedWorkspace } = await import('@domains/workspaces/testing.js');
 const { setAgentLevel } = await import('../model-levels.js');
-const { recordAgentModels } = await import('@platform/agents/agent-models.js');
+const { chooseAgentModels, recordAgentModels } = await import('@platform/agents/agent-models.js');
 const { checkRunChoice, runChoicesOf } = await import('../run-choices.js');
 
 const REPO = 'northwind/shoppingcart';
@@ -58,6 +58,20 @@ describe('what a work can be delegated with', () => {
         others: [{ value: 'claude-opus-8', name: 'Opus 8' }],
       }),
     ]);
+  });
+
+  it("offers only the models used of a gateway's (#1353)", async () => {
+    // Arrange
+    await chooseAgentModels('claude', 'northwind', { chosen: ['opus', 'sonnet'], seen: ['opus', 'sonnet', 'claude-opus-8'] });
+
+    // Act
+    const { agents } = await runChoicesOf(REPO);
+    const removed = await checkRunChoice(REPO, { agent: agents[0]!.id, model: 'claude-opus-8' });
+
+    // Assert
+    await db().deleteFrom('agent_models').execute();
+    expect(agents[0]!.others).toEqual([]);
+    expect(removed).toBeNull();
   });
 
   it('takes only what it offers', async () => {

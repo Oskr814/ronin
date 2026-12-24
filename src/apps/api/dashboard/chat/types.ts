@@ -182,7 +182,8 @@ export interface ChatSessionChosen {
 
 export interface ChatOptions {
   // The models of the connection it runs with; `provider`, when a gateway says who serves it (#1302).
-  models: Array<{ id: string; label: string; efforts: string[]; older?: boolean; provider?: string }>;
+  // `removed`: it isn't one of the connection's used models any more (#1353); only the session's own.
+  models: Array<{ id: string; label: string; efforts: string[]; older?: boolean; provider?: string; removed?: boolean }>;
   // The agent connections of its workspace (#1302), to choose from: `how`
   // it connects; `why` it can't take the conversation now, or null.
   // `keeps`: whether moving to it goes on with the same session (#1302, domains/chat/switch.ts).
