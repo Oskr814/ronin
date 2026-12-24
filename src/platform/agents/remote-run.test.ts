@@ -12,14 +12,19 @@ vi.mock('./repo-context.js', () => ({
 }));
 vi.mock('./repo-agent.js', () => ({ repoAccount: () => ({ kind: at.kind }), repoAgent: () => ({ projectFiles: ['.claude', 'CLAUDE.md'] }) }));
 vi.mock('../runners/remote.js', () => ({ runOnRunner }));
-const trees = vi.hoisted(() => ({ applyTree: vi.fn(), restoreTree: vi.fn() }));
+const trees = vi.hoisted(() => ({ applyTree: vi.fn(), packTree: vi.fn() }));
 vi.mock('../runners/tree.js', () => trees);
+const sessions = vi.hoisted(() => ({ packSession: vi.fn(), unpackSession: vi.fn() }));
+vi.mock('../runners/session.js', () => sessions);
 const github = vi.hoisted(() => ({ agent: 'lee' as string | null }));
 vi.mock('@platform/integrations/github/read-token.js', () => ({ mintReadToken: async () => null }));
 vi.mock('@platform/integrations/github/runner-token.js', () => ({ runnerGithubToken: async () => ({ git: 'g', agent: github.agent }) }));
 vi.mock('../host/host.js', async (original) => {
   const real = await original<typeof import('../host/host.js')>();
-  const exec = async (_: string, args: string[]) => ({ stdout: args[0] === 'rev-parse' ? 'b'.repeat(40) : args[0] === 'config' ? args[1] : '', stderr: '' });
+  const exec = async (_: string, args: string[]) => ({
+    stdout: ['rev-parse', 'merge-base'].includes(args[0]) ? 'b'.repeat(40) : args[0] === 'config' ? args[1] : '',
+    stderr: '',
+  });
   return { ...real, host: () => ({ ...real.host(), exec }) };
 });
 
@@ -90,8 +95,9 @@ describe('a run that may go to a runner', () => {
   });
 });
 
-describe('a run that writes code', () => {
+describe('a run with actions', () => {
   const tree = { head: SHA, branch: 'ronin/7/slice-1', bundle: '' };
+  const START = { ...tree, bundle: 'antes' };
   const writing = (more: Partial<PreparedTask> = {}): PreparedTask => ({
     branch: 'ronin/7/slice-1',
     prompt: 'p',
@@ -102,15 +108,17 @@ describe('a run that writes code', () => {
     withoutGithub: async () => 'EL ISSUE',
     ...more,
   });
-  const server = { actions: () => [{ name: 'git.push', summary: '', inputSchema: {} }], call: vi.fn(async () => ({ status: 200, payload: {} })) };
+  const server = { actions: vi.fn(() => [{ name: 'git.push', summary: '', inputSchema: {} }]), call: vi.fn(async () => ({ status: 200, payload: {} })) };
   const work = () => ({ ...ctx(), server: server as never });
 
   beforeEach(() => {
-    vi.clearAllMocks();
+    vi.resetAllMocks();
+    trees.packTree.mockResolvedValue(START);
+    server.call.mockResolvedValue({ status: 200, payload: {} });
     github.agent = 'lee';
   });
 
-  it('has its actions done here, on the state it brings, and keeps no session', async () => {
+  it('has its actions done here, on the state it brings, and says no session that is not here', async () => {
     const order: string[] = [];
     trees.applyTree.mockImplementation(async () => void order.push('tree'));
     server.call.mockImplementation(async () => (order.push('call'), { status: 200, payload: {} }));
@@ -129,11 +137,11 @@ describe('a run that writes code', () => {
     expect(runOnRunner.mock.calls[0][0]).toMatchObject({
       prompt: 'p',
       sha: SHA,
-      work: { branch: 'ronin/7/slice-1', author: { name: 'user.name', email: 'user.email' }, actions: [{ name: 'git.push' }] },
+      work: { start: START, author: { name: 'user.name', email: 'user.email' }, actions: [{ name: 'git.push' }] },
     });
   });
 
-  it('starts over here, from its commit, when its runner is lost halfway', async () => {
+  it('starts over elsewhere, from where it was, when its runner is lost halfway', async () => {
     runOnRunner.mockImplementation(async (_launch, sink) => {
       await sink.call({ id: 'x', name: 'git.push', input: {}, tree });
       await sink.restart();
@@ -143,7 +151,7 @@ describe('a run that writes code', () => {
     const outcome = await (await remoteFor(writing(), work()))!({ ...launch, prompt: 'p' }, () => {});
 
     expect(outcome).toBeNull();
-    expect(trees.restoreTree).toHaveBeenCalledWith('/work/pr-7', SHA, 'ronin/7/slice-1', null);
+    expect(trees.applyTree).toHaveBeenLastCalledWith('/work/pr-7', START, null);
   });
 
   it('takes the issue in its prompt when the agent gets no GitHub credential', async () => {
@@ -155,13 +163,38 @@ describe('a run that writes code', () => {
     expect(runOnRunner.mock.calls[0][0].prompt).toBe('p\n\nEL ISSUE');
   });
 
-  it('stays here to go on with a session or with what a cut run left', async () => {
-    const kept = { dir: '/c', onSession: async () => {} };
+  it('goes on there with the session, and brings back the one it ends with', async () => {
+    sessions.packSession.mockResolvedValue('antes');
+    sessions.unpackSession.mockResolvedValue(true);
+    runOnRunner.mockResolvedValue({ outcome: { kind: 'succeeded', output: '' }, files: [], tree, session: { id: 's1', data: 'después' } });
+    const events: unknown[] = [];
 
-    const resumed = await remoteFor(writing({ conversation: { ...kept, resume: 's0' } }), work());
-    const interrupted = await remoteFor(writing({ conversation: { ...kept, resume: null, interrupted: true } }), work());
-    const amend = await remoteFor(writing({ actions: { push: { mode: 'amend' }, allowed: ['git.push'], threads: [], triggers: [] } }), work());
+    await (await remoteFor(writing(), work()))!({ ...launch, prompt: 'p', session: { resume: 's0', dir: '/c' } }, (event) => void events.push(event));
 
-    expect([resumed, interrupted, amend]).toEqual([undefined, undefined, undefined]);
+    expect(runOnRunner.mock.calls[0][0].work).toMatchObject({ session: { id: 's0', data: 'antes', fork: false }, keepSession: true });
+    expect(runOnRunner.mock.calls[0][0]).not.toHaveProperty('session');
+    expect(sessions.unpackSession).toHaveBeenCalledWith('/c', '/work/pr-7', 's1', 'después', null);
+    expect(events).toEqual([{ type: 'stats', stats: { sessionId: 's1' } }]);
+  });
+
+  it('leaves a session it goes on from a copy of as it was', async () => {
+    sessions.packSession.mockResolvedValue('antes');
+    runOnRunner.mockResolvedValue({ outcome: { kind: 'succeeded', output: '' }, files: [], session: { id: 's1', data: 'x' } });
+
+    await (await remoteFor(writing(), work()))!({ ...launch, prompt: 'p', session: { resume: 's0', fork: true, dir: '/c' } }, () => {});
+
+    expect(runOnRunner.mock.calls[0][0].work).toMatchObject({ session: { fork: true }, keepSession: false });
+    expect(sessions.unpackSession).not.toHaveBeenCalled();
+  });
+
+  it('stays here when its session cannot travel, or it needs a GitHub it would not have', async () => {
+    sessions.packSession.mockResolvedValue(null);
+    const heavy = await (await remoteFor(writing(), work()))!({ ...launch, prompt: 'p', session: { resume: 's0', dir: '/c' } }, () => {});
+    github.agent = null;
+
+    const blind = await (await remoteFor(writing({ withoutGithub: undefined }), work()))!({ ...launch, prompt: 'p' }, () => {});
+
+    expect([heavy, blind]).toEqual([null, null]);
+    expect(runOnRunner).not.toHaveBeenCalled();
   });
 });
