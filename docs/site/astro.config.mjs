@@ -64,6 +64,7 @@ export default defineConfig({
             'operar/base-de-datos',
             'operar/linear',
             'operar/gateway',
+            'operar/runners',
             'operar/problemas',
           ],
         },

@@ -9,6 +9,7 @@ import { explorationRoutes } from '@apps/api/dashboard/explorations.js';
 import { boardRoutes, itemsRoutes } from '@apps/api/dashboard/items/routes.js';
 import { meetingsRoutes } from '@domains/meetings/routes.js';
 import { metricsRoutes } from '@domains/metrics/routes.js';
+import { runnersRoutes } from '@domains/runners/routes.js';
 import { requestsRoutes, portalAdminRoutes } from '@apps/api/dashboard/portal.js';
 import { mdImageRoutes } from '@apps/api/dashboard/md-images.js';
 import { evidenceRoutes, runsRoutes } from '@apps/api/dashboard/runs.js';
@@ -44,6 +45,7 @@ export const dashboardApp = new Hono<DashboardEnv>()
   .route('/api/deploys', deployRoutes())
   .route('/api/metrics', metricsRoutes())
   .route('/api/explorations', explorationRoutes())
+  .route('/api/settings', runnersRoutes())
   .route('/api/settings', settingsRoutes())
   .route('/api/settings', autonomyRoutes())
   .route('/api/settings', accessRoutes({ workspaceRefs, workspaceRef, linearTeams }))

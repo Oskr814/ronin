@@ -1,0 +1,77 @@
+import { useState } from 'react';
+import { client, ok } from '@apps/dashboard/src/api.js';
+import { useShell } from '@apps/dashboard/src/shell/hooks.js';
+import { AddRunner } from './components/Runners/AddRunner.js';
+import { Join } from './components/Runners/Join.js';
+import { useRunners, type Runner } from './components/Runners/query.js';
+import { RunnerRow } from './components/Runners/RunnerRow.js';
+import { Sec, useChange } from './parts.js';
+
+// Ajustes → Workspaces → <workspace> → Runners (#1340): the machines that
+// will run its work, each of this workspace only. For now they join, say
+// how they are and can be paused or taken out; the work comes later.
+export function WorkspaceRunners({ slug }: { slug: string }) {
+  const shell = useShell();
+  const change = useChange();
+  const { data, error, put } = useRunners(slug);
+  const [adding, setAdding] = useState(false);
+  // The code just made, to show with its command.
+  const [added, setAdded] = useState<{ id: string; code: string } | null>(null);
+  if (error && !data) return <p className="bad">{error.message}</p>;
+  if (!data) return <div className="empty">Cargando…</div>;
+  if (!data.url) return <p className="lead">En el modo personal, ronin corre todo en esta máquina.</p>;
+
+  const api = client.api.settings.workspaces[':slug'].runners;
+  const param = (r: Runner) => ({ slug, id: r.id });
+
+  const add = async (name: string, slots: number) => {
+    const next = await ok(api.$post({ param: { slug }, json: { name, slots } }));
+    put(next);
+    setAdded(next.added);
+    setAdding(false);
+  };
+  const actions = {
+    pause: (r: Runner, paused: boolean) =>
+      void change(async () => {
+        put(await ok(api[':id{[0-9]+}'].pause.$post({ param: param(r), json: { paused } })));
+        shell.toast(paused ? `${r.name} queda en pausa.` : `${r.name} sale de la pausa.`);
+      }),
+    code: (r: Runner) =>
+      void change(async () => {
+        const next = await ok(api[':id{[0-9]+}'].code.$post({ param: param(r) }));
+        put(next);
+        setAdding(false);
+        setAdded(next.added);
+      }),
+    remove: (r: Runner) =>
+      void change(async () => {
+        put(await ok(api[':id{[0-9]+}'].remove.$post({ param: param(r) })));
+        if (added?.id === r.id) setAdded(null);
+        shell.toast(`${r.name} ya no es un runner de este workspace.`);
+      }),
+  };
+
+  return (
+    <>
+      <p className="lead">
+        Máquinas para correr los trabajos de este workspace. Por ahora se conectan y muestran su estado: ronin todavía corre todo en el nodo central.
+      </p>
+      <Sec title="Runners">
+        {data.runners.map((r) => (
+          <RunnerRow key={r.id} r={r} actions={actions} />
+        ))}
+        {added ? (
+          <Join url={data.url} code={added.code} runner={data.runners.find((r) => r.id === added.id)} onClose={() => setAdded(null)} />
+        ) : adding ? (
+          <AddRunner onAdd={add} onCancel={() => setAdding(false)} />
+        ) : (
+          <div className="conn-add">
+            <button className="btn-s" onClick={() => setAdding(true)}>
+              Agregar un runner
+            </button>
+          </div>
+        )}
+      </Sec>
+    </>
+  );
+}

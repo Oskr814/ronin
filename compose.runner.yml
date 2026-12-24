@@ -1,0 +1,21 @@
+# A machine that runs a workspace's work (#1340), managed with
+# scripts/runner.sh. No database, no .env and no ports: it only calls the
+# central node, on the tailnet. The machine's own network, to reach it by
+# its Tailscale and its names. The volume keeps the machine's credential.
+name: ronin-runner
+
+services:
+  runner:
+    image: ronin:${RONIN_IMAGE_TAG:-runner}
+    build:
+      context: .
+    pull_policy: never
+    restart: unless-stopped
+    init: true
+    network_mode: host
+    command: ["remote-runner", "run"]
+    volumes:
+      - runner-data:/data
+
+volumes:
+  runner-data:

@@ -29,6 +29,7 @@ export const ALLOWED: Record<string, string[]> = {
   meetings: ['access', 'model', 'workspaces'],
   portal: ['access', 'model', 'workspaces', 'runtime', 'knowledge', 'develop', 'spec', 'deploys'],
   metrics: ['access', 'model', 'workspaces', 'develop'],
+  runners: ['access', 'workspaces'],
 };
 
 // Where something goes that isn't a domain: the tablero's backend or platform/.
@@ -50,6 +51,7 @@ export const DESTINATION: Record<string, string> = {
   portal: 'portal',
   previews: 'previews',
   review: 'review',
+  runners: 'runners',
   runtime: 'runtime',
   spec: 'spec',
   workspaces: 'workspaces',

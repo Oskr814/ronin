@@ -1,0 +1,71 @@
+---
+title: "Runners en otras máquinas"
+description: "Sumar una máquina a un workspace: qué necesita, cómo se conecta, cómo se pausa y cómo se quita."
+---
+
+import { Aside, Steps } from '@astrojs/starlight/components';
+
+Un **runner** es otra máquina que se suma a un workspace para liberar al nodo central ([#1340](https://github.com/Oskr814/ronin/issues/1340)).
+
+<Aside type="caution">
+Por ahora un runner se conecta y muestra su estado, pero todavía no recibe trabajos: ronin corre todo en el nodo central.
+</Aside>
+
+Cada runner es de un solo workspace. Se conecta al tablero por la tailnet y no necesita acceso a la base ni al `.env` del nodo central. En el modo personal no hay runners, porque a ese tablero solo llega su propia máquina.
+
+## Qué necesita la máquina
+
+- Linux, con Docker y Docker Compose.
+- Tailscale, en la misma tailnet que el nodo central y con acceso al puerto del tablero.
+- Una copia del repositorio de ronin, en la misma versión que el nodo central.
+
+## Agregar uno
+
+<Steps>
+
+1. En **Ajustes → Workspaces → *el workspace* → Runners**, *Agregar un runner*: su nombre y sus turnos, que son cuántos agentes van a poder correr a la vez en esa máquina.
+
+2. En la máquina, desde la copia de ronin, el comando que aparece:
+
+   ```bash
+   scripts/runner.sh join https://<host>.<tailnet>.ts.net:8443 <código>
+   ```
+
+   Construye la imagen, conecta la máquina y deja el servicio encendido, también después de reiniciarla. El código sirve una vez y vence en 15 minutos; si vence, *Detalles → Crear otro código*.
+
+3. La página muestra que el runner se conectó, con su CPU y su memoria.
+
+</Steps>
+
+## Pausar
+
+Desde el tablero, con *Detalles → Pausar*, o desde la propia máquina:
+
+```bash
+scripts/runner.sh pause
+scripts/runner.sh resume
+```
+
+Son dos pausas distintas: la que se pone en la máquina solo se quita en la máquina. Así, su dueño decide cuándo se usa.
+
+## Los demás comandos
+
+| Comando | Qué hace |
+|---|---|
+| `scripts/runner.sh status` | Dice si está conectado y si está en pausa |
+| `scripts/runner.sh stop` | Apaga el servicio, sin quitar el runner |
+| `scripts/runner.sh start` | Lo vuelve a encender |
+
+## Quitarlo
+
+*Detalles → Quitar*: su credencial deja de servir en el momento. En la máquina, para borrar lo que quedó:
+
+```bash
+docker compose -p ronin-runner -f compose.runner.yml down --volumes
+```
+
+## Problemas
+
+- **«Sin conexión»:** el nodo central no sabe de la máquina desde hace casi un minuto. Está apagada, suspendida o fuera de la tailnet. Cuando vuelve, se conecta sola.
+- **«Ese código no sirve»:** ya se usó o venció. Se crea otro en el tablero.
+- **«Tienen versiones de ronin que no se entienden»:** hay que actualizar la copia de ronin del lado que dice el mensaje. En el runner, después de `git pull`: `docker compose -p ronin-runner -f compose.runner.yml up -d --build`.

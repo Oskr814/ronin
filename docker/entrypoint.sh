@@ -3,6 +3,7 @@
 #   server (the default)  gets the container ready and starts ronin, all in one process
 #   api                   the same, but only the listeners: the jobs go to the runner (#325)
 #   runner                the scheduler and the job queue's runner, without listeners
+#   remote-runner [...]   a machine that runs a workspace's work (#1340): src/apps/runner, without a database
 #   init [flags]          `ronin init` (src/apps/cli/init.ts)
 #   migrate               brings DATABASE_URL's database up to date
 #   anything else         runs as is (bash, claude, gh…)
@@ -120,6 +121,10 @@ case "${1:-server}" in
     clone_missing
     export RONIN_ROLE=runner
     exec node dist/apps/api/jobs/main.js
+    ;;
+  remote-runner)
+    shift
+    exec node dist/apps/runner/main.js "$@"
     ;;
   init)
     shift
