@@ -1,0 +1,5 @@
+# Commits that only format, for `git blame` to skip. GitHub reads this file;
+# locally: git config blame.ignoreRevsFile .git-blame-ignore-revs
+
+# Prettier over the whole repo (#1385).
+9bb9874f510df850ace02b1e89079c91d4c6df56
