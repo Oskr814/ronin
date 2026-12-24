@@ -1,6 +1,6 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { placeOf } from './pins.js';
 import { missingProgram, programRetryAt } from './programs.js';
@@ -15,22 +15,25 @@ beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), 'ronin-programs-'));
   vi.stubEnv('RONIN_AGENTS_DIR', root);
   vi.stubEnv('CLAUDE_COMMAND', 'claude');
+  vi.stubEnv('CODEX_COMMAND', 'codex');
 });
 afterEach(() => vi.unstubAllEnvs());
 
 describe('the program an agent lacks', () => {
-  it('is its pinned version, until it is there', () => {
-    const before = missingProgram('claude');
-    const { dir, pin } = placeOf('claude')!;
-    mkdirSync(join(dir, pin.version), { recursive: true });
-    writeFileSync(join(dir, pin.version, pin.bin), '');
+  it.each([
+    ['claude', 'Claude Code'],
+    ['codex', 'Codex'],
+  ])('is its pinned version, until it is there: %s', (kind, name) => {
+    const before = missingProgram(kind);
+    const { dir, pin } = placeOf(kind)!;
+    const bin = join(dir, pin.version, pin.build.bin);
+    mkdirSync(dirname(bin), { recursive: true });
+    writeFileSync(bin, '');
 
-    expect([before, missingProgram('claude')]).toEqual(['Claude Code', null]);
+    expect([before, missingProgram(kind)]).toEqual([name, null]);
   });
 
-  it('is none where ronin does not install them, with a command of its own, or for an agent of the image', () => {
-    expect(missingProgram('codex')).toBeNull();
-
+  it('is none where ronin does not install them, or with a command of its own', () => {
     vi.stubEnv('CLAUDE_COMMAND', '/app/bin/scripted-claude');
     expect(missingProgram('claude')).toBeNull();
 

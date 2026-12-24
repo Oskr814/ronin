@@ -51,6 +51,7 @@ jobs:
           pnpm --version
           # Not in the image: downloaded, checked and run (#1381).
           node dist/apps/cli/agent-program.js claude
+          node dist/apps/cli/agent-program.js codex
           claude --version
           codex --version
           gh --version

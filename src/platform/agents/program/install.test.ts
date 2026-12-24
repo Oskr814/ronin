@@ -39,12 +39,12 @@ function placeFor(archive: Buffer, version = '1.0.0'): Place {
       name: 'Claude Code',
       package: '@example/claude',
       version,
-      bin: 'claude',
       build: {
         url: `http://127.0.0.1:${port}/p.tgz`,
         integrity: `sha512-${createHash('sha512').update(archive).digest('base64')}`,
         bytes: archive.length,
         unpackedBytes: 1000,
+        bin: 'claude',
       },
     },
   };

@@ -63,9 +63,9 @@ Con `RONIN_PRESET=personal` ronin trabaja como el dev, con su token, y arranca s
 | Variable | Por defecto | Qué es |
 |---|---|---|
 | `CLAUDE_COMMAND` | `claude` | El binario de Claude Code. Con otro valor, ronin no instala Claude Code: usa ese. |
-| `RONIN_AGENTS_DIR` | `/agents` en la imagen | Dónde se instala [el programa del agente](/ronin/operar/docker/#el-programa-del-agente). Sin ella, como en una instalación a mano, ronin no lo instala. |
+| `RONIN_AGENTS_DIR` | `/agents` en la imagen | Dónde se instalan Claude Code y Codex: [el programa del agente](/ronin/operar/docker/#el-programa-del-agente). Sin ella, como en una instalación a mano, ronin no los instala. |
 | `CLAUDE_CONFIG_DIR` | — | La cuenta de Claude por defecto. Un repositorio puede tener la suya. |
-| `CODEX_COMMAND` | `codex` | El binario de Codex, para un workspace cuyo agente es una cuenta de Codex. |
+| `CODEX_COMMAND` | `codex` | El binario de Codex, para un workspace cuyo agente es una cuenta de Codex. Con otro valor, ronin no instala Codex: usa ese. |
 
 ## Bloqueos y correos
 

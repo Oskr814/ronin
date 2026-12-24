@@ -364,15 +364,15 @@ A diferencia de un GitHub App (cuyo bot user no siempre es confiablemente @menci
 
 ### 7.4 El programa del agente (#1381, `platform/agents/program/`)
 
-Claude Code no viene en la imagen: cada instalación lo descarga de npm si lo usa. Codex todavía va en la imagen.
+Claude Code y Codex no vienen en la imagen: cada instalación descarga de npm el que usa.
 
-- **Qué versión:** `agents.json` la fija para cada versión de ronin, con la dirección, el sha512 y el tamaño del paquete de cada arquitectura. `pnpm pin-agent claude <versión>` lo escribe con lo que dice npm. Es un binario nativo, sin scripts de instalación.
-- **Dónde:** en `RONIN_AGENTS_DIR` (`/agents`, un volumen que comparten la API y el runner), una carpeta por versión, de root. Quedan la que se usa y la anterior, así que una corrida en curso, o un runner que todavía drena, termina con la suya. `claude` en la imagen es `docker/agent-program.sh`, que hace `exec` de la versión de `agents.json`; en una terminal, si falta, pregunta y la instala.
+- **Qué versión:** `agents.json` la fija para cada versión de ronin, con la dirección, el sha512, el tamaño y el ejecutable del paquete de cada arquitectura. `pnpm pin-agent <claude|codex> <versión>` lo escribe con lo que dice npm. Son binarios nativos, sin scripts de instalación.
+- **Dónde:** en `RONIN_AGENTS_DIR` (`/agents`, un volumen que comparten la API y el runner), una carpeta por versión, de root. Quedan la que se usa y la anterior, así que una corrida en curso, o un runner que todavía drena, termina con la suya. `claude` y `codex` en la imagen son `docker/agent-program.sh`, que hace `exec` de la versión de `agents.json`; en una terminal, si falta, pregunta y la instala.
 - **Cómo:** `install.ts` revisa el espacio, descarga a un archivo aparte (si la conexión se corta, sigue desde donde iba; sin datos por 60 s, la abre de nuevo), comprueba el hash, lo descomprime, lo corre con `--version` y recién ahí mueve la carpeta a su lugar. Es una instalación a la vez, con un archivo `lock` que se renueva: la API, el runner y la terminal son procesos distintos. El avance va en `state.json`, no en la base, porque un runner en otra máquina no la tiene.
-- **Cuándo:** la primera vez, solo si un administrador lo pide en la página del agente, y hasta entonces no se conecta una cuenta. Con una cuenta conectada, `keepPrograms` la instala al arrancar y vuelve a intentar a los 5 minutos si falla. Un runner en otra máquina la instala al conectarse y no pide corridas hasta tenerla; lo dice en su aviso periódico (`machine.program`).
+- **Cuándo:** la primera vez, solo si un administrador lo pide en la página del agente, y hasta entonces no se conecta una cuenta. Con una cuenta conectada (en Codex, que su sesión es una carpeta, una que sea de un workspace), `keepPrograms` la instala al arrancar y vuelve a intentar a los 5 minutos si falla. Un runner en otra máquina instala Claude Code, el único agente que corre, al conectarse y no pide corridas hasta tenerla; lo dice en su aviso periódico (`machine.program`).
 - **Mientras tanto,** `canLaunch` (`platform/quotas/gate.ts`) dice que no a todo lo de ese agente, como sin cuota: nada gasta intentos, y al terminar se encola un tick. El tablero lo muestra arriba de cada página (`GET /api/programs`).
-- **Sin `RONIN_AGENTS_DIR`,** o con otro `CLAUDE_COMMAND`, ronin no instala nada: una instalación a mano y la demo usan el suyo.
-- **Una imagen propia, sin internet:** `--build-arg AGENTS=claude` la deja en `/usr/local/lib/ronin-agents`.
+- **Sin `RONIN_AGENTS_DIR`,** o con otro `CLAUDE_COMMAND` o `CODEX_COMMAND`, ronin no instala nada: una instalación a mano y la demo usan el suyo.
+- **Una imagen propia, sin internet:** `--build-arg AGENTS="claude codex"` los deja en `/usr/local/lib/ronin-agents`.
 
 ### 8. Idioma
 

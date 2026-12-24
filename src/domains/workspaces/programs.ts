@@ -21,14 +21,24 @@ export interface ProgramView extends ProgramStatus {
   waiting: number;
 }
 
-// The agents with an account connected, among those ronin installs.
+// The agents with an account connected, among those ronin installs. A Codex
+// login is a folder and not a credential here: its account is a workspace's.
 export async function agentsInUse(db: Db): Promise<string[]> {
   const rows = await db
     .selectFrom('connections')
     .select('integration')
     .distinct()
     .where('integration', 'in', programKinds())
-    .where('credential_sealed', 'is not', null)
+    .where((eb) =>
+      eb.or([
+        eb('credential_sealed', 'is not', null),
+        eb.and([
+          eb('integration', '=', 'codex'),
+          eb('disabled_at', 'is', null),
+          eb.exists(eb.selectFrom('workspace_agents').select('connection_id').whereRef('connection_id', '=', 'connections.id')),
+        ]),
+      ]),
+    )
     .execute();
 
   return rows.map((r) => r.integration);

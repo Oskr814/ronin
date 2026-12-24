@@ -1,3 +1,4 @@
+import { requireProgram } from './programs.js';
 import { getDb } from '@platform/db/db.js';
 import { log } from '@platform/logger.js';
 import { launchWorker } from '@platform/workers/worker-launch.js';
@@ -100,6 +101,7 @@ export async function askAgentModels(login: string, integration: string, account
 
   const dir = await accountDir(integration, account);
   if (dir === null) throw new SettingsError(`No hay una cuenta ${account} de ${integration === 'claude' ? 'Claude' : 'Codex'}.`, { status: 404 });
+  requireProgram(integration);
 
   launchModelsRead({ integration, account, dir });
   log.info(`ajustes: ${login} pidió los modelos de la cuenta ${account}`);

@@ -7,6 +7,9 @@ import { CodexUsage } from './Codex/Usage.js';
 import { CodexGateways } from './Codex/Gateways.js';
 import { DefaultAgent } from './DefaultAgent.js';
 import { Missing } from './Missing.js';
+import { Program } from './Program.js';
+import { Row, Sec } from '@apps/dashboard/src/pages/settings/parts.js';
+import { usePrograms } from '@apps/dashboard/src/lib/programs/query.js';
 
 // The workspace's Codex (#1019): the account that runs its tasks, signed in
 // from here (`codex login --device-auth`, in its folder) or one the
@@ -17,12 +20,15 @@ export function Codex({ data, slug }: { d: Page; data: Data; slug: string }) {
   const w = data.workspaces?.workspaces.find((x) => x.slug === slug);
   const x = data.codex;
   const page = useModelsPage(slug);
+  // Its program (#1381): nothing connects before it's installed.
+  const program = usePrograms().of('codex');
   if (!w || !x) return <div className="empty">Leyendo…</div>;
 
   // Its account with a login; a gateway (#1302) is another connection, below.
   const agent = w.agents.find((a) => a.integration === 'codex' && a.kind !== 'gateway');
   const gateways = w.agents.some((a) => a.integration === 'codex' && a.kind === 'gateway');
   const mine = agent ? x.accounts.find((a) => a.account === agent.account) : undefined;
+  const locked = program && program.step !== 'installed' && !mine && !gateways;
   const repos = (data.workspaces?.workspaces ?? []).filter((y) => mine?.workspaces.includes(y.slug)).flatMap((y) => y.repos);
   // Its levels (#1137): this account's, as Agente y modelos shows them.
   const levels = page.data?.agents?.find((a) => a.integration === 'codex' && a.account === mine?.account)?.levels;
@@ -34,8 +40,17 @@ export function Codex({ data, slug }: { d: Page; data: Data; slug: string }) {
         los gateways compatibles con la API de OpenAI.
       </p>
       {data.integrations ? <Missing x={data.integrations} /> : null}
-      <CodexAccountSec key={mine?.account ?? ''} w={w} mine={mine} accounts={x.accounts} />
-      <CodexGateways w={w} />
+      <Program kind="codex" />
+      {locked ? (
+        <Sec title="Cuenta">
+          <Row label="Sin conexión" desc={`Se conecta después de instalar ${program.name}.`} ctl={null} />
+        </Sec>
+      ) : (
+        <>
+          <CodexAccountSec key={mine?.account ?? ''} w={w} mine={mine} accounts={x.accounts} />
+          <CodexGateways w={w} />
+        </>
+      )}
       {mine || gateways ? <DefaultAgent data={data} slug={slug} /> : null}
       {mine && levels ? <AccountLevels integration="codex" account={mine.account} levels={levels} onSaved={() => page.refetch()} /> : null}
       {mine ? <CodexUsage a={mine} repos={repos} /> : null}
