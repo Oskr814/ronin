@@ -9,13 +9,18 @@ export type Runner = RunnersData['runners'][number];
 export type Central = RunnersData['central'];
 
 // How each machine is, read again while the page is open: more often while
-// one is about to join.
+// one is about to join or installs its agent (#1381).
 export function useRunners(slug: string) {
   const queryClient = useQueryClient();
   const query = useQuery({
     queryKey: key(slug),
     queryFn: () => load(slug),
-    refetchInterval: (q) => (q.state.data?.runners.some((r) => r.state === 'waiting' && r.codeUntil) ? 3_000 : 15_000),
+    refetchInterval: (q) => {
+      const runners = q.state.data?.runners ?? [];
+      if (runners.some((r) => r.state === 'connected' && r.machine?.program)) return 2_000;
+
+      return runners.some((r) => r.state === 'waiting' && r.codeUntil) ? 3_000 : 15_000;
+    },
   });
   const put = ({ url, takesRuns, central, runners }: RunnersData) => queryClient.setQueryData(key(slug), { url, takesRuns, central, runners });
 

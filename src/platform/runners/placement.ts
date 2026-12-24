@@ -59,7 +59,11 @@ export async function placeRun(
       .innerJoin('projects', 'projects.workspace_id', 'runners.workspace_id')
       .innerJoin('workspaces', 'workspaces.id', 'runners.workspace_id')
       .select(['runners.id', 'runners.name', 'runners.slots', 'runners.machine', 'workspaces.central_runs'])
-      .select(sql<boolean>`runners.last_seen_at > ${ago(now, LOST_MS)} and runners.paused_at is null and runners.machine_paused_at is null`.as('ready'))
+      .select(
+        sql<boolean>`runners.last_seen_at > ${ago(now, LOST_MS)} and runners.paused_at is null and runners.machine_paused_at is null and runners.machine->'program' is null`.as(
+          'ready',
+        ),
+      )
       .where('projects.repo', '=', launch.repo)
       .where('projects.archived_at', 'is', null)
       .where('runners.joined_at', 'is not', null)

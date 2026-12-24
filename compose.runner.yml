@@ -23,6 +23,8 @@ services:
       # The machine's credential, the copies of the repos and their environments.
       - runner-data:/data
       - runner-homes:/home
+      # The agent's program, which the runner installs (#1381).
+      - runner-agents:/agents
       - docker-socket:/run/ronin-docker
     depends_on:
       - docker
@@ -49,5 +51,6 @@ services:
 volumes:
   runner-data:
   runner-homes:
+  runner-agents:
   docker-data:
   docker-socket:

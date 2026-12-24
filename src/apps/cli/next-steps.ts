@@ -30,7 +30,7 @@ export function nextSteps({ workspace, missing, personal, slug }: Situation): st
       : `Conecta GitHub: en el tablero, Ajustes → Workspaces → el workspace → GitHub, o \`… | ${cli} set-github-token\`.`,
     issues: `Elige la integración de issues: en el tablero, Ajustes → Workspaces → el workspace → GitHub → Usar GitHub Issues, o \`${cli} use-github-issues${flag}\`.`,
     agent: personal
-      ? 'Conecta tu cuenta de Claude: corre `claude setup-token` y pega el token en el tablero, en Ajustes → Workspaces → el workspace → Claude (la cuenta default).'
+      ? 'Conecta tu cuenta de Claude: corre `scripts/local.sh claude-token` y pega el token en el tablero, en Ajustes → Workspaces → el workspace → Claude (la cuenta default).'
       : 'Conecta un agente: el token de una cuenta de Claude en Ajustes → Workspaces → el workspace → Claude.',
     levels:
       'Elige qué modelo es cada nivel (Rápido, Equilibrado y Avanzado) del agente por defecto: en el tablero, Ajustes → Workspaces → el workspace → Agente y modelos.',

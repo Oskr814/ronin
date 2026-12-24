@@ -16,7 +16,7 @@ Cada runner es de un solo workspace. Se conecta al tablero por la tailnet y no n
 ## Qué necesita la máquina
 
 - Linux, con Docker y Docker Compose. El runner levanta un Docker propio, en un contenedor con privilegios, para los servicios de las pruebas; nunca usa el de la máquina.
-- Salida a internet, para GitHub y para el agente.
+- Salida a internet, para GitHub, para el agente y para descargar Claude Code de npm.
 - Tailscale, en la misma tailnet que el nodo central y con acceso al puerto del tablero.
 - Una copia del repositorio de ronin, en la misma versión que el nodo central.
 
@@ -34,7 +34,9 @@ Cada runner es de un solo workspace. Se conecta al tablero por la tailnet y no n
 
    Construye la imagen, conecta la máquina y deja el servicio encendido, también después de reiniciarla. El código sirve una vez y vence en 15 minutos; si vence, *Detalles → Crear otro código*.
 
-3. La página muestra que el runner se conectó, con su CPU y su memoria.
+3. La página muestra que el runner se conectó. La primera vez, y cuando ronin cambia de versión de Claude Code, dice *Preparándose* mientras lo instala, con lo que lleva descargado: toma trabajo al terminar. Después muestra su CPU y su memoria.
+
+   Si no se puede instalar, dice *Sin Claude Code* y por qué. El runner no toma trabajo y se vuelve a intentar solo a los 5 minutos, o antes con *Volver a intentar*.
 
 </Steps>
 

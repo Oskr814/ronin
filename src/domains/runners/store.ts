@@ -125,6 +125,16 @@ export async function setCentralRuns(db: Db, workspaceId: string, use: unknown):
   return { from, to };
 }
 
+// The ones asked to try their agent's install again (#1381), until their
+// next beat. In memory: the page and the machines reach the same process.
+const toInstall = new Set<string>();
+
+export async function askInstall(db: Db, workspaceId: string, id: string): Promise<void> {
+  const row = await db.selectFrom('runners').select('id').where('workspace_id', '=', workspaceId).where('id', '=', id).executeTakeFirst();
+  if (!row) throw missing();
+  toInstall.add(String(row.id));
+}
+
 const missing = () => new RunnerError('Ese runner ya no existe.', { status: 404 });
 
 // Another code for one whose machine hasn't joined: the one before stops working.
@@ -188,7 +198,7 @@ async function fromMachine(
   db: Db,
   secret: string,
   change: { last_seen_at: string; machine?: string; machine_paused_at?: string | null },
-): Promise<RunnerOrders | null> {
+): Promise<(RunnerOrders & { id: string }) | null> {
   if (!secret) return null;
 
   const row = await db
@@ -197,17 +207,29 @@ async function fromMachine(
     .whereRef('workspaces.id', '=', 'runners.workspace_id')
     .set(change)
     .where('runners.secret_hash', '=', hash(secret))
-    .returning(['runners.name', 'runners.slots', 'runners.paused_at', 'runners.machine_paused_at', 'workspaces.name as workspace'])
+    .returning(['runners.id', 'runners.name', 'runners.slots', 'runners.paused_at', 'runners.machine_paused_at', 'workspaces.name as workspace'])
     .executeTakeFirst();
 
-  return row ? { name: row.name, workspace: row.workspace, slots: row.slots, paused: pausedBy(row) } : null;
+  return row ? { id: String(row.id), name: row.name, workspace: row.workspace, slots: row.slots, paused: pausedBy(row) } : null;
 }
 
-export const beatRunner = (db: Db, secret: string, machine: MachineState, now = new Date()): Promise<RunnerOrders | null> =>
-  fromMachine(db, secret, { last_seen_at: now.toISOString(), machine: JSON.stringify(machine) });
+export async function beatRunner(db: Db, secret: string, machine: MachineState, now = new Date()): Promise<RunnerOrders | null> {
+  const said = await fromMachine(db, secret, { last_seen_at: now.toISOString(), machine: JSON.stringify(machine) });
+  if (!said) return null;
 
-export const pauseFromMachine = (db: Db, secret: string, paused: boolean, now = new Date()): Promise<RunnerOrders | null> =>
-  fromMachine(db, secret, { last_seen_at: now.toISOString(), machine_paused_at: paused ? now.toISOString() : null });
+  const { id, ...orders } = said;
+
+  return { ...orders, ...(toInstall.delete(id) ? { install: true } : {}) };
+}
+
+export async function pauseFromMachine(db: Db, secret: string, paused: boolean, now = new Date()): Promise<RunnerOrders | null> {
+  const said = await fromMachine(db, secret, { last_seen_at: now.toISOString(), machine_paused_at: paused ? now.toISOString() : null });
+  if (!said) return null;
+
+  const { id: _, ...orders } = said;
+
+  return orders;
+}
 
 // Whose credential it is: what a run is asked for and told with. Null when it was removed.
 export async function machineOf(db: Db, secret: string): Promise<{ id: string; workspaceId: string; paused: boolean } | null> {

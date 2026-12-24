@@ -5,7 +5,7 @@ import { getDb } from '@platform/db/db.js';
 import { adminsOnly, anyObject, jsonBody, onError, onlyJson } from '@platform/http/middleware.js';
 import type { DashboardEnv } from '@domains/access/types.js';
 import { record } from '@domains/workspaces/settings.js';
-import { addRunner, centralRuns, listRunners, pauseRunner, removeRunner, renewCode, setCentralRuns, workspaceIdOf } from './store.js';
+import { addRunner, askInstall, centralRuns, listRunners, pauseRunner, removeRunner, renewCode, setCentralRuns, workspaceIdOf } from './store.js';
 import type { RunnersView } from './types.js';
 
 // Ajustes → Workspaces → <workspace> → Runners (#1340), admins only. Under /api/settings:
@@ -14,6 +14,7 @@ import type { RunnersView } from './types.js';
 //   POST /workspaces/<slug>/runners/central      { use }: how much the central node is used
 //   POST /workspaces/<slug>/runners/<id>/code    another code, while its machine hasn't joined
 //   POST /workspaces/<slug>/runners/<id>/pause   { paused }
+//   POST /workspaces/<slug>/runners/<id>/install its agent's program again, after one that failed (#1381)
 //   POST /workspaces/<slug>/runners/<id>/remove  out, and its credential with it
 
 const WHAT = 'Workspaces';
@@ -66,6 +67,12 @@ export function runnersRoutes() {
       const paused = c.req.valid('json').paused === true;
       const name = await pauseRunner(getDb(), workspace, c.req.param('id'), paused);
       await log(c.env.session.login, slug, name, paused ? 'en marcha' : 'en pausa', paused ? 'en pausa' : 'en marcha');
+
+      return c.json(await view(workspace), 200);
+    })
+    .post('/workspaces/:slug/runners/:id{[0-9]+}/install', admins, onlyJson, async (c) => {
+      const workspace = await workspaceIdOf(getDb(), c.req.param('slug') ?? '');
+      await askInstall(getDb(), workspace, c.req.param('id'));
 
       return c.json(await view(workspace), 200);
     })

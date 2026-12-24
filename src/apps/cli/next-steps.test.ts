@@ -7,7 +7,7 @@ describe('nextSteps', () => {
 
     expect(steps).toHaveLength(2);
     expect(steps[0]).toContain('scripts/local.sh connections use-github-issues');
-    expect(steps[1]).toContain('claude setup-token');
+    expect(steps[1]).toContain('scripts/local.sh claude-token');
   });
 
   it('on a team installation, points at the image CLI and the dashboard', () => {

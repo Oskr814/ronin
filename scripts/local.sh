@@ -10,6 +10,7 @@
 #   scripts/local.sh connections [status | use-github-issues | next]
 #                                its integrations, choosing GitHub Issues, and
 #                                the steps left for it to take work
+#   scripts/local.sh claude-token
 #   scripts/local.sh codex-login [cuenta]
 #                                signs a Codex account in (default: default),
 #                                and the first time makes it the agent of the
@@ -175,6 +176,8 @@ case "${1:-up}" in
   open) compose exec ronin node dist/apps/cli/open.js ;;
   logs) compose logs -f ronin ;;
   connections) compose exec ronin node dist/apps/cli/connections.js "${@:2}" ;;
+  # Installs Claude Code if it isn't there yet (#1381).
+  claude-token) compose exec ronin claude setup-token ;;
   codex-login) codex_login "${2:-}" ;;
   manifest)
     [ -n "${2:-}" ] || {

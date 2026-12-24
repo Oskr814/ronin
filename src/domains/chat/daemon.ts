@@ -19,7 +19,7 @@ import { TurnAgent } from '@platform/agents/conversation/agent.js';
 import { handFiles, ownFiles } from '@platform/agents/conversation/hand-files.js';
 import { serveTurns, type ServeEnd } from '@platform/agents/conversation/serve.js';
 import { agentDirOf, sessionKept } from '@platform/agents/conversation/session.js';
-import { quotaWait, resumeText } from '@platform/quotas/gate.js';
+import { quotaWait, answersWhen } from '@platform/quotas/gate.js';
 import { runWorker, withProductRepo, workerRequest } from '@platform/workers/run.js';
 import { failChatChanges } from '@domains/review/companion/chat-changes.js';
 import { BUILD_COMMANDS } from '@domains/review/companion/commit.js';
@@ -116,7 +116,7 @@ async function serveAll(db: Db, conversation: Conversation): Promise<void> {
 async function quotaUntil(): Promise<string | null> {
   const waiting = await quotaWait();
 
-  return waiting ? resumeText(waiting.resetAt) : null;
+  return waiting ? answersWhen(waiting) : null;
 }
 
 // With the agent connection the person chose (#1302), or the workspace's

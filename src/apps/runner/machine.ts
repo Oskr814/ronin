@@ -1,5 +1,6 @@
 import { readFile, statfs } from 'node:fs/promises';
 import { cpus, freemem, totalmem } from 'node:os';
+import { statusOf } from '@platform/agents/program/programs.js';
 import type { MachineState } from '@platform/runners/protocol.js';
 
 // How this machine is, for the central node's beat (#1340).
@@ -22,6 +23,16 @@ async function memAvailable(): Promise<number> {
   return kb ? Number(kb) * 1024 : freemem();
 }
 
+// The agent's program, only while it isn't ready.
+async function programState(): Promise<MachineState['program']> {
+  const status = await statusOf('claude');
+  if (!status || status.step === 'installed') return undefined;
+
+  const { name, step, got, bytes, elapsedMs, quietMs, why, retryAt } = status;
+
+  return { name, step, got, bytes, elapsedMs, quietMs, why, retryAt };
+}
+
 // A shorter sample says nothing: a command that ends right away waits for one.
 const MIN_SAMPLE_MS = 250;
 
@@ -36,7 +47,7 @@ export async function machineState(dir: string): Promise<MachineState> {
   const total = now.total - last.total;
   const cpu = total > 0 ? 1 - (now.idle - last.idle) / total : 0;
   last = { at: Date.now(), ...now };
-  const [available, disk] = await Promise.all([memAvailable(), statfs(dir)]);
+  const [available, disk, program] = await Promise.all([memAvailable(), statfs(dir), programState()]);
 
   return {
     cores: cpus().length || 1,
@@ -44,5 +55,6 @@ export async function machineState(dir: string): Promise<MachineState> {
     memUsedBytes: Math.max(0, totalmem() - available),
     memTotalBytes: totalmem(),
     diskFreeBytes: disk.bavail * disk.bsize,
+    ...(program ? { program } : {}),
   };
 }

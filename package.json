@@ -39,7 +39,8 @@
     "connections": "tsx --env-file=.env src/apps/cli/connections.ts",
     "accounts": "tsx --env-file=.env src/apps/cli/accounts.ts",
     "manifest": "tsx --env-file=.env src/apps/cli/manifest.ts",
-    "demo": "bash scripts/demo.sh"
+    "demo": "bash scripts/demo.sh",
+    "pin-agent": "tsx scripts/pin-agent.ts"
   },
   "dependencies": {
     "@hono/node-server": "2.1.6",
