@@ -4,6 +4,7 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { gunzipSync, gzipSync } from 'node:zlib';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@platform/db/db.js';
 import { TEST_DATABASE_URL, testDb } from '@platform/db/testing.js';
@@ -25,13 +26,15 @@ vi.mock('@platform/claude/claude-tokens.js', async (original) => ({
 }));
 
 const { addRunner } = await import('@domains/runners/store.js');
-const { applyTree } = await import('@platform/runners/tree.js');
+const { applyTree, packTree } = await import('@platform/runners/tree.js');
 const { runOnRunner } = await import('@platform/runners/remote.js');
 const { joinCommand, runCommand } = await import('./commands.js');
 
 // What stands in for `claude`: it leaves what it saw in its output directory.
+const SESSION = '0b6f1a52-6d0f-4a53-9a53-0d5b0d3e6a11';
+const line = (file: string) => `${JSON.stringify({ type: 'user', file })}\n`;
 const AGENT = `#!/usr/bin/env node
-const { readFileSync, writeFileSync, existsSync } = require('node:fs');
+const { readFileSync, writeFileSync, appendFileSync, existsSync } = require('node:fs');
 const prompt = process.argv[process.argv.indexOf('-p') + 1];
 if (prompt.includes('programa')) {
   const { spawnSync } = require('node:child_process');
@@ -41,7 +44,12 @@ if (prompt.includes('programa')) {
   writeFileSync('nota.txt', 'sin commit');
   const push = sh('ronin-act', 'git.push');
   const up = sh('ronin-act', 'services.up', '--json', '{"services":["db"]}');
-  console.log(JSON.stringify({ type: 'result', result: JSON.stringify({ push: push.stdout + push.stderr, up: up.stderr, herramienta: sh('herramienta').stdout }) }));
+  const id = process.argv[process.argv.indexOf('--resume') + 1];
+  const file = process.env.CLAUDE_CONFIG_DIR + '/projects/' + process.cwd().replace(/[^a-zA-Z0-9]/g, '-') + '/' + id + '.jsonl';
+  const antes = readFileSync(file, 'utf8');
+  appendFileSync(file, JSON.stringify({ type: 'user', file: process.cwd() + '/nota.txt' }) + '\\n');
+  console.log(JSON.stringify({ type: 'system', subtype: 'init', session_id: id }));
+  console.log(JSON.stringify({ type: 'result', result: JSON.stringify({ push: push.stdout + push.stderr, up: up.stderr, antes, herramienta: sh('herramienta').stdout }) }));
   process.exit(0);
 }
 const out = /salida: (\\S+)/.exec(prompt)[1];
@@ -191,6 +199,9 @@ describe.skipIf(!TEST_DATABASE_URL)('a run on another machine', () => {
     const central = join(root, 'central');
     execFileSync('git', ['clone', '-q', join(root, 'origin'), central]);
     const git = (...args: string[]) => execFileSync('git', args, { cwd: central, encoding: 'utf8' }).trim();
+    git('checkout', '-qb', 'ronin/7/slice-1');
+    await writeFile(join(central, 'antes.txt'), 'de antes');
+    const start = await packTree(central, launch.sha, null);
     const action = (name: string) => ({ name, summary: name, inputSchema: { type: 'object', properties: { services: { type: 'array' } } } });
     const calls: string[] = [];
     const call = async ({ name, tree }: RemoteCall) => {
@@ -212,7 +223,9 @@ describe.skipIf(!TEST_DATABASE_URL)('a run on another machine', () => {
         files: [],
         tools: { setup, key: 'a'.repeat(16), baseSha: launch.sha, timeoutMs: 10_000 },
         work: {
-          branch: 'ronin/7/slice-1',
+          start,
+          session: { id: SESSION, data: gzipSync(line('{{RONIN_CHECKOUT}}/app.txt')).toString('base64'), fork: false },
+          keepSession: true,
           author: { name: 'ronin', email: 'ronin@example.com' },
           actions: [action('git.push'), action('services.up')],
           services: { baseSha: launch.sha, manifest: null },
@@ -224,11 +237,16 @@ describe.skipIf(!TEST_DATABASE_URL)('a run on another machine', () => {
     );
 
     const said = JSON.parse((end!.outcome as { output: string }).output);
-    expect(calls).toEqual(['git.push dos ronin ?? nota.txt']);
+    expect(calls).toEqual(['git.push dos ronin ?? antes.txt\n?? nota.txt']);
     expect(said.push).toContain(git('rev-parse', 'HEAD'));
     expect(said.up).toContain('esta máquina no tiene Docker');
     expect(said.herramienta).toBe('preparada\n');
     expect(end!.tree).toMatchObject({ head: git('rev-parse', 'HEAD'), branch: 'ronin/7/slice-1' });
+    expect(said.antes).toContain('/repo/app.txt');
+    expect(end!.session?.id).toBe(SESSION);
+    expect(gunzipSync(Buffer.from(end!.session!.data, 'base64')).toString()).toBe(
+      `${line('{{RONIN_CHECKOUT}}/app.txt')}${line('{{RONIN_CHECKOUT}}/nota.txt')}`,
+    );
     expect(await db.selectFrom('runner_run_calls').selectAll().execute()).toEqual([]);
   });
 

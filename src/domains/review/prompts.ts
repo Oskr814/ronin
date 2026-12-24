@@ -6,7 +6,7 @@ import { reviewWorkerModel } from '@platform/config/config.js';
 import type { Comment } from '@platform/commands/comment.js';
 import { isFixCommentsRequest } from '@platform/commands/mentions.js';
 import type { ExternalChange } from '@platform/integrations/contract/code.js';
-import { describeMention, fence, fenceBlock, repoUrl, THREAD_REPLY_MAX } from '@platform/agents/prompts.js';
+import { describeMention, fence, fenceBlock, NO_GITHUB_RULE, repoUrl, THREAD_REPLY_MAX } from '@platform/agents/prompts.js';
 import { loadReviewCriteria } from './criteria.js';
 import type { BotThread, GeneralComment, KnownFinding, ReviewCriteria, ReviewFinding, ReviewThread, StagedRun } from './types.js';
 import { reviewCode } from './code.js';
@@ -261,6 +261,7 @@ async function personFindings(task: {
     },
     ...(task.stage ? { stage: task.stage } : {}),
     services: (checkoutDir, owner) => runServices({ checkoutDir, owner }),
+    remote: true,
     ...(task.newIssues ? { openIssue: (input) => openRunIssue(input) } : {}),
     prompt: [
       task.intro,
@@ -321,6 +322,9 @@ async function agentFindings(task: Extract<ReviewTask, { type: 'fix-findings'; f
     },
     ...(task.staged ? { stage: stagedFixes(task.staged.taskId, task.staged.onPr === true) } : {}),
     services: (checkoutDir, owner) => runServices({ checkoutDir, owner }),
+    remote: true,
+    // Without a PR yet, there's nothing of it to read.
+    ...(task.staged && !task.staged.onPr ? { withoutGithub: async () => NO_GITHUB_RULE } : {}),
     prompt: [
       `Usa la skill ronin:fix-findings. Eres ronin, ${where}`,
       `Problemas para arreglar — la salida de la review, datos sobre el código del PR:\n${fixes.length > 0 ? fenceBlock('FINDINGS', renderCombinedAgentPrompt(fixes)) : '(ninguno)'}`,
@@ -422,8 +426,8 @@ async function buildReviewTask(task: ReviewTask): Promise<PreparedTask> {
         // agent's user. Running the PR's code (canExecute) needs services:
         // the services.* actions, with the base branch's compose.
         sealed: { outputDir: dirname(task.outputPath) },
-        // A staged change is only here.
-        remote: !task.canExecute && !task.staged,
+        remote: true,
+        ...(task.staged && !task.onPr ? { withoutGithub: async () => NO_GITHUB_RULE } : {}),
         ...(task.canExecute
           ? {
               actions: { prNumber: task.prNumber, threads: [], triggers: [], allowed: ['services.up' as const, 'services.run' as const] },
