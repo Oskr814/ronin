@@ -8,7 +8,7 @@ import { Thumbs } from './Thumbs.js';
 // Where a try left it: ronin fixes it, the person answers, or the team.
 function goes(d: Detail, t: Reproduction, last: boolean, w: Words): [string, string, string] {
   if (!last) return ['', 'Siguiente intento', `${d.bug!.reproductions.length} de ${REPRODUCTIONS}`];
-  if (d.status === 'awaiting-dev') return ['warn', 'Equipo', 'decide si ronin hace el arreglo'];
+  if (d.status === 'awaiting-dev') return ['warn', 'Equipo', 'decide si se hace el arreglo'];
   if (['fixing', 'done'].includes(d.status) && t.fix === 'small') return ['ok', 'ronin', `hace el arreglo; un dev aprueba ${w.change.the}`];
   if (d.status === 'asking' || d.status === 'thinking' || d.status === 'reproducing') return ['warn', `${firstName(d.person)}`, 'le preguntó lo que necesita'];
   if (d.status === 'cancelled') return ['', 'Nadie', 'cancelado'];
@@ -36,11 +36,11 @@ export function Repro({ d }: { d: Detail }) {
       <div className="pd-doc">
         {d.bug?.steps && (
           <>
-            <h4>Cómo reproducirlo, según ronin</h4>
+            <h4>Cómo reproducirlo</h4>
             <p>{d.bug.steps}</p>
           </>
         )}
-        <p className="note">{d.status === 'reproducing' ? 'ronin todavía no termina el primer intento.' : 'Todavía no hay intentos.'}</p>
+        <p className="note">{d.status === 'reproducing' ? 'El primer intento todavía no termina.' : 'Todavía no hay intentos.'}</p>
       </div>
     );
   }
@@ -78,7 +78,7 @@ export function Repro({ d }: { d: Detail }) {
               <div className="pd-doc">
                 {t.steps.length > 0 && (
                   <>
-                    <h4>Lo que hizo ronin</h4>
+                    <h4>Los pasos</h4>
                     <ol>
                       {t.steps.map((s, k) => (
                         <li key={k}>{s}</li>
@@ -88,7 +88,7 @@ export function Repro({ d }: { d: Detail }) {
                 )}
                 {t.summary && (
                   <>
-                    <h4>{t.reproduced ? 'Causa' : 'Lo que sospecha ronin'}</h4>
+                    <h4>{t.reproduced ? 'Causa' : 'Lo que se sospecha'}</h4>
                     <p>{t.summary}</p>
                   </>
                 )}

@@ -46,7 +46,7 @@ export function SpecDraft({ item, parts }: { item: SnapshotItem; parts?: ReactNo
             Aprobado por {session.approvedBy} {when(session.approvedAt)} · ya no cambia
           </p>
         ) : (
-          <p className="m">Borrador de ronin · se completa con la conversación{updated ? ` · actualizado ${when(updated)}` : ''}</p>
+          <p className="m">Borrador · se completa con la conversación{updated ? ` · actualizado ${when(updated)}` : ''}</p>
         )}
         {parts}
         {sections.map((s) => (

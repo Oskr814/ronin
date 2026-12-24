@@ -46,7 +46,7 @@ export async function varsCard(row: ChatAction, person: Person): Promise<{ card:
       title: 'Variables de entorno de la preview',
       button: 'Guardar',
       fields: found.names,
-      notes: ['Los valores van directo a la preview: ronin no los ve en el chat ni los vuelve a mostrar, y se borran al bajarla.', SENSITIVE],
+      notes: ['Los valores van directo a la preview: no pasan por el chat ni se vuelven a mostrar, y se borran al bajarla.', SENSITIVE],
     },
   };
 }

@@ -132,7 +132,7 @@ export function DeployDialog({ repos, repo, pr, onClose }: { repos: Repos; repo:
     >
       <div className="dlg dep-dlg" role="dialog" aria-modal="true" aria-labelledby="dp-t">
         <h2 id="dp-t">Nuevo despliegue · {repo}</h2>
-        <p className="help">Como “Draft a new release” en GitHub: ronin sube el tag y publica el release; el workflow del repositorio hace el resto.</p>
+        <p className="help">Como “Draft a new release” en GitHub: se sube el tag y se publica el release; el workflow del repositorio hace el resto.</p>
         <label className="field">
           <span>Tag</span>
           <input
@@ -252,11 +252,11 @@ export function DeployDialog({ repos, repo, pr, onClose }: { repos: Repos; repo:
           sel.size > 0 &&
           (conflicts.size ? (
             <p className="dep-probe bad">
-              ✕ ronin lo probó: {[...conflicts.keys()].map((n) => (n ? `#${n}` : 'un commit')).join(', ')} no se aplica limpio sobre {current.base ?? ''}.
+              ✕ Se probó: {[...conflicts.keys()].map((n) => (n ? `#${n}` : 'un commit')).join(', ')} no se aplica limpio sobre {current.base ?? ''}.
             </p>
           ) : current.target ? (
             <p className="dep-probe ok">
-              ✓ ronin lo probó: {current.changes.length === 1 ? 'se aplica' : `los ${current.changes.length} se aplican`} limpio sobre {current.base ?? ''}.
+              ✓ Se probó: {current.changes.length === 1 ? 'se aplica' : `los ${current.changes.length} se aplican`} limpio sobre {current.base ?? ''}.
             </p>
           ) : null)}
         {current && current.apps.length > 0 && (
@@ -283,7 +283,7 @@ export function DeployDialog({ repos, repo, pr, onClose }: { repos: Repos; repo:
           <textarea
             id="dp-notes"
             rows={6}
-            placeholder="Si las dejas vacías, ronin pone la lista de lo que entra."
+            placeholder="Si las dejas vacías, va la lista de lo que entra."
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
           />

@@ -54,8 +54,8 @@ export function Meetings() {
       <div>
         <h1>Reuniones</h1>
         <p className="lead">
-          Sube las notas de una reunión (PDF, Word o texto) y ronin propone el trabajo que sale de ella: proyectos de Linear, issues y comentarios en issues que
-          ya existen. Nada se crea hasta que alguien lo apruebe aquí.
+          Sube las notas de una reunión (PDF, Word o texto) y de ella sale una propuesta de trabajo: proyectos de Linear, issues y comentarios en issues que ya
+          existen. Nada se crea hasta que alguien lo apruebe aquí.
         </p>
       </div>
       {repos.length > 0 && (

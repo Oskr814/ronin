@@ -71,9 +71,9 @@ export function LiveBox({ view, page, picked, picking, onPick, onUnpick, onRepic
   return (
     <div className="lc-ft">
       {others ? (
-        <div className="lc-note">La preview es de {live.owner}: aquí ronin responde preguntas.</div>
+        <div className="lc-note">La preview es de {live.owner}: aquí solo se responden preguntas.</div>
       ) : (
-        live.held && <div className="lc-note">{live.held}. Mientras tanto, ronin responde preguntas.</div>
+        live.held && <div className="lc-note">{live.held}. Mientras tanto, se puede preguntar.</div>
       )}
       {theirs && (
         <Unsent
@@ -101,7 +101,7 @@ export function LiveBox({ view, page, picked, picking, onPick, onUnpick, onRepic
         onSend={send}
         sendKey="enter"
         placeholder={mode === 'change' ? 'Pide un cambio…' : 'Pregunta sobre este cambio…'}
-        label="Mensaje para ronin"
+        label="Mensaje"
         disabled={sending}
         canSend={draft.trim().length > 0}
         {...(working && conversation ? { onStop: () => void act(() => post(`chat/${encodeURIComponent(conversation)}/stop`)) } : {})}

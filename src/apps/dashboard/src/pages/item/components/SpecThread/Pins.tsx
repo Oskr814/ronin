@@ -21,7 +21,7 @@ export function SpecPins({ spec }: { spec: SpecConversation | undefined }) {
           className="spec-pin"
           data-prototype={p.n}
           title={<span title={p.message ?? undefined}>{`Prototipo ${p.n}${p.message ? ` · ${firstLine(p.message)}` : ''}`}</span>}
-          sub={<span>{going(p) ? '· ronin lo cambia…' : `· v${p.version}`}</span>}
+          sub={<span>{going(p) ? '· cambiando…' : `· v${p.version}`}</span>}
           actions={
             <button type="button" className="btn-s primary" onClick={() => window.open(livePage(session.id, p.n), '_blank')}>
               {session.status === 'closed' ? 'Ver en vivo ↗' : 'Editar en vivo ↗'}

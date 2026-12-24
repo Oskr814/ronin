@@ -247,7 +247,7 @@ describe('the shell, in React', () => {
       'tienda/ENG-12',
       'acme/web#3',
     ]);
-    expect(screen.queryByText('Delegar a ronin')).toBeNull();
+    expect(screen.queryByText('Delegar')).toBeNull();
     await waitFor(() => expect(read).toContain('/api/items/tienda%2FENG-12/detail'));
     expect(document.querySelector('.item[data-id="tienda/ENG-12"]')?.getAttribute('aria-current')).toBe('true');
   });
@@ -710,7 +710,7 @@ describe('the shell, in React', () => {
     expect(help).toContain('Se crea en Linear · ENG');
     await waitFor(() => expect(posts).toHaveLength(1));
     expect(JSON.parse(posts[0].body!)).toMatchObject({ after: 'assign' });
-    await waitFor(() => expect(container.ownerDocument.querySelector('.toast')?.textContent).toContain('Listo: creaste ENG-13 y se lo delegaste a ronin.'));
+    await waitFor(() => expect(container.ownerDocument.querySelector('.toast')?.textContent).toContain('Listo: creaste ENG-13 y lo delegaste.'));
     await waitFor(() => expect(location.pathname).toBe('/tienda/issues/ENG-13'));
   });
 
@@ -793,10 +793,10 @@ describe('the shell, in React', () => {
     });
 
     expect(offered).toEqual(['none', 'assign']);
-    expect(button).toBe('Crear y delegar a ronin');
+    expect(button).toBe('Crear y delegar');
     await waitFor(() => expect(posts).toHaveLength(1));
     expect(JSON.parse(posts[0].body!)).toMatchObject({ after: 'assign' });
-    await waitFor(() => expect(container.ownerDocument.querySelector('.toast')?.textContent).toContain('Listo: creaste #9 y se lo delegaste a ronin.'));
+    await waitFor(() => expect(container.ownerDocument.querySelector('.toast')?.textContent).toContain('Listo: creaste #9 y lo delegaste.'));
   });
 
   // #1137: as Delegar a ronin, Nuevo issue chooses what the work runs with.

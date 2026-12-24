@@ -60,7 +60,7 @@ interface Note {
   quote: string;
   text: string;
 }
-const NOTE_LABEL: Record<NoteKind, string> = { comment: '', change: 'Cambio para ronin', ask: 'Pregunta para ronin' };
+const NOTE_LABEL: Record<NoteKind, string> = { comment: '', change: 'Cambio', ask: 'Pregunta' };
 const MAX_NOTES = 30;
 
 // The notes as the dashboard sends them, checked: on a file of the PR, a
@@ -365,7 +365,7 @@ export async function runDecision(
       }
       case 'adjust-line': {
         const text = textOf(body);
-        if (!text) throw new DecisionError('escribe qué debería cambiar ronin');
+        if (!text) throw new DecisionError('escribe qué debería cambiar');
         const asked = `${whereOf(body, files)}\n\n${text}`;
         return askRonin(repo, target, session.login, 'adjust', asked, wake, botLogin);
       }

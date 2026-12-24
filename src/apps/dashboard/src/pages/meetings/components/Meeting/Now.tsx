@@ -11,7 +11,7 @@ export function Now({ d, onRun, retrying, onRetry }: { d: Detail; onRun: (runId:
       <div className="pd-now running">
         <div className="k">
           <Dot cls="live" />
-          {` Ahora · ${d.status === 'reading' ? 'ronin la está leyendo' : 'en cola para ronin'}`}
+          {` Ahora · ${d.status === 'reading' ? 'leyendo…' : 'en cola'}`}
         </div>
         <div className="t">
           {adjusting
@@ -32,7 +32,7 @@ export function Now({ d, onRun, retrying, onRetry }: { d: Detail; onRun: (runId:
         ) : (
           <div className="d">
             {adjusting
-              ? 'Suele tardar unos minutos. Su respuesta aparece abajo, en «Ajustar con ronin».'
+              ? 'Suele tardar unos minutos. Su respuesta aparece abajo, en «Ajustar».'
               : 'Suele tardar unos minutos. Al terminar, el equipo del repositorio recibe un correo si hay algo que revisar.'}
           </div>
         )}
@@ -44,7 +44,7 @@ export function Now({ d, onRun, retrying, onRetry }: { d: Detail; onRun: (runId:
     return (
       <div className="pd-now failed">
         <div className="k">{ICON.crit} Ahora · falló la lectura</div>
-        <div className="t">ronin no pudo leer las notas</div>
+        <div className="t">No se pudieron leer las notas</div>
         {last && <div className="err">{last.error}</div>}
         <div className="acts">
           <button className="btn-s primary" disabled={retrying} onClick={onRetry}>
@@ -59,7 +59,7 @@ export function Now({ d, onRun, retrying, onRetry }: { d: Detail; onRun: (runId:
       <div className="pd-now">
         <div className="k">{ICON.ok} Leída</div>
         <div className="t">No salió trabajo nuevo de esta reunión</div>
-        <div className="d">ronin no propuso nada y no mandó correo. Lo que se habló está abajo, con el motivo.</div>
+        <div className="d">No hubo nada que proponer y no salió ningún correo. Lo que se habló está abajo, con el motivo.</div>
       </div>
     );
   }

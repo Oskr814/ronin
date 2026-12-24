@@ -46,7 +46,7 @@ function ApproveSummary({ id, repo }: { id: string; repo: string }) {
     <div className="sum">
       <p className="sumh">
         <Dot cls="ok" />
-        Abren su issue y ronin los empieza ({keep.length})
+        Abren su issue y empiezan ({keep.length})
       </p>
       {keep.length > 0 && (
         <ul>
@@ -69,14 +69,14 @@ function ApproveSummary({ id, repo }: { id: string; repo: string }) {
       {undecided.length > 0 && (
         <p className="warnbox">
           {undecided.length === 1 ? 'Queda 1 ficha' : `Quedan ${undecided.length} fichas`} sin revisar ({undecided.map((f) => f.id).join(', ')}). Al finalizar,
-          también abren su issue y ronin los empieza.
+          también abren su issue y empiezan.
         </p>
       )}
       {waiting.length > 0 && (
-        <p className="warnbox">ronin todavía está aplicando comentarios en {waiting.map((f) => f.id).join(', ')}. Conviene finalizar cuando responda.</p>
+        <p className="warnbox">Todavía se aplican comentarios en {waiting.map((f) => f.id).join(', ')}. Conviene finalizar cuando haya respuesta.</p>
       )}
       <p className="help">
-        Se envía como tu review <b>Approve</b> en GitHub. Con eso ronin marca las fichas, abre un issue por cada una que siga en pie, se lo asigna y mergea{' '}
+        Se envía como tu review <b>Approve</b> en GitHub. Con eso se marcan las fichas, se abre y se delega un issue por cada una que siga en pie, y se mergea{' '}
         {w.change.the}. Cada issue arranca como uno asignado a mano.
       </p>
     </div>
@@ -115,8 +115,8 @@ export function FichaDialog({ v, asked, close, busy }: { v: ItemView; asked: Fic
         const done = await postPrDecision(id, what, typed);
         shell.toast(
           what === 'approve'
-            ? `Finalizaste la revisión ${w.change.of} ${w.change.ref(pr ?? '')}. ronin marca las fichas, abre sus issues y lo mergea.`
-            : `Comentaste en ${w.change.the} ${w.change.ref(pr ?? '')}. ronin lo va a aplicar y te responde ahí.`,
+            ? `Finalizaste la revisión ${w.change.of} ${w.change.ref(pr ?? '')}. Se marcan las fichas, se abren sus issues y se mergea.`
+            : `Comentaste en ${w.change.the} ${w.change.ref(pr ?? '')}. Se aplica y la respuesta queda ahí.`,
           done.url,
         );
         void reread(id);
@@ -133,8 +133,8 @@ export function FichaDialog({ v, asked, close, busy }: { v: ItemView; asked: Fic
         const done = await postFichaComment(id, ficha.key, asked.action, typed, redo);
         shell.toast(
           asked.action === 'desarrollar'
-            ? `Mandaste ${ficha.id} a desarrollar. ronin abre su issue y te responde en el hilo con el número.`
-            : `Comentaste en ${ficha.key.split('/')[1]}. ronin lo va a aplicar y te responde en el hilo.`,
+            ? `Mandaste ${ficha.id} a desarrollar. El número de su issue queda en el hilo.`
+            : `Comentaste en ${ficha.key.split('/')[1]}. Se aplica y la respuesta queda en el hilo.`,
           done.url,
         );
       }
@@ -207,21 +207,21 @@ export function FichaDialog({ v, asked, close, busy }: { v: ItemView; asked: Fic
               <input type="checkbox" id="fdlg-redo" checked={redo} onChange={(e) => setRedo(e.target.checked)} />
               <span>
                 Rehacer la captura del después
-                <small>ronin levanta la aplicación con el cambio borrador corregido y reemplaza la imagen. Tarda unos minutos.</small>
+                <small>Levanta la aplicación con el cambio borrador corregido y reemplaza la imagen. Tarda unos minutos.</small>
               </span>
             </label>
           )}
           {asked.action === 'rechazar' && data?.decisiones ? (
             <p className="help" id="fdlg-said">
-              Queda rechazada en ronin, a tu nombre, para todos los que revisan {w.change.the}. Al finalizar la revisión se escribe en {w.change.the} con el
-              motivo. Hasta entonces se puede deshacer.
+              Queda rechazada en el tablero, a tu nombre, para todos los que revisan {w.change.the}. Al finalizar la revisión se escribe en {w.change.the} con
+              el motivo. Hasta entonces se puede deshacer.
             </p>
           ) : (
             asked.action !== 'approve' && (
               <div className="prev">
                 <div className="lbl">
                   {data?.decisiones
-                    ? `Se lo pides a ronin como ${me}: queda en ${asked.action === 'general' ? w.change.the : `la conversación de ${asked.ficha!.id}`} en el tablero, no en GitHub`
+                    ? `Lo pides como ${me}: queda en ${asked.action === 'general' ? w.change.the : `la conversación de ${asked.ficha!.id}`} en el tablero, no en GitHub`
                     : asked.action === 'general'
                       ? `Comentas como ${me} en ${w.change.the} ${w.change.ref(pr ?? '')}`
                       : `Comentas como ${me} en ${asked.ficha!.id}, en “Files changed” ${w.change.of} ${w.change.ref(pr ?? '')}`}

@@ -203,7 +203,7 @@ export function specRoutes() {
         const refused = refusal(c, c.env.access, session.repo, 'acciones');
         if (refused) return refused;
         const working = (await listMessages(db, session.id)).some((m) => m.author === 'ronin' && m.status === 'working');
-        if (session.status === 'closed' || !working) return c.json({ error: 'ronin no está respondiendo' }, 409);
+        if (session.status === 'closed' || !working) return c.json({ error: 'no hay una respuesta en curso' }, 409);
         interruptAnswer(db, session, c.env.session.login);
         log.info(`tablero: ${c.env.session.login} detuvo la respuesta del spec de ${session.issueKey}`);
 

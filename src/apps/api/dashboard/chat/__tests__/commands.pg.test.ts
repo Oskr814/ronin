@@ -123,7 +123,7 @@ describe.skipIf(!TEST_DATABASE_URL)("the chat's skills and what a person asks of
     const res = await ask(conversation, 'compact');
 
     // Assert
-    expect(await errorOf(early)).toEqual([409, 'No hay nada que compactar: ronin todavía no tiene contexto en esta sesión.']);
+    expect(await errorOf(early)).toEqual([409, 'No hay nada que compactar: esta sesión todavía no tiene contexto.']);
     expect(res.status).toBe(202);
     expect(launched).toMatchObject([{ conversation, login: 'ana-dev' }]);
     const queued = await db!.selectFrom('conversation_messages').select(['skill', 'status', 'visible_to']).where('skill', '=', 'compact').execute();

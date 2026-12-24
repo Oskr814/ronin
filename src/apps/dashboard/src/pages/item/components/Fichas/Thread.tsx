@@ -70,7 +70,7 @@ export function Thread({ v, data, f }: { v: ItemView; data: Exploration; f: Find
             <b>{p.requestedBy}</b>
             <span>{when(p.createdAt)}</span>
             <span className="chip idle">desde el tablero</span>
-            {(p.status === 'queued' || p.status === 'running') && <span className="chip run">ronin está en eso</span>}
+            {(p.status === 'queued' || p.status === 'running') && <span className="chip run">En curso…</span>}
           </header>
           <Md text={String(p.args.body ?? p.args.text ?? '')} repo={item.repo} />
         </article>,
@@ -111,7 +111,7 @@ export function Thread({ v, data, f }: { v: ItemView; data: Exploration; f: Find
     setText('');
     try {
       const done = await postFichaComment(item.id, key, 'comentar', said, false);
-      shell.toast(`Comentaste en ${key.split('/')[1]}. ronin lo va a aplicar y te responde en el hilo.`, 'url' in done ? done.url : undefined);
+      shell.toast(`Comentaste en ${key.split('/')[1]}. Se aplica y la respuesta queda en el hilo.`, 'url' in done ? done.url : undefined);
       await queryClient.invalidateQueries({ queryKey });
     } catch (e) {
       if (before) queryClient.setQueryData(queryKey, before);
@@ -135,7 +135,7 @@ export function Thread({ v, data, f }: { v: ItemView; data: Exploration; f: Find
           ref={area}
           rows={3}
           maxLength={4000}
-          placeholder="Comentar en la ficha… ronin lo lee como en GitHub: puede rechazarla, corregirla, abrir un issue o responder."
+          placeholder="Comentar en la ficha… Puede rechazarla, corregirla, abrir un issue o responder."
           value={text}
           onChange={(e) => {
             setText(e.target.value);

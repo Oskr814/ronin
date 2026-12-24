@@ -83,9 +83,9 @@ export function ChangesPanel({ item, repo, can }: { item: string; repo: string; 
   if (!changesShown(data)) return null;
 
   return (
-    <details className="dthread chg-panel" open aria-label="Cambios pedidos a ronin">
+    <details className="dthread chg-panel" open aria-label="Cambios pedidos">
       <summary>
-        <span>Cambios pedidos a ronin</span>
+        <span>Cambios pedidos</span>
         {done.length > 0 && (
           <span className="n">
             {done.length} sin enviar {w.change.to}, ya en la preview

@@ -39,7 +39,7 @@ const entry = (kind: AttentionEntry['kind'], item: Item, why: string): Attention
 export function attentionOf(snap: Pick<Snapshot, 'items' | 'previews'>, repos: string[], now = Date.now()): AttentionEntry[] {
   const items = snap.items.filter((i) => repos.includes(i.repo));
   const found = attention({ items, previews: snap.previews.filter((p) => repos.includes(p.repo)) }, now);
-  const blocked = found.blocked.map((i) => entry('blocked', i, i.block?.reason ?? 'ronin espera a una persona'));
+  const blocked = found.blocked.map((i) => entry('blocked', i, i.block?.reason ?? 'Espera a una persona'));
   const review = found.review.map((i) => entry('review', i, i.pr!.reviewDecision === 'APPROVED' ? 'aprobado, falta el merge' : 'espera tu review'));
   const exploration = found.exploration.map((i) => entry('exploration', i, 'fichas para revisar'));
   const previews = found.previews.map((p): AttentionEntry => {

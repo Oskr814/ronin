@@ -249,7 +249,7 @@ describe('the chat of a live preview', () => {
 
     // Assert
     expect(sent[0]!.body.mode).toBe('ask');
-    expect([...container.querySelectorAll('.lc-note')].map((n) => n.textContent)).toEqual(['La preview es de ana-dev: aquí ronin responde preguntas.']);
+    expect([...container.querySelectorAll('.lc-note')].map((n) => n.textContent)).toEqual(['La preview es de ana-dev: aquí solo se responden preguntas.']);
     expect(screen.queryByRole('combobox', { name: 'Modo' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Descartar' })).toBeNull();
   });

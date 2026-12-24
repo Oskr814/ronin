@@ -85,7 +85,7 @@ export function useDecide(v: ItemPage | null) {
       shell.toast(
         given.kind === 'approve'
           ? sent.approvedHere
-            ? `Aprobaste ${w.change.the} en ronin: lo mergea apenas pasen los checks y su review interna.`
+            ? `Aprobaste ${w.change.the} en el tablero: se mergea apenas pasen los checks y la review interna.`
             : `Aprobaste ${w.change.the}.`
           : given.kind === 'merge'
             ? `Mergeaste ${w.change.the}.`
@@ -236,27 +236,27 @@ function Drop({ v, decide, p }: { v: ItemPage; decide: Decide; p: Deciding }) {
         <span className="crit">Un check falla: no se va a mergear hasta que pase.</span>
       </>
     ) : checks?.[0] === 'run' ? (
-      'ronin lo mergea apenas pasen los checks.'
+      'Se mergea apenas pasen los checks.'
     ) : (
-      'ronin lo mergea en el próximo tick.'
+      'Se mergea en el próximo tick.'
     );
     // It doesn't hold the merge back (#491): said before approving.
     const unreviewed = v.detail?.data?.internalReviewFailed ? (
       <span className="warn">
         {' '}
-        La review interna de ronin no corrió en el último commit: se mergea sin ella. Para pedirla, <b>Acciones</b>.
+        La review interna no corrió en el último commit: se mergea sin ella. Para pedirla, <b>Acciones</b>.
       </span>
     ) : null;
     return (
       <div className="drop ok" role="dialog" aria-label="Aprobar y mergear">
         <div className="dt">
           Lo apruebas como <b>{me}</b>
-          {autoMerge && ' y le pides el auto-merge a ronin'}. {when}
+          {autoMerge && ' y pides el auto-merge'}. {when}
           {unreviewed}
           {n > 0 && (
             <p className="warnbox">
-              {oneOr(n, 'Tu comentario', `Tus ${n} comentarios`)} de Archivos {n === 1 ? 'va' : 'van'} con la aprobación, pero ronin no{' '}
-              {n === 1 ? 'lo atiende' : 'los atiende'}: un cambio se le pide al compañero, en Archivos.
+              {oneOr(n, 'Tu comentario', `Tus ${n} comentarios`)} de Archivos {n === 1 ? 'va' : 'van'} con la aprobación, pero no{' '}
+              {n === 1 ? 'se atiende' : 'se atienden'}: un cambio se le pide al compañero, en Archivos.
             </p>
           )}
         </div>
@@ -288,7 +288,7 @@ function Drop({ v, decide, p }: { v: ItemPage; decide: Decide; p: Deciding }) {
           <input type="checkbox" id="dissue" checked={p.closeIssue} onChange={(e) => decide.setP({ ...p, closeIssue: e.target.checked })} />
           <span>
             Cerrar también {w.issue.the} {w.issue.ref(issue)} <kbd>I</kbd>
-            <small>{`Si queda abierto, ronin lo bloquea y avisa: se queda sin ${w.change.one} para seguir.`}</small>
+            <small>{`Si queda abierto, se bloquea y avisa: se queda sin ${w.change.one} para seguir.`}</small>
           </span>
         </label>
       )}

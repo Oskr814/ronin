@@ -63,7 +63,7 @@ export function Message({ m, session, item, last }: { m: SpecMessage; session: S
 }
 
 // Where a message of the team is (#931): one written while ronin answers reaches that answer.
-const NOTES: Record<string, string> = { queued: 'en cola', told: 'le llega mientras responde', taken: 'ronin lo está leyendo' };
+const NOTES: Record<string, string> = { queued: 'en cola', told: 'le llega mientras responde', taken: 'leyendo…' };
 
 // Between steps, it also reviews the spec.
 const SPEC_PHRASES = [PHRASES[0]!, 'Revisando el spec', ...PHRASES.slice(1)];

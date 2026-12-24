@@ -157,7 +157,7 @@ async function open(path = '/') {
   await waitFor(() => expect(document.querySelector('#shell:not([hidden])')).not.toBeNull());
 }
 const shell = () => document.getElementById('shell')!;
-const box = () => screen.queryByRole('textbox', { name: 'Mensaje para ronin' });
+const box = () => screen.queryByRole('textbox', { name: 'Mensaje' });
 
 describe('the chat in the right column (#1078)', () => {
   it('starts empty with a title that says where it is, and the box', async () => {
@@ -424,7 +424,7 @@ describe('the chat in the right column (#1078)', () => {
 
     // Assert
     expect(covered).toBeNull();
-    expect(said).toContain('Codex · equipo no puede seguir la sesión de Claude · acme: ronin le pasa lo que se dijo en esta conversación y empieza sin caché.');
+    expect(said).toContain('Codex · equipo no puede seguir la sesión de Claude · acme: recibe lo que se dijo en esta conversación y empieza sin caché.');
     expect(said).toContain('Unos 38 mil tokens.');
     expect(before).toEqual([]);
     await waitFor(() => expect(patches).toEqual([{ item: 'northwind/shoppingcart#14', agent: '9' }]));
@@ -958,8 +958,8 @@ describe("issues that start in the workspace's chat (#1083)", () => {
     await inWorkspace(
       card('k1', {
         action: 'assign',
-        title: 'Delegarle a ronin el issue #12',
-        button: 'Delegar a ronin',
+        title: 'Delegar el issue #12',
+        button: 'Delegar',
         notes: ['Lo toma enseguida.'],
         item: { id: 'northwind/shoppingcart#12', title: 'El cupón no suma' },
       }),
@@ -975,7 +975,7 @@ describe("issues that start in the workspace's chat (#1083)", () => {
 
     // Assert
     expect([link.textContent, link.getAttribute('href')]).toEqual(['El cupón no suma', '/northwind/shoppingcart/issues/12']);
-    expect([...cardOf('k1')!.querySelectorAll('.cv-acts button')].map((b) => b.textContent)).toEqual(['Cancelar', 'Delegar a ronin']);
+    expect([...cardOf('k1')!.querySelectorAll('.cv-acts button')].map((b) => b.textContent)).toEqual(['Cancelar', 'Delegar']);
     await waitFor(() => expect(location.pathname).toBe('/northwind/shoppingcart/issues/12'));
   });
 

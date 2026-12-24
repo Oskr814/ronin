@@ -32,7 +32,7 @@ export function Context({ wide }: { wide: boolean }) {
 
   return (
     <>
-      <aside className="ctx" id="ctx" aria-label="Chat con ronin">
+      <aside className="ctx" id="ctx" aria-label="Chat">
         {!full && <Grip />}
         <div className="ctx-tools">
           {/* A spec's chat is one (#1209), whichever of its pages is open. */}
