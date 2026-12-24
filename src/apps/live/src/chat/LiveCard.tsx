@@ -33,11 +33,11 @@ export function LiveCard({ card, here, dashboard, onAnswered }: { card: ChatActi
     if (card.status === 'pending' && card.canConfirm && here)
       return (
         <>
-          <button type="button" className="btn-s" disabled={busy} onClick={() => void answer('cancel')}>
-            Cancelar
-          </button>
           <button type="button" className="btn-s primary" disabled={busy} onClick={() => void answer('confirm')}>
             {busy ? `${card.button}…` : card.button}
+          </button>
+          <button type="button" className="btn-s" disabled={busy} onClick={() => void answer('cancel')}>
+            Cancelar
           </button>
         </>
       );

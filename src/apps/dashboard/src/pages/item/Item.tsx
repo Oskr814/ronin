@@ -1,12 +1,12 @@
 import { Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { lazyNamed } from '@apps/dashboard/src/shell/lazy.js';
 import { railKey, reread, shellLayer, showDoc, undoRailKey, useSession, useShell } from '@apps/dashboard/src/shell/hooks.js';
-import { ActionDialog, ActionsMenu, menuKey, type Asked } from './Actions.js';
+import { ActionDialog, menuKey, type Asked } from './Actions.js';
 import { decideAction, decideKey, useDecide, type DecideKind } from './Decide.js';
 import type { FilesKeys } from './files/Files.js';
 import { useFiles } from './files/model.js';
 import type { FichaKeys } from './Fichas.js';
-import type { FichaAsked } from './fichas.js';
+import type { FichaAsked } from './findingCards.js';
 import { Head } from './Head.js';
 import { KEY_SEQ_MS, markUnit, moveUnit } from './Keys.js';
 import { useItem, type Action, type ItemPage } from './model.js';
@@ -20,8 +20,9 @@ import { Tab } from './components/Item/Tab.js';
 import { shortKey } from '@apps/dashboard/src/lib/projects.js';
 import { ImportButton } from '@apps/dashboard/src/pages/imports/ImportButton.js';
 import { UnsureNotice } from '@apps/dashboard/src/pages/imports/UnsureNotice.js';
-import { menuActions } from './components/Actions/menu.js';
-import { specHeadActions, specOwnFiles } from '@apps/dashboard/src/lib/item.js';
+import { HeadButtons, useOwnActions, usePageAction } from './components/Head/HeadButtons.js';
+import { headActionsOf, type HeadAction } from './components/Head/next.js';
+import { specOwnFiles } from '@apps/dashboard/src/lib/item.js';
 
 // The dialog of a ficha's action, its own file (#504).
 const FichaDialog = lazyNamed(() => import('./FichaDialog.js'), 'FichaDialog');
@@ -33,6 +34,7 @@ const FichaDialog = lazyNamed(() => import('./FichaDialog.js'), 'FichaDialog');
 // and has the keys while it's open.
 
 // Where j/k is, per tab of an item: kept while the person is elsewhere.
+const NOTHING: ReturnType<typeof headActionsOf> = { next: null, rest: [] };
 let kunit: { key: string; i: number } | null = null;
 
 export function Item({ id }: { id: string }) {
@@ -61,10 +63,15 @@ export function Item({ id }: { id: string }) {
 
   const pick = (action: Action) => {
     setMenu(false);
-    // Merging is confirmed under the head, with the commit on screen (Decide.tsx).
-    if (action.id === 'merge') {
+    // Decided under the head: merging, with the commit on screen (Decide.tsx).
+    if (action.id === 'merge' || action.id === 'approve') {
       review.close();
-      decide.open('merge');
+      decide.open(action.id);
+      return;
+    }
+    if (action.id === 'request-changes') {
+      decide.close();
+      review.open('head', 'REQUEST_CHANGES');
       return;
     }
 
@@ -72,6 +79,23 @@ export function Item({ id }: { id: string }) {
 
     setAsked({ item: id, action });
   };
+  const pageAction = usePageAction({
+    review: () => {
+      decide.close();
+      review.open('head');
+    },
+    exploration: (action) => setFasked({ action }),
+  });
+  const pickHead = (action: HeadAction) => {
+    if (action.action) return pick(action.action);
+    setMenu(false);
+    if (v) pageAction(v, action.id);
+  };
+  // What its head offers: the next step, and the rest in Acciones.
+  const own = useOwnActions(v);
+  const importing = Boolean(v?.detail?.data?.importable);
+  const offered = v ? headActionsOf(v, { can: session.can(v.item.repo, 'acciones'), importing, own }) : NOTHING;
+  const { next, rest } = offered;
   const toggleMenu = () => {
     menuFocus.current = true;
     setMenu((open) => !open);
@@ -88,8 +112,8 @@ export function Item({ id }: { id: string }) {
 
   // The keys, before the shell's (which has what it opens on top): what
   // the page takes doesn't reach the shell.
-  const live = useRef({ v, menu, asked, decide, review, fasked, pick });
-  live.current = { v, menu, asked, decide, review, fasked, pick };
+  const live = useRef({ v, menu, asked, decide, review, fasked, rest, pickHead });
+  live.current = { v, menu, asked, decide, review, fasked, rest, pickHead };
   useEffect(() => {
     const navigate = (event: KeyboardEvent, v: ItemPage): boolean => {
       const prev = seq.current.key;
@@ -151,7 +175,7 @@ export function Item({ id }: { id: string }) {
       return false;
     };
     const onKey = (event: KeyboardEvent) => {
-      const { v, menu, asked, decide, review, fasked, pick } = live.current;
+      const { v, menu, asked, decide, review, fasked, rest, pickHead } = live.current;
       if (!v || document.getElementById('keys-help')) return;
       if (shellLayer()) return;
       // ronin's questions in the spec take their keys (1–N, ← →) while the focus is in them (#1219).
@@ -175,8 +199,8 @@ export function Item({ id }: { id: string }) {
         menuKey(
           event,
           (action) => {
-            const found = v.detail?.data?.actions?.find((a) => a.id === action);
-            if (found) pick(found);
+            const found = rest.find((a) => a.id === action);
+            if (found) pickHead(found);
           },
           toggleMenu,
         )
@@ -285,12 +309,7 @@ export function Item({ id }: { id: string }) {
 
   if (!v) return null;
   if (v.view === 'history') return <History v={v} />;
-  const hosted = v.item.kind === 'issue' ? v.detail?.data?.pr?.number : undefined;
-  const actions = menuActions(v.detail?.data?.actions, hosted, v.doc);
   const can = session.can(v.item.repo, 'acciones');
-  const menuEl = actions?.length && can ? <ActionsMenu actions={actions} open={menu} setOpen={setMenu} pick={pick} /> : null;
-  // A spec going on (#1086): opening its pull request, next to Acciones.
-  const specHead = can ? specHeadActions(v.detail?.data) : [];
   const cancel = can ? v.detail?.data?.actions?.find((a) => a.id === 'cancel-run') : undefined;
   const dialog = asked && (
     <ActionDialog
@@ -314,7 +333,7 @@ export function Item({ id }: { id: string }) {
     );
   // Its tracker has it and ronin doesn't (#1292).
   const importIt =
-    can && v.detail?.data?.importable ? (
+    can && importing && v.detail?.data ? (
       <ImportButton
         what={{
           item: v.item.id,
@@ -326,53 +345,21 @@ export function Item({ id }: { id: string }) {
       />
     ) : null;
   const unsure = v.detail?.data?.unsurePrs ?? [];
-  const headEl =
-    specHead.length > 0 || importIt ? (
-      <>
-        {specHead.map((a) => (
-          <button key={a.id} className="btn-s primary" data-action={a.id} title={a.help} onClick={() => pick(a)}>
-            {a.label}
-          </button>
-        ))}
-        {importIt}
-        {menuEl}
-      </>
-    ) : (
-      menuEl
-    );
-  const unblock = can ? actions?.find((a) => a.id === 'unblock') : undefined;
-  const resume = can ? actions?.find((a) => a.id === 'resume-work') : undefined;
-  const retry = can ? actions?.find((a) => a.id === 'retry-writes') : undefined;
-  const discard = can ? actions?.find((a) => a.id === 'discard-writes') : undefined;
+  const headEl = <HeadButtons v={v} next={next} rest={rest} custom={importIt} menu={menu} setMenu={setMenu} pick={pickHead} />;
+  const unblock = can && Boolean(v.detail?.data?.actions?.some((a) => a.id === 'unblock'));
   const stuck = v.detail?.data?.stuckWrites ?? [];
   return (
     <>
-      <Head
-        v={v}
-        actions={headEl}
-        decide={decide}
-        review={review}
-        explore={(action) => setFasked({ action })}
-        run={<RunChip v={v} />}
-        preview={v.preview ? <PreviewChip v={v} pick={pick} /> : null}
-      />
-      {retry && stuck.length > 0 && (
+      <Head v={v} actions={headEl} decide={decide} review={review} run={<RunChip v={v} />} preview={v.preview ? <PreviewChip v={v} pick={pick} /> : null} />
+      {can && stuck.length > 0 && (
         <div className="blockbar" role="status">
           <span className="why">
             <b>{v.detail?.data?.work ? 'No salió.' : 'No salió a GitHub.'}</b> {stuckText(stuck)}
           </span>
-          {discard && (
-            <button className="btn-s" onClick={() => pick(discard)}>
-              Descartar
-            </button>
-          )}
-          <button className="btn-s primary" onClick={() => pick(retry)}>
-            Reintentar
-          </button>
         </div>
       )}
       {unsure.length > 0 && <UnsureNotice item={v.item} prs={unsure} can={can} />}
-      <Notices item={v.item} unblock={unblock} resume={resume} pick={pick} />
+      <Notices item={v.item} unblock={unblock} />
       {/* What has no tabs (a release's entry) keeps its activity line; the
         rest say it in the head's chip and in Corridas (#518, #1078). */}
       {v.item.kind === 'other' && <Activity v={v} />}

@@ -75,11 +75,11 @@ export function Priority({ d }: { d: Detail }) {
             />
           </label>
           <div className="acts">
-            <button className="btn-s" disabled={sending} onClick={() => setOpen(false)}>
-              Volver
-            </button>
             <button className="btn-s primary" disabled={sending || !reason.trim()} onClick={() => void send()}>
               {sending ? 'Quitando…' : 'Quitar la prioridad'}
+            </button>
+            <button className="btn-s" disabled={sending} onClick={() => setOpen(false)}>
+              Volver
             </button>
           </div>
           {error && <p className="bad">{error}</p>}

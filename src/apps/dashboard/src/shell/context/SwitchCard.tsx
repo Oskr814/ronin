@@ -26,11 +26,11 @@ export function SwitchCard({ view, agent, onCancel, onSwitch }: { view: ChatView
       data-switchcard
       actions={
         <>
-          <button type="button" className="btn-s" onClick={onCancel}>
-            Cancelar
-          </button>
           <button type="button" className="btn-s primary" onClick={onSwitch}>
             Cambiar
+          </button>
+          <button type="button" className="btn-s" onClick={onCancel}>
+            Cancelar
           </button>
         </>
       }

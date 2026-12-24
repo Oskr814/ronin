@@ -1,23 +1,22 @@
-import { useEffect, useState, type ReactNode } from 'react';
-import { useProjectColor, useRepoColor, useSession, useShell, useSnapshot, useWords } from '@apps/dashboard/src/shell/hooks.js';
+import { type ReactNode } from 'react';
+import { useProjectColor, useRepoColor, useShell, useSnapshot, useWords } from '@apps/dashboard/src/shell/hooks.js';
 import { currentCycleOf } from '@apps/dashboard/src/shell/state.js';
 import { endDay } from '@apps/dashboard/src/lib/format.js';
 import { capital } from '@apps/dashboard/src/lib/words.js';
 import { XplHead } from '../explorations/model.js';
-import { DecideBar, DecidedNote, type Decide } from './Decide.js';
+import { DecidedNote, DecideDrop, type Decide } from './Decide.js';
 import { Chips, entryRun, GhPill, itemRef, runEntries, runNames, runsOf, type ItemPage } from './model.js';
-import { reviewLabel, ReviewPanel, type Review, type ReviewAt } from './Review.js';
+import { ReviewPanel, type Review } from './Review.js';
 import { FollowButton } from '@apps/dashboard/src/lib/follows.js';
 import { groupSlices, sliceOfPage, slicesFact, workingSlice } from '@apps/dashboard/src/shell/sidebar/SliceMark.js';
 import { ChecksChip } from './components/Item/ChecksChip.js';
 import { SliceCrumb, SliceNeeds } from './components/Item/SliceChips.js';
 import { openLinkedFact } from './components/Item/LinkedPrs.js';
-import { githubUrl } from './components/Item/model.js';
 import { StateChip } from './components/Item/StateChip.js';
 import { TrackerChip } from './components/Item/TrackerChips.js';
 
-// The head of an item's page (#85): what it is, its buttons (deciding its PR
-// with what the item's list offers, reviewing a draft, the actions), and where it stands. An
+// The head of an item's page (#85): what it is, its buttons (the next step
+// and Acciones, components/Head/HeadButtons.tsx), and where it stands. An
 // exploration PR's page is its app's (#155), headed as the app's.
 
 // The project and cycle in Linear (#101), for a repo with a Linear key.
@@ -49,67 +48,6 @@ function LinearChips({ v }: { v: ItemPage }) {
   );
 }
 
-// The review button, with the panel under it when it's open there.
-export function ReviewButton({ v, review, at, button }: { v: ItemPage; review: Review; at: ReviewAt; button: ReactNode }) {
-  return (
-    <div className="actions rwrap">
-      {button}
-      {review.p?.at === at && <ReviewPanel v={v} review={review} />}
-    </div>
-  );
-}
-
-// On a phone, an exploration PR's head keeps Acciones and Finalizar; the
-// rest goes under ⋯ (#446).
-function HeadMore({ url, general, repo, app }: { url: string | null; general: () => void; repo: string; app: string }) {
-  const shell = useShell();
-  const session = useSession();
-  const w = useWords()(repo);
-  const [open, setOpen] = useState(false);
-  useEffect(() => {
-    if (!open) return;
-    const close = () => setOpen(false);
-    document.addEventListener('click', close);
-    return () => document.removeEventListener('click', close);
-  }, [open]);
-  return (
-    <span className="actions only-m">
-      <button
-        className="gh"
-        id="hmore"
-        aria-haspopup="menu"
-        aria-expanded={open}
-        aria-label="Más"
-        onClick={(e) => {
-          e.stopPropagation();
-          setOpen(!open);
-        }}
-      >
-        ⋯
-      </button>
-      {open && (
-        <div className="menu" role="menu">
-          <button role="menuitem" onClick={general}>
-            <b>Comentario general</b>
-            <small>Sobre varias fichas a la vez.</small>
-          </button>
-          {session.can(repo, 'acciones') && (
-            <button role="menuitem" onClick={() => shell.exploreNow(repo, app)}>
-              <b>Explorar ahora</b>
-              <small>Otra corrida de exploración de {app}.</small>
-            </button>
-          )}
-          {url && (
-            <a role="menuitem" className="menu-link" href={url} target="_blank" rel="noopener">
-              <b>Abrir {w.change.the} en GitHub ↗</b>
-            </a>
-          )}
-        </div>
-      )}
-    </span>
-  );
-}
-
 // Waiting has no chip of its own (#1231): what it waits for says it (a
 // review, the notice of a quota or a block), not «esperando a alguien».
 const STATE_CHIP: Record<string, [string, string]> = {
@@ -122,7 +60,6 @@ export function Head({
   actions,
   decide,
   review,
-  explore,
   run,
   preview,
 }: {
@@ -130,7 +67,6 @@ export function Head({
   actions: ReactNode;
   decide: Decide;
   review: Review;
-  explore: (action: 'general' | 'approve') => void;
   // What runs or waits on it, or when its last run was (RunChip).
   run?: ReactNode;
   // Its preview, with what its tab showed under ▾ (#1082).
@@ -149,22 +85,10 @@ export function Head({
   const working = spec ? workingSlice(spec) : null;
   const other = working !== null && working !== slice?.index ? spec?.slices?.find((s) => s.index === working) : undefined;
   const d = v.detail?.data;
-  const general = d?.exploration && (
-    <button className="gh hide-m" onClick={() => explore('general')}>
-      Comentario general
-    </button>
-  );
-  const finish = d?.exploration && (
-    <button className="act-btn" title={`Termina la revisión: aprueba las fichas que quedan y mergea ${w.change.the}`} onClick={() => explore('approve')}>
-      Finalizar…
-    </button>
-  );
   if (v.exploration) {
-    const url = githubUrl(item);
     return (
       <XplHead
         r={v.exploration}
-        compact
         pill={
           <>
             <GhPill item={item} d={d} />
@@ -172,19 +96,7 @@ export function Head({
             <TrackerChip item={item} d={d} />
           </>
         }
-        buttons={
-          <>
-            {url && (
-              <a className="gh hide-m" href={url} target="_blank" rel="noopener">
-                {capital(w.change.one)} {w.change.ref(item.number!)} ↗
-              </a>
-            )}
-            {general}
-            {actions}
-            {finish}
-            {d?.exploration && <HeadMore url={url} general={() => explore('general')} repo={item.repo} app={v.exploration.app} />}
-          </>
-        }
+        buttons={actions}
       />
     );
   }
@@ -234,65 +146,8 @@ export function Head({
   if (item.kind === 'pr' && pr?.author) facts.push(`de ${pr.author}`);
   const several = openLinkedFact(d?.linked ?? [], w, d?.work?.tracker ?? null);
   if (several) facts.push(several);
-  const open = review.p?.at === 'head';
-  // The list decides it (#1081): its head is the list's. A draft keeps the review panel.
+  // The list decides it (#1081).
   const decides = v.heads.length > 0;
-  const changes = v.heads.find((a) => a.id === 'request-changes');
-  const changesButton = changes && (
-    <ReviewButton
-      v={v}
-      review={review}
-      at="head"
-      button={
-        <button
-          className="gh"
-          aria-haspopup="dialog"
-          aria-expanded={open}
-          title={changes.help}
-          onClick={(e) => {
-            e.stopPropagation();
-            review.open('head', 'REQUEST_CHANGES');
-          }}
-        >
-          {changes.label} ▾
-        </button>
-      }
-    />
-  );
-  const reviewButton = v.draftReview && (
-    <ReviewButton
-      v={v}
-      review={review}
-      at="head"
-      button={
-        pending ? (
-          <button
-            className="act-btn"
-            aria-haspopup="dialog"
-            aria-expanded={open}
-            onClick={(e) => {
-              e.stopPropagation();
-              review.open('head');
-            }}
-          >
-            Terminar revisión <span className="rn">{pending}</span> ▾
-          </button>
-        ) : (
-          <button
-            className="gh"
-            aria-haspopup="dialog"
-            aria-expanded={open}
-            onClick={(e) => {
-              e.stopPropagation();
-              review.open('head');
-            }}
-          >
-            {reviewLabel(v, w)} ▾
-          </button>
-        )
-      }
-    />
-  );
   return (
     <div className="head">
       <div className="crumb">
@@ -320,17 +175,9 @@ export function Head({
           )}
         </h1>
         <div className="hbtns">
-          {general}
-          {decides ? (
-            <>
-              {changesButton}
-              <DecideBar v={v} decide={decide} />
-            </>
-          ) : (
-            reviewButton
-          )}
           {actions}
-          {finish}
+          <DecideDrop v={v} decide={decide} />
+          {review.p?.at === 'head' && <ReviewPanel v={v} review={review} />}
         </div>
       </div>
       <div className="state">

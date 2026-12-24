@@ -86,7 +86,7 @@ describe('Reuniones, in React', () => {
     expect(screen.getByText('2 issues')).toBeTruthy();
     fireEvent.click(screen.getByText('R-1'));
     expect(shell.openMeeting).toHaveBeenCalledWith(1);
-    fireEvent.click(screen.getByText('+ Subir notas'));
+    fireEvent.click(screen.getByText('Subir notas'));
     expect(document.querySelector('#rlayer .dlg')).not.toBeNull();
   });
 

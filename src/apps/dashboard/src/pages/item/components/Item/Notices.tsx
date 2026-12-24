@@ -5,22 +5,19 @@ import { groupSlices, sliceOfPage } from '@apps/dashboard/src/shell/sidebar/Slic
 import { openSliceOf } from '@apps/dashboard/src/shell/state.js';
 import { FailingChecks } from '@apps/dashboard/src/lib/CheckName.js';
 import { hhmm, when } from '@apps/dashboard/src/lib/format.js';
-import type { Action } from '@apps/dashboard/src/pages/item/model.js';
 import { short } from '@ui/time.js';
 import { Unassigned } from './Unassigned.js';
 
 // What keeps the item from going on, in bars under its head, on every tab:
 // a person paused it, it's blocked, or its repo's agent is out of quota;
 // and, last, an issue its tracker shows without its responsible.
-// Each with the button that solves it, for who can.
+// What solves it is the head's button (../Head/next.ts), not repeated here.
 
-type Pick = (action: Action) => void;
-
-export function Notices({ item, unblock, resume, pick }: { item: SnapshotItem; unblock?: Action; resume?: Action; pick: Pick }) {
+export function Notices({ item, unblock }: { item: SnapshotItem; unblock: boolean }) {
   return (
     <>
-      <Paused item={item} resume={resume} pick={pick} />
-      <Blocked item={item} unblock={unblock} pick={pick} />
+      <Paused item={item} />
+      <Blocked item={item} unblock={unblock} />
       <SliceBlocked item={item} />
       <QuotaWait item={item} />
       <Unassigned item={item} />
@@ -28,14 +25,9 @@ export function Notices({ item, unblock, resume, pick }: { item: SnapshotItem; u
   );
 }
 
-const Bar = ({ calm, action, button, pick, children }: { calm?: boolean; action?: Action; button?: string; pick?: Pick; children: ReactNode }) => (
+const Bar = ({ calm, children }: { calm?: boolean; children: ReactNode }) => (
   <div className={`blockbar${calm ? ' calm' : ''}`} role="status">
     <div className="why">{children}</div>
-    {action && pick && (
-      <button className="btn-s primary" onClick={() => pick(action)}>
-        {button}
-      </button>
-    )}
   </div>
 );
 
@@ -44,7 +36,7 @@ const since = (at: string) => {
   return ago === 'recién' ? ago : `hace ${ago}`;
 };
 
-function Blocked({ item, unblock, pick }: { item: SnapshotItem; unblock?: Action; pick: Pick }) {
+function Blocked({ item, unblock }: { item: SnapshotItem; unblock: boolean }) {
   const w = useWords()(item.repo);
   if (item.status !== 'blocked' && !unblock) return null;
   const block = item.block;
@@ -70,7 +62,7 @@ function Blocked({ item, unblock, pick }: { item: SnapshotItem; unblock?: Action
     const pr = slice?.prNumber ?? prNumberOf(block.prUrl);
 
     return (
-      <Bar action={unblock} button="Marcar como hecho" pick={pick}>
+      <Bar>
         <b>
           Falta que alguien haga esto{block.at && since(block.at) !== 'recién' ? `, desde ${since(block.at)}` : ''}
           {where && ','}
@@ -95,7 +87,7 @@ function Blocked({ item, unblock, pick }: { item: SnapshotItem; unblock?: Action
   const excerpt = block?.waitingFor === 'answer' ? (block.questions?.length ? block.excerpt : undefined) : block?.excerpt;
 
   return (
-    <Bar action={unblock} button="Destrabar" pick={pick}>
+    <Bar>
       <b>
         Bloqueado{ago}
         {where}.
@@ -126,7 +118,7 @@ function SliceBlocked({ item }: { item: SnapshotItem }) {
         </b>{' '}
         {block.excerpt ?? block.reason}
       </div>
-      <button className="btn-s primary" onClick={() => shell.openItem(work.id)}>
+      <button className="btn-s" onClick={() => shell.openItem(work.id)}>
         Abrir {ref}
       </button>
     </div>
@@ -140,12 +132,12 @@ const prNumberOf = (url?: string) => {
 };
 
 // A work a person paused (#973): who, since when and why, and what the pause does.
-function Paused({ item, resume, pick }: { item: SnapshotItem; resume?: Action; pick: Pick }) {
+function Paused({ item }: { item: SnapshotItem }) {
   const paused = item.paused;
   if (!paused) return null;
 
   return (
-    <Bar calm action={resume} button="Reanudar" pick={pick}>
+    <Bar calm>
       <b>
         Pausado por {paused.by ?? 'alguien del equipo'} {since(paused.at)}.
       </b>{' '}

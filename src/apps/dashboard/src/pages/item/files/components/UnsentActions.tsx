@@ -52,6 +52,9 @@ export function UnsentActions({ item, repo }: { item: string; repo: string }) {
               {failed.error ?? `No se pudo ${failed.action === 'send' ? 'enviar' : 'descartar'}.`}
             </span>
           )}
+          <button type="button" className="btn-s primary" disabled={sending !== null} aria-expanded={open} onClick={() => setOpen(!open)}>
+            Enviar
+          </button>
           <button
             type="button"
             className="btn-s"
@@ -61,9 +64,6 @@ export function UnsentActions({ item, repo }: { item: string; repo: string }) {
             }}
           >
             Descartar
-          </button>
-          <button type="button" className="btn-s primary" disabled={sending !== null} aria-expanded={open} onClick={() => setOpen(!open)}>
-            Enviar…
           </button>
         </>
       )}

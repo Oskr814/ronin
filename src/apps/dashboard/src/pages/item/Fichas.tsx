@@ -19,7 +19,7 @@ import {
   type FichaActionId,
   type FichaAsked,
   type FichaFilter,
-} from './fichas.js';
+} from './findingCards.js';
 import { Dot } from './components/Fichas/Dot.js';
 import { Ficha } from './components/Fichas/Ficha.js';
 import { Lightbox } from './components/Fichas/Lightbox.js';
@@ -143,7 +143,7 @@ export function Fichas({ v, ask, keys }: { v: ItemView; ask: (asked: FichaAsked)
   keys.current = (key) => {
     if (key === 'j' || key === 'k') move(key === 'j' ? 1 : -1);
     else if (key === 'a') toggleLista();
-    else if (document.querySelector(`[data-fact="${key === 'c' ? 'cambios' : 'rechazar'}"]`)) act(key === 'c' ? 'cambios' : 'rechazar');
+    else if (document.getElementById('fmore')) act(key === 'c' ? 'cambios' : 'rechazar');
   };
   useEffect(
     () => () => {

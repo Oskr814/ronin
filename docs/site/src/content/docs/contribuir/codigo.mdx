@@ -43,6 +43,8 @@ pages/requests/
 - Un componente enorme primero reparte su estado en hooks (`useX.ts`) junto a él.
 - La lógica sin React va en `model.ts`, con su test.
 
+**Los botones de acción** siguen una sola regla: una altura, una acción primaria con relleno y primero, a lo mucho dos botones por página o sección (el resto, en **Acciones**) y solo texto. Está entera en `AGENTS.md`, en «Los botones de acción», y `test/style/buttons.test.ts` prueba lo que se lee en el código. En la cabecera de una ficha, qué acción es la primaria lo decide `pages/item/components/Head/next.ts`; en las demás páginas, el menú es `MoreActions` (`lib/MoreActions.tsx`).
+
 ## El servidor
 
 - Un módulo grande pasa a ser una carpeta por tema: `platform/integrations/github/issues/` con `lists.ts`, `person.ts`, `search.ts`…

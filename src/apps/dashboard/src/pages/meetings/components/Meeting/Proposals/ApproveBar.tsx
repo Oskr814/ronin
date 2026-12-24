@@ -39,11 +39,11 @@ export function ApproveBar({
           .
         </small>
       </div>
-      <button className="btn-s" disabled={busy} onClick={onDiscard}>
-        Descartar {anyCreated ? 'el resto' : 'todo'}
-      </button>
       <button className="btn-s primary" disabled={busy || !parts.length} onClick={onApprove}>
         {busy ? 'Creando…' : 'Crear seleccionados'}
+      </button>
+      <button className="btn-s" disabled={busy} onClick={onDiscard}>
+        Descartar {anyCreated ? 'el resto' : 'todo'}
       </button>
     </div>
   );

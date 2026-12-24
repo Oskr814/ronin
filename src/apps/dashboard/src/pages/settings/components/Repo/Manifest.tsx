@@ -255,11 +255,11 @@ export function ManifestCard({ r }: { r: Repo }) {
                 <span className="kbd-hint">Ctrl+Enter lo guarda. </span>Las previews que ya están arriba siguen con el anterior.
               </span>
             )}
-            <button className="btn-s" onClick={() => setView(null)}>
-              Cancelar
-            </button>
             <button className="btn-s primary" data-ajmanifest="save" disabled={view.saving} onClick={() => void save()}>
               Guardar
+            </button>
+            <button className="btn-s" onClick={() => setView(null)}>
+              Cancelar
             </button>
           </div>
         </div>

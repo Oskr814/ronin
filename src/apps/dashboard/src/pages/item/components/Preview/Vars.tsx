@@ -52,11 +52,11 @@ export function Vars({ v, last }: { v: ItemView; last: ItemCommand | undefined }
         )}
         {hasDraft(draft) && (
           <div className="pvt-acts">
-            <button type="button" className="btn-s" disabled={busy} onClick={() => setDraft(NO_DRAFT)}>
-              Cancelar
-            </button>
             <button type="button" className="btn-s primary" disabled={busy} onClick={() => void save()}>
               {busy ? 'Guardando…' : 'Guardar'}
+            </button>
+            <button type="button" className="btn-s" disabled={busy} onClick={() => setDraft(NO_DRAFT)}>
+              Cancelar
             </button>
           </div>
         )}

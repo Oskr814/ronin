@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { ASK_ID, type SpecQuestion } from './questions.js';
+import { ASK_ID, type SpecQuestion } from './openQuestions.js';
 
 // Over the box, while ronin's open questions are out of sight (#1219): what
 // waits for an answer, and a click to it. It takes no room and only toggles

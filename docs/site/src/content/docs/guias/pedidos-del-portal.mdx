@@ -25,7 +25,7 @@ El portal, en la URL pública que se configura con `PORTAL_URL`, es para que la 
    - **El alcance estimado:** menor, acotado, estructural o del equipo, con el motivo (por ejemplo, «crea una pantalla, una ruta o un endpoint»). Lo calcula ronin con reglas sobre lo que planea tocar y las [zonas](/ronin/referencia/lineamientos/#las-zonas) del repositorio. Por ahora solo informa: no cambia lo que pasa con el pedido.
    - **Detalles,** plegado: lo que pidió la persona, los cambios, cada prueba, los riesgos, los archivos y el diff. En los pedidos anteriores a esto, que solo tienen el resumen técnico, viene desplegado.
 
-   Y cuatro acciones:
+   Y cuatro acciones. **Aprobar con revisión** está a la vista; las demás, en **Acciones**:
    - **Aprobar y desplegar:** ronin abre el issue y el pull request, **aprueba el pull request a tu nombre**, con la cuenta que conectaste en **Ajustes → Perfil → Mis cuentas**, y lo mergea cuando el CI está en verde. Hace falta el permiso para desplegar el repositorio.
    - **Aprobar con revisión:** ronin abre el issue y el pull request, que se mergea cuando un dev lo aprueba y el CI está en verde.
    - **No hacerlo:** el pedido se cierra con el motivo que escribas, que le llega a la persona con esas palabras, en la conversación y por correo. No se abre issue.
@@ -41,7 +41,7 @@ El portal, en la URL pública que se configura con `PORTAL_URL`, es para que la 
 
 7. **Si es grande, o la persona no aprueba la propuesta:** ronin abre un issue para el equipo, sin asignar. Si hubo entrevista, el issue trae **«Lo que definió la persona»**: el resumen (y si lo confirmó), lo que queda fuera, lo que decide el equipo y las preguntas y respuestas tal cual. El correo al equipo también lo trae. Cuando se cierra, la persona recibe un correo: resuelto si se cerró como completado, o que no se hará por ahora si se cerró como no planeado.
 
-   Mientras nadie le abra un pull request, el equipo lo decide desde *Ahora*, en la ficha del pedido: por qué es grande, lo que pidió la persona y el resumen técnico, con **Pedir un spec** y, al final, **No hacerlo**. *Pedir un spec* abre [la conversación del spec](/ronin/guias/darle-trabajo/#la-conversación-del-spec) en ese mismo issue, con la aplicación del pedido y, si quieres, por dónde empezar, y abre el issue. Mientras se conversa, *Ahora* dice que ronin conversa el spec y en qué va, con el botón para abrir el issue. El pedido sigue cuando el spec se aprueba: ronin lo implementa en partes en el mismo issue, y la persona se entera cuando se cierra. No hacerlo cierra el pedido y su issue, como **Cerrar pedido**, y detiene el spec si hay uno.
+   Mientras nadie le abra un pull request, el equipo lo decide desde *Ahora*, en la ficha del pedido: por qué es grande, lo que pidió la persona y el resumen técnico, con **Pedir un spec** y **No hacerlo**. *Pedir un spec* abre [la conversación del spec](/ronin/guias/darle-trabajo/#la-conversación-del-spec) en ese mismo issue, con la aplicación del pedido y, si quieres, por dónde empezar, y abre el issue. Mientras se conversa, *Ahora* dice que ronin conversa el spec y en qué va, con el botón para abrir el issue. El pedido sigue cuando el spec se aprueba: ronin lo implementa en partes en el mismo issue, y la persona se entera cuando se cierra. No hacerlo cierra el pedido y su issue, como **Cerrar pedido**, y detiene el spec si hay uno.
 
 </Steps>
 

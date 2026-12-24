@@ -303,7 +303,8 @@ describe('Archivos', () => {
     fireEvent.click(added[0]);
     fireEvent.click(added[1], { shiftKey: true });
     fireEvent.change(document.getElementById('fcbox')!, { target: { value: 'Que c sea 5' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Pedir el cambio' }));
+    fireEvent.click(document.querySelector('.dfoot [aria-haspopup]')!);
+    fireEvent.click(screen.getByRole('menuitem', { name: /Pedir el cambio/ }));
 
     await waitFor(() => expect(posted).toHaveLength(1));
     expect(posted[0]).toEqual([
@@ -362,7 +363,7 @@ describe('Archivos', () => {
   it('replies on a thread and resolves it', async () => {
     show(person());
     await screen.findByText('¿Por qué 4?');
-    fireEvent.click(screen.getByRole('button', { name: 'Responder…' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Responder' }));
     fireEvent.change(document.getElementById('fcbox')!, { target: { value: 'Porque sí.' } });
     fireEvent.click(screen.getByRole('button', { name: 'Responder ya' }));
     await waitFor(() => expect(posted).toHaveLength(1));
@@ -406,7 +407,7 @@ describe('Archivos', () => {
 
     // Assert
     expect(screen.queryByRole('button', { name: 'Resolver conversación' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Responder…' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Responder' })).toBeTruthy();
   });
 
   // #458: a conversation that's for another day, as a new issue of the repo.
@@ -452,7 +453,7 @@ describe('Archivos', () => {
     });
     show(person());
     await screen.findByText('¿Por qué 4?');
-    fireEvent.click(screen.getByRole('button', { name: 'Responder…' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Responder' }));
     fireEvent.change(document.getElementById('fcbox')!, { target: { value: 'Porque sí.' } });
     fireEvent.click(screen.getByRole('button', { name: 'Responder ya' }));
     await waitFor(() => expect(posted).toHaveLength(1));
@@ -469,7 +470,7 @@ describe('Archivos', () => {
     show(person());
     await screen.findByText('¿Por qué 4?');
     failNext = 'GitHub no respondió';
-    fireEvent.click(screen.getByRole('button', { name: 'Responder…' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Responder' }));
     fireEvent.change(document.getElementById('fcbox')!, { target: { value: 'Porque sí.' } });
     fireEvent.click(screen.getByRole('button', { name: 'Responder ya' }));
     await waitFor(() => expect((document.getElementById('fcbox') as HTMLTextAreaElement | null)?.value).toBe('Porque sí.'));
@@ -1080,7 +1081,7 @@ describe('Archivos, with the files far from the view', () => {
     // Assert
     expect(ahead.title).toBe('Ver el cambio sin enviar');
     expect(opened).toBeTruthy();
-    expect(end).toEqual(['Descartar', 'Enviar…', 'Volver']);
+    expect(end).toEqual(['Enviar', 'Descartar', 'Volver']);
     expect(await screen.findByText('0 / 2 vistos')).toBeTruthy();
     expect(screen.queryByText('Sin enviar · 1')).toBeNull();
   });

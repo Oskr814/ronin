@@ -5,7 +5,7 @@ import { type ItemView, useSession, useShell } from '@apps/dashboard/src/shell/h
 import { when } from '@apps/dashboard/src/lib/format.js';
 import { Md } from '@apps/dashboard/src/lib/markdown.js';
 import { leadIcon } from '@apps/dashboard/src/lib/lead-icon.js';
-import { fichaKey, pedidosOf, postFichaComment, type FindingCard } from '@apps/dashboard/src/pages/item/fichas.js';
+import { fichaKey, pedidosOf, postFichaComment, type FindingCard } from '@apps/dashboard/src/pages/item/findingCards.js';
 import { Avatar, sameLogin } from '@apps/dashboard/src/pages/item/model.js';
 import { githubWebUrl } from '@apps/dashboard/src/lib/github-web.js';
 

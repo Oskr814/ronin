@@ -24,7 +24,7 @@ export function SpecPins({ spec }: { spec: SpecConversation | undefined }) {
           sub={<span>{going(p) ? '· cambiando…' : `· v${p.version}`}</span>}
           actions={
             <button type="button" className="btn-s primary" onClick={() => window.open(livePage(session.id, p.n), '_blank')}>
-              {session.status === 'closed' ? 'Ver en vivo ↗' : 'Editar en vivo ↗'}
+              {session.status === 'closed' ? 'Ver en vivo' : 'Editar en vivo'}
             </button>
           }
         />

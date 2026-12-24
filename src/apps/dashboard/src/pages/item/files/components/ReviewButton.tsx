@@ -20,7 +20,7 @@ export function ReviewButton({ v, review, pending, own }: { v: ItemPage; review:
   if (own)
     return rwrap(
       <button className="btn-s primary frevb" aria-haspopup="dialog" aria-expanded={reviewOpen} onClick={openReview}>
-        Terminar revisión <span className="rn">{pending}</span> ▾
+        Terminar revisión <span className="rn">{pending}</span>
       </button>,
     );
 
@@ -28,7 +28,7 @@ export function ReviewButton({ v, review, pending, own }: { v: ItemPage; review:
 
   return rwrap(
     <button className="btn-s frevb" aria-haspopup="dialog" aria-expanded={reviewOpen} onClick={openReview}>
-      Revisar ▾
+      Revisar
     </button>,
   );
 }

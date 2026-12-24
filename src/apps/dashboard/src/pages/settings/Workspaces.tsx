@@ -312,7 +312,7 @@ export function WorkspacePage({ d, data, slug, page }: { d: Page; data: Data; sl
               label="Borrar el workspace"
               desc={w.repos.length ? 'Primero hay que quitar sus repositorios.' : 'No tiene repositorios. No se puede deshacer.'}
               ctl={
-                <button className="btn-s danger" data-ajwsdelete disabled={Boolean(w.repos.length)} onClick={() => void remove()}>
+                <button className="btn-s" data-ajwsdelete disabled={Boolean(w.repos.length)} onClick={() => void remove()}>
                   Borrar
                 </button>
               }

@@ -87,11 +87,11 @@ export function LiveBox({ view, page, picked, picking, onPick, onUnpick, onRepic
             )
           }
         >
-          <button type="button" className="btn-s" disabled={sending || working} onClick={() => void act(() => post('changes/discard'))}>
-            Descartar
-          </button>
           <button type="button" className="btn-s primary" disabled={sending || working} onClick={() => void act(() => post('changes/send'))}>
             Enviar
+          </button>
+          <button type="button" className="btn-s" disabled={sending || working} onClick={() => void act(() => post('changes/discard'))}>
+            Descartar
           </button>
         </Unsent>
       )}

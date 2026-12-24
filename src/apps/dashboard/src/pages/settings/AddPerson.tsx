@@ -196,11 +196,11 @@ export function AddPerson({ portal: portalData, portalFirst, onClose }: { portal
             {error ?? ''}
           </p>
           <div className="foot-d">
-            <button className="btn-s" data-ajaddx onClick={onClose}>
-              Cancelar
-            </button>
             <button className="btn-s primary" data-ajaddok disabled={sending || !ready} onClick={() => void add()}>
               {sending ? 'Agregando…' : 'Agregar e invitar'}
+            </button>
+            <button className="btn-s" data-ajaddx onClick={onClose}>
+              Cancelar
             </button>
           </div>
         </div>

@@ -155,9 +155,6 @@ export function NewIssue() {
             {n.error ?? ''}
           </p>
           <div className="foot-d">
-            <button className="btn-s" id="ni-no" onClick={closeNewIssue}>
-              Cancelar
-            </button>
             <button
               className="btn-s primary"
               id="ni-yes"
@@ -165,6 +162,9 @@ export function NewIssue() {
               onClick={() => void sendNewIssue()}
             >
               {n.sending ? 'Creando…' : n.after === 'assign' ? 'Crear y delegar' : command ? `Crear y pedir /${n.after}` : 'Crear issue'}
+            </button>
+            <button className="btn-s" id="ni-no" onClick={closeNewIssue}>
+              Cancelar
             </button>
           </div>
         </div>

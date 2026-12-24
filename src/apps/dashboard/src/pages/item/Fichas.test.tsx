@@ -3,7 +3,7 @@ import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fichaOf } from '@apps/dashboard/src/shell/hooks.js';
 import { resetShell, showPage } from '@apps/dashboard/src/test-shell.js';
-import type { FindingCard } from './fichas.js';
+import type { FindingCard } from './findingCards.js';
 import { Item } from './Item.js';
 import { detail, doc, itemRead, NOW } from './test-view.js';
 
@@ -169,14 +169,14 @@ describe('an exploration PR’s Fichas', () => {
     expect(posted[0]).toEqual([URL_ACTIONS, { action: 'cambios', ficha: 'backoffice/F-0001', text: 'Que tenga un ícono', redo: true }]);
   });
 
-  it('asks for an issue and a question from Más, and Escape closes the dialog', async () => {
+  it('asks for an issue and a question from Acciones, and Escape closes the dialog', async () => {
     show();
     await screen.findByText('El buscador no avisa', { selector: '.tl' });
-    fireEvent.click(screen.getByRole('button', { name: 'Más acciones' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Acciones ▾' }));
     fireEvent.click(screen.getByRole('menuitem', { name: /Preguntar/ }));
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(document.getElementById('flayer')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Más acciones' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Acciones ▾' }));
     fireEvent.click(screen.getByRole('menuitem', { name: /Pedir un issue aparte/ }));
     fireEvent.change(document.getElementById('fdlg-text')!, { target: { value: 'Revisar los filtros' } });
     expect(document.getElementById('fdlg-prev')!.textContent?.trim()).toBe('Abre un issue aparte: Revisar los filtros');
@@ -185,10 +185,10 @@ describe('an exploration PR’s Fichas', () => {
     expect(posted[0]).toEqual([URL_ACTIONS, { action: 'issue', ficha: 'backoffice/F-0001', text: 'Revisar los filtros' }]);
   });
 
-  it('sends a finding to development from Más, with or without context', async () => {
+  it('sends a finding to development from Acciones, with or without context', async () => {
     const { shell } = show();
     await screen.findByText('El buscador no avisa', { selector: '.tl' });
-    fireEvent.click(screen.getByRole('button', { name: 'Más acciones' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Acciones ▾' }));
     fireEvent.click(screen.getByRole('menuitem', { name: /Desarrollar ya/ }));
     expect(document.getElementById('fdlg-prev')!.textContent?.trim()).toBe('Desarrollar ya.');
     expect((document.getElementById('fdlg-yes') as HTMLButtonElement).disabled).toBe(false);
@@ -215,7 +215,8 @@ describe('an exploration PR’s Fichas', () => {
   it('comments on the whole PR and finishes the review from the head', async () => {
     show();
     await screen.findByText('El buscador no avisa', { selector: '.tl' });
-    fireEvent.click(screen.getByRole('button', { name: 'Comentario general' }));
+    fireEvent.click(document.getElementById('act')!);
+    fireEvent.click(screen.getByRole('menuitem', { name: /Comentario general/ }));
     fireEvent.change(document.getElementById('fdlg-text')!, { target: { value: 'Las de búsqueda primero' } });
     expect(document.getElementById('fdlg-prev')!.textContent?.trim()).toBe('@ronin-agent Las de búsqueda primero');
     fireEvent.click(document.getElementById('fdlg-yes')!);
@@ -226,7 +227,7 @@ describe('an exploration PR’s Fichas', () => {
     await waitFor(() => expect(asked).toContain('/api/items/acme%2Fweb%2312/detail'));
 
     // F-0002 waits on ronin: finishing waits for it.
-    fireEvent.click(screen.getByRole('button', { name: 'Finalizar…' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Finalizar' }));
     await screen.findByText(/Todavía se aplican comentarios en F-0002/);
     expect(screen.getByText(/Quedan 2 fichas sin revisar \(F-0001, F-0003\)/)).toBeTruthy();
     expect((document.getElementById('fdlg-yes') as HTMLButtonElement).disabled).toBe(true);

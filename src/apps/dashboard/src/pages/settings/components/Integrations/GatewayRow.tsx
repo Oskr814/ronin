@@ -10,6 +10,7 @@ import { GatewayFields, type GatewayDraft } from './GatewayFields.js';
 import { GatewayModels } from './GatewayModels.js';
 import { modelCount, type Show } from './gateway-models.js';
 import { useGatewayPick } from './useGatewayPick.js';
+import { MoreActions } from '@apps/dashboard/src/lib/MoreActions.js';
 
 // A workspace's Claude or Codex through a gateway (#1302), in its Conexiones: how it
 // is now (asked to the gateway when the page opens), what its key has
@@ -182,6 +183,8 @@ export function GatewayRow({
       />
     );
 
+  const models = Boolean(list?.models.length && !adding);
+  const pickModels = () => (picked ? pick(null) : openModels('all'));
   const row = (
     <Row
       label={label}
@@ -198,18 +201,19 @@ export function GatewayRow({
             <button className="btn-s primary" data-gwcheck={agent.id} onClick={() => void check()}>
               Volver a probar
             </button>
-          ) : null}
-          {list?.models.length && !adding ? (
-            <button className="btn-s" data-gwpick={agent.id} aria-expanded={picked !== null} onClick={() => (picked ? pick(null) : openModels('all'))}>
+          ) : models ? (
+            <button className="btn-s" data-gwpick={agent.id} aria-expanded={picked !== null} onClick={pickModels}>
               Modelos
             </button>
           ) : null}
-          <button className="btn-s" data-gwedit={agent.id} onClick={() => setEditing(true)}>
-            Editar
-          </button>
-          <button className="btn-s danger" data-gwremove={agent.id} onClick={() => void remove()}>
-            Quitar
-          </button>
+          <MoreActions
+            name={agent.name}
+            items={[
+              ...(stuck && models ? [{ id: 'models', label: 'Modelos', help: 'Cuáles se usan.', onPick: pickModels }] : []),
+              { id: 'edit', label: 'Editar', help: 'El nombre, la dirección y la key.', onPick: () => setEditing(true) },
+              { id: 'remove', label: 'Quitar', danger: true, onPick: () => void remove() },
+            ]}
+          />
         </span>
       }
     />
@@ -240,11 +244,11 @@ export function GatewayRow({
             }
             actions={
               <>
-                <button type="button" className="btn-s" disabled={saving} onClick={() => pick(null)}>
-                  Cancelar
-                </button>
                 <button type="button" className="btn-s primary" disabled={saving || !picked.size} onClick={() => void saveModels()} data-gwpicksave>
                   Guardar
+                </button>
+                <button type="button" className="btn-s" disabled={saving} onClick={() => pick(null)}>
+                  Cancelar
                 </button>
               </>
             }

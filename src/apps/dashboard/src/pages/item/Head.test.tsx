@@ -333,8 +333,8 @@ describe("the head's buttons (#1081)", () => {
     doc({ number: 42, author: 'beto-dev', headRefName: 'telefono', isDraft: false, mergeable: 'MERGEABLE', baseRefName: 'main', decisions: [], ...over });
   const buttons = (container: HTMLElement) => [...container.querySelectorAll('.head .row button')].map((b) => b.textContent);
 
-  it("are the item's list: what it offers, with its labels, Mergear left to the menu", () => {
-    const actions = [headAction('approve'), headAction('merge'), headAction('close-pr')];
+  it("are the item's list: what it offers, with its labels: the next step, and the rest in Acciones", () => {
+    const actions = [headAction('approve'), headAction('request-changes'), headAction('merge'), headAction('close-pr')];
 
     const { container } = show({ detail: detail({ pr: pr(), actions }) });
 
@@ -389,7 +389,7 @@ describe("the head's buttons (#1081)", () => {
 
     fireEvent.click(screen.getByRole('button', { name: /^Revisar/ }));
 
-    expect(buttons(container)[0]).toBe('Revisar el pull request #42 ▾');
+    expect(buttons(container)[0]).toBe('Revisar el pull request #42');
     expect(container.querySelector('.head .rpanel')).not.toBeNull();
   });
 });

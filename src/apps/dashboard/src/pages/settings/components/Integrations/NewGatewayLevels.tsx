@@ -56,11 +56,11 @@ export function NewGatewayLevels({
           desc="Elige cuál es cada nivel de ronin. Rápido, Equilibrado y Avanzado son obligatorios; Ultra, si queda vacío, es Avanzado."
           ctl={
             <span className="aj-ctl-row">
-              <button className="btn-s" onClick={() => setBack(true)} data-gwback>
-                Volver a los modelos
-              </button>
               <button className="btn-s primary" disabled={missing.length > 0} onClick={onDone} data-gwlevelsdone>
                 Listo
+              </button>
+              <button className="btn-s" onClick={() => setBack(true)} data-gwback>
+                Volver a los modelos
               </button>
             </span>
           }

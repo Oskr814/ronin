@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useSession } from '@apps/dashboard/src/shell/hooks.js';
 import { evidenceSrc } from '@apps/dashboard/src/lib/md.js';
-import type { FindingImage } from '@apps/dashboard/src/pages/item/fichas.js';
+import type { FindingImage } from '@apps/dashboard/src/pages/item/findingCards.js';
 
 // A screenshot ronin published, served from its clone; one that doesn't
 // load leaves its label.

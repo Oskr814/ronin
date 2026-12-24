@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetShell, showPage, testShell } from '@apps/dashboard/src/test-shell.js';
 import { Item } from '@apps/dashboard/src/pages/item/Item.js';
@@ -38,7 +38,8 @@ const show = (over: Parameters<typeof itemRead>[0]) => {
 
   return showPage(<Item id={shown.id} />, { shell: testShell(), snap: shown.snap, data: shown.data });
 };
-const button = () => screen.queryByRole('button', { name: 'Cancelar la corrida' });
+// The one of the runs; the head has its own, in Acciones when there's more.
+const button = () => document.querySelector<HTMLButtonElement>('.run-cancel');
 
 beforeEach(() => {
   posts.length = 0;
