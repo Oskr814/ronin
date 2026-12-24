@@ -99,6 +99,28 @@ describe('Reuniones, in React', () => {
     expect(container.querySelector('#reu-l2 .tags')?.textContent).toBe('proyecto');
   });
 
+  it('assigns an issue to someone of the Linear team, and has nobody to choose without Linear (#1146)', async () => {
+    // Arrange
+    const planning = { projects: [], cycles: [], people: [{ id: 'u1', name: 'Ana Pérez' }] };
+    const linear = [{ repo: 'acme/tienda', planning }] as unknown as ReturnType<typeof testSnapshot>['linear'];
+    const without = show(<Meeting n={2} />);
+    fireEvent.click(await screen.findByRole('tab', { name: /Propuestas/ }));
+    const none = screen.queryAllByLabelText('Asignado');
+    without.unmount();
+
+    // Act
+    showPage(<Meeting n={2} />, { shell, snap: testSnapshot({ linear }) });
+    fireEvent.click(await screen.findByRole('tab', { name: /Propuestas/ }));
+    fireEvent.change(screen.getAllByLabelText(/Asignado/).at(-1)!, { target: { value: 'Ana Pérez' } });
+    fireEvent.click(screen.getByText('Crear seleccionados'));
+
+    // Assert
+    expect(none).toHaveLength(0);
+    await waitFor(() => expect(calls.some((c) => c.path === '/api/meetings/2/approve')).toBe(true));
+    const { items } = calls.find((c) => c.path === '/api/meetings/2/approve')!.body as { items: unknown[] };
+    expect(items).toContainEqual({ id: 'I1', assignee: 'Ana Pérez' });
+  });
+
   it('approves what is marked, with what was changed of it', async () => {
     const { container } = show(<Meeting n={2} />);
     // The tab it was on stays, as when the person comes back to it.

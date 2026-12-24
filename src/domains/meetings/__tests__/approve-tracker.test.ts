@@ -121,6 +121,27 @@ describe('approveMeeting, with the issues in Linear', () => {
     expect(asUser.numberedIssues).not.toHaveBeenCalled();
   });
 
+  it('assigns each issue to who was proposed or chosen, and creates none for someone who left the team (#1146)', async () => {
+    // Arrange
+    const n = await meeting();
+    await updateMeeting(n, (m) => {
+      m.proposals!.issues[0]!.assignee = 'Ana Pérez';
+      m.proposals!.issues.push(
+        { ...m.proposals!.issues[0]!, id: 'i2', title: 'Sin nadie' },
+        { ...m.proposals!.issues[0]!, id: 'i3', title: 'De quien se fue' },
+      );
+    });
+
+    // Act
+    const out = await approveMeeting(ENTRY, n, SESSION, [{ id: 'i1' }, { id: 'i2', assignee: '' }, { id: 'i3', assignee: 'Luis Gómez' }]);
+
+    // Assert
+    const made = new Map((await fake.openWorks()).map((w) => [w.title, w.assignee?.id ?? null]));
+    expect(out).toMatchObject({ created: 2, failed: 1 });
+    expect([made.get('Exportar pedidos'), made.get('Sin nadie'), made.has('De quien se fue')]).toEqual(['u-ana', null, false]);
+    expect((await getMeeting(n))!.results!.i3).toMatchObject({ ok: false, error: expect.stringContaining('ya no está en el equipo') });
+  });
+
   it("says so when the issue to comment on isn't open anymore", async () => {
     const n = await meeting();
     fake.world.close(open.ref);

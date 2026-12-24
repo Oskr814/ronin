@@ -1779,7 +1779,7 @@ El agente responde con proyectos (cada uno con sus issues), issues, comentarios 
 - una propuesta sin citas válidas;
 - un comentario en un issue que no está abierto;
 - un proyecto que ya existe en Linear;
-- un proyecto de Linear o un líder que no son del equipo.
+- un proyecto de Linear, un líder o un asignado que no son del equipo.
 
 Sin Linear no hay proyectos, y sus issues quedan sueltos. Lo que es de otro repo se descarta: una reunión nunca cruza información entre clientes.
 
@@ -1789,7 +1789,7 @@ En la ficha, quien revisa marca qué propuestas quiere y puede cambiar:
 
 - el título y la descripción;
 - el líder de un proyecto;
-- el proyecto y el ciclo de un issue;
+- el proyecto, el ciclo y el asignado de un issue (#1146);
 - a qué ciclo pasa un issue comentado.
 
 Desmarcar un proyecto desmarca sus issues, y los issues de un proyecto nuevo no se crean sin él.
@@ -1797,7 +1797,7 @@ Desmarcar un proyecto desmarca sus issues, y los issues de un proyecto nuevo no 
 _Crear seleccionados_ crea:
 
 - **Proyectos** en Linear, si es el tracker del workspace (`createProject`): en el equipo, en el primer estado _Backlog_ del workspace y con su líder. Quedan a nombre del dueño de la key.
-- **Issues y comentarios** en GitHub, **a nombre de quien aprueba** y con su sesión, como _Nuevo issue_ (§15.11.1). Los issues se crean sin asignar.
+- **Issues y comentarios** en GitHub, **a nombre de quien aprueba** y con su sesión, como _Nuevo issue_ (§15.11.1). Los issues se crean sin asignar; en Linear, asignados a quien quedó elegido (`assignee`).
 - **El proyecto y el ciclo** de cada issue, y el ciclo de un issue comentado: van al crear el issue (`projectId`, `cycleId`) y con `setCycle`, si el tracker los tiene.
 
 Al final de lo creado va de dónde salió: la reunión, su fecha y quién lo aprobó. Nunca el texto de las notas.

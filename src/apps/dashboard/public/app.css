@@ -15207,6 +15207,7 @@ table.fdiff tr.inctx.flash td {
   /* A segmented control (7, 30, 90 días; the theme) and the Métricas tables' headers: as tall as a touch. */
   .mt-seg button,
   .aj-seg button,
+  .reu-sel select,
   .mt-ppl th button {
     min-height: 36px;
   }
