@@ -77,7 +77,7 @@ describe.skipIf(!TEST_DATABASE_URL)('a machine as a runner', () => {
     await db.updateTable('runners').set({ last_seen_at: null }).execute();
     const stop = new AbortController();
 
-    const running = runCommand(dir, stop.signal, 20);
+    const running = runCommand(dir, stop.signal, { every: 20 });
     await vi.waitFor(async () => expect((await db.selectFrom('runners').select('last_seen_at').executeTakeFirstOrThrow()).last_seen_at).not.toBeNull());
     stop.abort();
 

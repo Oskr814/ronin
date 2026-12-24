@@ -427,14 +427,22 @@ En curso en #1340. Reemplaza la proyección de #235, donde Claude corría solo e
 - **Las credenciales, por corrida:** el central abre las que necesita y las envía; el runner las tiene solo en memoria. Quien controla la máquina puede verlas mientras se usan.
 - **El agente corre en el runner,** con sus herramientas nativas. El runner sube la rama; el central abre el pull request y comenta.
 
-**Hecho (etapa 1: alta, conexión y estado).** Todavía no corre trabajos en otra máquina.
+**Hecho (etapa 1: alta, conexión y estado).**
 - `platform/runners/protocol.ts` tiene los mensajes que comparten los dos lados, con su versión (`PROTOCOL`): si no coinciden, el central responde 426.
 - `domains/runners/` guarda las máquinas (tabla `runners`, migración `0119`): el código de alta, de un solo uso y de 15 minutos, y la credencial del runner, ambos solo como hash.
 - `apps/api/http/runner-api.ts` atiende `/api/runners/*` en el listener de la tailnet, antes de la sesión: la credencial del runner no sirve para nada más.
 - `apps/runner/` es lo que corre en la máquina (`compose.runner.yml`, `scripts/runner.sh`). Avisa cada 15 segundos; sin aviso durante 50, el tablero lo muestra sin conexión.
 - Hay dos pausas, la del tablero y la de la máquina: ninguna quita la otra.
 
-**Lo que sigue:** una corrida remota de solo lectura, implementar un issue y subir su rama, el reparto por carga con la preferencia del nodo central, y los talleres, chats y previews, que se quedan en la máquina que tiene sus archivos.
+**Hecho (etapa 2: corridas de solo lectura),** apagado salvo con `RONIN_REMOTE_RUNS=on`.
+- **Qué corridas:** las que declaran `remote` en su `PreparedTask` (el inventario y el foco de una exploración, y la review sin ejecutar el código), con un agente de Claude y sobre un commit que está en GitHub (`platform/agents/remote-run.ts`).
+- **Dónde se separa:** en `ClaudeAgent`, justo antes de lanzar `claude`. La cuota, el registro de la corrida, sus pasos y sus errores siguen en el central; el runner solo recibe qué correr, nunca un comando.
+- **Cómo se encuentran:** el proceso que espera la corrida (`platform/runners/remote.ts`) y la API, a la que llama la máquina, usan la tabla `runner_runs` (migración `0120`), una fila por corrida en curso y sin credenciales. La asigna el central, al runner del workspace con más turnos libres.
+- **Las credenciales** se abren al entregar la corrida (`domains/runners/hand-over.ts`), después de comprobar otra vez que el repositorio es del workspace del runner.
+- **En la máquina** (`apps/runner/run.ts`), cada corrida tiene su usuario, su clon y su carpeta de salida, que se borran al terminar. La credencial de git va en el entorno de git, nunca en el clon.
+- **Si se pierde,** la corrida vuelve a empezar en el central: como solo lee, no puede dejar nada a medias. El runner se detiene cuando el central responde 410.
+
+**Lo que sigue:** implementar un issue y subir su rama (con las acciones de `ronin-act` desde el runner), el reparto por carga con la preferencia del nodo central, y los talleres, chats y previews, que se quedan en la máquina que tiene sus archivos.
 
 **Lo que #235 respeta para no cerrarle la puerta:**
 - nada del dominio supone que el código, los procesos o los archivos están en la misma máquina: todo pasa por `Host`;

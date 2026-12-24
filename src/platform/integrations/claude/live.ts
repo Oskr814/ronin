@@ -5,7 +5,8 @@ import type { AgentRunUser, LiveAccess, LiveAgent, LiveAgentOptions, TurnHooks, 
 import { failedStep, ranStep, textStep } from '@platform/agents/live-steps.js';
 import { rateLimitHint, recordRateLimit, recordUsageLimitHit, usageWindowOf, type LimitHint } from '@platform/claude/claude-usage.js';
 import { TurnText } from './turn-text.js';
-import { claudeEnv, eventLimit, LOGIN_LOST_PATTERN, spawnClaudeStream, withClaudeConfig, type ClaudeStream } from './process.js';
+import { claudeEnv, eventLimit, LOGIN_LOST_PATTERN, spawnClaudeStream, type ClaudeStream } from './process.js';
+import { withClaudeConfig } from './claude-config.js';
 
 // Claude's LiveAgent (#752, #772, #921): one `claude -p` that stays up for
 // the whole session and takes each message as a new turn (spawnClaudeStream).

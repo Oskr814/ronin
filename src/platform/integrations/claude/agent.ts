@@ -1,8 +1,8 @@
-import { listUsage } from '@platform/claude/claude-usage.js';
+import { listUsage, recordRateLimit, recordUsageLimitHit } from '@platform/claude/claude-usage.js';
 import { asideLoginError, loginBack, loginLostError, recordLoginLost } from '@platform/agents/agent-login.js';
 import { quotaFor, recordQuota } from '@platform/quotas/quotas.js';
 import { actorOf, type Actor, type QuotaView } from '../contract/common.js';
-import { readdir } from 'node:fs/promises';
+import { readdir, readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { host } from '@platform/host/host.js';
@@ -10,6 +10,7 @@ import type {
   AgentCapabilities,
   AgentIntegration,
   AgentModel,
+  AgentRemote,
   AgentResult,
   AgentStats,
   AgentTask,
@@ -19,7 +20,8 @@ import type {
 } from '../contract/agent.js';
 import { IntegrationError } from '../contract/errors.js';
 import type { ActorProfile } from '@platform/db/schema.js';
-import { claudeArgs, claudeEnv, ClaudeTokenMissingError, spawnClaude, withClaudeConfig, type ClaudeOutcome } from './process.js';
+import { claudeArgs, claudeEnv, ClaudeTokenMissingError, spawnClaude, type ClaudeArgsOptions, type ClaudeOutcome } from './process.js';
+import { withClaudeConfig } from './claude-config.js';
 import { claudeQuotaKey } from './quota.js';
 import { LiveClaude } from './live.js';
 import { claudeModel, claudeSubagentModels } from './model-name.js';
@@ -98,7 +100,7 @@ export class ClaudeAgent implements AgentIntegration {
     const env = claudeEnv(this.baseEnv, workspace.env ?? {}, this.capabilities.sealed);
     // Its subagents' sizes in Claude's names (#1048).
     if (task.subagentsFile) await claudeSubagentModels(task.subagentsFile);
-    const args = claudeArgs(task.prompt, {
+    const run = {
       // A size of ronin's in Claude's names (#1048).
       ...(task.model ? { model: claudeModel(task.model) } : {}),
       ...(task.effort ? { effort: task.effort } : {}),
@@ -107,10 +109,12 @@ export class ClaudeAgent implements AgentIntegration {
       ...(task.pluginDir ? { pluginDir: task.pluginDir } : {}),
       noTools: task.tools === 'none',
       ...(task.session?.resume ? { resume: task.session.resume, ...(task.session.fork ? { fork: true } : {}) } : {}),
-    });
+    };
     const started = this.now().getTime();
 
-    const outcome = await this.spawn(label, workspace, env, args, task, stats);
+    const outcome =
+      (workspace.remote ? await this.elsewhere(workspace.remote, run, task, stats) : null) ??
+      (await this.spawn(label, workspace, env, claudeArgs(task.prompt, run), task, stats));
     const durationMs = Math.max(0, this.now().getTime() - started);
 
     if (outcome.kind === 'limit') {
@@ -217,6 +221,35 @@ export class ClaudeAgent implements AgentIntegration {
     throw new IntegrationError('quota_exhausted', `la cuenta de Claude ${this.account} no tiene cuota`, {
       resetAt: quota.resetAt ? new Date(quota.resetAt) : null,
     });
+  }
+
+  // On another machine (#1340), which has no database: what it says of the
+  // account's usage is written here. Null when it has to run here.
+  private async elsewhere(remote: AgentRemote, run: ClaudeArgsOptions, task: AgentTask, stats: AgentStats): Promise<ClaudeOutcome | null> {
+    const outcome = await remote(
+      {
+        account: this.account,
+        prompt: task.prompt,
+        ...(run.model ? { model: run.model } : {}),
+        ...(run.effort ? { effort: run.effort } : {}),
+        ...(run.agentsFile ? { subagents: await readFile(run.agentsFile, 'utf8') } : {}),
+        plugins: run.pluginDir !== undefined,
+        noTools: run.noTools === true,
+        timeoutMs: task.maxDurationMs ?? this.timeoutMs,
+      },
+      async (event) => {
+        if (event.type === 'step') task.onStep?.(event.step);
+        else if (event.type === 'rate') await recordRateLimit(this.claudeConfigDir, event.info);
+        else {
+          Object.assign(stats, event.stats);
+          task.onStats?.(event.stats);
+        }
+      },
+    );
+    if (!outcome || outcome.kind === 'unable') return null;
+    if (outcome.kind !== 'limit') return outcome;
+
+    return { kind: 'limit', output: outcome.output, message: outcome.message, reset: await recordUsageLimitHit(this.claudeConfigDir, outcome.hint) };
   }
 
   private async spawn(

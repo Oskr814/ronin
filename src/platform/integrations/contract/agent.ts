@@ -1,3 +1,4 @@
+import type { RemoteEvent, RemoteLaunch, RunEnd } from '@platform/runners/protocol.js';
 import type { Connection, QuotaView } from './common.js';
 
 // The agent role (#501, §4): run a task in a worktree and say how it went,
@@ -98,9 +99,16 @@ export interface AgentWorkspace {
   // Told the agent's pid as soon as it starts (the actions server answers
   // only it and its descendants).
   onSpawn?: (pid: number) => void;
+  // Runs it on another machine (#1340), when one takes it; null, here. An
+  // agent that can't run elsewhere leaves it alone.
+  remote?: AgentRemote;
   // Aborted when a person cancels the run (#1192): the agent stops, and it ends as `failed`.
   signal?: AbortSignal;
 }
+
+// What the agent says of its run; the rest (the repo, its files) is whoever's sends it.
+export type AgentLaunch = Pick<RemoteLaunch, 'account' | 'prompt' | 'model' | 'effort' | 'subagents' | 'plugins' | 'noTools' | 'timeoutMs'>;
+export type AgentRemote = (launch: AgentLaunch, onEvent: (event: RemoteEvent) => void | Promise<void>) => Promise<RunEnd['outcome'] | null>;
 
 export interface AgentResult {
   status: 'succeeded' | 'failed' | 'timed_out';

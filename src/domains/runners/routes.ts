@@ -18,7 +18,7 @@ import type { RunnersView } from './types.js';
 const WHAT = 'Workspaces';
 
 async function view(workspaceId: string): Promise<RunnersView> {
-  return { url: install().people === 'one' ? null : config.dashboard.url, runners: await listRunners(getDb(), workspaceId) };
+  return { url: install().people === 'one' ? null : config.dashboard.url, takesRuns: config.remoteRuns, runners: await listRunners(getDb(), workspaceId) };
 }
 
 export function runnersRoutes() {

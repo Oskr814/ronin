@@ -247,8 +247,6 @@ export function claudeEnv(base: NodeJS.ProcessEnv, vars: Record<string, string>,
   return env;
 }
 
-export { withClaudeConfig } from './claude-config.js';
-
 export interface ClaudeProcess {
   command: string;
   cwd: string;
@@ -268,7 +266,19 @@ export interface ClaudeProcess {
   signal?: AbortSignal;
   // Every step and the totals, as they stream (run-record.ts).
   sink?: RunSink;
+  // Where the account's usage is written: the database, unless it runs on a machine without one (#1340).
+  usage?: UsageBook;
 }
+
+export interface UsageBook {
+  rateLimit(info: unknown): Promise<void>;
+  limitHit(hint: LimitHint): Promise<LimitReset>;
+}
+
+const usageInDb = (claudeConfigDir: string): UsageBook => ({
+  rateLimit: (info) => recordRateLimit(claudeConfigDir, info),
+  limitHit: (hint) => recordUsageLimitHit(claudeConfigDir, hint),
+});
 
 // How a run ended. `limit`: the account's quota ran out, until `reset`
 // (already in the quota registry). `failed`: why, with claude's own words.
@@ -285,7 +295,7 @@ export type ClaudeOutcome =
 // the log would go dark for all of it. Rejects only when `claude` can't
 // start at all.
 export function spawnClaude(run: ClaudeProcess): Promise<ClaudeOutcome> {
-  const { command, label, claudeConfigDir, sink } = run;
+  const { command, label, sink, usage = usageInDb(run.claudeConfigDir) } = run;
 
   return new Promise((resolve, reject) => {
     const child = spawn(
@@ -348,7 +358,7 @@ export function spawnClaude(run: ClaudeProcess): Promise<ClaudeOutcome> {
         sink?.result(resultStats(event));
         if (event.is_error) noteLogin(finalResult);
       } else if (event.type === 'rate_limit_event') {
-        writes.push(recordRateLimit(claudeConfigDir, event.rate_limit_info));
+        writes.push(usage.rateLimit(event.rate_limit_info));
         // Its windows, for when the run hits the limit later on.
         const windows = event.rate_limit_info?.unifiedWindows ?? {};
         const fiveHour = usageWindowOf(windows.five_hour);
@@ -392,7 +402,7 @@ export function spawnClaude(run: ClaudeProcess): Promise<ClaudeOutcome> {
       else if (code === 0) resolve({ kind: 'succeeded', output });
       else if (timedOut) resolve({ kind: 'timed_out', output, message: `${command} timed out after ${run.timeoutMs}ms` });
       else if (usageLimitHit) {
-        const reset = await recordUsageLimitHit(claudeConfigDir, limitHint).catch(() => limitResetOf(null, limitHint));
+        const reset = await usage.limitHit(limitHint).catch(() => limitResetOf(null, limitHint));
         resolve({ kind: 'limit', output, reset, message: `${command} hit its usage/spend limit` });
       } else if (loginLost) resolve({ kind: 'login', output, message: `${command} no tiene sesión: ${loginLost.slice(0, 500)}` });
       else

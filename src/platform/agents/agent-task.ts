@@ -45,6 +45,7 @@ import { AGENT_RUN_ENV, agentRunMark } from '../workers/process.js';
 import { killRunLeftovers } from './leftovers.js';
 import { workRunEntry } from './work-run.js';
 import { runModelFor, staleModelWait } from './run-model.js';
+import { remoteFor } from './remote-run.js';
 
 // ronin's skills (Claude loads them as a plugin, Codex as its skills) and the agent's client for its
 // actions, next to ronin's own code: in the image, /app/plugin and /app/bin.
@@ -320,6 +321,7 @@ async function runPrepared(task: AgentTask, preparedTask: PreparedTask, as: Agen
     // tools need of ronin's environment, none of its secrets. GH_TOKEN, so
     // the agent's own `gh` goes as ronin's account: the read token when
     // ronin has its App, the write one otherwise.
+    const remote = await remoteFor(preparedTask, { record, label: `${task.type} #${tag}`, dir: worktreeDir, as, signal: cancel.signal });
     const workspace: AgentWorkspace = {
       path: worktreeDir,
       env: {
@@ -333,6 +335,7 @@ async function runPrepared(task: AgentTask, preparedTask: PreparedTask, as: Agen
       },
       ...(as ? { runAs: as } : {}),
       ...(server ? { onSpawn: server.bind } : {}),
+      ...(remote ? { remote } : {}),
       signal: cancel.signal,
     };
     const result = await runOn(
