@@ -45,11 +45,29 @@ const account = (over: Partial<CodexAccount> = {}): CodexAccount => ({
   ...over,
 });
 
+const program = (over: object) => ({
+  kind: 'codex',
+  name: 'Codex',
+  version: '0.175.0',
+  page: 'https://www.npmjs.com/package/@openai/codex/v/0.175.0',
+  bytes: 153_619_436,
+  got: 0,
+  elapsedMs: 0,
+  quietMs: 0,
+  auto: false,
+  why: null,
+  retryAt: null,
+  used: false,
+  waiting: 0,
+  ...over,
+});
+
 let agents: Array<typeof CLAUDE> = [CLAUDE];
 let accounts: CodexAccount[] = [];
 let login: Record<string, unknown> = {};
 let models: unknown = { lists: [] };
 let levels: Record<string, unknown> = {};
+let programs: unknown[] = [];
 const calls: Array<{ path: string; body: unknown }> = [];
 
 beforeEach(() => {
@@ -58,6 +76,7 @@ beforeEach(() => {
   accounts = [];
   models = { lists: [] };
   levels = {};
+  programs = [];
   vi.stubGlobal('confirm', () => true);
   vi.stubGlobal(
     'fetch',
@@ -66,7 +85,7 @@ beforeEach(() => {
       const body = init?.body ? JSON.parse(String(init.body)) : undefined;
       if (init?.method === 'POST') calls.push({ path, body });
       const json = (b: unknown) => new Response(JSON.stringify(b), { status: 200, headers: { 'Content-Type': 'application/json' } });
-      if (path === '/api/programs') return json({ programs: [] });
+      if (path === '/api/programs') return json({ programs });
       const workspaces = {
         db: true,
         workspaces: [{ slug: 'default', name: 'Northwind', repos: ['acme/tienda'], agents, issues: null, code: null, ready: true, missing: [] }],
@@ -121,6 +140,29 @@ describe('Ajustes → a workspace → Codex (#1019)', () => {
     accounts = [account({ lostAt: '2026-12-14T10:00:00Z' })];
     show({});
     await waitFor(() => expect(document.querySelector('[data-intcard="agent:codex"]')!.textContent).toContain('○ Sin sesión'));
+  });
+
+  it('is installed before an account or a gateway is connected (#1381)', async () => {
+    programs = [program({ step: 'missing' })];
+
+    show({ integration: 'codex' });
+
+    await screen.findByText('Hace falta instalar Codex');
+    expect(screen.getByText('Se conecta después de instalar Codex.')).toBeTruthy();
+    expect([screen.queryByText('Iniciar sesión'), screen.queryByText('Agregar un gateway')]).toEqual([null, null]);
+    fireEvent.click(screen.getByRole('button', { name: 'Instalar' }));
+    await waitFor(() => expect(calls.map((c) => c.path)).toEqual(['/api/programs/codex/install']));
+  });
+
+  it('keeps its account in sight while an update installs (#1381)', async () => {
+    programs = [program({ step: 'installing', got: 15_000_000, used: true, auto: true })];
+    agents = [CLAUDE, CODEX];
+    accounts = [account()];
+
+    show({ integration: 'codex' });
+
+    await screen.findByText('Instalando Codex');
+    expect(screen.getAllByText('Codex · equipo').length).toBeGreaterThan(0);
   });
 
   it('signs an account in with the code codex gives, named after the workspace, until it ends', async () => {

@@ -6,10 +6,8 @@
 # What it needs at run time:
 #   node and pnpm   ronin itself, and the product repos' scripts an agent runs
 #   git and gh      worktrees, pushes and the GitHub CLI the agents use
-#   claude          not Claude Code itself: ronin installs it from npm in each
-#                   installation that uses it, in /agents (#1381, agents.json)
-#   codex           Codex CLI, for a workspace whose agent is a Codex account
-#                   (#921): `codex exec` and `codex app-server`
+#   claude, codex   not the agents' programs themselves: ronin installs from npm
+#                   the ones each installation uses, in /agents (#1381, agents.json)
 #   docker          the CLI and its compose and buildx plugins, talking to the
 #                   DinD service over TLS: previews, prototypes, reproductions
 #   tailscale       only the CLI, for `tailscale serve` through the sidecar's
@@ -44,7 +42,6 @@ FROM tailscale/tailscale:v1.94.1 AS tailscale
 FROM docker:29-cli AS docker-cli
 
 FROM base
-ARG CODEX_VERSION=0.175.0
 
 # libatomic1: Node 25 and later need it. Node's image brings it since then;
 # it's asked for here too, for an agent on a product that downloads another
@@ -64,12 +61,9 @@ COPY --from=docker-cli /usr/local/libexec/docker/cli-plugins/docker-compose /usr
 COPY --from=docker-cli /usr/local/libexec/docker/cli-plugins/docker-buildx /usr/local/libexec/docker/cli-plugins/docker-buildx
 COPY --from=tailscale /usr/local/bin/tailscale /usr/local/bin/tailscale
 
-# Each version of ronin fixes the one of Claude Code: it doesn't update itself.
+# Each version of ronin fixes the ones of Claude Code and Codex: they don't
+# update themselves (Codex, by each run's config.toml).
 ENV DISABLE_AUTOUPDATER=1
-
-# Codex too goes with the image (each run's config.toml turns its update
-# check off). Its login lives in the /codex volume, one folder per account.
-RUN npm install -g @openai/codex@${CODEX_VERSION} && npm cache clean --force
 
 # The browser is Debian's Chromium (#1381), not the one Playwright downloads:
 # that one is Google Chrome for Testing with Widevine, which can't be
@@ -120,9 +114,10 @@ RUN out="$(setpriv --reuid 1501 --regid 1501 --clear-groups ronin-act 2>&1 || tr
 COPY --chmod=a+rX templates ./templates
 # The agents' programs (#1381): which version, the command that runs it, and
 # the volume they're installed in. An image of one's own, for a machine that
-# doesn't reach npm, brings them: docker compose build --build-arg AGENTS=claude
+# doesn't reach npm, brings them: docker compose build --build-arg AGENTS="claude codex"
 COPY --chmod=a+r agents.json ./
 COPY --chmod=755 docker/agent-program.sh /usr/local/bin/claude
+RUN ln -s claude /usr/local/bin/codex
 ENV RONIN_AGENTS_DIR=/agents
 ARG AGENTS=""
 RUN for kind in $AGENTS; do RONIN_AGENTS_DIR=/usr/local/lib/ronin-agents node dist/apps/cli/agent-program.js "$kind" || exit 1; done

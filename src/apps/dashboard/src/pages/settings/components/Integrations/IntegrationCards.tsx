@@ -73,7 +73,9 @@ export function IntegrationCards({ x, data, slug }: { x: IntegrationsData; data:
   const gateways = own.filter((a) => a.integration === 'claude' && a.kind === 'gateway').length;
   const agents = (data.accounts?.cuentas.filter((a) => a.tokenSet && mine.has(a.account)).length ?? 0) + gateways;
   const github = x.code?.github ?? null;
-  const claude = usePrograms().of('claude');
+  const programs = usePrograms();
+  const claude = programs.of('claude');
+  const codexProgram = programs.of('codex');
 
   const role = (r: RoleKey): [Tone, string] => {
     const done = r === 'issues' ? Boolean(x.issues) : !x.missing.includes(r);
@@ -92,7 +94,8 @@ export function IntegrationCards({ x, data, slug }: { x: IntegrationsData; data:
       return claude ? [null, 'Instalado, falta conectar'] : [false, '○ Falta el token'];
     }
     if (r === 'agent' && id === 'codex') {
-      if (!codex) return [null, 'Disponible'];
+      if (codexProgram && codexProgram.step !== 'installed') return PROGRAM[codexProgram.step];
+      if (!codex) return [null, codexProgram ? 'Instalado, falta conectar' : 'Disponible'];
       if (codexAccount && (codexAccount.lostAt || !codexAccount.signedIn)) return [false, '○ Sin sesión'];
       return [true, codex.default ? '● En uso' : '● Conectada'];
     }

@@ -1,10 +1,10 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-// The agents' programs (#1381): Claude Code isn't in ronin's image, it's
-// downloaded from npm by each installation that uses it. Each version of
+// The agents' programs (#1381): Claude Code and Codex aren't in ronin's image, they're
+// downloaded from npm by each installation that uses them. Each version of
 // ronin fixes which one, with its hash, in agents.json; scripts/pin-agent.ts
-// writes it. The image's `claude` (docker/agent-program.sh) runs the one
+// writes it. The image's `claude` and `codex` (docker/agent-program.sh) run the one
 // of its agents.json, so ronin and a terminal use the same.
 
 export interface Build {
@@ -13,6 +13,8 @@ export interface Build {
   integrity: string;
   bytes: number;
   unpackedBytes: number;
+  // Its executable, in the package: Codex's is in a folder of its architecture.
+  bin: string;
 }
 
 export interface Pin {
@@ -20,8 +22,6 @@ export interface Pin {
   name: string;
   package: string;
   version: string;
-  // Its executable, in the package.
-  bin: string;
   build: Build;
 }
 
@@ -41,7 +41,7 @@ let pins: PinsFile | null = null;
 
 // The program of an agent, where ronin installs them (RONIN_AGENTS_DIR, the
 // image's). Null when it doesn't: a ronin installed by hand and the demo
-// use the command they have, and Codex still comes with the image.
+// use the command they have.
 export function placeOf(kind: string, env = process.env): Place | null {
   const root = env.RONIN_AGENTS_DIR;
   if (!root) return null;
@@ -59,8 +59,8 @@ export function placeOf(kind: string, env = process.env): Place | null {
   return { dir: join(root, kind), bundled: join('/usr/local/lib/ronin-agents', kind), pin: { ...pin, build } };
 }
 
-export const programKinds = (): string[] => ['claude'];
+export const programKinds = (): string[] => ['claude', 'codex'];
 
-export const isInstalled = ({ dir, bundled, pin }: Place): boolean => [dir, bundled].some((at) => existsSync(join(at, pin.version, pin.bin)));
+export const isInstalled = ({ dir, bundled, pin }: Place): boolean => [dir, bundled].some((at) => existsSync(join(at, pin.version, pin.build.bin)));
 
 export const npmPage = (pin: Pin) => `https://www.npmjs.com/package/${pin.package}/v/${pin.version}`;

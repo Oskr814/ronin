@@ -73,6 +73,13 @@ export function keepPrograms(used: () => Promise<string[]>, onInstalled: (kind: 
   const stop = new AbortController();
   let busy = false;
 
+  const keep = async (kind: string, now: boolean) => {
+    const place = placeOf(kind)!;
+    const { retryAt } = await programStatus(kind, place);
+    if (!now && retryAt && Date.parse(retryAt) > Date.now()) return;
+    if ((await install(place, { auto: true, signal: stop.signal })) === 'installed') await onInstalled(kind);
+  };
+
   const check = async (now = false) => {
     if (busy) return;
 
@@ -81,12 +88,8 @@ export function keepPrograms(used: () => Promise<string[]>, onInstalled: (kind: 
       // Without asking who uses them while they're all here.
       const missing = programKinds().filter((kind) => missingProgram(kind));
       const wanted = missing.length ? await used() : [];
-      for (const kind of missing.filter((k) => wanted.includes(k))) {
-        const place = placeOf(kind)!;
-        const { retryAt } = await programStatus(kind, place);
-        if (!now && retryAt && Date.parse(retryAt) > Date.now()) continue;
-        if ((await install(place, { auto: true, signal: stop.signal })) === 'installed') await onInstalled(kind);
-      }
+      // At once: one that's slow, or fails, doesn't hold the other.
+      await Promise.all(missing.filter((k) => wanted.includes(k)).map((kind) => keep(kind, now)));
     } catch (error) {
       log.error('no se pudieron revisar los programas de los agentes', error);
     } finally {

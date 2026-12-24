@@ -68,7 +68,7 @@ export async function install(place: Place, opts: InstallOptions = {}): Promise<
     await mkdir(files, { mode: 0o755 });
     await host().exec('tar', ['-xzf', archive, '-C', files, '--strip-components=1', '--no-same-owner']);
     await host().exec('chmod', ['-R', 'u=rwX,go=rX', files]);
-    await requireRuns(join(files, pin.bin), pin.version, staging);
+    await requireRuns(join(files, pin.build.bin), pin.version, staging);
     signal.throwIfAborted();
     await rename(files, join(dir, pin.version));
     await dropOlder(dir, pin.version);

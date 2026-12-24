@@ -1,6 +1,6 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useTestDb } from '@platform/db/use-test-db.js';
 import type { DashboardEnv } from '@domains/access/types.js';
@@ -8,13 +8,13 @@ import type { DashboardEnv } from '@domains/access/types.js';
 // The agents' programs for the dashboard (#1381). The installs themselves
 // are program/install.test.ts's.
 
-useTestDb(['quotas', 'blocks', 'connections']);
+useTestDb(['quotas', 'blocks', 'workspace_agents', 'workspaces', 'connections']);
 
 const { getDb } = await import('@platform/db/db.js');
 const { placeOf } = await import('@platform/agents/program/pins.js');
 const { answersWhen, waitNotice, canLaunch, quotaWaitText, quotaWait } = await import('@platform/quotas/gate.js');
 const { withActiveRepo } = await import('@platform/agents/repo-context.js');
-const { programsRoutes, programsView, requireProgram } = await import('../programs.js');
+const { agentsInUse, programsRoutes, programsView, requireProgram } = await import('../programs.js');
 
 const NOW = new Date('2026-12-24T12:03:00Z');
 
@@ -40,13 +40,15 @@ const block = (id: string, resource: string) =>
 
 const put = () => {
   const { dir, pin } = placeOf('claude')!;
-  mkdirSync(join(dir, pin.version), { recursive: true });
-  writeFileSync(join(dir, pin.version, pin.bin), '');
+  const bin = join(dir, pin.version, pin.build.bin);
+  mkdirSync(dirname(bin), { recursive: true });
+  writeFileSync(bin, '');
 };
 
 beforeEach(() => {
   vi.stubEnv('RONIN_AGENTS_DIR', mkdtempSync(join(tmpdir(), 'ronin-programs-')));
   vi.stubEnv('CLAUDE_COMMAND', 'claude');
+  vi.stubEnv('CODEX_COMMAND', 'codex');
 });
 afterEach(() => vi.unstubAllEnvs());
 
@@ -59,13 +61,45 @@ describe('the programs, for the dashboard', () => {
 
     const { programs } = await programsView(getDb());
 
-    expect(programs).toMatchObject([{ kind: 'claude', name: 'Claude Code', step: 'missing', used: true, waiting: 2 }]);
+    expect(programs).toMatchObject([
+      { kind: 'claude', name: 'Claude Code', step: 'missing', used: true, waiting: 2 },
+      { kind: 'codex', name: 'Codex', step: 'missing', used: false, waiting: 0 },
+    ]);
   });
 
   it('is not in use without a connected account', async () => {
     await connect(null);
 
-    expect((await programsView(getDb())).programs).toMatchObject([{ used: false, waiting: 0 }]);
+    expect((await programsView(getDb())).programs).toMatchObject([
+      { used: false, waiting: 0 },
+      { used: false, waiting: 0 },
+    ]);
+  });
+
+  it("uses Codex while its account is a workspace's: its login is a folder, not a credential", async () => {
+    const db = getDb();
+    const { id } = await db
+      .insertInto('connections')
+      .values({
+        integration: 'codex',
+        name: 'Codex · equipo',
+        roles: ['agent'],
+        actor_profile: 'service_account',
+        credential_kind: 'subscription',
+        config: '{}',
+      })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    const before = await agentsInUse(db);
+    const workspace = await db
+      .insertInto('workspaces')
+      .values({ slug: 'northwind', name: 'Northwind', issues_scope: '{}' })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+
+    await db.insertInto('workspace_agents').values({ workspace_id: workspace.id, connection_id: id }).execute();
+
+    expect([before, await agentsInUse(db)]).toEqual([[], ['codex']]);
   });
 
   it('is asked for before connecting', () => {

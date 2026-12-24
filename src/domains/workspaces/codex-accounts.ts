@@ -1,3 +1,4 @@
+import { requireProgram } from './programs.js';
 import { config } from '@platform/config/config.js';
 import { getDb } from '@platform/db/db.js';
 import { log } from '@platform/logger.js';
@@ -146,6 +147,7 @@ async function refuseAnother(slug: string, account: string): Promise<void> {
 export async function startWorkspaceCodexLogin(login: string, slug: string, body: Record<string, unknown>): Promise<CodexLoginState> {
   const account = typeof body.account === 'string' ? body.account.trim() : '';
   if (!ACCOUNT.test(account)) throw new SettingsError(BAD_ACCOUNT);
+  requireProgram('codex');
   await refuseAnother(slug, account);
 
   const row = await rowOf(account);
@@ -190,6 +192,7 @@ export async function useWorkspaceCodex(login: string, slug: string, body: Recor
   const account = typeof body.account === 'string' ? body.account.trim() : '';
   const row = await rowOf(account);
   if (!row) throw new SettingsError(`No hay una cuenta de Codex ${account || '(sin nombre)'}.`, { status: 404 });
+  requireProgram('codex');
   await refuseAnother(slug, account);
 
   await intoWorkspace(login, slug, account, row.codexHome);
@@ -217,6 +220,7 @@ export async function removeWorkspaceCodex(login: string, slug: string): Promise
 export async function measureCodexAccount(login: string, account: string): Promise<{ accounts: CodexAccountView[] }> {
   const row = await rowOf(account);
   if (!row) throw new SettingsError(`No hay una cuenta de Codex ${account}.`, { status: 404 });
+  requireProgram('codex');
 
   try {
     const read = await readCodexAccount({ command: config.codexCommand, account, codexHome: row.codexHome });
