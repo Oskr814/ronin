@@ -1,6 +1,5 @@
 import { config } from '../config/config.js';
 import type { ActionsServer } from '../actions/server.js';
-import { mintReadToken } from '@platform/integrations/github/read-token.js';
 import { runnerGithubToken } from '@platform/integrations/github/runner-token.js';
 import { host } from '../host/host.js';
 import type { AgentRemote, AgentStats, AgentStep, AgentTask } from '../integrations/contract/agent.js';
@@ -130,7 +129,7 @@ export async function remoteFor(prepared: PreparedTask, ctx: RemoteContext): Pro
 }
 
 async function agentReadsGithub(repo: string): Promise<boolean> {
-  return (await mintReadToken(repo)) !== null || (await runnerGithubToken(repo)).agent !== null;
+  return (await runnerGithubToken(repo)).agent !== null;
 }
 
 async function workOf(

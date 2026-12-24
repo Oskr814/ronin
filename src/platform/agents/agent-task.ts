@@ -291,7 +291,7 @@ async function runPrepared(task: AgentTask, preparedTask: PreparedTask, as: Agen
   let services: RunServices | null = null;
   let sessionId: string | undefined;
   try {
-    // Read-only and for this repo, when ronin has its App (read-token.ts);
+    // Read-only and for this repo, when ronin has an App (read-token.ts);
     // without it the agent reads with the write token, as before.
     const readToken = actions || sealed ? await mintReadToken(activeRepo().productRepo) : null;
     if (sealed && as) await handOutput(sealed.outputDir, as);

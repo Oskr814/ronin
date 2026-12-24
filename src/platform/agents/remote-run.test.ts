@@ -17,7 +17,6 @@ vi.mock('../runners/tree.js', () => trees);
 const sessions = vi.hoisted(() => ({ packSession: vi.fn(), unpackSession: vi.fn() }));
 vi.mock('../runners/session.js', () => sessions);
 const github = vi.hoisted(() => ({ agent: 'lee' as string | null }));
-vi.mock('@platform/integrations/github/read-token.js', () => ({ mintReadToken: async () => null }));
 vi.mock('@platform/integrations/github/runner-token.js', () => ({ runnerGithubToken: async () => ({ git: 'g', agent: github.agent }) }));
 vi.mock('../host/host.js', async (original) => {
   const real = await original<typeof import('../host/host.js')>();
