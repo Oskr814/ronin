@@ -18,6 +18,8 @@ export default defineConfig({
   build: {
     outDir: fileURLToPath(new URL('../../../dist/public/dashboard', import.meta.url)),
     emptyOutDir: true,
+    // The licenses of what goes compiled in it: the image is published (#1381).
+    license: { fileName: 'licenses.md' },
     // What opens the dashboard is bigger than Vite's 500 KB; its budget is
     // 250 KB gzip (docs/PERFORMANCE.md, pnpm perf --bundle).
     chunkSizeWarningLimit: 600,

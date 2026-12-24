@@ -1,0 +1,130 @@
+name: Publish
+
+# ronin's image on GHCR (#1381): a tag with the version, by date
+# (v2026.12.24-1), publishes ghcr.io/<owner>/ronin with that same tag, for
+# Intel and ARM. Each one is built on a machine of its own architecture and
+# published only once it passes scripts/check-image.sh there: what's pushed
+# is the image that was tested. A version is published once and never
+# changes, and there's no `latest`: an installation says which one it runs.
+# In a pull request, or by hand, it builds and tests both without publishing.
+on:
+  push:
+    tags: ['v*']
+  pull_request:
+    paths:
+      - .github/workflows/publish.yml
+      - scripts/check-image.sh
+  workflow_dispatch:
+
+concurrency:
+  group: publish-${{ github.ref }}
+  # One that publishes ends.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  PUBLISHES: ${{ github.event_name == 'push' }}
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      packages: read
+    outputs:
+      image: ${{ steps.image.outputs.image }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: image
+        name: The image's name
+        # GHCR's are in lowercase.
+        run: echo "image=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+      - name: The version is a date, from main, and wasn't published
+        if: env.PUBLISHES == 'true'
+        env:
+          IMAGE: ${{ steps.image.outputs.image }}
+          TOKEN: ${{ github.token }}
+        run: |
+          [[ "$GITHUB_REF_NAME" =~ ^v20[0-9]{2}\.(0[1-9]|1[0-2])\.(0[1-9]|[12][0-9]|3[01])-[1-9][0-9]*$ ]] || { echo "::error::$GITHUB_REF_NAME no es una versión: va como v2026.12.24-1"; exit 1; }
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "::error::$GITHUB_REF_NAME no está en main"; exit 1; }
+          docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin <<< "$TOKEN"
+          if docker buildx imagetools inspect "$IMAGE:$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            echo "::error::$GITHUB_REF_NAME ya está publicada: hace falta otro número"
+            exit 1
+          fi
+
+  image:
+    needs: version
+    strategy:
+      matrix:
+        include:
+          - { arch: amd64, machine: x86_64, runner: ubuntu-24.04 }
+          - { arch: arm64, machine: aarch64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ${{ needs.version.outputs.image }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: The runner is of its architecture
+        run: test "$(uname -m)" = ${{ matrix.machine }}
+      - name: Build
+        run: |
+          docker build -t ronin:check \
+            --label "org.opencontainers.image.title=ronin" \
+            --label "org.opencontainers.image.version=$GITHUB_REF_NAME" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.licenses=GPL-3.0-only" \
+            .
+      - name: Its tools, its Chromium and its licenses
+        run: bash scripts/check-image.sh ronin:check
+      - name: Push it
+        if: env.PUBLISHES == 'true'
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin <<< "$TOKEN"
+          docker tag ronin:check "$IMAGE:$GITHUB_REF_NAME-${{ matrix.arch }}"
+          docker push "$IMAGE:$GITHUB_REF_NAME-${{ matrix.arch }}"
+
+  publish:
+    # Not PUBLISHES: a job's `if` doesn't see `env`.
+    if: github.event_name == 'push'
+    needs: [version, image]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+      # The attestation: signed as this workflow, and kept in the repository.
+      id-token: write
+      attestations: write
+    env:
+      IMAGE: ${{ needs.version.outputs.image }}
+    steps:
+      - name: One tag for both architectures
+        id: tag
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin <<< "$TOKEN"
+          docker buildx imagetools create -t "$IMAGE:$GITHUB_REF_NAME" "$IMAGE:$GITHUB_REF_NAME-amd64" "$IMAGE:$GITHUB_REF_NAME-arm64"
+          digest="$(docker buildx imagetools inspect "$IMAGE:$GITHUB_REF_NAME" --format '{{json .Manifest}}' | jq -r .digest)"
+          [[ "$digest" == sha256:* ]]
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          echo "\`$IMAGE:$GITHUB_REF_NAME\` · \`$digest\`" >> "$GITHUB_STEP_SUMMARY"
+      # By its commit (v4.2.2): it's the one that signs.
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.tag.outputs.digest }}
+          push-to-registry: true
