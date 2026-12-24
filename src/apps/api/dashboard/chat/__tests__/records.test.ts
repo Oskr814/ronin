@@ -18,7 +18,7 @@ vi.mock('@platform/agents/runs.js', async (importOriginal) => ({
   runPath: (id: string) => `/runs/${id}.jsonl`,
   readRunLines: () => kept.lines,
 }));
-vi.mock('@domains/meetings/index.js', () => ({
+vi.mock('@domains/meetings/meetings.js', () => ({
   listMeetings: async () => kept.meetings,
   getMeeting: async (n: number) => (kept.meetings as Meeting[]).find((m) => m.number === n),
 }));

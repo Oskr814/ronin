@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { sees } from '@domains/access/access.js';
 import { visibleRuns } from '@domains/access/visible.js';
-import { getMeeting, listMeetings } from '@domains/meetings/index.js';
+import { getMeeting, listMeetings } from '@domains/meetings/meetings.js';
 import type { Meeting, ProposedIssue } from '@domains/meetings/types.js';
 import { isWorkspaceItem } from '@platform/actions/catalog/chat.js';
 import { HISTORY_DAYS, itemKey, readRunLines, runPath, type RunSummary } from '@platform/agents/runs.js';

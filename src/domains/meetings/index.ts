@@ -8,3 +8,4 @@ export { sweepMeetings } from './launch.js';
 export { getMeeting, listMeetings } from './meetings.js';
 export { meetingsRoutes } from './routes.js';
 export { sweepMeetingSessions } from './sessions.js';
+export type { Meeting, ProposedIssue } from './types.js';
