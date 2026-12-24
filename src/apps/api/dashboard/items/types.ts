@@ -358,12 +358,14 @@ export interface SliceIssue {
 
 // A slice as the model has it: with its detail (#1002), the slices it needs
 // (counted from 0) and its issue in the tracker, once ronin made it.
+// `covers`: the spec's requirements it's for (#1355).
 // `change`: how its pull request stands in the model, for when the host's last
 // read doesn't know it yet.
 // `staged`: its run's change, kept for ronin to publish (#1220): 'review'
 // while it's still to be reviewed, 'publish' once it's ready to go out.
 export type WorkSlice = Slice & {
   dependsOn?: number[];
+  covers?: string[];
   issue?: SliceIssue;
   change?: { state: 'open' | 'merged' | 'closed'; draft: boolean };
   staged?: 'review' | 'publish';

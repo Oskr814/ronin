@@ -1,3 +1,4 @@
+import { PLAN_CHAT_ACTIONS } from './catalog/chat/plan.js';
 import { describe, it, expect } from 'vitest';
 import { ACTIONS, ActionRefused, describeActions, hasMention, validateAction, type ActionName, type CheckoutState, type RunScope } from './catalog.js';
 
@@ -186,6 +187,37 @@ describe('tasks.set (#501, B3)', () => {
     expect(refusals[0]).toContain('anteriores');
     expect(refusals[1]).toContain('anteriores');
     expect(refusals[2]).toContain('@');
+  });
+
+  it('refuses the same in a part changed or added from the chat (#1355)', () => {
+    // Act
+    const added = PLAN_CHAT_ACTIONS['plan.add-part'].input.safeParse({ title: 'El buscador (R4)', body: 'Busca por número' });
+    const edited = PLAN_CHAT_ACTIONS['plan.edit-part'].input.safeParse({ part: 2, body: 'Según el spec, busca por número.' });
+    const covers = PLAN_CHAT_ACTIONS['plan.edit-part'].input.safeParse({ part: 2, covers: ['R4'] });
+
+    // Assert
+    expect(added.error?.issues[0]?.message).toContain('«R4»');
+    expect(edited.error?.issues[0]?.message).toContain('«Según el spec»');
+    expect(covers.success).toBe(true);
+  });
+
+  it('refuses a title or a detail that cites the spec, saying how to fix it, and keeps what it covers apart (#1355)', async () => {
+    // Arrange
+    const inTitle = { slices: ['El cupón vencido no se aplica (R1, R2)'] };
+    const inBody = { slices: [{ title: 'El cupón vencido', body: 'Según la decisión 10, no se aplica.' }] };
+    const apart = { slices: [{ title: 'El cupón vencido no se aplica', body: 'El total no cambia y se avisa.', covers: ['R1', 'R2'] }] };
+
+    // Act
+    const [title, body] = await Promise.all([inTitle, inBody].map((input) => refusal(validateAction(plan, 'tasks.set', input))));
+    const taken = await validateAction(plan, 'tasks.set', apart);
+
+    // Assert
+    expect(title).toContain('«R1»');
+    expect(title).toContain('"covers"');
+    expect(body).toContain('«decisión 10»');
+    expect(taken.input).toEqual({
+      slices: [{ title: 'El cupón vencido no se aplica', body: 'El total no cambia y se avisa.', dependsOn: [], covers: ['R1', 'R2'] }],
+    });
   });
 });
 

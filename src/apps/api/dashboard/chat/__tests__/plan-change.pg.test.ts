@@ -184,6 +184,15 @@ describe.skipIf(!TEST_DATABASE_URL)('the parts of a plan, from the chat', () => 
     ]);
   });
 
+  it('shows on the card, and when it reads the plan, the requirements a part covers (#1355)', async () => {
+    // Act
+    const card = await ask('plan.add-part', { title: 'El buscador', body: 'Busca por número', dependsOn: [], covers: ['R4'] });
+
+    // Assert
+    expect(card.card!.text!.value).toBe('El buscador\n\nBusca por número\n\nNo depende de otra parte.\n\nCubre R4 del spec.');
+    expect((await ask('read.plan')).result!.parts).toMatchObject([{ covers: [] }, { covers: [] }, { covers: [] }, { covers: ['R4'] }]);
+  });
+
   it('removes one in the middle, unless another needs it', async () => {
     // Act
     const needed = await ask('plan.remove-part', { part: 2 });

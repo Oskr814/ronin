@@ -172,6 +172,27 @@ describe.skipIf(!TEST_DATABASE_URL)("the model's writes", () => {
     ]);
   });
 
+  it('keeps the requirements each part covers, and never sends them to the tracker (#1355)', async () => {
+    // Arrange
+    const covers = async () =>
+      (await db.selectFrom('tasks').select(['title', 'covers']).where('work_id', '=', work).orderBy('position').execute()).map((t) => t.covers);
+    const parts = [
+      { title: 'El IVA', body: 'Suma el IVA.', dependsOn: [], covers: ['R1', 'R2'] },
+      { title: 'El recibo', body: 'Lo muestra.', dependsOn: [1] },
+    ];
+
+    // Act
+    await model.planTasks(12, parts);
+    const first = await covers();
+    await model.planTasks(12, [parts[0]!, { ...parts[1]!, covers: ['R3'] }]);
+
+    // Assert
+    expect(first).toEqual([['R1', 'R2'], []]);
+    expect(await covers()).toEqual([['R1', 'R2'], ['R3']]);
+    const sent = await db.selectFrom('outbox').select('payload').where('operation', '=', 'issues.reflectTasks').execute();
+    expect(JSON.stringify(sent)).not.toContain('R1');
+  });
+
   it("keeps a pull request's title and author, and the ones it had when a read comes without them (#1293)", async () => {
     // Arrange
     const shown = () => db.selectFrom('changes').select(['title', 'author']).executeTakeFirstOrThrow();

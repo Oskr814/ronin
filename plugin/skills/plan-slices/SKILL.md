@@ -15,14 +15,21 @@ Lo que cambia algo fuera de este checkout lo haces solo con las acciones de roni
 
 2. **Parte el trabajo en slices** chicas e independientes de revisar, en el orden en que se implementan: cada una se apila sobre la anterior y es un PR propio. Cada slice deja el repo funcionando y con sus tests; ninguna mezcla cosas que no hacen falta juntas. Un título por slice, corto y concreto, que diga qué queda hecho.
 
-   Si el spec es una carpeta con `spec.md` y `design.md`, las slices son los pull requests de `design.md`, uno por cada uno y en su orden; parte uno en dos solo si el código lo pide. Termina el título de cada slice con los requisitos que cubre, entre paréntesis, como dice su «Cubre:»: «La tarea pendiente más antigua (R1, R2)». Un spec de un solo archivo se parte como siempre.
+   Si el spec es una carpeta con `spec.md` y `design.md`, las slices son los pull requests de `design.md`, uno por cada uno y en su orden; parte uno en dos solo si el código lo pide. Un spec de un solo archivo se parte como siempre.
 
-3. **Escribe el detalle de cada slice,** para quien la implemente sin haber leído el plan entero: qué hace, sus criterios de aceptación, los archivos o zonas que toca y sus pruebas, en Markdown y corto. Si el spec tiene `design.md`, sale de lo que dice su pull request (lo que hace, «Cubre:» y sus pruebas) y de los criterios de esos requisitos en `spec.md`. Anota también de qué slices anteriores depende, por su número desde 1; ninguna depende de una posterior.
+3. **Escribe el detalle de cada slice,** para quien la implemente leyendo solo su issue, sin el spec ni el plan: el objetivo, el comportamiento esperado, sus criterios de aceptación, los archivos o zonas que toca y sus pruebas, en Markdown y corto. Si el spec tiene `design.md`, sale de lo que dice su pull request y de los criterios de sus requisitos en `spec.md`. Anota también de qué slices anteriores depende, por su número desde 1, y di en el detalle qué usa de cada una («usa la fecha de vencimiento que guarda la parte 1»), no solo su número; ninguna depende de una posterior.
+
+   **Ni el título ni el detalle citan el spec:** nada de «R1», «decisión 10», «la sección Alcance del spec» ni «según el spec». Escribe ahí lo que dicen, completo, también las reglas y los casos límite.
+
+   - Así: «Cuando el cupón venció, el total no cambia y se avisa por qué. Un cupón vence al final del día en la zona horaria de la tienda.»
+   - Así no: «Cumple R1 y R2, según la decisión 10.»
+
+   Los requisitos que cubre cada slice van aparte, en `covers`: es un dato que se ve en ronin y no se escribe en el issue. Antes de dejarlas, comprueba que cada requisito de `spec.md` esté en alguna. Un spec sin requisitos numerados va sin `covers`.
 
 4. **Deja las slices** con `ronin-act tasks.set`, en el orden en que se implementan, cada una con su título y su detalle:
 
    ```
-   ronin-act tasks.set --json '{"slices":[{"title":"<título de la 1>","body":"<detalle de la 1>"},{"title":"<título de la 2>","body":"<detalle de la 2>","dependsOn":[1]}]}'
+   ronin-act tasks.set --json '{"slices":[{"title":"<título de la 1>","body":"<detalle de la 1>","covers":["R1","R2"]},{"title":"<título de la 2>","body":"<detalle de la 2>","dependsOn":[1],"covers":["R3"]}]}'
    ```
 
    ronin las guarda y las muestra en el issue: no edites la descripción del issue. Si la acción se rechaza, corrige lo que dice el mensaje y vuelve a llamarla; llamarla otra vez reemplaza las slices.

@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type { CommentKind } from '../commands/comment.js';
 import { closingRefs } from '@platform/integrations/contract/change-body.js';
 import { hasMention } from './mention.js';
+import { covers, withoutCitations } from './spec-refs.js';
 import { CHAT_ACTIONS, isChatAction } from './catalog/chat.js';
 
 // The actions an agent can ask the supervisor for (#257): everything that
@@ -15,24 +16,29 @@ import { CHAT_ACTIONS, isChatAction } from './catalog/chat.js';
 // A slice of a plan (tasks.set): its title, in one line, and its detail
 // (#1002): what it covers, its acceptance criteria and what it touches, and
 // the positions (from 1) of the slices before it that it needs.
-const sliceTitle = z
-  .string()
-  .trim()
-  .min(1)
-  .max(200)
-  .refine((s) => !s.includes('\n'), { message: 'un título por slice, en una línea' })
-  .refine((s) => !hasMention(s), { message: 'no se puede escribir @ seguido de un nombre' });
-
-const plannedSlice = z.object({
-  title: sliceTitle,
-  body: z
+// Neither cites the spec (#1355, spec-refs.ts): `covers` has its requirements.
+const sliceTitle = withoutCitations(
+  z
     .string()
     .trim()
     .min(1)
-    .max(6000)
-    .refine((s) => !hasMention(s), { message: 'no se puede escribir @ seguido de un nombre' })
-    .describe('El detalle, en Markdown: qué hace, sus criterios de aceptación, los archivos o zonas que toca y sus pruebas'),
+    .max(200)
+    .refine((s) => !s.includes('\n'), { message: 'un título por slice, en una línea' })
+    .refine((s) => !hasMention(s), { message: 'no se puede escribir @ seguido de un nombre' }),
+);
+
+const plannedSlice = z.object({
+  title: sliceTitle,
+  body: withoutCitations(
+    z
+      .string()
+      .trim()
+      .min(1)
+      .max(6000)
+      .refine((s) => !hasMention(s), { message: 'no se puede escribir @ seguido de un nombre' }),
+  ).describe('El detalle, en Markdown, que se entiende sin el spec: qué hace, sus criterios de aceptación, los archivos o zonas que toca y sus pruebas'),
   dependsOn: z.array(z.number().int().min(1)).max(30).default([]).describe('Las slices anteriores de las que depende, por su número desde 1'),
+  covers: covers.optional(),
 });
 
 // A thread the run attends: the id of its first comment, which is what the
