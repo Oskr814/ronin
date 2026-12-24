@@ -16,8 +16,10 @@ export {
 } from './actions/store.js';
 export type { ChatAction, ChatActionCard, ChatActionStatus } from './actions/store.js';
 // A spec's session asks for Aprobar el spec too (#1086).
-export { chatActionNews, startChatActions } from './actions/session.js';
+export { CHAT_COMMANDS, chatActionNews, startChatActions } from './actions/session.js';
 export type { ChatActions, ChatAsked } from './actions/session.js';
+// How it reads beyond its folder, as a spec's session does too (#1146).
+export { READS } from './turn.js';
 export { TAKE_TIMEOUT_MS } from './actions/wait.js';
 // The workspace's conversation an issue was created from (#1146).
 export { chatOriginOf } from './actions/origin.js';

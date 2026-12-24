@@ -105,6 +105,8 @@ export class SpecConversation {
   // The issue's conversation its cards go to, as the last message said (#1086), and since when their news are told.
   private conversation: string | null = null;
   private newsSince: string | null = null;
+  // The steps of the answer under way.
+  private steps: StepLog | null = null;
 
   constructor(private readonly init: ConversationInit) {
     this.live = specLiveText(init.db, init.session);
@@ -120,6 +122,11 @@ export class SpecConversation {
     });
     this.agentMs = init.session.agentMs;
     for (const f of init.session.files) if (f.changedIn !== null) this.changedIn.set(f.path, f.changedIn);
+  }
+
+  // What `ronin-act` did for the answer under way (#1146).
+  step(line: string): void {
+    this.steps?.add(line);
   }
 
   private get change(): string {
@@ -299,6 +306,7 @@ export class SpecConversation {
     }
     const n = await addMessage(db, session, { author: RONIN, text: '', status: 'working' });
     const steps = new StepLog((lines) => updateMessage(db, session, n, { steps: lines }), firstSteps);
+    this.steps = steps;
     if (firstSteps.length) await updateMessage(db, session, n, { steps: firstSteps });
     const onStep = (line: string) => steps.add(line);
     const hooks: TurnHooks = {
@@ -330,6 +338,7 @@ export class SpecConversation {
     } finally {
       this.inbox.listen(false);
       this.live.end();
+      this.steps = null;
       // Between answers, nobody asked for anything.
       this.init.actions?.asking(null);
     }

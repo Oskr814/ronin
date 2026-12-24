@@ -6,7 +6,7 @@ import type { Access } from '@domains/access/types.js';
 import { chatActionNews, startChatActions, type ChatActions } from '@domains/chat/actions/session.js';
 import { getChatAction, type ChatAction } from '@domains/chat/actions/store.js';
 import { SpecConversation, type SpecAgent } from '@domains/spec/conversation.js';
-import { createSession, type SpecSession } from '@domains/spec/store.js';
+import { createSession, listMessages, type SpecSession } from '@domains/spec/store.js';
 import { fakeOps, newSession } from '@domains/spec/__tests__/conversation-helpers.js';
 import type { ActionView } from '@apps/api/dashboard/items/types.js';
 
@@ -57,7 +57,7 @@ vi.mock('@apps/api/dashboard/items/service.js', () => {
   const context = (id: string) => {
     const ref = refOf(id);
 
-    return ref ? { entry, ref, gh: undefined, detail: { pr: { number: 27 } } } : null;
+    return ref ? { entry, ref, gh: undefined, detail: { pr: { number: 27, title: 'Cupones', body: 'La primera parte', comments: [] } } } : null;
   };
 
   return {
@@ -112,6 +112,7 @@ describe.skipIf(!TEST_DATABASE_URL)('Aprobar el spec from the spec’s conversat
   let drop: () => Promise<void>;
   let acting: ChatActions | null = null;
   let session: SpecSession;
+  const told: { current: SpecConversation | null } = { current: null };
 
   beforeAll(async () => {
     const made = await testDb();
@@ -128,7 +129,14 @@ describe.skipIf(!TEST_DATABASE_URL)('Aprobar el spec from the spec’s conversat
     page.offers = new Set(['approve-spec']);
     page.acting = new Set([ANA, 'otra']);
     session = await createSession(db!, newSession({ item: ISSUE, issue: String(Date.now()), issueNumber: 12, issueKey: ISSUE }));
-    acting = await startChatActions({ repo: REPO, label: 'spec', db: db!, wait: { takeMs: 3_000, pollMs: 20 }, fromRun: () => true });
+    acting = await startChatActions({
+      repo: REPO,
+      label: 'spec',
+      db: db!,
+      wait: { takeMs: 3_000, pollMs: 20 },
+      fromRun: () => true,
+      onDone: (step) => told.current?.step(step),
+    });
     acting.server.bind(process.pid);
   });
 
@@ -263,6 +271,34 @@ describe.skipIf(!TEST_DATABASE_URL)('Aprobar el spec from the spec’s conversat
     expect(approving.approveSpec).toHaveBeenCalledWith(db, expect.objectContaining({ login: ANA }), { id: 'spec' });
     expect(agent.asked).toHaveLength(2);
     expect(agent.asked[1]).not.toContain('La tarjeta');
+  });
+
+  it('reads another issue with what who wrote sees, as a step of its answer and with no card', async () => {
+    // Arrange
+    page.offers = new Set();
+    const heard: Array<Record<string, unknown>> = [];
+    const agent = new ActingAgent([
+      async () => {
+        heard.push((await Promise.all([act('read.item', { item: '#27' }), takes()]))[0]);
+        heard.push((await Promise.all([act('read.item', { item: 'contoso/contoso#1' }), takes()]))[0]);
+      },
+    ]);
+    const conversation = conversationOf(agent);
+    told.current = conversation;
+    await write('Mira el #27, que ya hizo una parte');
+
+    // Act
+    await conversation.turn();
+
+    // Assert
+    const answer = (await listMessages(db!, session.id)).at(-1);
+    expect(heard[0]).toMatchObject({ status: 'done', item: `${REPO}#27`, pr: { title: 'Cupones' } });
+    expect(heard[1]).toEqual({ error: expect.stringMatching(/no existe, o quien te escribió no lo ve/) });
+    expect((await cardsOf()).map((c) => [c.name, c.status, c.card])).toEqual([
+      ['read.item', 'done', null],
+      ['read.item', 'refused', null],
+    ]);
+    expect(JSON.stringify(answer?.steps)).toContain('Leyó otro issue o pull request');
   });
 
   it('never confirms a card itself, and nobody but who asked does from the page', async () => {
