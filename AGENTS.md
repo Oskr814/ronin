@@ -70,12 +70,27 @@ Un `.tsx` llega hasta 400 líneas y un `.ts` hasta 500: lo que crece se parte en
 Lo que ya tiene un formato en el tablero o el portal se reusa; no se inventa otro para algo parecido:
 
 - **Una conversación con ronin** (el spec, un pedido, una reunión, la que venga) usa el componente de `src/ui/components/conversation/`, con el estilo de un agente web: una columna central, las respuestas de ronin como texto con sus pasos colapsados, los mensajes de una persona en un globo a la derecha, lo que ronin propone en una tarjeta (`Card`) y la caja (`Composer`) fija al pie, con su botón redondo para enviar o **Detener**. La pantalla solo aporta lo suyo: las tarjetas y el panel de contexto.
-- **Los comentarios sobre el código** (en Archivos y en la review, entre personas, como en GitHub) son un hilo como los de review (`.dthread`): cada mensaje con su autor, y **Responder…** al pie. Su caja es la de un comentario (`.dcomp`): el texto, y sus botones abajo a la derecha.
-- **Un botón** es `btn-s`, y el principal de una caja lleva `primary`.
+- **Los comentarios sobre el código** (en Archivos y en la review, entre personas, como en GitHub) son un hilo como los de review (`.dthread`): cada mensaje con su autor, y **Responder** al pie. Su caja es la de un comentario (`.dcomp`): el texto, y sus botones abajo a la derecha, con el principal primero.
+- **Un botón** es `btn-s`, y el principal lleva `primary`. Ver [Los botones de acción](#los-botones-de-acción).
 
 Antes de dibujar algo nuevo, busca dónde el tablero ya muestra algo parecido y usa ese componente. Si ninguno sirve, se propone uno en un prototipo antes de programarlo.
 
 Lo mínimo: un texto no repite lo que ya dicen el título o la acción (un placeholder dice lo que falta, no lo que hace el botón), y lo que se le pide a ronin se pide donde está su contexto (las líneas de un archivo, el chat de la preview), no en una caja suelta.
+
+## Los botones de acción
+
+Todo botón del tablero que hace algo sigue esta regla:
+
+- **Una sola altura:** la de `btn-s`, 32 px y 40 en el teléfono (`--btn-h`). Una pantalla no la cambia.
+- **Tres niveles:** la acción primaria, con relleno (`btn-s primary`); las demás, neutras con borde (`btn-s`); y el rojo con relleno (`btn-s danger-solid`), solo para confirmar algo destructivo. El verde es de los estados, no de los botones.
+- **A lo mucho dos botones** por página o por sección, y una sola primaria a la vez. Con una o dos acciones se muestran directo; con más, quedan la primaria y el menú **Acciones ▾** (`MoreActions`, o `HeadButtons` en la cabecera de una ficha).
+- **La primaria va primero, a la izquierda;** después, la secundaria o **Acciones**. En un diálogo, lo que confirma va antes de **Cancelar** o **Volver**, y los botones empiezan a la izquierda.
+- **La primaria es el paso que sigue** y cambia con el estado (`pages/item/components/Head/next.ts`). Si no toca hacer nada, porque hay una corrida en curso o el trabajo terminó, no hay primaria.
+- **Lo destructivo nunca es la primaria:** va al final del menú, separado y en rojo.
+- **Solo texto:** sin «…» al final, «⋯», «+», «✓» ni «↗». Se exceptúan la flecha de **Acciones ▾**, la tecla de un atajo, que no se muestra en el teléfono, y lo que está en curso («Creando…»).
+- **En el teléfono,** los dos botones comparten una fila y el menú se abre a todo el ancho.
+
+Los iconos de una barra de herramientas (← →, comentar un archivo) y los enlaces no son botones de acción. `test/style/buttons.test.ts` prueba lo que se puede leer en el código: la clase, la altura y los textos.
 
 ## También en el teléfono
 

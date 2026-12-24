@@ -67,11 +67,11 @@ export function Exceptions({ page, put }: { page: ModelsPage; put: (next: unknow
       </select>
       <span className="mono lvx-model">{modelOf(draft)}</span>
       <span className="lvx-acts">
-        <button className="btn-s" onClick={onCancel}>
-          Cancelar
-        </button>
         <button className="btn-s primary" onClick={onSave}>
           {saveLabel}
+        </button>
+        <button className="btn-s" onClick={onCancel}>
+          Cancelar
         </button>
       </span>
       {clash ? (

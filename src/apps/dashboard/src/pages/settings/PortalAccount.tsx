@@ -224,7 +224,7 @@ export function Account({ data, id }: { data: Data; id: string }) {
           desc={u.disabled ? 'Vuelve a poder entrar con su contraseña.' : 'Cierra sus sesiones al momento. Sus pedidos no se tocan.'}
           ctl={
             <button
-              className={`btn-s${u.disabled ? '' : ' danger'}`}
+              className="btn-s"
               data-ajcoff
               disabled={busy}
               onClick={() => {

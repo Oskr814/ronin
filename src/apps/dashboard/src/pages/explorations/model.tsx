@@ -63,8 +63,8 @@ export function Chip({ view, r }: { view: ExplorationsView; r: Row }) {
 
 // An app's head: its page's, and its exploration PR's (pages/item), whose
 // page it is, with the PR's buttons and its state on GitHub.
-// `compact`: on a phone, Explorar ahora is in the head's ⋯ (item/Head.tsx).
-export function XplHead({ r, buttons, pill, compact }: { r: Row; buttons?: ReactNode; pill?: ReactNode; compact?: boolean }) {
+// Its next step is another run, unless the PR's page says its own.
+export function XplHead({ r, buttons, pill }: { r: Row; buttons?: ReactNode; pill?: ReactNode }) {
   const shell = useShell();
   const repoColor = useRepoColor();
   const session = useSession();
@@ -90,17 +90,12 @@ export function XplHead({ r, buttons, pill, compact }: { r: Row; buttons?: React
       <div className="row">
         <h1>{r.app}</h1>
         <div className="hbtns">
-          {buttons}
-          {session.can(r.repo, 'acciones') && (
-            <button
-              className={`act-btn${compact ? ' hide-m' : ''}`}
-              disabled={Boolean(why)}
-              title={why ?? undefined}
-              onClick={() => shell.exploreNow(r.repo, r.app)}
-            >
-              Explorar ahora
-            </button>
-          )}
+          {buttons ??
+            (session.can(r.repo, 'acciones') && (
+              <button className="btn-s primary" disabled={Boolean(why)} title={why ?? undefined} onClick={() => shell.exploreNow(r.repo, r.app)}>
+                Explorar ahora
+              </button>
+            ))}
         </div>
       </div>
       <div className="state">

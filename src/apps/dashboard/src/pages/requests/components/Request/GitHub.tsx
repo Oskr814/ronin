@@ -44,7 +44,7 @@ export function GitHub({ d, show, setShow }: { d: Detail; show: 'issue' | 'pr'; 
       <span className="sp">
         {isPr && doc?.state === 'OPEN' && (
           <button
-            className="act-btn"
+            className="btn-s primary"
             onClick={() => {
               showDoc(key, 'files');
               shell.openItem(key);
@@ -53,11 +53,11 @@ export function GitHub({ d, show, setShow }: { d: Detail; show: 'issue' | 'pr'; 
             Revisar {w.change.the}
           </button>
         )}
-        <button className="gh" onClick={() => shell.openItem(key)}>
+        <button className="btn-s" onClick={() => shell.openItem(key)}>
           Abrir la ficha
         </button>
         {doc && (
-          <a className="gh" href={doc.url} target="_blank" rel="noopener">
+          <a className="link" href={doc.url} target="_blank" rel="noopener">
             {!isPr && dd?.work ? dd.work.tracker : 'GitHub'} ↗
           </a>
         )}

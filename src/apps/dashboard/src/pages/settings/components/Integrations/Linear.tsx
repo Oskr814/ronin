@@ -111,7 +111,7 @@ export function Linear({ x }: { x: IntegrationsData }) {
             }
             ctl={
               current.credential ? (
-                <button className="btn-s danger" data-intlinearremove disabled={!x.key} onClick={() => void removeKey()}>
+                <button className="btn-s" data-intlinearremove disabled={!x.key} onClick={() => void removeKey()}>
                   Quitar
                 </button>
               ) : (
@@ -164,7 +164,7 @@ export function Linear({ x }: { x: IntegrationsData }) {
           }
           ctl={
             inUse ? (
-              <button className="btn-s danger" data-intlinearremove onClick={() => void stopLinear()}>
+              <button className="btn-s" data-intlinearremove onClick={() => void stopLinear()}>
                 Dejar de usar
               </button>
             ) : (

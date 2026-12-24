@@ -669,10 +669,10 @@ describe("ronin's cards in the chat (#1081)", () => {
       return cardOf('k1')!;
     });
     expect(k1.previousElementSibling?.textContent).toContain('Dejé la tarjeta para aprobarlo.');
-    expect([...k1.querySelectorAll('.cv-acts button')].map((b) => b.textContent)).toEqual(['Cancelar', 'Aprobar el spec']);
+    expect([...k1.querySelectorAll('.cv-acts button')].map((b) => b.textContent)).toEqual(['Aprobar el spec', 'Cancelar']);
   });
 
-  it("shows a pending card after the answer, whole, with Cancelar and the page's button for who asked", async () => {
+  it("shows a pending card after the answer, whole, with the page's button and Cancelar for who asked", async () => {
     // Arrange
     chat = withCards(card('k1'));
 
@@ -685,8 +685,8 @@ describe("ronin's cards in the chat (#1081)", () => {
     expect(k1.querySelector('.cv-said')?.textContent).toContain('Se resuelve con otro enfoque');
     expect([...k1.querySelectorAll('.cv-notes li')].map((li) => li.textContent)).toEqual(['Se cierra sin mergear.', 'El issue #14 sigue abierto.']);
     expect([...k1.querySelectorAll('.cv-acts button')].map((b) => [b.textContent, b.className])).toEqual([
-      ['Cancelar', 'btn-s'],
       ['Cerrar', 'btn-s primary'],
+      ['Cancelar', 'btn-s'],
     ]);
   });
 
@@ -881,7 +881,7 @@ describe('a blocked work in the chat (#1085)', () => {
     expect(notice()).not.toBeNull();
     expect(k1.querySelector('.who b')?.textContent).toBe('Convertir el issue #14 en spec');
     expect(k1.querySelector('.cv-said')?.textContent).toContain('El envío por zonas');
-    expect([...k1.querySelectorAll('.cv-acts button')].map((b) => b.textContent)).toEqual(['Cancelar', 'Convertir en spec']);
+    expect([...k1.querySelectorAll('.cv-acts button')].map((b) => b.textContent)).toEqual(['Convertir en spec', 'Cancelar']);
   });
 
   it('says nothing once it is taken up again', async () => {
@@ -931,7 +931,7 @@ describe("issues that start in the workspace's chat (#1083)", () => {
     // Assert
     expect(k1.querySelector('.who b')?.textContent).toBe('Crear 3 issues');
     expect(k1.querySelector('.cv-said')?.textContent).toContain('Envío gratis');
-    expect([...k1.querySelectorAll('.cv-acts button')].map((b) => b.textContent)).toEqual(['Cancelar', 'Crear']);
+    expect([...k1.querySelectorAll('.cv-acts button')].map((b) => b.textContent)).toEqual(['Crear', 'Cancelar']);
   });
 
   it('leaves Seguir en #N → once done, which opens the issue', async () => {
@@ -975,7 +975,7 @@ describe("issues that start in the workspace's chat (#1083)", () => {
 
     // Assert
     expect([link.textContent, link.getAttribute('href')]).toEqual(['El cupón no suma', '/northwind/shoppingcart/issues/12']);
-    expect([...cardOf('k1')!.querySelectorAll('.cv-acts button')].map((b) => b.textContent)).toEqual(['Cancelar', 'Delegar']);
+    expect([...cardOf('k1')!.querySelectorAll('.cv-acts button')].map((b) => b.textContent)).toEqual(['Delegar', 'Cancelar']);
     await waitFor(() => expect(location.pathname).toBe('/northwind/shoppingcart/issues/12'));
   });
 

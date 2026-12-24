@@ -45,11 +45,11 @@ export function NewGatewayModels({
             head={<p className="help">El gateway tiene {list.models.length} modelos. Marca los que se usan: se pueden cambiar después.</p>}
             actions={
               <>
-                <button type="button" className="btn-s" disabled={busy} onClick={() => void next(new Set(list.models.map((m) => m.value)))} data-gwall>
-                  Usar todos
-                </button>
                 <button type="button" className="btn-s primary" disabled={busy || !now.size} onClick={() => void next(now)} data-gwnext>
                   Seguir con los niveles
+                </button>
+                <button type="button" className="btn-s" disabled={busy} onClick={() => void next(new Set(list.models.map((m) => m.value)))} data-gwall>
+                  Usar todos
                 </button>
               </>
             }

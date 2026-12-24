@@ -75,7 +75,7 @@ export function WorkspaceRunners({ slug }: { slug: string }) {
           <AddRunner onAdd={add} onCancel={() => setAdding(false)} />
         ) : (
           <div className="conn-add">
-            <button className="btn-s" onClick={() => setAdding(true)}>
+            <button className="btn-s primary" onClick={() => setAdding(true)}>
               Agregar un runner
             </button>
           </div>

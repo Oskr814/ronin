@@ -114,7 +114,7 @@ describe('Ajustes → JIRA → Estados (#1022)', () => {
     const review = await row('in_review');
 
     // Act
-    fireEvent.click(within(review).getByText('+ Agregar'));
+    fireEvent.click(within(review).getByText('Agregar'));
     fireEvent.click(within(review).getByRole('menuitem', { name: /QA/ }));
     await waitFor(() => expect(calls).toHaveLength(1));
     fireEvent.click(within(await row('in_review')).getByText('QA'));

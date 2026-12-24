@@ -7,9 +7,10 @@ import { questionsOf } from './Questions.js';
 import { clickTimer } from '@apps/dashboard/src/lib/click-timing.js';
 
 // Deciding a PR (#195): its page asks what's decided, not how to review it:
-// approve it, merge it or close it. Always in the header, so on every tab,
-// and a key away (A, X); merging, from the Acciones menu (#1170), and closing,
-// from the chip of its state (#1198), both with their dialog here. Which ones, and what each says, is the item's list
+// approve it, merge it or close it. From the header, so on every tab, and a
+// key away (A, X): as its button when it's the next step, or from the
+// Acciones menu (components/Head/next.ts); closing, from the chip of its
+// state (#1198). All with their dialog here. Which ones, and what each says, is the item's list
 // (#1081), the one the chat reads too. A change is asked of the PR's
 // companion, in its workshop (Archivos, the preview's chat). A draft keeps
 // the review panel.
@@ -123,41 +124,9 @@ const SENDING: Record<DecideKind, string> = { approve: 'Aprobando…', close: 'C
 // What the toast says when it isn't done.
 const NOT_DONE: Record<DecideKind, string> = { approve: 'No se aprobó', close: 'No se cerró', merge: 'No se mergeó' };
 
-// The head's kinds in the order they're drawn, each with its look and its key.
-const BAR: Array<[DecideKind, string, string]> = [['approve', 'act-btn dbtn ok', 'A']];
-
-// The head's decisions the list offers, each with its label and its help.
-export function DecideBar({ v, decide }: { v: ItemPage; decide: Decide }) {
-  useShellVersion();
-  const { p } = decide;
-  // Held while a decision is on its way: one at a time.
-  const held = deciding(v.item.id);
-  return (
-    <div className="actions dwrap">
-      {BAR.map(([kind, cls, key]) => {
-        const action = decideAction(v, kind);
-        if (!action) return null;
-
-        return (
-          <button
-            key={kind}
-            className={cls}
-            disabled={held}
-            aria-haspopup="dialog"
-            aria-expanded={p?.kind === kind}
-            title={`${action.help} (${key})`}
-            onClick={(e) => {
-              e.stopPropagation();
-              decide.open(kind);
-            }}
-          >
-            {action.label} <kbd>{key}</kbd>
-          </button>
-        );
-      })}
-      {p && <Drop v={v} decide={decide} p={p} />}
-    </div>
-  );
+// Its dialog, under the head's buttons.
+export function DecideDrop({ v, decide }: { v: ItemPage; decide: Decide }) {
+  return decide.p && <Drop v={v} decide={decide} p={decide.p} />;
 }
 
 function Drop({ v, decide, p }: { v: ItemPage; decide: Decide; p: Deciding }) {
@@ -181,11 +150,11 @@ function Drop({ v, decide, p }: { v: ItemPage; decide: Decide; p: Deciding }) {
       <span className="m kbd-hint">
         <kbd>{keys}</kbd> {p.kind === 'close' ? 'cierra' : 'confirma'} · <kbd>Esc</kbd>
       </span>
-      <button className="btn-s" onClick={decide.close}>
-        Cancelar
-      </button>
       <button className={`btn-s ${cls}`} disabled={p.sending || disabled} onClick={() => void decide.send()}>
         {p.sending ? SENDING[p.kind] : label}
+      </button>
+      <button className="btn-s" onClick={decide.close}>
+        Cancelar
       </button>
     </footer>
   );
@@ -261,7 +230,7 @@ function Drop({ v, decide, p }: { v: ItemPage; decide: Decide; p: Deciding }) {
           )}
         </div>
         {err}
-        {footer('↵', 'ok-solid', 'Aprobar y mergear')}
+        {footer('↵', 'primary', 'Aprobar y mergear')}
       </div>
     );
   }

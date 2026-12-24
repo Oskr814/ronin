@@ -259,6 +259,12 @@ const show = (page: ReactNode) =>
     data: [[detailKey('acme/tienda#107'), detail({ issue: doc({ number: 107, title: 'El total no suma el envío' }) })]],
   });
 
+// One of what's under Acciones, next to the decision's button.
+const more = (name: string) => {
+  fireEvent.click(screen.getByRole('button', { name: 'Acciones ▾' }));
+  fireEvent.click(screen.getByRole('menuitem', { name: new RegExp(name) }));
+};
+
 describe('Pedidos, in React', () => {
   it('lists the pending ones a page at a time, filters them and opens one', async () => {
     const { container } = show(<Requests />);
@@ -372,10 +378,10 @@ describe('Pedidos, in React', () => {
     expect(document.querySelectorAll('.cmp .cmp-side')).toHaveLength(1);
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(document.querySelector('.cmp')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Aprobar y desplegar' }));
+    more('Aprobar y desplegar');
     expect(screen.getByText(/lo aprueba a tu nombre/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Volver' }));
-    fireEvent.click(screen.getByRole('button', { name: 'No hacerlo' }));
+    more('No hacerlo');
     const send = () => screen.getAllByRole('button', { name: 'No hacerlo' }).at(-1) as HTMLButtonElement;
     expect(send().disabled).toBe(true);
     fireEvent.change(screen.getByPlaceholderText(/Por ejemplo/), { target: { value: 'Esa pantalla se rehace.' } });
@@ -386,7 +392,8 @@ describe('Pedidos, in React', () => {
 
   it('the dev chooses another way, with the approach ronin redoes the proposal from (#739)', async () => {
     show(<Request n={8} />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Hacerlo de otra forma' }));
+    await screen.findByRole('button', { name: 'Aprobar con revisión' });
+    more('Hacerlo de otra forma');
     const send = () => screen.getByRole('button', { name: 'Rehacer la propuesta' }) as HTMLButtonElement;
     expect(send().disabled).toBe(true);
 
@@ -464,7 +471,7 @@ describe('Pedidos, in React', () => {
 
   it('a big one in Linear opens its issue in the tablero, and the team decides not to do it', async () => {
     show(<Request n={12} />);
-    const open = await screen.findByRole('button', { name: 'Abrir RED-12' });
+    const open = await screen.findByRole('button', { name: 'RED-12' });
 
     fireEvent.click(open);
     fireEvent.click(screen.getByRole('button', { name: 'No hacerlo' }));

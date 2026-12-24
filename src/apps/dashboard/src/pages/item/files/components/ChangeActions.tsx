@@ -4,6 +4,7 @@ import { ApiError } from '@apps/dashboard/src/api.js';
 import { ThreadMsg } from './ThreadMsg.js';
 import { changeGoing, currentRound, keptCount, useChangeAction, usePrChanges, type ChangeAction, type ChangesView } from '../changes.js';
 import { SendBox } from './SendBox.js';
+import { MoreActions } from '@apps/dashboard/src/lib/MoreActions.js';
 
 // What's done with the changes asked of a PR's companion (#898, part 6),
 // once made: what became of the last action, and, for their owner, undoing
@@ -110,49 +111,49 @@ export function ChangeActions({ item, repo, can }: { item: string; repo: string;
       )}
       {can && kept.length > 0 && keptMine && !acting && (
         <div className="tfoot">
-          <button
-            type="button"
-            className="btn-s"
-            disabled={off}
-            onClick={() => {
-              if (window.confirm(`¿Descartar ${kept.length === 1 ? 'el cambio apartado' : `los ${kept.length} cambios apartados`} y borrar su rama?`))
-                void action({ action: 'drop' });
-            }}
-          >
-            Descartar
-          </button>
-          {lastAction?.action === 'bring' && lastAction.status === 'failed' && (
-            <button type="button" className="btn-s" disabled={off} onClick={() => void action({ action: 'redo' })}>
-              Pedir de nuevo
-            </button>
-          )}
           <button type="button" className="btn-s primary" disabled={off} onClick={() => void action({ action: 'bring' })}>
             Traer de vuelta
           </button>
+          <MoreActions
+            items={[
+              ...(lastAction?.action === 'bring' && lastAction.status === 'failed'
+                ? [{ id: 'redo', label: 'Pedir de nuevo', disabled: off, onPick: () => void action({ action: 'redo' }) }]
+                : []),
+              {
+                id: 'drop',
+                label: 'Descartar',
+                danger: true,
+                disabled: off,
+                onPick: () => {
+                  if (window.confirm(`¿Descartar ${kept.length === 1 ? 'el cambio apartado' : `los ${kept.length} cambios apartados`} y borrar su rama?`))
+                    void action({ action: 'drop' });
+                },
+              },
+            ]}
+          />
         </div>
       )}
       {can && !mine && <p className="tnote m">Los cambios sin enviar son de {owner}: hasta que los envíe o los descarte, solo esa persona pide cambios.</p>}
       {can && owner === me && done.length > 0 && !composing && (
         <div className="tfoot">
-          {lastDone?.askedBy === me && (
-            <button type="button" className="btn-s" disabled={off} onClick={() => void action({ action: 'undo' })}>
-              Deshacer el último
-            </button>
-          )}
-          <button
-            type="button"
-            className="btn-s"
-            disabled={off}
-            onClick={() => {
-              if (window.confirm(`¿Descartar ${done.length === 1 ? 'el cambio' : `los ${done.length} cambios`} sin enviar?`))
-                void action({ action: 'discard' });
-            }}
-          >
-            Descartar
-          </button>
           <button type="button" className="btn-s primary" disabled={off} onClick={() => setComposing(true)}>
-            Enviar…
+            Enviar
           </button>
+          <MoreActions
+            items={[
+              ...(lastDone?.askedBy === me ? [{ id: 'undo', label: 'Deshacer el último', disabled: off, onPick: () => void action({ action: 'undo' }) }] : []),
+              {
+                id: 'discard',
+                label: 'Descartar',
+                danger: true,
+                disabled: off,
+                onPick: () => {
+                  if (window.confirm(`¿Descartar ${done.length === 1 ? 'el cambio' : `los ${done.length} cambios`} sin enviar?`))
+                    void action({ action: 'discard' });
+                },
+              },
+            ]}
+          />
         </div>
       )}
       {composing && (

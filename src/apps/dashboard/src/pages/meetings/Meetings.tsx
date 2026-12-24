@@ -60,7 +60,7 @@ export function Meetings() {
       </div>
       {repos.length > 0 && (
         <button className="btn-s primary" onClick={() => setUploading(true)}>
-          + Subir notas
+          Subir notas
         </button>
       )}
     </div>

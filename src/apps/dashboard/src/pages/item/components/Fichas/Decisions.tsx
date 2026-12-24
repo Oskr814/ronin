@@ -33,36 +33,27 @@ export function Decisions({
           title={marked ? `Se aprueba al aprobar ${w.change.the}. Clic para deshacer.` : `Queda para aprobar: se aprueba al aprobar ${w.change.the}.`}
           onClick={toggleLista}
         >
-          {marked ? '✓ Para aprobar' : '✓ Aprobar'} <kbd>a</kbd>
+          {marked ? 'Para aprobar' : 'Aprobar'} <kbd>a</kbd>
         </button>
       )}
-      <button className="btn-s hide-m" data-fact="cambios" onClick={button('cambios')}>
-        Pedir cambios <kbd>c</kbd>
-      </button>
-      <button className="btn-s danger" data-fact="rechazar" onClick={button('rechazar')}>
-        Rechazar <kbd>r</kbd>
-      </button>
       <span className="actions">
         <button
           className="btn-s"
           id="fmore"
           aria-haspopup="menu"
           aria-expanded={menu}
-          aria-label="Más acciones"
           onClick={(e) => {
             e.stopPropagation();
             setMenu(!menu);
           }}
         >
-          <span className="hide-m">Más ▾</span>
-          <span className="only-m" aria-hidden="true">
-            ⋯
-          </span>
+          Acciones ▾
         </button>
         {menu && (
           <div className="menu fmenu" role="menu">
-            <button role="menuitem" className="only-m" onClick={button('cambios')}>
+            <button role="menuitem" data-fact="cambios" onClick={button('cambios')}>
               <b>Pedir cambios</b>
+              <span className="k">c</span>
               <small>Corrige la propuesta y, si hace falta, rehace el después.</small>
             </button>
             <button role="menuitem" data-fact="desarrollar" onClick={button('desarrollar')}>
@@ -76,6 +67,11 @@ export function Decisions({
             <button role="menuitem" data-fact="pregunta" onClick={button('pregunta')}>
               <b>Preguntar</b>
               <small>Responde en el hilo, sin tocar la ficha.</small>
+            </button>
+            <button role="menuitem" className="danger" data-fact="rechazar" onClick={button('rechazar')}>
+              <b>Rechazar</b>
+              <span className="k">r</span>
+              <small>No se hace. Pide el motivo.</small>
             </button>
           </div>
         )}

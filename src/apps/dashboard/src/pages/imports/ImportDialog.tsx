@@ -178,11 +178,11 @@ export function ImportDialog({ what, onClose, onDone }: { what: ImportWhat; onCl
               {waiting ? `, ${waiting} por decidir` : ''}
             </span>
           )}
-          <button className="btn-s" onClick={close} disabled={sending}>
-            Cancelar
-          </button>
           <button className="btn-s primary" onClick={() => void send()} disabled={sending || !found || (!found.issues && !found.prs)}>
             {sending ? 'Importando…' : 'Importar'}
+          </button>
+          <button className="btn-s" onClick={close} disabled={sending}>
+            Cancelar
           </button>
         </div>
       </div>

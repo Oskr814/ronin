@@ -189,7 +189,7 @@ function Chip({ status, dest, many, onDest, onRemove }: { status: TrackerStatus;
   );
 }
 
-// «+ Agregar» and its list of the tracker's statuses, with the types that have each.
+// «Agregar» and its list of the tracker's statuses, with the types that have each.
 function Add({
   open,
   onToggle,
@@ -226,7 +226,7 @@ function Add({
   return (
     <span className="ts-rel" ref={box}>
       <button className="ts-add" aria-expanded={open} onClick={onToggle}>
-        + Agregar
+        Agregar
       </button>
       {open ? (
         <div className="ts-pop" role="menu">

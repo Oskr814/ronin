@@ -254,7 +254,7 @@ function MyAccounts() {
           <span className="aj-acc">
             {/* Connected, it's taken out to put another (#713). */}
             {github ? (
-              <button className="btn-s danger" onClick={() => void disconnect()}>
+              <button className="btn-s" onClick={() => void disconnect()}>
                 Quitar
               </button>
             ) : (

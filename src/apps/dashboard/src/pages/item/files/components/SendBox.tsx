@@ -82,11 +82,11 @@ export function SendBox({
           <Busy>Enviando…</Busy>
         ) : (
           <>
-            <button type="button" className="btn-s" onClick={cancel}>
-              Cancelar
-            </button>
             <button type="button" className="btn-s primary" disabled={!how} onClick={() => how && send(how)}>
               Enviar {w.change.to}
+            </button>
+            <button type="button" className="btn-s" onClick={cancel}>
+              Cancelar
             </button>
           </>
         )}

@@ -104,7 +104,7 @@ export function FileThread({ ctx, t, Composer }: { ctx: FilesCtx; t: SeenThread;
         !t.id.startsWith(SENDING) && (
           <div className="tfoot">
             <button className="treply" onClick={() => ctx.openComposer({ path: t.path, reply: t.id, commentId: t.comments[t.comments.length - 1].id })}>
-              Responder…
+              Responder
             </button>
             {(t.isResolved || ctx.resolvable) && (
               <button className="btn-s" disabled={busy} onClick={() => void ctx.resolve(t.id, !t.isResolved)}>

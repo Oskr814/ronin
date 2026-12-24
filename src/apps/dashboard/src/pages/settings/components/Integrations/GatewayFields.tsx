@@ -106,12 +106,12 @@ export function GatewayFields({
         </div>
       ) : null}
       <div className="acts">
-        <button type="button" className="btn-s" onClick={onCancel} disabled={busy}>
-          Cancelar
-        </button>
-        {extra}
         <button type="submit" className="btn-s primary" disabled={missing || busy} data-gwsubmit>
           {busy ? 'Probando la conexión…' : editing ? 'Guardar' : 'Conectar'}
+        </button>
+        {extra}
+        <button type="button" className="btn-s" onClick={onCancel} disabled={busy}>
+          Cancelar
         </button>
       </div>
     </form>

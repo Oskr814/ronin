@@ -87,11 +87,11 @@ export function RunnerRow({ r, actions }: { r: Runner; actions: RunnerActions })
         {removing ? (
           <>
             <small>Su credencial deja de servir en el momento.</small>
+            <button className="btn-s danger-solid" onClick={() => actions.remove(r)}>
+              Quitar {r.name}
+            </button>
             <button className="btn-s" onClick={() => setRemoving(false)}>
               Cancelar
-            </button>
-            <button className="btn-s danger" onClick={() => actions.remove(r)}>
-              Quitar {r.name}
             </button>
           </>
         ) : (
@@ -105,7 +105,7 @@ export function RunnerRow({ r, actions }: { r: Runner; actions: RunnerActions })
                 {paused ? 'Reanudar' : 'Pausar'}
               </button>
             )}
-            <button className="btn-s danger" onClick={() => setRemoving(true)}>
+            <button className="btn-s" onClick={() => setRemoving(true)}>
               Quitar
             </button>
           </>

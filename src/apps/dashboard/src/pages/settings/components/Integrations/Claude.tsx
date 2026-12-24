@@ -66,7 +66,7 @@ export function Claude({ data, slug }: { d: Page; data: Data; slug: string }) {
   const levelsOf = (account: string | null | undefined) => page.data?.agents?.find((a) => a.integration === 'claude' && a.account === account)?.levels;
   const added = adding ? gateways.find((a) => a.id === adding) : undefined;
   const removeButton = (
-    <button className="btn-s danger" data-intclauderemove onClick={() => void remove()}>
+    <button className="btn-s" data-intclauderemove onClick={() => void remove()}>
       Quitar
     </button>
   );

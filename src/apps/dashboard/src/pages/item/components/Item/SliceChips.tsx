@@ -29,7 +29,7 @@ export function SliceCrumb({ issue, slice, own }: { issue: Item; slice: Slice; o
       {own && slice.issue ? (
         <span className="slice-nav">
           <button
-            className="gh"
+            className="btn-s"
             disabled={!before?.issue}
             aria-label="Parte anterior"
             title={before ? `${before.index + 1}. ${before.title}` : undefined}
@@ -38,7 +38,7 @@ export function SliceCrumb({ issue, slice, own }: { issue: Item; slice: Slice; o
             ←
           </button>
           <button
-            className="gh"
+            className="btn-s"
             disabled={!after?.issue}
             aria-label="Parte siguiente"
             title={after ? `${after.index + 1}. ${after.title}` : undefined}

@@ -59,7 +59,7 @@ La fila de la conexión dice cómo está:
 - **Sin cuota:** el gateway rechazó una llamada por su límite (un 429 o un presupuesto agotado). Las tareas que la usan esperan, y ronin vuelve a probar cada 30 minutos.
 - **Sin respuesta:** el gateway no responde, o ya no acepta la clave.
 
-*Volver a probar* le pregunta al gateway en el momento: si responde y tiene presupuesto, lo que esperaba sigue. *Editar* cambia el nombre, la URL o la clave (la clave, solo si se escribe una nueva), y vuelve a probar. *Quitar* lo saca del workspace y borra su clave.
+Si el gateway no responde o no tiene presupuesto, su fila ofrece *Volver a probar*, que le pregunta en el momento: si responde y tiene presupuesto, lo que esperaba sigue. En **Acciones**, *Editar* cambia el nombre, la URL o la clave (la clave, solo si se escribe una nueva), y vuelve a probar. *Quitar* lo saca del workspace y borra su clave.
 
 ## Guía: LiteLLM
 
