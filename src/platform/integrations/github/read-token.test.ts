@@ -5,7 +5,15 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const githubApp = { appId: '', privateKeyPath: '' };
-vi.mock('@platform/config/config.js', () => ({ config: { githubApp, githubApiUrl: 'https://api.github.com' } }));
+const at = vi.hoisted(() => ({ connection: null as object | null, secrets: null as string | null }));
+vi.mock('@platform/config/config.js', () => ({ config: { githubApp, githubApiUrl: 'https://api.github.com', connectionsKey: 'k' } }));
+vi.mock('@platform/db/db.js', () => ({ getDb: () => null }));
+vi.mock('../registry/credentials.js', () => ({
+  workspaceOf: async () => ({ code_connection_id: '1' }),
+  connectionRow: async () => at.connection,
+  githubConnection: async () => null,
+  openCredential: () => at.secrets,
+}));
 
 const { appJwt, mintReadToken, READ_PERMISSIONS, ReadTokenError } = await import('./read-token.js');
 
@@ -18,6 +26,7 @@ beforeEach(() => {
   vi.stubGlobal('fetch', fetchMock);
   githubApp.appId = '';
   githubApp.privateKeyPath = '';
+  Object.assign(at, { connection: null, secrets: null });
 });
 afterEach(() => vi.unstubAllGlobals());
 
@@ -62,5 +71,39 @@ describe('mintReadToken', () => {
     fetchMock.mockResolvedValueOnce(answer(404, { message: 'Not Found' }));
 
     await expect(mintReadToken('acme/tienda')).rejects.toBeInstanceOf(ReadTokenError);
+  });
+
+  describe("with the workspace's own App", () => {
+    beforeEach(() => {
+      at.connection = { integration: 'github', credential_kind: 'app', config: { app: { appId: '9', slug: 'ronin-northwind', installationId: '55' } } };
+      at.secrets = JSON.stringify({ privateKey: pem });
+    });
+
+    it('asks its installation for it, and not the App of .env, even if that one is gone', async () => {
+      githubApp.appId = '123';
+      githubApp.privateKeyPath = '/no/existe.pem';
+      fetchMock.mockResolvedValueOnce(answer(201, { token: 'ghs_lectura', expires_at: '2026-12-24T06:00:00Z' }));
+
+      const token = await mintReadToken('northwind/shoppingcart');
+
+      expect(token).toBe('ghs_lectura');
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      const [url, init] = fetchMock.mock.calls[0];
+      expect(url).toBe('https://api.github.com/app/installations/55/access_tokens');
+      expect(JSON.parse(init.body)).toEqual({ repositories: ['shoppingcart'], permissions: READ_PERMISSIONS });
+    });
+
+    it('fails instead of falling back when GitHub gives no token', async () => {
+      fetchMock.mockResolvedValueOnce(answer(422, { message: 'permissions not granted' }));
+
+      await expect(mintReadToken('northwind/shoppingcart')).rejects.toBeInstanceOf(ReadTokenError);
+    });
+
+    it('fails instead of falling back when its key does not open', async () => {
+      at.secrets = null;
+
+      await expect(mintReadToken('northwind/shoppingcart')).rejects.toBeInstanceOf(ReadTokenError);
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
   });
 });

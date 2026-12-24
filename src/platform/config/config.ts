@@ -73,8 +73,9 @@ export const config = {
   // With ronin's GitHub App (#610), its bot (`<slug>[bot]`), set at startup.
   githubLogin: personal?.login ?? process.env.RONIN_GITHUB_LOGIN ?? '',
   // ronin's GitHub App, only for the agents' read-only token (#257,
-  // github/read-token.ts): its id and the path of its private key. Both
-  // empty means no App, and agents read with githubToken.
+  // github/read-token.ts), in the workspaces that don't work as an App of
+  // their own: its id and the path of its private key. Both empty means no
+  // App, and agents read there with githubToken.
   // Where the users agents run as go (#257, agents/agent-user.ts): one per
   // run, or per checkout that outlives one, leased with a uid above this
   // one. Set in the image; unset, agents run as ronin's own user.
