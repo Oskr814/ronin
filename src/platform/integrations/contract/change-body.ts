@@ -22,7 +22,7 @@ export function withDashboardFooter(body: string): string {
 // The first line of a PR ronin opened for a work (#501, plan B's B4): the
 // reference its issues integration gives ("Closes #12", "Parte de #12",
 // "Fixes ENG-12"), with this marker, so a rewrite of the description keeps
-// it as it is (actions/executors.ts's bodyKeepsWhatItMust).
+// it as it is (bodyKeepsWhatItMust).
 export const WORK_REF_MARKER = '<!-- ronin:work -->';
 
 export function withWorkReference(reference: string, body: string): string {
@@ -37,6 +37,25 @@ export function withWorkReference(reference: string, body: string): string {
 export function closingRefs(body: string): string[] {
   const refs = body.matchAll(/\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\b:?[ \t]+((?:[\w.-]+\/[\w.-]+)?#\d+)\b/gi);
   return [...new Set([...refs].map((m) => m[1]!.toLowerCase()))];
+}
+
+// What a new description must keep of the current one: its "Closes #N"
+// first line, which links the PR to its issue, and ronin's help footer, from
+// its marker on. It closes no issue the current one doesn't. Null when it
+// keeps them; the reason otherwise.
+export function bodyKeepsWhatItMust(current: string, next: string): string | null {
+  // The line ronin put on top: the work's reference (B4), or the
+  // "Closes #N" of the PRs opened before it.
+  const first = current.trimStart().split('\n')[0]!;
+  const keep = first.includes(WORK_REF_MARKER) ? first : /^Closes #\d+/i.exec(first)?.[0];
+  if (keep && !next.trimStart().startsWith(keep)) return `la descripción tiene que seguir empezando con "${keep}"`;
+  const had = new Set(closingRefs(current));
+  const added = closingRefs(next).filter((ref) => !had.has(ref));
+  if (added.length > 0) return `la descripción no puede cerrar issues que antes no cerraba: saca "${added.join('", "')}"`;
+  const at = current.indexOf(HELP_FOOTER_MARKER);
+  if (at >= 0 && !next.trimEnd().endsWith(current.slice(at).trimEnd()))
+    return `todo desde la línea "${HELP_FOOTER_MARKER}" tiene que quedar exactamente como está`;
+  return null;
 }
 
 // The section where ronin leaves what only a person can decide: in a PR's

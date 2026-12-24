@@ -310,8 +310,44 @@ describe("the head's buttons (#1081)", () => {
 
     const { container } = show({ detail: detail({ pr: pr(), actions }) });
 
-    expect(buttons(container)).toEqual(['Cerrar X', 'Aprobar A', 'Acciones M ▾']);
+    expect(buttons(container)).toEqual(['Aprobar A', 'Acciones M ▾']);
     expect(screen.getByRole('button', { name: 'Aprobar A' }).getAttribute('title')).toBe(`${headAction('approve').help} (A)`);
+  });
+
+  it("the chip of its state says its pull request's, and changes it: Cerrar is there (#1198)", () => {
+    // Arrange
+    const { container } = show({ detail: detail({ pr: pr(), actions: [headAction('to-draft'), headAction('close-pr')] }) });
+    const chip = screen.getByRole('button', { name: /Abierto/ });
+
+    // Act
+    fireEvent.click(chip);
+    const offered = screen.getAllByRole('menuitem').map((b) => b.querySelector('b')!.textContent);
+    fireEvent.click(screen.getByRole('menuitem', { name: /Cerrar/ }));
+
+    // Assert
+    expect(chip.getAttribute('title')).toBe('Pull request abierto (#42)');
+    expect(offered).toEqual(['Volver a borrador', 'Cerrar el pull request']);
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(container.querySelector('.drop.crit #dtext')).not.toBeNull();
+  });
+
+  it('a draft says so once, on the chip, and only offers it for review (#1198)', () => {
+    // Arrange
+    const item = { note: '#42 en borrador', pr: { ...itemRead().snap.items[0]!.pr!, isDraft: true } };
+    const { container } = show({ item, detail: detail({ pr: pr({ isDraft: true }), actions: [headAction('to-ready')] }) });
+
+    // Act
+    fireEvent.click(screen.getByRole('button', { name: /Borrador/ }));
+
+    // Assert
+    expect(screen.getAllByRole('menuitem').map((b) => b.querySelector('b')!.textContent)).toEqual(['Pasar a listo para review']);
+    expect(container.querySelector('.head .state')!.textContent).not.toContain('#42 en borrador');
+  });
+
+  it('is only the state for who cannot change it', () => {
+    const { container } = show({ detail: detail({ pr: pr(), actions: [] }) });
+
+    expect(container.querySelector('.head .ghs')!.tagName).toBe('SPAN');
   });
 
   it("aren't there when the list offers none: neither deciding nor the review", () => {

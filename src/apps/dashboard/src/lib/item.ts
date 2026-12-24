@@ -123,7 +123,9 @@ export type ItemAction = NonNullable<ItemDetail['actions']>[number];
 // approving it. It asks, as the menu does, by a route of its own (`opens`);
 // it decides no PR.
 const specHead = (a: ItemAction) => a.opens === 'spec-approve';
-export const headActions = (d: ItemDetail | null | undefined): ItemAction[] => (d?.actions ?? []).filter((a) => a.place === 'head' && !specHead(a));
+// Closing it is in the chip of its state (#1198), and it's decided all the same.
+export const headActions = (d: ItemDetail | null | undefined): ItemAction[] =>
+  (d?.actions ?? []).filter((a) => (a.place === 'head' || a.id === 'close-pr') && !specHead(a));
 export const specHeadActions = (d: ItemDetail | null | undefined): ItemAction[] => (d?.actions ?? []).filter((a) => a.place === 'head' && specHead(a));
 
 // A draft, which the list doesn't decide: its page keeps the review panel

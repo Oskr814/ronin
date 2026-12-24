@@ -44,6 +44,7 @@ import type { CiJobs, ReleasePublishing } from '../contract/code-ci.js';
 import type { GithubCodeCore } from './code/core.js';
 import { changeCommits, changeFiles, changeTexts, commitFiles, compareFiles, fileAt, listChanges } from './code/content.js';
 import { listBranches } from './code/branches.js';
+import { unreachable } from './code/reach.js';
 import {
   closeChange,
   commentAs,
@@ -184,6 +185,7 @@ export class GithubCode implements CodeIntegration, GithubCodeCore {
 
   readonly changeTexts: CodeIntegration['changeTexts'] = (project, opts) => changeTexts(this, project, opts);
   readonly listBranches: NonNullable<CodeIntegration['listBranches']> = (project, filter) => listBranches(this, project, filter);
+  readonly unreachable: NonNullable<CodeIntegration['unreachable']> = (project, logins) => unreachable(this, project, logins);
   readonly changeFiles: CodeIntegration['changeFiles'] = (ref) => changeFiles(this, ref);
   readonly changeCommits: CodeIntegration['changeCommits'] = (ref) => changeCommits(this, ref);
   readonly commitFiles: CodeIntegration['commitFiles'] = (project, sha) => commitFiles(this, project, sha);
@@ -292,19 +294,20 @@ export class GithubCode implements CodeIntegration, GithubCodeCore {
     }
   }
 
-  async updateChange(ref: ExternalRef, patch: ChangePatch): Promise<void> {
+  async updateChange(ref: ExternalRef, patch: ChangePatch, as: IdentityRef | null = null): Promise<void> {
     const { repo, number } = this.parseRef(ref);
-    const pull = await this.restPull(this.client, repo, number);
+    const client = await this.clientOf(as);
+    const pull = await this.restPull(client, repo, number);
     const fields: Record<string, string> = {};
 
     if (patch.title !== undefined && patch.title !== pull.title) fields.title = patch.title;
     if (patch.body !== undefined && patch.body !== (pull.body ?? '')) fields.body = patch.body;
     if (patch.base !== undefined && patch.base !== pull.base.ref) fields.base = patch.base;
-    if (Object.keys(fields).length > 0) await this.client.rest('PATCH', `/repos/${repo.fullName}/pulls/${number}`, fields);
+    if (Object.keys(fields).length > 0) await client.rest('PATCH', `/repos/${repo.fullName}/pulls/${number}`, fields);
 
     // GitHub's PATCH ignores draft: it changes with its own mutations.
     if (patch.draft !== undefined && patch.draft !== pull.draft) {
-      await this.client.graphql(patch.draft ? CONVERT_TO_DRAFT : MARK_READY, { pullRequestId: pull.node_id });
+      await client.graphql(patch.draft ? CONVERT_TO_DRAFT : MARK_READY, { pullRequestId: pull.node_id });
     }
   }
 

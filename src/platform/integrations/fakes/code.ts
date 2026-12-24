@@ -87,6 +87,8 @@ export class FakeCode implements CodeIntegration {
   // The repos without CI (world.withoutCi).
   /** @internal */ readonly ciless = new Set<string>();
 
+  readonly unreachable: NonNullable<CodeIntegration['unreachable']> = async (_, logins) => this.world.outsidersOf(logins);
+
   constructor(opts: FakeCodeOptions = {}) {
     this.connectionId = opts.connectionId ?? 'conn-code';
     this.clock = opts.clock ?? new FakeClock();
@@ -167,7 +169,7 @@ export class FakeCode implements CodeIntegration {
     return this.refOf(change);
   }
 
-  async updateChange(ref: ExternalRef, patch: ChangePatch): Promise<void> {
+  async updateChange(ref: ExternalRef, patch: ChangePatch, _as?: IdentityRef | null): Promise<void> {
     this.failures.check('updateChange');
 
     const change = this.find(ref);

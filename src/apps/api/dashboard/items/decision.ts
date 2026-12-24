@@ -50,7 +50,8 @@ export class DecisionError extends DomainError {}
 // thread.
 // `merge`: merged now, as the person (#1081), on the head they saw
 // (`headSha`; without it, the one last read).
-export type Decision = 'approve' | 'merge' | 'adjust-line' | 'close' | 'answer' | 'notes';
+// `draft`, `ready`: back to a draft or out of it (#1198), as the person.
+export type Decision = 'approve' | 'merge' | 'adjust-line' | 'close' | 'answer' | 'notes' | 'draft' | 'ready';
 
 export type NoteKind = 'comment' | 'change' | 'ask';
 interface Note {
@@ -251,6 +252,7 @@ export async function runDecision(
 ): Promise<{ url?: string; issueUrl?: string; command?: Command; approvedHere?: boolean }> {
   const repo = entry.productRepo;
   const { prNumber, files, pr } = target;
+  if (body.decision === 'draft' || body.decision === 'ready') return setDraft(body.decision === 'draft');
   if (!decidable(pr)) throw new DecisionError('esto es solo para los pull requests abiertos que no son borrador');
   if (body.decision === 'merge') return merge();
   // Only approving, closing and the notes write as the person; the rest never reads their review.
@@ -264,6 +266,14 @@ export async function runDecision(
     async () => (reviews ? reviews.pendingReview(writer.ref, writer.as) : null),
     (pending, wrote) => decide(writer, pending, wrote),
   );
+
+  async function setDraft(draft: boolean): Promise<{ url?: string }> {
+    const code = await codeOf(repo);
+    await code.code.updateChange(code.change(prNumber), { draft }, await personIdentity(session.login, code));
+    log.info(`tablero: ${session.login} ${draft ? 'volvió a borrador' : 'pasó a listo para review'} ${repo}#${prNumber}`);
+
+    return { url: pr.url };
+  }
 
   // Their pending review stays as it was: merging doesn't send it.
   async function merge(): Promise<{ url?: string }> {

@@ -680,7 +680,7 @@ describe('an item’s page', () => {
     show({ detail: old, doc: 'issue' });
     const note = screen.getByText(/aquí solo se puede leer/);
     const box = document.getElementById('dcomment');
-    fireEvent.click(screen.getByRole('button', { name: /^Cerrar/ }));
+    fireEvent.keyDown(document, { key: 'x' });
 
     expect(note).toBeTruthy();
     expect(box).toBeNull();
@@ -896,14 +896,14 @@ describe('an item’s page', () => {
     it("decides a PR a person opened the same as one of ronin's, each button with the list's label", () => {
       show(listed(['approve', 'request-changes', 'merge', 'close-pr']));
 
-      expect(head()).toEqual(['Pedir cambios ▾', 'Cerrar X', 'Aprobar A', 'Acciones M ▾']);
+      expect(head()).toEqual(['Pedir cambios ▾', 'Aprobar A', 'Acciones M ▾']);
       expect(screen.queryByRole('button', { name: /Terminar revisión/ })).toBeNull();
     });
 
     it('draws only what the list offers: without its approval or its merge, neither button', () => {
       show(listed(['close-pr']));
 
-      expect(head()).toEqual(['Cerrar X']);
+      expect(head()).toEqual([]);
       fireEvent.keyDown(document, { key: 'a' });
       expect(document.querySelector('.drop')).toBeNull();
     });
@@ -916,6 +916,33 @@ describe('an item’s page', () => {
 
       expect([...document.querySelectorAll('[data-action]')].map((b) => b.getAttribute('data-action'))).toEqual(['preview']);
       expect(head()).toContain('Aprobar A');
+    });
+
+    const toDraft = () => {
+      fireEvent.click(document.querySelector('.head button.ghs')!);
+      fireEvent.click(screen.getByRole('menuitem', { name: /Volver a borrador/ }));
+    };
+    const chip = () => document.querySelector('.head button.ghs')!.textContent;
+
+    it('goes back to a draft at once, without a dialog (#1198)', async () => {
+      const { shell } = show(listed(['to-draft', 'close-pr']));
+
+      toDraft();
+
+      expect(chip()).toContain('Borrador ▾');
+      await waitFor(() => expect(shell.toast).toHaveBeenCalledWith('Volvió a borrador.', expect.anything()));
+      expect(posted[0]).toEqual(['/api/items/acme%2Ftienda%2341/decision', { decision: 'draft' }]);
+    });
+
+    it('is as it was when it could not go back to a draft, and says why (#1198)', async () => {
+      const { shell } = show(listed(['to-draft', 'close-pr']));
+      failNext = 'El pull request ya no está abierto.';
+      failStatus = 409;
+
+      toDraft();
+
+      await waitFor(() => expect(shell.toast).toHaveBeenCalledWith('No volvió a borrador: El pull request ya no está abierto.'));
+      await waitFor(() => expect(chip()).toContain('Abierto ▾'));
     });
 
     it('opens the review on Pedir cambios, with that chosen', () => {

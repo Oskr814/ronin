@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { answerTableroMention } from '../commands/mentions.js';
 import { join } from 'node:path';
 import type { CommentKind } from '../commands/comment.js';
-import { closingRefs, HELP_FOOTER_MARKER, WORK_REF_MARKER } from '@platform/integrations/contract/change-body.js';
+import { bodyKeepsWhatItMust } from '@platform/integrations/contract/change-body.js';
 import { signedAs } from '@platform/integrations/contract/signature.js';
 import { host } from '../host/host.js';
 import { activeCode, activeIssues, commentAsRonin, commentOnIssueAsRonin, replyAsRonin, threadOfComment } from './ronin-writes.js';
@@ -218,25 +218,6 @@ function leaseOf(scope: RunScope, branch: string): string {
   const push = scope.push;
   if (push?.mode === 'branch') return `--force-with-lease=refs/heads/${branch}:${push.remoteSha ?? ''}`;
   return `--force-with-lease=refs/heads/${branch}:${scope.startSha}`;
-}
-
-// What a new description must keep of the current one: its "Closes #N"
-// first line, which links the PR to its issue, and ronin's help footer, from
-// its marker on. It closes no issue the current one doesn't. Null when it
-// keeps them; the reason otherwise.
-export function bodyKeepsWhatItMust(current: string, next: string): string | null {
-  // The line ronin put on top: the work's reference (B4), or the
-  // "Closes #N" of the PRs opened before it.
-  const first = current.trimStart().split('\n')[0]!;
-  const keep = first.includes(WORK_REF_MARKER) ? first : /^Closes #\d+/i.exec(first)?.[0];
-  if (keep && !next.trimStart().startsWith(keep)) return `la descripción tiene que seguir empezando con "${keep}"`;
-  const had = new Set(closingRefs(current));
-  const added = closingRefs(next).filter((ref) => !had.has(ref));
-  if (added.length > 0) return `la descripción no puede cerrar issues que antes no cerraba: saca "${added.join('", "')}"`;
-  const at = current.indexOf(HELP_FOOTER_MARKER);
-  if (at >= 0 && !next.trimEnd().endsWith(current.slice(at).trimEnd()))
-    return `todo desde la línea "${HELP_FOOTER_MARKER}" tiene que quedar exactamente como está`;
-  return null;
 }
 
 // The pull request a new issue comes from, as a link: in another tracker a

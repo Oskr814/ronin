@@ -31,6 +31,7 @@ function harness(opts: FakeCodeOptions = {}): () => Promise<ChangeHarness> {
         addRun: async (refName, run) => void fake.world.addRun(project, refName, { ...run, url: `https://ci.example.com/${refName}` }),
         tag: async (name, branch) => fake.world.tag(project, name, branch),
         mergedBy: async (ref) => fake.world.mergedBy(ref),
+        outsider: async (login) => fake.world.outsider(login),
         approve: async (ref, by) => fake.world.approve(ref, by),
         requestChanges: async (ref, by) => fake.world.requestChanges(ref, by, 'Falta el test'),
         requireApprovals: async (base, count) => fake.world.requireApprovals(project, base, count),

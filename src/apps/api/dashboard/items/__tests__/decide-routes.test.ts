@@ -90,6 +90,20 @@ describe('the decisions, by the list', () => {
     expect(runDecision).not.toHaveBeenCalled();
   });
 
+  it('takes a draft out of it and refuses what it already is (#1198)', async () => {
+    // Arrange
+    item.pr = { ...PR, isDraft: true };
+
+    // Act
+    const ready = await decide({ decision: 'ready' });
+    const draft = await decide({ decision: 'draft' });
+
+    // Assert
+    expect(ready.status).toBe(200);
+    expect(draft).toEqual({ status: 409, body: { error: 'El pull request ya es un borrador.' } });
+    expect(runDecision).toHaveBeenCalledOnce();
+  });
+
   it('leaves to the merge whether the PR is ready', async () => {
     const asked = await decide({ decision: 'merge' });
 

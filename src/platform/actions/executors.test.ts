@@ -1,3 +1,4 @@
+import { bodyKeepsWhatItMust } from '@platform/integrations/contract/change-body.js';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { execFile } from 'node:child_process';
 import { mkdtemp, writeFile } from 'node:fs/promises';
@@ -32,7 +33,7 @@ const conversation = async (number: number) => (await code.discussion(change(num
 const answerTableroMention = vi.fn();
 vi.mock('../commands/mentions.js', () => ({ answerTableroMention: (...args: unknown[]) => answerTableroMention(...args) }));
 
-const { createIssue, executeAction, rootCheckout, bodyKeepsWhatItMust, pushRefusal } = await import('./executors.js');
+const { createIssue, executeAction, rootCheckout, pushRefusal } = await import('./executors.js');
 const { replayHeld } = await import('./stage.js');
 const { ActionRefused } = await import('./catalog.js');
 

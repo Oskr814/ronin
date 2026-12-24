@@ -160,6 +160,12 @@ export interface NewWork {
   type?: string;
 }
 
+// What a person changes of a work's text.
+export interface WorkEdit {
+  title?: string;
+  body?: string;
+}
+
 // A type a work can be created as (#1022): JIRA's issue types (Task, Bug,
 // Story), without the ones that group or split others (epics, subtasks).
 export interface WorkType {
@@ -243,6 +249,10 @@ export interface IssuesIntegration extends Connection<IssuesCapabilities> {
   // it has one, stays). True if it closed it; already closed, nothing and
   // false. No way to that state: no_transition.
   close(ref: ExternalRef, reason: ClosedReason, as: IdentityRef | null): Promise<boolean>;
+  // Its title, its description or both, as the person (#1198), keeping the
+  // key it was created with. Already like that: nothing. Only where works
+  // are numbered by project (workRef): elsewhere the dashboard writes none.
+  editAs?(ref: ExternalRef, edit: WorkEdit, as: IdentityRef | null): Promise<void>;
   // null leaves it unassigned. Already like that: nothing.
   assign(ref: ExternalRef, who: IdentityRef | null): Promise<void>;
   // The line a change of `project` carries to tie it to the work (plan B's

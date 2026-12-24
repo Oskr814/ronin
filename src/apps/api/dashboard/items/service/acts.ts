@@ -38,7 +38,7 @@ export interface Person {
   access: Access;
 }
 
-function mayAct(person: Person, repo: string): void {
+export function mayAct(person: Person, repo: string): void {
   if (!can(person.access, repo, 'acciones')) throw new DomainError(PERM_REFUSAL.acciones, { status: 403 });
 }
 
@@ -63,6 +63,8 @@ export function listedAs(decision: unknown): DecideId | null {
   if (decision === 'merge') return 'merge';
   if (decision === 'close') return 'close-pr';
   if (decision === 'approve') return 'approve';
+  if (decision === 'draft') return 'to-draft';
+  if (decision === 'ready') return 'to-ready';
 
   return null;
 }
@@ -72,12 +74,13 @@ function shownDecision(given: Record<string, unknown>, { prNumber, issueNumber }
   const pr = (as: NonNullable<Shown['pr']>['as']) => ({ by, pr: { number: prNumber, as } });
   if (given.decision === 'merge') return pr('merged');
   if (given.decision === 'approve') return pr('approved');
+  if (given.decision === 'draft' || given.decision === 'ready') return pr(given.decision);
   if (given.decision !== 'close') return null;
 
   return { ...pr('closed'), ...(given.closeIssue === true && issueNumber !== undefined ? { issue: { number: issueNumber, as: 'not_planned' as const } } : {}) };
 }
 
-// On a PR: approve, merge or close it, ask for an adjustment, answer its questions, as the person (#195).
+// On a PR: approve, merge or close it, take it out of draft or back, ask for an adjustment, answer its questions, as the person (#195).
 export async function decideFor(person: Person, id: string, given: Record<string, unknown>, wake?: Wake) {
   const [ctx, files] = await Promise.all([itemContext(person.access, id), filesContext(person.access, id)]);
   if (!ctx?.detail.pr || !files) throw new DomainError(NO_PR.error, { status: 404 });

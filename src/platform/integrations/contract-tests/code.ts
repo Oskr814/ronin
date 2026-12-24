@@ -17,6 +17,8 @@ export interface CodeWorld {
   // The base's rules ask for this many approvals; 0, no rule about reviews.
   requireApprovals(base: string, count: number): Promise<void>;
   commentCount(ref: ExternalRef): Promise<number>;
+  // An account that can't see the project.
+  outsider(login: string): Promise<void>;
   // How many changes the branch has, whatever their state.
   changeCount(branch: string): Promise<number>;
   // The API's next answer is its rate limit; returns the reset it announces.
@@ -161,6 +163,25 @@ export function describeCodeContract(name: string, makeHarness: () => Promise<Co
 
       expect((await code.getChange(ref)).title).toBe('Título nuevo');
       await nothingNewSince(cursor);
+    });
+
+    it('una persona cambia el título, la descripción y si es un borrador', async () => {
+      const { ref } = await open();
+
+      await code.updateChange(ref, { title: 'Otro título', body: 'Otra descripción', draft: true }, h.person);
+      const drafted = await code.getChange(ref);
+      await code.updateChange(ref, { draft: false }, h.person);
+
+      expect(drafted).toMatchObject({ title: 'Otro título', body: 'Otra descripción', draft: true });
+      expect((await code.getChange(ref)).draft).toBe(false);
+    });
+
+    it('dice a quién no le llega una mención', async (ctx) => {
+      if (!code.unreachable || !h.person.login) return ctx.skip();
+
+      await h.world.outsider('persona-de-fuera');
+
+      expect(await code.unreachable(h.project, [h.person.login, 'persona-de-fuera'])).toEqual(['persona-de-fuera']);
     });
 
     it('comenta una vez por clave, también en una línea', async () => {

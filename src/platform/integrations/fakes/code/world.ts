@@ -6,6 +6,8 @@ import type { FakeCode } from '../code.js';
 
 // The people and the CI, around the fake code host (code.ts).
 export class FakeCodeWorld {
+  private readonly outsiders = new Set<string>();
+
   constructor(private readonly fake: FakeCode) {}
 
   // A commit on the branch, and its sha: on its head, or for a new branch
@@ -169,6 +171,15 @@ export class FakeCodeWorld {
     const repo = this.fake.requiredApprovals.get(project.repo) ?? new Map<string, number>();
     repo.set(base, count);
     this.fake.requiredApprovals.set(project.repo, repo);
+  }
+
+  // An account without access to any project (unreachable).
+  outsider(login: string): void {
+    this.outsiders.add(login);
+  }
+
+  outsidersOf(logins: string[]): string[] {
+    return logins.filter((login) => this.outsiders.has(login));
   }
 
   private review(ref: ExternalRef, by: IdentityRef, state: Review['state'], body: string): void {

@@ -34,10 +34,14 @@ const HEAD: Record<string, Pick<Action, 'label' | 'help'>> = {
   'request-changes': { label: 'Pedir cambios', help: 'No se puede mergear hasta que lo apruebes o se descarte tu revisión.' },
   merge: { label: 'Mergear', help: 'Se mergea ahora, a tu nombre.' },
   'close-pr': { label: 'Cerrar', help: 'Se cierra sin mergear.' },
+  'to-draft': { label: 'Volver a borrador', help: 'Deja de estar listo para review.' },
+  'to-ready': { label: 'Pasar a listo para review', help: 'Deja de ser un borrador.' },
 };
 
+const PLACE: Partial<Record<Action['id'], Action['place']>> = { merge: 'menu', 'close-pr': 'state', 'to-draft': 'state', 'to-ready': 'state' };
+
 export function headAction(id: keyof typeof HEAD & Action['id'], target = 42): Action {
-  return { id, ...HEAD[id], command: id, target, preview: '', place: id === 'merge' ? 'menu' : 'head', confirm: true };
+  return { id, ...HEAD[id], command: id, target, preview: '', place: PLACE[id] ?? 'head', confirm: true };
 }
 
 // The head's of an open PR, like the server's list for someone who may: a

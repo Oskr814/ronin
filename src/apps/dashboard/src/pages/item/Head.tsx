@@ -13,6 +13,7 @@ import { ChecksChip } from './components/Item/ChecksChip.js';
 import { SliceCrumb, SliceNeeds } from './components/Item/SliceChips.js';
 import { openLinkedFact } from './components/Item/LinkedPrs.js';
 import { githubUrl } from './components/Item/model.js';
+import { StateChip } from './components/Item/StateChip.js';
 import { TrackerChip } from './components/Item/TrackerChips.js';
 
 // The head of an item's page (#85): what it is, its buttons (deciding its PR
@@ -212,7 +213,6 @@ export function Head({
   const reviewed: Array<[string, string]> = [];
   if (pr?.reviewDecision === 'APPROVED') reviewed.push(['ok', `${ofPr}aprobado`]);
   else if (pr?.reviewDecision === 'CHANGES_REQUESTED') reviewed.push(['warn', `${ofPr}cambios pedidos`]);
-  if (pr?.isDraft) reviewed.push(['idle', `${ofPr}draft`]);
   // It didn't block the PR (#491): it's said here, and Acciones asks for it again.
   if (d?.internalReviewFailed) reviewed.push(['warn', `${ofPr}la review interna no corrió`]);
   // Its PR waits for a review (the list's note says so, #1231): said as who it waits for, its number is its tab's.
@@ -228,7 +228,9 @@ export function Head({
   const facts: string[] = [];
   const merged = slicesFact(item);
   if (merged) facts.push(merged);
-  if (item.note && item.status !== 'running' && !item.paused && !waitsReview) facts.push(item.note);
+  // A draft is the chip of its state (#1198).
+  const drafted = pr?.isDraft && !parts && item.note === `#${pr.number} en borrador`;
+  if (item.note && item.status !== 'running' && !item.paused && !waitsReview && !drafted) facts.push(item.note);
   if (item.kind === 'pr' && prDoc?.headRefName) facts.push(`${prDoc.headRefName} → ${prDoc.baseRefName}`);
   if (item.kind === 'pr' && pr?.author) facts.push(`de ${pr.author}`);
   const several = openLinkedFact(d?.linked ?? [], w, d?.work?.tracker ?? null);
@@ -333,7 +335,7 @@ export function Head({
         </div>
       </div>
       <div className="state">
-        <GhPill item={item} d={d} />
+        <StateChip v={v} decide={decide} parts={parts} />
         {spec && slice && <SliceNeeds issue={spec} slice={slice} />}
         {spec && other && (
           <button className="chip run goped" title={`${other.title}: abrir ${w.issue.ref(spec.number ?? '')}`} onClick={() => shell.openItem(spec.id)}>

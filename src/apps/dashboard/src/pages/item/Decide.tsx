@@ -8,7 +8,8 @@ import { clickTimer } from '@apps/dashboard/src/lib/click-timing.js';
 
 // Deciding a PR (#195): its page asks what's decided, not how to review it:
 // approve it, merge it or close it. Always in the header, so on every tab,
-// and a key away (A, X); merging, from the Acciones menu (#1170). Which ones, and what each says, is the item's list
+// and a key away (A, X); merging, from the Acciones menu (#1170), and closing,
+// from the chip of its state (#1198), both with their dialog here. Which ones, and what each says, is the item's list
 // (#1081), the one the chat reads too. A change is asked of the PR's
 // companion, in its workshop (Archivos, the preview's chat). A draft keeps
 // the review panel.
@@ -123,10 +124,7 @@ const SENDING: Record<DecideKind, string> = { approve: 'Aprobando…', close: 'C
 const NOT_DONE: Record<DecideKind, string> = { approve: 'No se aprobó', close: 'No se cerró', merge: 'No se mergeó' };
 
 // The head's kinds in the order they're drawn, each with its look and its key.
-const BAR: Array<[DecideKind, string, string]> = [
-  ['close', 'gh dbtn danger', 'X'],
-  ['approve', 'act-btn dbtn ok', 'A'],
-];
+const BAR: Array<[DecideKind, string, string]> = [['approve', 'act-btn dbtn ok', 'A']];
 
 // The head's decisions the list offers, each with its label and its help.
 export function DecideBar({ v, decide }: { v: ItemPage; decide: Decide }) {

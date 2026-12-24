@@ -3,6 +3,7 @@ import type { ChatAction } from '@domains/chat/actions/store.js';
 import { askSpec } from '@apps/api/dashboard/spec/ask.js';
 import { approveSpec, localSpecOfItem } from '@apps/api/dashboard/spec/approve.js';
 import { commentFor, decideFor, filesActionFor, itemActionFor, type Person } from '@apps/api/dashboard/items/service/acts.js';
+import { editFor } from '@apps/api/dashboard/items/service/edit.js';
 import type { Wake } from '@apps/api/dashboard/items/types.js';
 import { runReplies } from './replies.js';
 
@@ -10,6 +11,8 @@ import { runReplies } from './replies.js';
 // what the page would send, as the person who asked for it.
 
 const str = (value: unknown) => (typeof value === 'string' && value ? value : undefined);
+
+const editOf = ({ title, body }: Record<string, unknown>) => ({ ...(str(title) ? { title: str(title) } : {}), ...(str(body) ? { body: str(body) } : {}) });
 
 // `app`: the one the page would pick when ronin names none.
 async function run(person: Person, row: ChatAction, wake?: Wake, app?: string): Promise<unknown> {
@@ -34,6 +37,13 @@ async function run(person: Person, row: ChatAction, wake?: Wake, app?: string): 
     // Its issue stays open (#1081, doubt 5).
     case 'close-pr':
       return decideFor(person, item, { decision: 'close', closeIssue: false, ...(str(input.reason) ? { text: input.reason } : {}) }, wake);
+    case 'to-draft':
+      return decideFor(person, item, { decision: 'draft' }, wake);
+    case 'to-ready':
+      return decideFor(person, item, { decision: 'ready' }, wake);
+    case 'edit-pr':
+    case 'edit-issue':
+      return editFor(person, item, row.action === 'edit-pr' ? 'pr' : 'issue', editOf(input));
     case 'request-changes':
       return filesActionFor(person, item, { action: 'submit', event: 'REQUEST_CHANGES', text: input.body, ...(headSha ? { commitId: headSha } : {}) }, wake);
     case 'resolve-thread':

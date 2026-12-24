@@ -108,7 +108,7 @@ export function prNote(pr: OpenPr): string {
   if (checks === 'pending') return `checks corriendo en #${pr.number}`;
   if (pr.reviewDecision === 'APPROVED') return `aprobado, falta el merge de #${pr.number}`;
   if (pr.reviewDecision === 'CHANGES_REQUESTED') return `cambios pedidos en #${pr.number}`;
-  if (pr.isDraft) return `#${pr.number} en draft`;
+  if (pr.isDraft) return `#${pr.number} en borrador`;
   return `esperando review en #${pr.number}`;
 }
 

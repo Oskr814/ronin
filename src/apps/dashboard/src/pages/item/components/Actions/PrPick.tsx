@@ -56,7 +56,7 @@ export function PrPick({
                 #{p.number} {p.title}
                 <small>
                   {p.branch} · {p.author}
-                  {p.draft ? ' · draft' : ''}
+                  {p.draft ? ' · borrador' : ''}
                 </small>
               </span>
             </label>

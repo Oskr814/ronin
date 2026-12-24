@@ -1,12 +1,14 @@
 import type { IdentityRef } from '@platform/integrations/contract/common.js';
-import type { ClosedReason } from '@platform/integrations/contract/issues.js';
+import type { ClosedReason, WorkEdit } from '@platform/integrations/contract/issues.js';
 import { IntegrationError } from '@platform/integrations/contract/errors.js';
 import { codeOf, personIdentity } from '@platform/integrations/registry/code-of.js';
 import { numberedIssues, type NumberedIssues } from '@platform/integrations/registry/numbered-issues.js';
+import { ActionError } from './actions/view.js';
+import { refusedEdit } from './edit-text.js';
 import { workNumber } from './issue-doc.js';
 
 // What a person writes on an issue of the repo from the dashboard, by the
-// issues contract (#970): a comment, closing it, a new one. The issue is
+// issues contract (#970): a comment, its text, closing it, a new one. The issue is
 // the one people call by its number (numbered-issues.ts), where the repo's
 // tracker numbers them by repo: with Linear or JIRA nothing is written on
 // GitHub's (#1294). As the person (personIdentity, their
@@ -26,6 +28,22 @@ export async function commentOnIssueAs(login: string, repo: string, number: numb
   const comment = await numbered.issues.commentAs(numbered.ref(number), body, as);
 
   return { url: comment.url ?? '' };
+}
+
+// Its title, its description or both (#1198).
+export async function editIssueAs(login: string, repo: string, number: number, edit: WorkEdit): Promise<{ url: string }> {
+  const { numbered, as } = await writer(login, repo);
+  const { issues } = numbered;
+  if (!issues.editAs) throw new IntegrationError('unsupported', `Los issues de ${repo} no se editan desde ronin.`);
+
+  const ref = numbered.ref(number);
+  const { url, body } = await issues.get(ref);
+  const refused = refusedEdit(body, edit);
+  if (refused) throw new ActionError(refused);
+
+  await issues.editAs(ref, edit, as);
+
+  return { url };
 }
 
 // Its URL, as the page links it. Already closed: nothing written.

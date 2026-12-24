@@ -13,7 +13,7 @@ const ghState = (w: Words): Record<string, Record<string, [string, string, strin
   },
   pr: {
     open: ['open', 'Abierto', `${capital(w.change.one)} abierto`, 'git-pull-request'],
-    draft: ['neutral', 'Draft', `${capital(w.change.one)} en draft`, 'git-pull-request-draft'],
+    draft: ['neutral', 'Borrador', `${capital(w.change.one)} en borrador`, 'git-pull-request-draft'],
     merged: ['done', 'Mergeado', `${capital(w.change.one)} mergeado`, 'git-merge'],
     closed: ['closed', 'Cerrado', `${capital(w.change.one)} cerrado sin mergear`, 'git-pull-request-closed'],
   },

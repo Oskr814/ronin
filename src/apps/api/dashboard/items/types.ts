@@ -46,6 +46,11 @@ export type ActionId =
   | 'request-changes'
   | 'merge'
   | 'close-pr'
+  // Out of review and back (#1198), and its text, which only the chat changes; the issue's too.
+  | 'to-draft'
+  | 'to-ready'
+  | 'edit-pr'
+  | 'edit-issue'
   | 'resolve-thread'
   | 'reply-comment'
   // The box under the issue's or PR's conversation (#959): a comment as the person.
@@ -67,8 +72,9 @@ export interface ActionView {
   id: ActionId;
   label: string;
   // Where the page draws it: next to the title, in its Acciones menu, on
-  // each thread, or the box under the conversation (Comentar).
-  place: 'head' | 'menu' | 'thread' | 'composer';
+  // each thread, the box under the conversation (Comentar) or the chip of its
+  // state (#1198). `chat`: nowhere, only the chat asks for it.
+  place: 'head' | 'menu' | 'thread' | 'composer' | 'state' | 'chat';
   // Asked in the chat, it waits for the person to confirm it on a card (#1081).
   confirm: boolean;
   // How it's written on GitHub, to recognize it.

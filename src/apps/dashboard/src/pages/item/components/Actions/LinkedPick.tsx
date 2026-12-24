@@ -36,7 +36,7 @@ export function LinkedPick({
             {p.branch ? (
               <small>
                 {p.branch} · {p.author}
-                {p.draft ? ' · draft' : ''}
+                {p.draft ? ' · borrador' : ''}
               </small>
             ) : null}
           </span>

@@ -37,7 +37,7 @@ No hace falta contestarlas todas a la vez: las que no respondiste quedan. Mientr
 
 ## Las decisiones
 
-Están en el encabezado de la ficha, en todas las pestañas, en cualquier pull request abierto que no sea borrador, lo haya abierto ronin o una persona: **Pedir cambios**, **Cerrar** y **Aprobar**. **Mergear** está en el menú **Acciones**. Cada una aparece solo cuando se puede: no hay **Aprobar** ni **Pedir cambios** en tu propio pull request, ni **Aprobar** en uno que ya está aprobado, ni **Mergear** hasta que está listo, y sin el permiso de *acciones* no hay ninguno. Salen de la misma lista que usa el chat con ronin, así que los dos ofrecen lo mismo. Un cambio en el código no se decide aquí: se le pide al compañero del pull request, en su taller, desde [Archivos](/ronin/guias/revisar-un-pr/#pedir-cambios-al-compañero) o desde el chat de la [preview](/ronin/guias/probar-con-preview/). Cada decisión se despliega debajo de los botones y te dice qué se va a mandar, a tu nombre, antes de mandarlo.
+Están en el encabezado de la ficha, en todas las pestañas, en cualquier pull request abierto que no sea borrador, lo haya abierto ronin o una persona: **Pedir cambios** y **Aprobar**. **Mergear** está en el menú **Acciones**, y **Cerrar el pull request**, en el chip de su estado (**Abierto ▾**). Cada una aparece solo cuando se puede: no hay **Aprobar** ni **Pedir cambios** en tu propio pull request, ni **Aprobar** en uno que ya está aprobado, ni **Mergear** hasta que está listo, y sin el permiso de *acciones* no hay ninguno. Salen de la misma lista que usa el chat con ronin, así que los dos ofrecen lo mismo. Un cambio en el código no se decide aquí: se le pide al compañero del pull request, en su taller, desde [Archivos](/ronin/guias/revisar-un-pr/#pedir-cambios-al-compañero) o desde el chat de la [preview](/ronin/guias/probar-con-preview/). Cada decisión se despliega debajo de los botones y te dice qué se va a mandar, a tu nombre, antes de mandarlo.
 
 <CardGrid>
   <Card title="Aprobar · A" icon="approve-check-circle">
@@ -47,7 +47,7 @@ Están en el encabezado de la ficha, en todas las pestañas, en cualquier pull r
     En el menú **Acciones** (`M`), cuando el pull request está listo: los checks pasaron, cumple las reglas del repositorio y tiene al menos una aprobación, sin cambios pedidos. Lo mergea ahora, con tu cuenta, y el panel dice con qué commit: el último que tienes en pantalla. Si llegó otro después, no se mergea y te lo dice, para que lo revises antes. Tu revisión pendiente no se manda al mergear. `↵` confirma.
   </Card>
   <Card title="Cerrar · X" icon="close">
-    Un motivo opcional, que queda como comentario, y el pull request cerrado. **Cerrar también el issue** viene marcado. `Ctrl ↵` confirma. Si el pull request es de un [pedido del portal](/ronin/guias/pedidos-del-portal/) y cierras también el issue, el motivo le llega a quien lo pidió, tal cual, en la conversación y por correo.
+    En el chip **Abierto ▾** del encabezado, o con `X`. Un motivo opcional, que queda como comentario, y el pull request cerrado. **Cerrar también el issue** viene marcado. `Ctrl ↵` confirma. Si el pull request es de un [pedido del portal](/ronin/guias/pedidos-del-portal/) y cierras también el issue, el motivo le llega a quien lo pidió, tal cual, en la conversación y por correo.
   </Card>
   <Card title="Pedir cambios" icon="pencil">
     Abre el panel de la revisión con *Pedir cambios* elegido, con tus comentarios pendientes y un resumen opcional. Ver [La revisión](/ronin/guias/revisar-un-pr/#la-revisión).
@@ -60,9 +60,18 @@ Lo que decides se ve en el momento, sin esperar a GitHub: el panel se cierra, la
 Si cierras el pull request y dejas el issue abierto, ronin lo bloquea y te avisa: se queda sin pull request para seguir.
 </Aside>
 
+### Borrador o listo para review
+
+El chip verde del encabezado dice cómo está el pull request, como en GitHub, y sirve para cambiarlo. En la ficha de un issue habla de su pull request abierto; en la de un spec con partes, del issue.
+
+- **Abierto ▾** ofrece **Volver a borrador** y **Cerrar el pull request**. En borrador no se aprueba ni se mergea.
+- **Borrador ▾**, en gris, ofrece **Pasar a listo para review**.
+
+El cambio de borrador es inmediato, a tu nombre y sin confirmación, porque se puede deshacer en el mismo lugar. Sin el permiso de *acciones*, y en el pull request de una exploración, el chip solo dice el estado.
+
 ### Desde el chat
 
-También puedes pedírselo a ronin en el chat de la ficha («apruébalo», «ciérralo, va por otro lado»). ronin no decide por ti: lo hace cuando se lo pides, en el momento y a tu nombre, igual que desde el encabezado (**Aprobar**, **Mergear**, **Cerrar**). Deja una tarjeta en la conversación con lo que se hizo y el comentario entero que quedó a tu nombre; si falló, dice por qué y ofrece **Volver a intentar**. Ver [Desde el chat](/ronin/referencia/acciones/#desde-el-chat).
+También puedes pedírselo a ronin en el chat de la ficha («apruébalo», «ciérralo, va por otro lado», «vuélvelo a borrador», «cambia el título»). ronin no decide por ti: lo hace cuando se lo pides, en el momento y a tu nombre, igual que desde la ficha. Deja una tarjeta en la conversación con lo que se hizo y el comentario entero que quedó a tu nombre; si falló, dice por qué y ofrece **Volver a intentar**. Ver [Desde el chat](/ronin/referencia/acciones/#desde-el-chat).
 
 ## Los comentarios en líneas
 
@@ -70,7 +79,7 @@ En **Archivos**, un Markdown (`.md`) muestra primero su diff, como en GitHub, y 
 
 Los comentarios en líneas de un pull request que se decide desde el encabezado son una revisión como en cualquier otro: **Terminar revisión** (`R`) la manda a GitHub, a tu nombre, y la barra dice cuántos comentarios lleva. **Aprobar** también los manda, con la aprobación. ronin no atiende una revisión por su cuenta: un cambio se le pide al compañero.
 
-Para pedir un cambio puntual sin el compañero: haz clic en una línea (Shift+clic para un rango) o en **Comentar archivo**, escribe qué debería cambiar y **Pedírselo a ronin**. Le llega a ronin al instante, con el archivo y las líneas, y responde en **Corridas**. No se comenta nada en GitHub ni toca tu revisión pendiente. Sirve también en el pull request de una persona, que no esté en draft.
+Para pedir un cambio puntual sin el compañero: haz clic en una línea (Shift+clic para un rango) o en **Comentar archivo**, escribe qué debería cambiar y **Pedírselo a ronin**. Le llega a ronin al instante, con el archivo y las líneas, y responde en **Corridas**. No se comenta nada en GitHub ni toca tu revisión pendiente. Sirve también en el pull request de una persona, que no esté en borrador.
 
 Mientras escribes el motivo de un cierre, el texto no se pierde con los refrescos del tablero. Con el foco fuera del texto:
 

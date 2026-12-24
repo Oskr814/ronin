@@ -22,6 +22,14 @@ describe('the text of a message over a preview', () => {
     expect(container.querySelector('a')?.getAttribute('target')).toBe('_blank');
   });
 
+  it("sets apart whom it mentions, only in what goes out in someone's name (#1198)", () => {
+    const said = render(<Text text="Lo ve @ana-qa" mentions />).container;
+    const answer = render(<Text text="Lo ve @ana-qa" />).container;
+
+    expect(said.querySelector('.at')?.textContent).toBe('@ana-qa');
+    expect(answer.querySelector('.at')).toBeNull();
+  });
+
   it('leaves out what the page must not run, and the images', () => {
     // Arrange
     const text = 'Hola <script>alert(1)</script><img src="https://example.com/a.png"> <a href="javascript:alert(1)">x</a>';

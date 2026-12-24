@@ -32,7 +32,7 @@ describe('decideActions', () => {
   it("offers approving, asking for changes and closing on someone else's, ronin's included", () => {
     const actions = decideActions(pr(), TEAM);
 
-    expect(actions.map((a) => a.id)).toEqual(['approve', 'request-changes', 'close-pr']);
+    expect(actions.map((a) => a.id)).toEqual(['approve', 'request-changes', 'close-pr', 'to-draft', 'edit-pr']);
     expect(actions.every((a) => a.target === 27 && a.preview === '')).toBe(true);
   });
 
@@ -44,14 +44,14 @@ describe('decideActions', () => {
     expect(conflicting.help).not.toContain('lo mergea');
   });
 
-  it("offers only closing on one's own, and approving it where ronin writes with the same account (#658)", () => {
-    expect(ids({ authorRef: PERSON })).toEqual(['close-pr']);
-    expect(ids({ authorRef: PERSON }, PERSONAL)).toEqual(['approve', 'close-pr']);
+  it("offers no verdict on one's own, but approving it where ronin writes with the same account (#658)", () => {
+    expect(ids({ authorRef: PERSON })).toEqual(['close-pr', 'to-draft', 'edit-pr']);
+    expect(ids({ authorRef: PERSON }, PERSONAL)).toEqual(['approve', 'close-pr', 'to-draft', 'edit-pr']);
   });
 
   it('offers resolving while a thread is open, on a draft too', () => {
-    expect(ids({ isDraft: true, threads: [thread(true), thread(false)] })).toEqual(['resolve-thread', 'reply-comment']);
-    expect(ids({ isDraft: true, threads: [thread(true)] })).toEqual(['reply-comment']);
+    expect(ids({ isDraft: true, threads: [thread(true), thread(false)] })).toEqual(['to-ready', 'edit-pr', 'resolve-thread', 'reply-comment']);
+    expect(ids({ isDraft: true, threads: [thread(true)] })).toEqual(['to-ready', 'edit-pr', 'reply-comment']);
   });
 
   it('offers answering from the chat while there is a comment, a review with words or a thread (#1080)', () => {
@@ -71,11 +71,17 @@ describe('decideActions', () => {
   });
 
   it('offers them to someone without an account connected: running one asks for it', () => {
-    expect(ids({}, { can: true, identity: null, ronin: RONIN })).toEqual(['approve', 'request-changes', 'close-pr']);
+    expect(ids({}, { can: true, identity: null, ronin: RONIN })).toEqual(['approve', 'request-changes', 'close-pr', 'to-draft', 'edit-pr']);
   });
 });
 
 describe('refusalOf', () => {
+  it('says why a draft or an exploration does not change its state (#1198)', () => {
+    expect(refusalOf('to-draft', pr({ isDraft: true }), TEAM)).toBe('El pull request ya es un borrador.');
+    expect(refusalOf('to-ready', pr(), TEAM)).toBe('El pull request ya está listo para review.');
+    expect(refusalOf('edit-pr', pr(), TEAM, true)).toBe('El pull request de una exploración lo escribe ronin.');
+  });
+
   it('says why it is not offered, and nothing when it is', () => {
     expect(refusalOf('approve', pr(), TEAM)).toBeNull();
     expect(refusalOf('approve', pr({ state: 'CLOSED' }), TEAM)).toBe('El pull request ya no está abierto.');
@@ -88,8 +94,8 @@ describe('refusalOf', () => {
     const approved = { author: 'eva-dev', state: 'APPROVED' as const };
     const changes = { author: 'ana-qa', state: 'CHANGES_REQUESTED' as const };
 
-    expect(ids({ reviewDecision: 'APPROVED' })).toEqual(['request-changes', 'close-pr']);
-    expect(ids({ decisions: [approved] })).toEqual(['request-changes', 'close-pr']);
+    expect(ids({ reviewDecision: 'APPROVED' })).toEqual(['request-changes', 'close-pr', 'to-draft', 'edit-pr']);
+    expect(ids({ decisions: [approved] })).toEqual(['request-changes', 'close-pr', 'to-draft', 'edit-pr']);
     expect(ids({ decisions: [approved, changes] })).toContain('approve');
     expect(ids({ reviewDecision: 'REVIEW_REQUIRED', decisions: [approved] })).toContain('approve');
     expect(refusalOf('approve', pr({ reviewDecision: 'APPROVED' }), TEAM)).toBe('El pull request ya está aprobado.');

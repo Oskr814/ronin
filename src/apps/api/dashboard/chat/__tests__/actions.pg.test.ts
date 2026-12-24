@@ -73,7 +73,7 @@ vi.mock('@apps/api/dashboard/items/service.js', () => {
                 : [],
             },
             detail: {
-              pr: { number: 27 },
+              pr: { number: 27, body: '' },
               ...(page.preview ? { preview: { prNumber: 27, users: [], ...(page.preview === 'paused' ? { paused: true } : {}) } } : {}),
             },
           }
@@ -91,6 +91,9 @@ const acts = vi.hoisted(() => ({
   commentOn: vi.fn((on: unknown) => (on === 'issue' ? 'issue' : 'pr')),
 }));
 vi.mock('@apps/api/dashboard/items/service/acts.js', () => acts);
+const edits = vi.hoisted(() => ({ editFor: vi.fn(async () => ({ url: 'https://example.test/pr/27' })) }));
+vi.mock('@apps/api/dashboard/items/service/edit.js', () => edits);
+vi.mock('../actions/mentions.js', () => ({ unreachedBy: async (_: string, text: string) => (text.includes('@persona-de-fuera') ? ['No le llega.'] : []) }));
 // Asking the PR's companion to analyze it (#1149): what the chat passes, and whether one was already being made.
 const analysis = vi.hoisted(() => ({ askAnalysis: vi.fn(async () => ({ existing: false, row: {} })) }));
 vi.mock('@apps/api/dashboard/items/service/analysis.js', () => analysis);
@@ -111,6 +114,8 @@ const LABELS: Record<string, string> = {
   'preview-stop': 'Bajar la preview',
   assign: 'Delegar a ronin',
   comment: 'Comentar',
+  'to-draft': 'Volver a borrador',
+  'edit-pr': 'Cambiar el título o la descripción',
 };
 const listed = (id: string, over: Partial<ActionView> = {}) => ({
   id,
@@ -222,6 +227,28 @@ describe.skipIf(!TEST_DATABASE_URL)("the chat's actions, taken by the API", () =
       text: { label: 'Motivo', value: 'Se resuelve con otro enfoque' },
       notes: ['Ayuda de close-pr.', 'El issue #12 sigue abierto.'],
     });
+  });
+
+  it('goes back to a draft and changes its text, with the whole of it on the card and whom it does not reach (#1198)', async () => {
+    // Arrange
+    offer('to-draft', 'edit-pr');
+
+    // Act
+    const draft = await asked('pr.draft');
+    const edited = await asked('pr.edit', { title: 'Aplicar el cupón', body: 'Con @persona-de-fuera' });
+
+    // Assert
+    expect(draft).toMatchObject({ status: 'done', card: { title: 'Volver a borrador el pull request #27' } });
+    expect(acts.decideFor).toHaveBeenCalledWith(expect.anything(), ITEM, { decision: 'draft' }, undefined);
+    expect(edited).toMatchObject({
+      status: 'done',
+      card: {
+        title: 'Cambiar el título y la descripción del pull request #27',
+        text: { label: 'Título y descripción nuevos', value: 'Aplicar el cupón\n\nCon @persona-de-fuera' },
+        warnings: ['No le llega.'],
+      },
+    });
+    expect(edits.editFor).toHaveBeenCalledWith(expect.anything(), ITEM, 'pr', { title: 'Aplicar el cupón', body: 'Con @persona-de-fuera' });
   });
 
   // Nuevo issue isn't in the item's list but the «+» of its repo: workspace.pg.test.ts (#1086). The reads are no button: reads.pg.test.ts (#959).

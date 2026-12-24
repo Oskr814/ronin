@@ -123,7 +123,7 @@ export function ActionCard({ card, item, me, repo }: { card: ChatActionView; ite
       {card.text && (
         <div className="cv-said">
           <b>{card.text.label}</b>
-          <Md text={card.text.value} repo={repo} />
+          <Md text={card.text.value} repo={repo} mentions />
         </div>
       )}
       {asking ? (
@@ -138,6 +138,11 @@ export function ActionCard({ card, item, me, repo }: { card: ChatActionView; ite
           ))}
         </ul>
       )}
+      {card.warnings?.map((warning) => (
+        <p key={warning} className="cv-warn">
+          {warning}
+        </p>
+      ))}
       {error && (
         <p className="tot crit" role="alert">
           {error}

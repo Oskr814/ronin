@@ -524,6 +524,26 @@ const shownCard = async (id: string) => {
 };
 
 describe("ronin's cards in the chat (#1081)", () => {
+  it('set apart whom a text mentions, and still say once done whom it does not reach (#1198)', async () => {
+    // Arrange
+    chat = withCards(
+      card('a1', {
+        action: 'comment',
+        status: 'done',
+        outcome: 'Hecho',
+        text: { label: 'Comentario', value: '@ana-qa, escribe a persona@gmail.com o mira `@otra`' },
+        warnings: ['@ana-qa no tiene acceso a northwind/shoppingcart: la mención no le llega.'],
+      }),
+    );
+
+    // Act
+    const shown = await shownCard('a1');
+
+    // Assert
+    expect([...shown.querySelectorAll('.at')].map((m) => m.textContent)).toEqual(['@ana-qa']);
+    expect(shown.querySelector('.cv-warn')?.textContent).toContain('la mención no le llega');
+  });
+
   it('shows the card ronin asked for in the spec as soon as the stream says so, without reloading (#1086)', async () => {
     // Arrange
     const sources: Array<{ url: string; on: Record<string, (e: { data: string }) => void> }> = [];

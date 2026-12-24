@@ -159,7 +159,9 @@ export interface CodeIntegration extends Connection<CodeCapabilities>, ChangeCon
   // (#12 in GitHub, !12 in GitLab), without reading it.
   changeRef(project: ProjectRef, number: number): ExternalRef;
   openChange(input: OpenChange): Promise<ExternalRef>;
-  updateChange(ref: ExternalRef, patch: ChangePatch): Promise<void>;
+  // With the connection's credential or, with `as`, with that person's own
+  // (#1198): their edit, under the integration's rules.
+  updateChange(ref: ExternalRef, patch: ChangePatch, as?: IdentityRef | null): Promise<void>;
   // The key is looked for before writing, unless it's the write's first try.
   comment(ref: ExternalRef, body: string, key: IdempotencyKey, line?: LineRef, attempt?: WriteAttempt): Promise<ExternalRef>;
   setStatus(ref: ExternalRef, status: ChangeStatus): Promise<void>;
@@ -176,6 +178,10 @@ export interface CodeIntegration extends Connection<CodeCapabilities>, ChangeCon
   setAutoMerge?(ref: ExternalRef, as: IdentityRef | null): Promise<void>;
   // The project's branches (#1040), the latest commit first.
   listBranches?(project: ProjectRef, filter?: BranchFilter): Promise<ProjectBranch[]>;
+  // Of these accounts, the ones a mention in the project doesn't reach
+  // (#1198): they can't read it, or there's no such account. Where the
+  // integration can tell.
+  unreachable?(project: ProjectRef, logins: string[]): Promise<string[]>;
   // The API calls its credential has left (#508); null if it can't say.
   quota(): Promise<QuotaView | null>;
   // Whether the project runs CI at all. false: its changes never get

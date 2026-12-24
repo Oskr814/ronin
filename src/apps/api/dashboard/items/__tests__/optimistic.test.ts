@@ -62,6 +62,13 @@ describe('what a person does, shown at once', () => {
     expect(told).toHaveLength(2);
   });
 
+  it('shows a draft in the list and on its page (#1198)', async () => {
+    await optimistically(REPO, { by: 'ana', pr: { number: 12, as: 'draft' } }, async () => undefined);
+
+    expect(gh().prs[0].isDraft).toBe(true);
+    expect(detail().pr?.isDraft).toBe(true);
+  });
+
   it('shows a review where it was given', async () => {
     await optimistically(REPO, { by: 'ana', pr: { number: 12, as: 'approved' } }, async () => undefined);
 
