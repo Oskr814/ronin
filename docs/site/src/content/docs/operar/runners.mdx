@@ -8,14 +8,14 @@ import { Aside, Steps } from '@astrojs/starlight/components';
 Un **runner** es otra máquina que se suma a un workspace para liberar al nodo central ([#1340](https://github.com/Oskr814/ronin/issues/1340)).
 
 <Aside type="caution">
-Por ahora un runner recibe, como mucho, las corridas que solo leen código, y hay que activarlo (ver [Las corridas que recibe](#las-corridas-que-recibe)). Todo lo demás corre en el nodo central.
+Por ahora un runner recibe solo algunas corridas, y hay que activarlo (ver [Las corridas que recibe](#las-corridas-que-recibe)). Todo lo demás corre en el nodo central.
 </Aside>
 
 Cada runner es de un solo workspace. Se conecta al tablero por la tailnet y no necesita acceso a la base ni al `.env` del nodo central. En el modo personal no hay runners, porque a ese tablero solo llega su propia máquina.
 
 ## Qué necesita la máquina
 
-- Linux, con Docker y Docker Compose.
+- Linux, con Docker y Docker Compose. El runner levanta un Docker propio, en un contenedor con privilegios, para los servicios de las pruebas; nunca usa el de la máquina.
 - Salida a internet, para GitHub y para el agente.
 - Tailscale, en la misma tailnet que el nodo central y con acceso al puerto del tablero.
 - Una copia del repositorio de ronin, en la misma versión que el nodo central.
@@ -48,25 +48,33 @@ RONIN_REMOTE_RUNS=on
 
 Desde ahí, si el workspace tiene un runner conectado con un turno libre, van a él:
 
+- implementar un issue delegado, o una parte de un plan;
 - el inventario de funciones de una exploración, y la elección de qué explorar cuando la exploración tiene un foco;
 - la review de un pull request que viene de un fork, que no ejecuta su código.
 
 Solo con un agente de Claude. La corrida se ve en el tablero como cualquier otra, con sus pasos en vivo; el primero dice en qué runner corre. **Detener** también la detiene ahí.
 
-Si ningún runner la toma, no puede empezarla o se pierde la conexión, la corrida sigue en el nodo central desde el principio, sin que haya que hacer nada.
+Si ningún runner la toma, no puede empezarla o se pierde la conexión, la corrida sigue en el nodo central desde el principio, sin que haya que hacer nada. Con la conexión perdida, el nodo central espera 50 segundos.
+
+### Implementar un issue
+
+- **El agente trabaja en la máquina:** ahí están su copia del código, sus herramientas y los servicios que piden las pruebas, con el compose de la rama base.
+- **Los cambios vuelven al nodo central,** que los comprueba, los revisa y los publica como siempre. El runner no recibe un permiso para escribir en el repositorio, y uno que perdió la conexión ya no puede cambiar nada.
+- **El entorno del repositorio** (`agent.setup` en `ronin.app.json`) se prepara una vez en cada máquina. Si ahí falla, la corrida sigue en el nodo central.
+- **Lo que sigue corre en el nodo central:** la review interna, los arreglos, el chat y las previews. También un issue que ya se empezó ahí.
 
 ### Las credenciales
 
 El nodo central las abre para cada corrida y las envía al runner, que las tiene solo en memoria:
 
 - **Claude:** el token de la cuenta, o la dirección y la clave de su gateway.
-- **GitHub:** con una GitHub App, un token de una hora que solo lee ese repositorio. Con un token personal se envía ese mismo, para traer el código; el agente no lo recibe.
+- **GitHub:** con una GitHub App, un token de una hora que solo lee ese repositorio. Con un token personal se envía ese mismo, para traer el código; el agente no lo recibe, y lee el issue del pedido de la corrida.
 
 <Aside type="caution">
 Quien controla la máquina puede ver esas credenciales mientras se usan. Quitar el runner corta las entregas, pero un token que se copió se revoca en su proveedor.
 </Aside>
 
-En la máquina queda una copia de cada repositorio, para no traerlo entero cada vez. Se borra con el volumen, como dice [Quitarlo](#quitarlo).
+En la máquina quedan una copia de cada repositorio y su entorno, para no prepararlos cada vez, y las imágenes de los servicios. Se borran con el volumen, como dice [Quitarlo](#quitarlo).
 
 ## Pausar
 

@@ -1,6 +1,6 @@
 import { sql } from 'kysely';
 import type { Db } from '../db/db.js';
-import { LOST_MS, type RemoteEvent, type RemoteLaunch, type RunEnd } from './protocol.js';
+import { LOST_MS, type CallAnswer, type RemoteCall, type RemoteEvent, type RemoteLaunch, type RunEnd } from './protocol.js';
 
 // The runs on a workspace's runners, in the database (#1340): the process
 // that waits for one (remote.ts) and the API, which the machine calls
@@ -58,11 +58,12 @@ export interface RunNews {
   seenAt: Date | null;
   ended: RunEnd | null;
   events: Array<{ id: string; event: RemoteEvent }>;
+  calls: Array<{ id: string; call: RemoteCall }>;
 }
 
 // What's new of a run for who waits for it, saying it still waits. Null
 // once the row is gone (its runner was removed).
-export async function runNews(db: Db, id: string, after: string, cancel: boolean, now = new Date()): Promise<RunNews | null> {
+export async function runNews(db: Db, id: string, after: { event: string; call: string }, cancel: boolean, now = new Date()): Promise<RunNews | null> {
   const at = now.toISOString();
   const row = await db
     .updateTable('runner_runs')
@@ -77,11 +78,18 @@ export async function runNews(db: Db, id: string, after: string, cancel: boolean
     .selectFrom('runner_run_events')
     .select(['id', 'event'])
     .where('runner_run_id', '=', id)
-    .where('id', '>', after)
+    .where('id', '>', after.event)
+    .orderBy('id')
+    .execute();
+  const calls = await db
+    .selectFrom('runner_run_calls')
+    .select(['id', 'call'])
+    .where('runner_run_id', '=', id)
+    .where('id', '>', after.call)
     .orderBy('id')
     .execute();
 
-  return { claimed: row.claimed_at !== null, seenAt: row.seen_at, ended: row.ended, events };
+  return { claimed: row.claimed_at !== null, seenAt: row.seen_at, ended: row.ended, events, calls };
 }
 
 export async function dropRun(db: Db, id: string): Promise<void> {
@@ -143,6 +151,38 @@ export async function addEvents(db: Db, runnerId: string, id: string, events: Re
 
   return { cancel: row.cancelled_at !== null };
 }
+
+// What its agent asks for. Null when the machine no longer has the run.
+export async function addCall(db: Db, runnerId: string, id: string, call: RemoteCall, now = new Date()): Promise<object | null> {
+  if (!(await touch(db, runnerId, id, now))) return null;
+
+  await db
+    .insertInto('runner_run_calls')
+    .values({ runner_run_id: id, call_id: call.id, call: storable(call) })
+    .onConflict((c) => c.columns(['runner_run_id', 'call_id']).doNothing())
+    .execute();
+
+  return {};
+}
+
+export async function callAnswer(db: Db, runnerId: string, id: string, callId: string, now = new Date()): Promise<{ answer: CallAnswer | null } | null> {
+  if (!(await touch(db, runnerId, id, now))) return null;
+
+  const row = await db.selectFrom('runner_run_calls').select('answer').where('runner_run_id', '=', id).where('call_id', '=', callId).executeTakeFirst();
+
+  return row ?? null;
+}
+
+export async function answerCall(db: Db, rowId: string, answer: CallAnswer): Promise<void> {
+  await db
+    .updateTable('runner_run_calls')
+    .set({ answer: storable(answer) })
+    .where('id', '=', rowId)
+    .execute();
+}
+
+// jsonb takes no NUL, which an agent's text may have.
+const storable = (value: unknown) => JSON.stringify(value, (_, v) => (typeof v === 'string' ? v.replaceAll('\0', '') : v));
 
 export async function endRun(db: Db, runnerId: string, id: string, end: RunEnd, now = new Date()): Promise<boolean> {
   const row = await db

@@ -1,12 +1,14 @@
 import { getDb } from '../db/db.js';
 import { log } from '../logger.js';
 import type { AgentStep } from '../integrations/contract/agent.js';
-import { LOST_MS, type RemoteEvent, type RemoteLaunch, type RunEnd } from './protocol.js';
-import { assignRun, dropRun, dropUnclaimed, runNews, type RunNews } from './runs.js';
+import { ACTION_FAILED } from '../actions/loopback.js';
+import { LOST_MS, type CallAnswer, type RemoteCall, type RemoteEvent, type RemoteLaunch, type RunEnd } from './protocol.js';
+import { answerCall, assignRun, dropRun, dropUnclaimed, runNews, type RunNews } from './runs.js';
 
 // A run on one of its workspace's runners, waited for from the central node
-// (#1340). It only reads and leaves files, so when no runner takes it, or
-// the one that had it is lost, it runs on the central node instead: null.
+// (#1340). Whatever it changes goes through here, so when no runner takes
+// it, or the one that had it is lost, it runs on the central node instead
+// (null), and the lost one can't change anything any more.
 
 const LOOK_MS = 1_000;
 // A machine asks every two seconds: one that doesn't by now isn't taking work.
@@ -20,6 +22,8 @@ export interface RemoteSink {
   event(event: RemoteEvent): void | Promise<void>;
   // What ronin itself says in the run's record.
   say(step: AgentStep): void;
+  // An action its agent asks for: one at a time, in order.
+  call?(call: RemoteCall): Promise<CallAnswer>;
 }
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -44,11 +48,24 @@ export async function runOnRunner(
     return null;
   };
   const started = Date.now();
-  let last = '0';
+  const last = { event: '0', call: '0' };
   let claimed = false;
   // When the database last answered, and when the run was cancelled.
   let heard = started;
   let cancelled = 0;
+  // The actions being done, and whether to do the ones that wait.
+  let calls: Promise<void> = Promise.resolve();
+  let over = false;
+  const answer = async (id: string, call: RemoteCall) => {
+    if (over) return;
+
+    const said = await (sink.call?.(call) ?? Promise.reject(new Error('esta corrida no tiene acciones'))).catch((error) => {
+      log.error(`[${launch.label}] la acción ${call.name} falló`, error);
+
+      return { status: 500, payload: { error: ACTION_FAILED } };
+    });
+    await answerCall(db, id, said).catch((error) => log.error(`[${launch.label}] no se pudo responder la acción ${call.name}`, error));
+  };
 
   try {
     for (;;) {
@@ -70,8 +87,13 @@ export async function runOnRunner(
         say(`Corre en el runner ${taken.runner}.`);
       }
       for (const { id, event } of news.events) {
-        last = id;
+        last.event = id;
         await sink.event(event);
+      }
+
+      for (const { id, call } of news.calls) {
+        last.call = id;
+        calls = calls.then(() => answer(id, call));
       }
 
       if (news.ended) {
@@ -81,12 +103,15 @@ export async function runOnRunner(
       if (cancelled && (!claimed || Date.now() - cancelled > cancelMs)) return cancelledEnd;
       if (!claimed && Date.now() - started > pickupMs && (await dropUnclaimed(db, taken.id))) return central(`El runner ${taken.runner} no la tomó.`);
       if (claimed && Date.now() - news.seenAt!.getTime() > lostMs) return central(`Se perdió la conexión con el runner ${taken.runner}.`);
-      if (Date.now() - started > launch.timeoutMs + PREPARE_MS)
+      if (Date.now() - started > launch.timeoutMs + PREPARE_MS + (launch.tools?.timeoutMs ?? 0))
         return { outcome: { kind: 'timed_out', output: '', message: `la corrida pasó su tiempo en el runner ${taken.runner}` }, files: [] };
 
       await sleep(lookMs);
     }
   } finally {
+    // The one being done ends before anyone else works on the run's checkout.
+    over = true;
+    await calls;
     // Its row gone, the machine is refused from here on and stops the run.
     await dropRun(db, taken.id).catch((error) => log.error(`${launch.label}: no se pudo soltar el runner ${taken.runner}`, error));
   }

@@ -1,4 +1,14 @@
-import { PROTOCOL, type Joined, type MachineState, type RemoteEvent, type RemoteRun, type RunEnd, type RunnerOrders } from '@platform/runners/protocol.js';
+import {
+  PROTOCOL,
+  type CallAnswer,
+  type Joined,
+  type MachineState,
+  type RemoteCall,
+  type RemoteEvent,
+  type RemoteRun,
+  type RunEnd,
+  type RunnerOrders,
+} from '@platform/runners/protocol.js';
 import type { Credential } from './credential.js';
 
 // The calls to the central node (#1340, platform/runners/protocol.ts).
@@ -40,3 +50,6 @@ export const claim = async ({ url, secret }: Credential) =>
 export const sendEvents = ({ url, secret }: Credential, id: string, events: RemoteEvent[]) =>
   post<{ cancel: boolean }>(url, `runs/${id}/events`, { events }, secret);
 export const endRun = ({ url, secret }: Credential, id: string, end: RunEnd) => post<object>(url, `runs/${id}/end`, end, secret, FILES_TIMEOUT_MS);
+export const sendCall = ({ url, secret }: Credential, id: string, call: RemoteCall) => post<object>(url, `runs/${id}/calls`, call, secret, FILES_TIMEOUT_MS);
+export const callAnswer = async ({ url, secret }: Credential, id: string, call: string) =>
+  (await post<{ answer: CallAnswer | null }>(url, `runs/${id}/calls/${call}`, {}, secret)).answer;
