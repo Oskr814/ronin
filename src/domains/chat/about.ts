@@ -1,8 +1,9 @@
 import type { Db } from '@platform/db/db.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
 import { log } from '@platform/logger.js';
-import type { ListedChange } from '@platform/integrations/contract/code-content.js';
 import type { ExternalChange } from '@platform/integrations/contract/code.js';
+import type { RepoCode } from '@platform/integrations/registry/code-of.js';
+import { openChangeOfBranch } from '@domains/model/open-changes.js';
 import { activeCode } from '@domains/model/repo-code.js';
 import { readRepoIssue, repoIssueComments } from '@domains/model/repo-issues.js';
 import { workByKey } from '@domains/model/tracker-work.js';
@@ -26,6 +27,7 @@ export async function aboutOf(db: Db, conversation: Conversation, branch: string
   const items = await Promise.all(rows.filter((r) => r.kind === 'issue').map((r) => attempt(r.item, () => issueText(db, r.item))));
   const change = await attempt(branch ?? 'su cambio', () =>
     changeText(
+      db,
       rows.filter((r) => r.kind === 'change').map((r) => r.item),
       branch,
     ),
@@ -68,13 +70,25 @@ async function issueText(db: Db, item: string): Promise<ItemText | null> {
 const said = (c: { author: string | null; createdAt: Date; body: string }) => ({ author: c.author, at: c.createdAt.toISOString(), body: c.body });
 
 // Its open branch's change; without one, the last of its items that is a change.
-async function changeText(items: string[], branch: string | null): Promise<ChangeText | null> {
+async function changeText(db: Db, items: string[], branch: string | null): Promise<ChangeText | null> {
   const repo = await activeCode();
-  const listed: ListedChange[] = branch !== null ? await repo.code.listChanges(repo.project, { branch, state: 'open', first: 5 }) : [];
   const number = items.flatMap((item) => numberOf(item) ?? []).at(-1) ?? null;
-  const change: ExternalChange | null = listed.find((c) => !c.fromFork) ?? (number !== null ? await repo.code.getChange(repo.change(number)) : null);
+  const change: ExternalChange | null =
+    (branch !== null ? await openOf(db, repo, branch) : null) ?? (number !== null ? await repo.code.getChange(repo.change(number)) : null);
   if (!change) return null;
   const { files } = await repo.code.changeFiles(repo.change(change.number));
 
   return { key: `#${change.number}`, title: change.title, body: change.body, fromFork: change.fromFork, files };
+}
+
+// The branch's open change: by the number the base has, and looked for in
+// the integration only when it has none, or that one isn't open any more.
+async function openOf(db: Db, repo: RepoCode, branch: string): Promise<ExternalChange | null> {
+  const known = await openChangeOfBranch(repo.project.repo, branch, db);
+  const change = known !== null ? await repo.code.getChange(repo.change(known)) : null;
+  if (change?.state === 'open') return change;
+
+  const listed = await repo.code.listChanges(repo.project, { branch, state: 'open', first: 5 });
+
+  return listed.find((c) => !c.fromFork) ?? null;
 }

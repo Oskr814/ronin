@@ -110,7 +110,7 @@ El compañero del pull request, el agente de su taller (el clon donde ronin trab
 - **Una persona a la vez:** quien tiene cambios sin enviar es la única que pide cambios, los envía o los descarta. Los demás ven la lista.
 - **Mientras haya cambios sin enviar,** ronin no trabaja en ese pull request (corregir comentarios, arreglar el CI): espera, porque prepararía el taller desde GitHub y los perdería.
 - **Los cambios esperan** a que su dueño decida, sin límite de tiempo. Solo si una corrida de ronin necesita el taller (corregir comentarios, arreglar el CI), pasan a una rama aparte, `<rama del pull request>-vivo`, y el taller queda libre. Siguen en la lista, *apartados*, hasta que su dueño los **trae de vuelta** (sobre el último commit del pull request; si chocan, siguen en la rama y **Pedir de nuevo** le vuelve a pedir a ronin lo mismo) o los **descarta** (también se borra la rama).
-- **Si el pull request se cierra** con cambios sin enviar, quedan en la rama `-vivo` y salen de la lista.
+- **Si el pull request se cierra** con cambios sin enviar, quedan en la rama `-vivo` y salen de la lista. Enviarlos ya no se puede: el tablero dice que el pull request ya no está abierto.
 
 Pedir cambios necesita el permiso de *acciones*. Se pide en un pull request abierto de este repositorio que no es draft.
 
