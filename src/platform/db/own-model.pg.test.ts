@@ -275,8 +275,10 @@ describe.skipIf(!TEST_DATABASE_URL)('the own model', () => {
     const modelProjects = await import('./migrations/0112_model_projects.js');
     const runners = await import('./migrations/0119_runners.js');
     const runnerRuns = await import('./migrations/0120_runner_runs.js');
+    const centralRuns = await import('./migrations/0123_central_runs.js');
     const runnerCalls = await import('./migrations/0122_runner_run_calls.js');
 
+    await changingSchema(() => centralRuns.down(db as never));
     await changingSchema(() => runnerCalls.down(db as never));
     await changingSchema(() => runnerRuns.down(db as never));
     await changingSchema(() => runners.down(db as never));
@@ -315,6 +317,7 @@ describe.skipIf(!TEST_DATABASE_URL)('the own model', () => {
     await changingSchema(() => runners.up(db as never));
     await changingSchema(() => runnerRuns.up(db as never));
     await changingSchema(() => runnerCalls.up(db as never));
+    await changingSchema(() => centralRuns.up(db as never));
 
     expect(await db.selectFrom('works').select('id').execute()).toEqual([]);
     // Twenty-eight schema changes: with the whole suite at once, more than the default 5 s.

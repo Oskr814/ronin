@@ -3,55 +3,10 @@ import type { Db } from '../db/db.js';
 import { LOST_MS, type CallAnswer, type RemoteCall, type RemoteEvent, type RemoteLaunch, type RunEnd } from './protocol.js';
 
 // The runs on a workspace's runners, in the database (#1340): the process
-// that waits for one (remote.ts) and the API, which the machine calls
+// that waits for one (remote.ts, once placement.ts gave it a runner) and the API, which the machine calls
 // (domains/runners/machine-routes.ts), meet here.
 
 const ago = (now: Date, ms: number) => new Date(now.getTime() - ms);
-
-// A run nobody waits for any more (its process died): out of the way, and
-// its machine is told to stop it.
-async function dropAbandoned(db: Db, now: Date): Promise<void> {
-  await db.deleteFrom('runner_runs').where('waited_at', '<', ago(now, LOST_MS)).execute();
-}
-
-// To the connected runner of the repo's workspace with the most free slots;
-// null when none has one. The rows stay locked meanwhile, so two runs can't
-// take the same slot.
-export async function assignRun(db: Db, launch: RemoteLaunch, now = new Date()): Promise<{ id: string; runner: string } | null> {
-  await dropAbandoned(db, now);
-
-  return db.transaction().execute(async (trx) => {
-    const runners = await trx
-      .selectFrom('runners')
-      .innerJoin('projects', 'projects.workspace_id', 'runners.workspace_id')
-      .select(['runners.id', 'runners.name', 'runners.slots'])
-      .where('projects.repo', '=', launch.repo)
-      .where('projects.archived_at', 'is', null)
-      .where('runners.last_seen_at', '>', ago(now, LOST_MS))
-      .where('runners.paused_at', 'is', null)
-      .where('runners.machine_paused_at', 'is', null)
-      .orderBy('runners.id')
-      .forUpdate('runners')
-      .execute();
-    if (!runners.length) return null;
-
-    const busy = await trx
-      .selectFrom('runner_runs')
-      .select(['runner_id', sql<number>`count(*)::int`.as('runs')])
-      .groupBy('runner_id')
-      .execute();
-    const free = runners.map((r) => ({ ...r, free: r.slots - (busy.find((b) => b.runner_id === r.id)?.runs ?? 0) })).sort((a, b) => b.free - a.free)[0];
-    if (free.free <= 0) return null;
-
-    const row = await trx
-      .insertInto('runner_runs')
-      .values({ runner_id: free.id, run_id: launch.runId, launch: JSON.stringify(launch), waited_at: now.toISOString() })
-      .returning('id')
-      .executeTakeFirstOrThrow();
-
-    return { id: row.id, runner: free.name };
-  });
-}
 
 export interface RunNews {
   claimed: boolean;

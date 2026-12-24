@@ -2,14 +2,15 @@ import { useState } from 'react';
 import { client, ok } from '@apps/dashboard/src/api.js';
 import { useShell } from '@apps/dashboard/src/shell/hooks.js';
 import { AddRunner } from './components/Runners/AddRunner.js';
+import { CentralNode } from './components/Runners/CentralNode.js';
 import { Join } from './components/Runners/Join.js';
-import { useRunners, type Runner } from './components/Runners/query.js';
+import { useRunners, type Central, type Runner } from './components/Runners/query.js';
 import { RunnerRow } from './components/Runners/RunnerRow.js';
 import { Sec, useChange } from './parts.js';
 
 // Ajustes → Workspaces → <workspace> → Runners (#1340): the machines that
-// will run its work, each of this workspace only. For now, at most the runs
-// that only read (RONIN_REMOTE_RUNS).
+// run its work, each of this workspace only, and how much of it the central
+// node still does.
 export function WorkspaceRunners({ slug }: { slug: string }) {
   const shell = useShell();
   const change = useChange();
@@ -30,6 +31,11 @@ export function WorkspaceRunners({ slug }: { slug: string }) {
     setAdded(next.added);
     setAdding(false);
   };
+  const useCentral = (use: Central) =>
+    void change(async () => {
+      put(await ok(api.central.$post({ param: { slug }, json: { use } })));
+      shell.toast('Guardado.');
+    });
   const actions = {
     pause: (r: Runner, paused: boolean) =>
       void change(async () => {
@@ -75,6 +81,7 @@ export function WorkspaceRunners({ slug }: { slug: string }) {
           </div>
         )}
       </Sec>
+      {data.takesRuns ? <CentralNode use={data.central} alone={!data.runners.some((r) => r.state !== 'waiting')} onChange={useCentral} /> : null}
     </>
   );
 }

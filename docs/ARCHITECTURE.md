@@ -437,7 +437,7 @@ En curso en #1340. Reemplaza la proyección de #235, donde Claude corría solo e
 **Hecho (etapa 2: corridas de solo lectura),** apagado salvo con `RONIN_REMOTE_RUNS=on`.
 - **Qué corridas:** las que declaran `remote` en su `PreparedTask` (el inventario y el foco de una exploración, y la review sin ejecutar el código), con un agente de Claude y sobre un commit que está en GitHub (`platform/agents/remote-run.ts`).
 - **Dónde se separa:** en `ClaudeAgent`, justo antes de lanzar `claude`. La cuota, el registro de la corrida, sus pasos y sus errores siguen en el central; el runner solo recibe qué correr, nunca un comando.
-- **Cómo se encuentran:** el proceso que espera la corrida (`platform/runners/remote.ts`) y la API, a la que llama la máquina, usan la tabla `runner_runs` (migración `0120`), una fila por corrida en curso y sin credenciales. La asigna el central, al runner del workspace con más turnos libres.
+- **Cómo se encuentran:** el proceso que espera la corrida (`platform/runners/remote.ts`) y la API, a la que llama la máquina, usan la tabla `runner_runs` (migración `0120`), una fila por corrida en curso y sin credenciales. La asigna el central, a un runner del workspace.
 - **Las credenciales** se abren al entregar la corrida (`domains/runners/hand-over.ts`), después de comprobar otra vez que el repositorio es del workspace del runner.
 - **En la máquina** (`apps/runner/run.ts`), cada corrida tiene su usuario, su clon y su carpeta de salida, que se borran al terminar. La credencial de git va en el entorno de git, nunca en el clon.
 - **Si se pierde,** la corrida vuelve a empezar en el central: como solo lee, no puede dejar nada a medias. El runner se detiene cuando el central responde 410.
@@ -449,7 +449,12 @@ En curso en #1340. Reemplaza la proyección de #235, donde Claude corría solo e
 - **Los servicios** (`domains/runtime/compose-services.ts`) corren en un Docker propio del runner, con sus puertos reenviados a `localhost`. Los agentes no llegan a su socket.
 - **Si se pierde,** el taller vuelve al commit del principio y la corrida empieza de nuevo en el central. No pueden quedar dos en la misma rama: sin su fila en `runner_runs`, el runner ya no puede pedir nada.
 
-**Lo que sigue:** la review interna y los arreglos en un runner, el reparto por carga con la preferencia del nodo central, y los talleres, chats y previews, que se quedan en la máquina que tiene sus archivos.
+**Hecho (etapa 4: reparto).**
+- `platform/runners/placement.ts` elige la máquina por el mayor de tres números: turnos en uso, CPU y memoria. La fila de `runner_runs` se crea con los runners bloqueados, así que dos corridas no toman el mismo turno.
+- `workspaces.central_runs` (migración `0123`) dice cuánto se usa el nodo central: `any`, `busy` (lo que viene) o `never`. Con `never`, el proceso de la corrida espera un runner libre.
+- Un runner que no pudo empezar una corrida no la vuelve a recibir. Uno que la dejó a medias, solo con `never`.
+
+**Lo que sigue:** la review interna y los arreglos en un runner, y los talleres, chats y previews, que se quedan en la máquina que tiene sus archivos.
 
 **Lo que #235 respeta para no cerrarle la puerta:**
 - nada del dominio supone que el código, los procesos o los archivos están en la misma máquina: todo pasa por `Host`;

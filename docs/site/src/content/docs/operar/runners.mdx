@@ -46,7 +46,7 @@ Vienen apagadas. Para activarlas, en el `.env` del nodo central, y reiniciar ron
 RONIN_REMOTE_RUNS=on
 ```
 
-Desde ahí, si el workspace tiene un runner conectado con un turno libre, van a él:
+Desde ahí, si el workspace tiene un runner conectado con lugar, van a él (ver [Cómo se reparten](#cómo-se-reparten)):
 
 - implementar un issue delegado, o una parte de un plan;
 - el inventario de funciones de una exploración, y la elección de qué explorar cuando la exploración tiene un foco;
@@ -54,13 +54,27 @@ Desde ahí, si el workspace tiene un runner conectado con un turno libre, van a 
 
 Solo con un agente de Claude. La corrida se ve en el tablero como cualquier otra, con sus pasos en vivo; el primero dice en qué runner corre. **Detener** también la detiene ahí.
 
-Si ningún runner la toma, no puede empezarla o se pierde la conexión, la corrida sigue en el nodo central desde el principio, sin que haya que hacer nada. Con la conexión perdida, el nodo central espera 50 segundos.
+Si el runner no la toma, no puede empezarla o pierde la conexión, la corrida empieza de nuevo en otro runner o en el nodo central, sin que haya que hacer nada. Con la conexión perdida, el nodo central espera 50 segundos.
+
+### Cómo se reparten
+
+Cada corrida va al runner con menos carga, según sus turnos en uso, su CPU y su memoria. Una máquina que ya corre algo y pasa del 90 % de CPU o de memoria no recibe otra, aunque le queden turnos.
+
+Cuánto se usa el nodo central se elige en **Ajustes → Workspaces → *el workspace* → Runners → Nodo central**:
+
+| Correr trabajos aquí | Qué hace |
+|---|---|
+| Como a cualquier runner | La corrida va a la máquina con menos carga, contando el nodo central |
+| Solo si los demás están ocupados | Al nodo central va lo que ningún runner puede tomar. Es lo que viene elegido |
+| Nunca | Lo que ningún runner puede tomar espera, también si están apagados o en pausa. Se puede cancelar mientras espera |
+
+Vale para lo que puede correr en un runner: lo demás sigue en el nodo central. Las corridas en los runners cuentan en el límite de agentes a la vez de cada repositorio, así que con más máquinas conviene subirlo.
 
 ### Implementar un issue
 
 - **El agente trabaja en la máquina:** ahí están su copia del código, sus herramientas y los servicios que piden las pruebas, con el compose de la rama base.
 - **Los cambios vuelven al nodo central,** que los comprueba, los revisa y los publica como siempre. El runner no recibe un permiso para escribir en el repositorio, y uno que perdió la conexión ya no puede cambiar nada.
-- **El entorno del repositorio** (`agent.setup` en `ronin.app.json`) se prepara una vez en cada máquina. Si ahí falla, la corrida sigue en el nodo central.
+- **El entorno del repositorio** (`agent.setup` en `ronin.app.json`) se prepara una vez en cada máquina. Si ahí falla, la corrida sigue en otro lado.
 - **Lo que sigue corre en el nodo central:** la review interna, los arreglos, el chat y las previews. También un issue que ya se empezó ahí.
 
 ### Las credenciales

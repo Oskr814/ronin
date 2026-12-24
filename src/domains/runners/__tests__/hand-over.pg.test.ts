@@ -11,7 +11,8 @@ vi.mock('@platform/config/repos.js', async (original) => ({
 vi.mock('@platform/integrations/github/runner-token.js', () => ({ runnerGithubToken: async () => ({ git: 'gh-lee', agent: 'gh-lee' }) }));
 vi.mock('@platform/claude/claude-tokens.js', () => ({ claudeAccountToken: async () => opened.claude, claudeGatewayOf: async () => opened.gateway }));
 
-const { addCall, addEvents, answerCall, assignRun, callAnswer, endRun, runNews } = await import('@platform/runners/runs.js');
+const { addCall, addEvents, answerCall, callAnswer, endRun, runNews } = await import('@platform/runners/runs.js');
+const { placeRun } = await import('@platform/runners/placement.js');
 const { handOver } = await import('../hand-over.js');
 const { addRunner, joinRunner, listRunners, machineOf } = await import('../store.js');
 
@@ -30,6 +31,13 @@ const launch = (runId: string): RemoteLaunch => ({
   timeoutMs: 1_000,
   files: [],
 });
+
+// Its row, and the runner it went to; null when it stays in the central node.
+async function assignRun(db: Db, run: RemoteLaunch): Promise<{ id: string; runner: string } | null> {
+  const placed = await placeRun(db, run);
+
+  return typeof placed === 'string' ? null : { id: placed.run, runner: placed.runner.name };
+}
 
 describe.skipIf(!TEST_DATABASE_URL)('handing a run over to a runner', () => {
   let db: Db;

@@ -162,7 +162,8 @@ export type RemoteOutcome =
   | { kind: 'succeeded'; output: string }
   | { kind: 'timed_out' | 'login' | 'failed'; output: string; message: string }
   | { kind: 'limit'; output: string; message: string; hint: LimitHint }
-  | { kind: 'unable'; message: string };
+  // `stopped`: the machine was turned off, so it may take it later.
+  | { kind: 'unable'; message: string; stopped?: boolean };
 
 // How often a machine looks for the answer to an action.
 export const ANSWER_MS = 500;
@@ -220,7 +221,7 @@ export const endSchema = z.object({
         sevenDay: usageWindow,
       }),
     }),
-    z.object({ kind: z.literal('unable'), message: said.message }),
+    z.object({ kind: z.literal('unable'), message: said.message, stopped: z.boolean().optional() }),
   ]),
   files: z.array(fileSchema).max(MAX_FILES),
   tree: treeSchema.optional(),
