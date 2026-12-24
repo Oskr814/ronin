@@ -1,3 +1,4 @@
+import { waitNotice } from '@platform/quotas/gate.js';
 import { sql } from 'kysely';
 import type { Db } from '@platform/db/db.js';
 import { addMessage, changed, getSession, hasQueued, takeQueued, updateMessage, updateSession } from './store.js';
@@ -6,7 +7,7 @@ import type { Conversation } from './types.js';
 // The lines a conversation says itself (#1079): why a session's answer
 // waits, that it was stopped, that its context is a new one.
 
-export const quotaText = (until: string) => `Sin cuota del agente: el mensaje espera y ronin responde ${until}.`;
+export const quotaText = (until: string) => waitNotice(until);
 export const FULL_TEXT = 'Ya está abierto el máximo de conversaciones con ronin: el mensaje espera su turno.';
 
 // The session waits: the box says why while it does, and the conversation

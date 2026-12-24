@@ -1,0 +1,22 @@
+{
+  "claude": {
+    "name": "Claude Code",
+    "package": "@anthropic-ai/claude-code",
+    "version": "2.1.304",
+    "bin": "claude",
+    "builds": {
+      "x64": {
+        "url": "https://registry.npmjs.org/@anthropic-ai/claude-code-linux-x64/-/claude-code-linux-x64-2.1.304.tgz",
+        "integrity": "sha512-yZ/zZk3y7e0zbkMs740y9Z+bs40MmWApwM9qHQ8Adis01SycQlyaZnHYhB/+UOeFJcL+hzbiIGCIyuTKyL2U7Q==",
+        "bytes": 130438416,
+        "unpackedBytes": 288731066
+      },
+      "arm64": {
+        "url": "https://registry.npmjs.org/@anthropic-ai/claude-code-linux-arm64/-/claude-code-linux-arm64-2.1.304.tgz",
+        "integrity": "sha512-iS+JKciRosAtrrgb1UkD7h8f/8olkeVA+4aK6aeb9LkLGZ1d6ME6CQxpbUO56QGR/2oPJt0QgDv7MWwRNlwd7A==",
+        "bytes": 130978744,
+        "unpackedBytes": 288613130
+      }
+    }
+  }
+}

@@ -67,6 +67,7 @@ beforeEach(() => {
       const body = init?.body ? JSON.parse(String(init.body)) : undefined;
       if (init?.method === 'POST') calls.push({ path, body });
       const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { 'Content-Type': 'application/json' } });
+      if (path === '/api/programs') return json({ programs: [] });
       const workspaces = (extra = {}) => ({
         db: true,
         workspaces: [{ slug: 'default', name: 'Northwind', repos: ['acme/tienda'], agents, issues: null, code: null, ready: true, missing: [] }],

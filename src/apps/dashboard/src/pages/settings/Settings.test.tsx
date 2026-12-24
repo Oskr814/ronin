@@ -205,6 +205,7 @@ beforeEach(() => {
       const body = init?.body ? JSON.parse(String(init.body)) : undefined;
       if (init?.method === 'POST') calls.push({ path: path + url.search, body });
       const json = (b: unknown) => new Response(JSON.stringify(b), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      if (path === '/api/programs') return json({ programs: [] });
       if (path === '/api/settings') return json(PAGE[who]);
       if (path === '/api/settings/profile') return json({ perfil: {} });
       if (path === '/api/settings/values') return json({ setting: { ...PAGE.admin.valores.find((s) => s.key === 'portal.dailyLimit'), value: body.value } });
@@ -379,6 +380,7 @@ describe('Ajustes, in React', () => {
     vi.mocked(fetch).mockImplementation(async (input) => {
       const path = new URL(String(input), 'http://x').pathname;
       const json = (b: unknown) => new Response(JSON.stringify(b), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      if (path === '/api/programs') return json({ programs: [] });
       if (path === '/api/settings/integrations') return json(INTEGRATIONS);
       if (path === '/api/settings/workspaces') return json(WORKSPACES);
       if (path.startsWith('/api/settings/workspaces/contoso/access')) return json(ACCESS);
@@ -403,6 +405,7 @@ describe('Ajustes, in React', () => {
     vi.mocked(fetch).mockImplementation(async (input, init) => {
       const path = new URL(String(input), 'http://x').pathname;
       const json = (b: unknown) => new Response(JSON.stringify(b), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      if (path === '/api/programs') return json({ programs: [] });
       if (init?.method === 'POST') calls.push({ path, body: undefined });
       if (path === '/api/settings/accounts/acme/quota/probe') {
         probed = true;
@@ -578,6 +581,7 @@ describe('Ajustes, in React', () => {
       vi.mocked(fetch).mockImplementation(async (input, init) => {
         const path = new URL(String(input), 'http://x').pathname;
         const json = (b: unknown) => new Response(JSON.stringify(b), { status: 200, headers: { 'Content-Type': 'application/json' } });
+        if (path === '/api/programs') return json({ programs: [] });
         if (init?.method === 'POST') calls.push({ path, body: undefined });
         if (path === '/api/settings/models/claude/acme') {
           asked = true;
@@ -764,6 +768,7 @@ describe('Ajustes, in React', () => {
       vi.mocked(fetch).mockImplementation(async (input, init) => {
         const url = new URL(String(input), 'http://x');
         const json = (b: unknown) => new Response(JSON.stringify(b), { status: 200, headers: { 'Content-Type': 'application/json' } });
+        if (url.pathname === '/api/programs') return json({ programs: [] });
         if (init?.method === 'POST') calls.push({ path: url.pathname + url.search, body: init.body ? JSON.parse(String(init.body)) : {} });
         if (url.pathname === '/api/settings/integrations/code/remove') return json(empty);
         if (url.pathname === '/api/settings/integrations/code/token') return json(INTEGRATIONS);
@@ -791,6 +796,7 @@ describe('Ajustes, in React', () => {
       vi.mocked(fetch).mockImplementation(async (input) => {
         const path = new URL(String(input), 'http://x').pathname;
         const json = (b: unknown) => new Response(JSON.stringify(b), { status: 200, headers: { 'Content-Type': 'application/json' } });
+        if (path === '/api/programs') return json({ programs: [] });
         if (path === '/api/settings/workspaces') return json(WORKSPACES);
         if (path.startsWith('/api/settings/workspaces/contoso/access')) return json(ACCESS);
         if (path.startsWith('/api/settings/workspaces/default/models')) return json(MODELS_PAGE);
@@ -826,6 +832,7 @@ describe('Ajustes, in React', () => {
       vi.mocked(fetch).mockImplementation(async (input, init) => {
         const url = new URL(String(input), 'http://x');
         const json = (b: unknown) => new Response(JSON.stringify(b), { status: 200, headers: { 'Content-Type': 'application/json' } });
+        if (url.pathname === '/api/programs') return json({ programs: [] });
         if (init?.method === 'POST') calls.push({ path: url.pathname + url.search, body: init.body ? JSON.parse(String(init.body)) : {} });
         // The workspace's connection comes with its key (#713), and goes with Quitar.
         if (url.pathname.endsWith('/linear/key')) linear.connections = [connection];
@@ -894,6 +901,7 @@ describe('Ajustes, in React', () => {
       vi.mocked(fetch).mockImplementation(async (input, init) => {
         const url = new URL(String(input), 'http://x');
         const json = (b: unknown) => new Response(JSON.stringify(b), { status: 200, headers: { 'Content-Type': 'application/json' } });
+        if (url.pathname === '/api/programs') return json({ programs: [] });
         if (init?.method === 'POST') calls.push({ path: url.pathname + url.search, body: init.body ? JSON.parse(String(init.body)) : {} });
         if (url.pathname.endsWith('/jira/key')) jira.connections = [connection];
         if (url.pathname.endsWith('/jira/project')) jira.scope = { connectionId: '11', projectKey: 'APP', projectName: 'Aplicación' };
@@ -937,6 +945,7 @@ describe('Ajustes, in React', () => {
       vi.mocked(fetch).mockImplementation(async (input, init) => {
         const url = new URL(String(input), 'http://x');
         const json = (b: unknown) => new Response(JSON.stringify(b), { status: 200, headers: { 'Content-Type': 'application/json' } });
+        if (url.pathname === '/api/programs') return json({ programs: [] });
         if (init?.method === 'POST') calls.push({ path: url.pathname + url.search, body: init.body ? JSON.parse(String(init.body)) : {} });
         if (url.pathname.endsWith('/jira/project')) jira.scope = { connectionId: '11', projectKey: 'OPS', projectName: 'Operaciones' };
         if (url.pathname.startsWith('/api/settings/integrations')) return json({ ...INTEGRATIONS, jira });

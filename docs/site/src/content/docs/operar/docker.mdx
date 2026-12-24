@@ -14,7 +14,7 @@ Con Docker Compose, ronin se instala y se recupera en pocos pasos: clonar, `scri
 | Servicio | Qué es |
 |---|---|
 | `ronin` | El servidor: los webhooks, el portal y el tablero. Solo encola el trabajo, así que se redespliega en segundos sin cortar nada. |
-| `runner` | El planificador y el runner de la cola: los ticks, los handlers de los webhooks, los agentes y los workers. Usa la misma imagen que `ronin`, con todo lo que usan los agentes: Node y pnpm, git, `gh`, Claude Code, el cliente de Docker y Chromium para el navegador. La imagen pesa unos 2 GB. |
+| `runner` | El planificador y el runner de la cola: los ticks, los handlers de los webhooks, los agentes y los workers. Usa la misma imagen que `ronin`, con todo lo que usan los agentes: Node y pnpm, git, `gh`, el cliente de Docker y Chromium para el navegador. Claude Code no viene en la imagen: [se instala después](#el-programa-del-agente). |
 | `net` | Un contenedor mínimo que solo sostiene la red que comparten los demás y publica `SERVER_PORT`. No se redespliega ni se reinicia. |
 | `procs` | Un contenedor mínimo que no se redespliega. `ronin` y `runner` comparten sus procesos, para que cada uno vea vivos los agentes y los locks del otro. |
 | `postgres` | [La base](/ronin/operar/base-de-datos/). Solo se alcanza desde adentro del compose. |
@@ -34,6 +34,7 @@ Lo que guarda, en volúmenes:
 | `ronin-files` | Las imágenes del portal, las notas de reuniones, las transcripciones de las corridas, los logs y el resto de las carpetas de datos. | Sí. |
 | `ronin-repos` | Los clones de los repositorios y sus worktrees. ronin los clona solo al arrancar. | No. |
 | `ronin-claude` | Una carpeta por cuenta de Claude, con la sesión de `claude login` de las pocas corridas que van como root. Solo la lee root. Tan sensible como el `.env`. | No: cada instalación hace su `claude login`. |
+| `ronin-agents` | El programa del agente (Claude Code), en la versión que usa esta de ronin y en la anterior. | No: se vuelve a descargar. |
 | `tailscale-state` | El estado del nodo de Tailscale. | No. |
 | `tailscale-previews-state` | El estado del nodo de las previews. | No. |
 | `docker-data` | Las imágenes y volúmenes del Docker propio. | No. |
@@ -89,6 +90,8 @@ Las rutas de datos las fija `compose.yml` en esos volúmenes: lo que diga `.env`
    docker compose exec ronin claude setup-token
    ```
 
+   La primera vez pregunta si instalar Claude Code, que se descarga de npm (130 MB). También se instala desde el tablero, con *Instalar* en la página de **Claude** del workspace. Ver [El programa del agente](#el-programa-del-agente).
+
    Abre el enlace que muestra, entra con la cuenta de Claude que corresponde y copia el token que imprime (empieza con `sk-ant-oat`, dura un año). Pégalo en el tablero, en [Ajustes → Workspaces](/ronin/operar/ajustes/#integraciones), en el workspace → **Claude**, en la cuenta de esos repositorios. Sin token, las corridas de la cuenta no arrancan: el issue se bloquea y dice qué falta. ronin lo guarda cifrado y el tablero no lo vuelve a mostrar.
 
    Unas pocas corridas todavía van como root (el asunto del commit de una exploración, por ejemplo) y usan la sesión de la cuenta. Para esas, inicia sesión también, una vez por cuenta. La de por defecto vive en `/claude/default`:
@@ -141,7 +144,23 @@ Las rutas de datos las fija `compose.yml` en esos volúmenes: lo que diga `.env`
 | Sumar un repositorio | Ajustes → Workspaces → el workspace → *Repositorios*: ronin lo clona al sumarlo |
 | Cambiar `.env` | Editarlo y `scripts/deploy.sh` (recrea `ronin` y `runner` con los valores nuevos) |
 
-**Claude Code y Codex** no se actualizan solos adentro del contenedor: van con la imagen, en la versión de `CLAUDE_CODE_VERSION` y `CODEX_VERSION` del `Dockerfile`. Para otra, `docker compose build --build-arg CLAUDE_CODE_VERSION=<versión> ronin` (o `CODEX_VERSION`), y después `docker compose up -d --no-deps ronin` y `docker compose up -d --no-deps runner`.
+### El programa del agente
+
+Claude Code no viene en la imagen: se descarga de npm, solo si se usa.
+
+- **La primera vez** se instala al pulsar *Instalar* en **Ajustes → Workspaces → *el workspace* → Claude**, que dice la versión y cuánto pesa. Después se conecta la cuenta.
+- **Al actualizar ronin**, si la versión nueva trae otra de Claude Code y hay una cuenta conectada, se instala sola al arrancar. El tablero abre igual y muestra cuánto falta; las tareas esperan en la cola, sin gastar intentos, y siguen al terminar. Lo que ya estaba corriendo termina con la versión de antes.
+- **Si no se puede descargar**, el tablero dice por qué: no hay conexión con `registry.npmjs.org`, falta espacio en el disco o el archivo no es el esperado. Con una cuenta conectada se vuelve a intentar solo a los 5 minutos, y un administrador puede hacerlo antes con *Volver a intentar*.
+
+La versión está fijada en `agents.json`, con el hash de cada descarga, y no se actualiza sola. Se guarda en el volumen `ronin-agents`, junto con la anterior, y los agentes la pueden correr, pero no cambiar.
+
+**En una máquina que no llega a npm**, se construye una imagen propia que lo incluye, en otra que sí llegue:
+
+```bash
+docker compose build --build-arg AGENTS=claude ronin
+```
+
+**Codex** todavía va en la imagen, en la versión de `CODEX_VERSION` del `Dockerfile`. Para otra, `docker compose build --build-arg CODEX_VERSION=<versión> ronin`, y después `docker compose up -d --no-deps ronin` y `docker compose up -d --no-deps runner`.
 
 **Si una cuenta del agente pierde su sesión** (el token de Claude venció o se revocó, o la sesión de Codex ya no se renueva), ronin no lanza más agentes con ella: los trabajos de sus repositorios esperan, sin gastar intentos, y el tablero dice en cada uno cómo volver a iniciarla. Avisa una vez por correo a quien recibe los bloqueos. Vuelve a probar cada 30 minutos y sigue solo cuando la sesión vuelve. Para que siga en el momento: con Claude, el token nuevo pegado en Ajustes; con Codex, *Iniciar sesión* en su página de Ajustes, o, después de `codex login`, `docker compose exec ronin node dist/apps/cli/connections.js signed-in --agent codex --account <cuenta>`.
 

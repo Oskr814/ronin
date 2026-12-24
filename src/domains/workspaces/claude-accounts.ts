@@ -1,3 +1,4 @@
+import { requireProgram } from './programs.js';
 import { getDb } from '@platform/db/db.js';
 import { log } from '@platform/logger.js';
 import { launchWorker } from '@platform/workers/worker-launch.js';
@@ -102,6 +103,7 @@ export async function setAccountToken(login: string, account: string, body: Reco
   if (!before) throw new SettingsError('Esa cuenta de Claude no es la de ningún repositorio ni tiene uso registrado.', { status: 404 });
   const token = normalizeClaudeToken(body.token);
   if (!validClaudeToken(token)) throw new SettingsError('Ese no es un token de Claude: pega el que empieza con sk-ant-oat, el que da claude setup-token.');
+  requireProgram('claude');
   // Without its connection yet, or without RONIN_CONNECTIONS_KEY: said as it is.
   await setClaudeAccountToken(account, token, login).catch((error: unknown) => {
     throw new SettingsError((error as Error).message, { status: 409 });

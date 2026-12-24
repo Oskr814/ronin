@@ -325,9 +325,7 @@ export async function removeIssues(login: string, slug?: string | null): Promise
 }
 
 // Another token for the code connection: it has to answer GitHub before it's
-// kept, and from then it's the one this process and the next jobs use. In
-// personal mode it's the dev's `gh auth token`, which scripts/local.sh puts
-// again on every start: it isn't changed here.
+// kept, and from then it's the one this process and the next jobs use.
 // The workspace's own connection (#688): one it shared is split off first.
 async function ownConnection(db: Querier, by: string, slug?: string | null): Promise<string> {
   try {

@@ -151,6 +151,8 @@ services:
       - ronin-repos:/repos
       - ronin-claude:/claude
       - ronin-codex:/codex
+      # The agents' programs, which ronin installs (#1381).
+      - ronin-agents:/agents
       - docker-certs-client:/certs/client:ro
       - tailscale-socket:/var/run/tailscale
       - tailscale-previews-socket:/var/run/tailscale-previews
@@ -250,6 +252,7 @@ volumes:
   ronin-repos:
   ronin-claude:
   ronin-codex:
+  ronin-agents:
   tailscale-state:
   tailscale-socket:
   tailscale-previews-state:

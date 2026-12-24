@@ -8,6 +8,7 @@ import { AgentQuotaError } from '../agents/errors.js';
 import { log } from '../logger.js';
 import { codeOf } from '../integrations/registry/code-of.js';
 import { type ClaudeQuota } from '../integrations/claude/quota.js';
+import { missingProgram, programRetryAt } from '../agents/program/programs.js';
 import { agentAccountText } from '../agents/agent-names.js';
 import { githubApiQuotaKey } from '../integrations/github/quota.js';
 import { noticeOnce, quotaFor, type Quota } from './quotas.js';
@@ -31,6 +32,14 @@ export interface LaunchCheck {
 // A registry it can't read lets the work through, as one that never
 // measured anything: the run itself still meets the limit if there is one.
 export async function canLaunch(resource: string, now = new Date()): Promise<LaunchCheck> {
+  // Without its program (#1381) nothing of that agent starts, whatever its quota.
+  const kind = resource.split(':')[0]!;
+  if (missingProgram(kind)) {
+    const name = resource.slice(kind.length + 1);
+    const resetAt = (await programRetryAt(kind, now)).toISOString();
+    return { ok: false, quota: { resource, kind, name, state: 'exhausted', source: 'program', reason: 'program', resetAt, resetEstimated: true } };
+  }
+
   try {
     const quota = await quotaFor(resource, now);
     return { ok: quota.state !== 'exhausted', quota };
@@ -51,6 +60,17 @@ export async function quotaWait(now = new Date()): Promise<AgentQuotaError | nul
   const who = agentAccountText(quota.kind, quota.name);
 
   const resetAt = quota.resetAt!;
+  if (quota.reason === 'program') {
+    const program = missingProgram(quota.kind) ?? quota.kind;
+    if (await noticeOnce(`program:${quota.kind}`, resetAt, now)) log.info(`${program} no está instalado: sus tareas esperan`);
+
+    return new AgentQuotaError(`${program} no está instalado: se retoma al terminar de instalarlo`, {
+      resetAt,
+      estimated: true,
+      gated: true,
+      reason: 'program',
+    });
+  }
   // Its login, lost (#921): agent-login.ts already said it, once.
   if (quota.reason === 'login') {
     const hint = typeof quota.hint === 'string' ? quota.hint : '';
@@ -122,9 +142,17 @@ export function resumeText(iso: string | undefined, now = new Date()): string {
   return `el ${at.toLocaleDateString('es', { weekday: 'long', day: 'numeric', timeZone: tz })} a las ${time}`;
 }
 
+const INSTALLED = 'al terminar de instalarlo';
+
+// Until when a conversation waits, and what it says of it.
+export const answersWhen = (error: AgentQuotaError, now = new Date()): string => (error.reason === 'program' ? INSTALLED : resumeText(error.resetAt, now));
+export const waitNotice = (until: string): string =>
+  `${until === INSTALLED ? 'El agente todavía no está instalado' : 'Sin cuota del agente'}: el mensaje espera y ronin responde ${until}.`;
+
 // For a status on GitHub or a line in a log: what the work waits on.
 export function quotaWaitText(error: AgentQuotaError, now = new Date()): string {
   if (error.reason === 'login') return `Espera que se vuelva a iniciar sesión en el agente: se vuelve a probar ${resumeText(error.resetAt, now)}`;
+  if (error.reason === 'program') return 'Espera que termine de instalarse el agente';
   if (error.reason === 'model') return `Espera que se elija otro modelo para su nivel: se vuelve a probar ${resumeText(error.resetAt, now)}`;
 
   return `Espera cuota del agente: se retoma ${resumeText(error.resetAt, now)}`;

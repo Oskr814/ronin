@@ -12281,6 +12281,66 @@ p.warnl {
 .int-notice.levels-notice {
   background: var(--warn-bg);
 }
+/* An agent's program while it installs (#1381). */
+.int-notice.in-wait {
+  background: var(--warn-bg);
+}
+.int-notice .in-mb {
+  flex: none;
+}
+.in-mb {
+  color: var(--muted);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+.in-bar {
+  position: relative;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--rule);
+  overflow: hidden;
+}
+.in-bar > i {
+  display: block;
+  height: 100%;
+  background: var(--run);
+  transform: scaleX(0);
+  transform-origin: left;
+  will-change: transform;
+}
+/* On a slow connection the bar barely moves: this says it goes on. */
+.in-bar::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 30%;
+  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.4), transparent);
+  mix-blend-mode: overlay;
+  animation: in-sheen 1.8s linear infinite;
+}
+.in-bar.still::after {
+  display: none;
+}
+.in-bar.still > i {
+  opacity: 0.5;
+}
+@keyframes in-sheen {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(334%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .in-bar::after {
+    display: none;
+  }
+}
+.in-runner {
+  display: grid;
+  gap: var(--s-2);
+}
 .int-missing {
   margin: 0 0 var(--s-5);
   padding: var(--s-3) var(--s-4);

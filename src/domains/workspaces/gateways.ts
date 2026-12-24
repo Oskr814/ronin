@@ -1,3 +1,4 @@
+import { requireProgram } from './programs.js';
 import { config } from '@platform/config/config.js';
 import { getDb } from '@platform/db/db.js';
 import { notifyChange } from '@platform/events/changes.js';
@@ -102,6 +103,7 @@ export async function connectWorkspaceGateway(login: string, slug: string, body:
   const { name, baseUrl, key } = fieldsOf(body) as Required<ReturnType<typeof fieldsOf>>;
   const integration = body.agent ?? 'claude';
   if (typeof integration !== 'string' || !AGENTS[integration]) throw new SettingsError('Un gateway se conecta a Claude o a Codex.');
+  requireProgram(integration);
   if (!config.connectionsKey) throw new SettingsError('Falta RONIN_CONNECTIONS_KEY en .env: sin ella ronin no puede guardar la clave.', { status: 409 });
 
   const models = await probe(integration, { baseUrl, key }, fetcher);

@@ -37,6 +37,11 @@ export function WorkspaceRunners({ slug }: { slug: string }) {
       shell.toast('Guardado.');
     });
   const actions = {
+    install: (r: Runner) =>
+      void change(async () => {
+        put(await ok(api[':id{[0-9]+}'].install.$post({ param: param(r) })));
+        shell.toast(`${r.name} vuelve a intentarlo en unos segundos.`);
+      }),
     pause: (r: Runner, paused: boolean) =>
       void change(async () => {
         put(await ok(api[':id{[0-9]+}'].pause.$post({ param: param(r), json: { paused } })));

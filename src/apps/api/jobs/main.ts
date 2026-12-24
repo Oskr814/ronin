@@ -12,6 +12,7 @@ import { startCallCounter } from '@platform/integrations/calls.js';
 import { log } from '@platform/logger.js';
 import { drainOnSignals } from './stop.js';
 import { startRunner } from './runner.js';
+import { startPrograms } from '../programs.js';
 import { startScheduler } from './scheduler.js';
 
 const db = getDb();
@@ -30,6 +31,7 @@ await bootCredentials(db).catch((error) => log.error('integraciones: no se pudie
 const stopScheduler = startScheduler(db);
 const stopCounting = startCallCounter(db);
 const stopToken = watchGithubToken(db);
+const programs = startPrograms(db);
 const stopRunner = startRunner(db);
 // Keeps the process up: the timers above don't.
 const alive = setInterval(() => {}, 1 << 30);
@@ -37,6 +39,7 @@ const alive = setInterval(() => {}, 1 << 30);
 drainOnSignals('runner', async () => {
   stopScheduler();
   stopToken();
+  programs.stop();
   await stopRunner();
   await stopCounting();
   clearInterval(alive);

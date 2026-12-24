@@ -105,8 +105,7 @@ async function onlyWorkspace(db: Querier) {
 }
 
 // The installation's GitHub connection, the one the import makes and the
-// workspaces share for their code (and, if chosen, their issues). In
-// personal mode it carries the dev's `gh auth token`.
+// workspaces share for their code (and, if chosen, their issues).
 export async function githubConnection(db: Querier) {
   return (
     (await db

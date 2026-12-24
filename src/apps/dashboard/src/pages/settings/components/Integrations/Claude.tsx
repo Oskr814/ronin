@@ -9,6 +9,8 @@ import { DefaultAgent } from './DefaultAgent.js';
 import { AccountLevels } from '../Models/AccountLevels.js';
 import { useModelsPage } from '@apps/dashboard/src/pages/settings/WorkspaceModels.js';
 import { Missing } from './Missing.js';
+import { Program } from './Program.js';
+import { usePrograms } from '@apps/dashboard/src/lib/programs/query.js';
 import { keyOf, queryOf } from './query.js';
 import { TokenField } from '@apps/dashboard/src/pages/settings/TokenField.js';
 import { GatewayRow } from './GatewayRow.js';
@@ -32,6 +34,10 @@ export function Claude({ data, slug }: { d: Page; data: Data; slug: string }) {
   const mine = claude.find((a) => a.kind !== 'gateway');
   const card = data.accounts?.cuentas.find((c) => c.account === mine?.account);
   const connected = Boolean(mine && card?.tokenSet);
+  // Its program (#1381): nothing connects before it's installed.
+  const program = usePrograms().of('claude');
+  const installed = !program || program.step === 'installed';
+  const locked = !installed && !connected && !gateways.length;
   // The page reads three answers; written one by one, it's drawn in between
   // with half of them (an account without token, an empty field). So all
   // three come first and go in at once.
@@ -85,8 +91,11 @@ export function Claude({ data, slug }: { d: Page; data: Data; slug: string }) {
         gateway compatible con la API de Anthropic.{PLANS_LEAD}
       </p>
       {data.integrations ? <Missing x={data.integrations} /> : null}
+      <Program kind="claude" />
       <Sec title="Conexiones">
-        {mine && connected ? (
+        {locked ? (
+          <Row label="Sin conexión" desc={`Se conecta después de instalar ${program.name}.`} ctl={null} />
+        ) : mine && connected ? (
           <Row
             label={kind(mine.name, mine.default)}
             desc={
@@ -111,8 +120,8 @@ export function Claude({ data, slug }: { d: Page; data: Data; slug: string }) {
         {gateways.map((a) => (
           <GatewayRow key={a.id} slug={slug} agent={a} after={after} adding={a.id === adding} />
         ))}
-        {claude.length ? null : <Row label="Sin conexiones" desc="Sin una conexión de Claude, ronin no corre sus tareas con Claude." ctl={null} />}
-        <AddConnection slug={slug} token={!mine} after={after} onAdded={setAdding} start={!claude.length} />
+        {claude.length || locked ? null : <Row label="Sin conexiones" desc="Sin una conexión de Claude, ronin no corre sus tareas con Claude." ctl={null} />}
+        {installed ? <AddConnection slug={slug} token={!mine} after={after} onAdded={setAdding} start={!claude.length} /> : null}
       </Sec>
       {added?.account ? (
         <NewGatewayLevels

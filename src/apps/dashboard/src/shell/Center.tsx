@@ -5,6 +5,7 @@ import { lazyNamed } from './lazy.js';
 import { RunDot } from '../lib/runs.js';
 import { IntegrationsNotice } from './IntegrationsNotice.js';
 import { LevelsNotice } from './LevelsNotice.js';
+import { ProgramsNotice } from './ProgramsNotice.js';
 import { back, closeTab, togglePin, itemById, queryClient, S, select } from './state.js';
 
 // The center: the page the address says, under the tabs of the items open
@@ -194,6 +195,7 @@ export function Center({ at }: { at: Route }) {
     <main className="center" id="center">
       <IntegrationsNotice />
       <LevelsNotice />
+      <ProgramsNotice />
       {at.tabs ? <Tabs /> : null}
       <BackBar title={at.title} />
       <div key={id} className="react-page" data-page={at.page}>

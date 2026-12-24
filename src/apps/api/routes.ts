@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import { programsRoutes } from '@domains/workspaces/programs.js';
 import { settingsRoutes } from '@domains/workspaces/routes.js';
 import { assignWaiting } from '@domains/model/responsible.js';
 import { jiraProjects, linearTeams } from '@domains/workspaces/tracker-people.js';
@@ -25,6 +26,7 @@ import { projectsRoutes } from '@apps/api/dashboard/projects/routes.js';
 import type { DashboardEnv } from '@domains/access/types.js';
 import { getDb } from '@platform/db/db.js';
 import { enqueueEvent } from './jobs/store.js';
+import { programInstalled } from './programs.js';
 
 // What's asked from the tablero starts its issue's or PR's run now (#446):
 // a job like a webhook's (webhooks/github.ts), joined to one already
@@ -58,6 +60,7 @@ export const dashboardApp = new Hono<DashboardEnv>()
       assignWaiting: (login, tracker, workspace) => assignWaiting(getDb(), login, tracker, workspace),
     }),
   )
+  .route('/api/programs', programsRoutes({ installed: programInstalled }))
   .route('/api/runs', runsRoutes())
   .route('/api/events', eventsRoutes())
   .route('/api/evidence', evidenceRoutes())

@@ -21,7 +21,7 @@ import { serveTurns } from '@platform/agents/conversation/serve.js';
 import { stopEventHub } from '@platform/events/bus.js';
 import type { LiveCheckout } from '@platform/git/live-checkout.js';
 import { log } from '@platform/logger.js';
-import { quotaWait, resumeText } from '@platform/quotas/gate.js';
+import { quotaWait, answersWhen } from '@platform/quotas/gate.js';
 import { runWorker, withProductRepo, workerRequest } from '@platform/workers/run.js';
 import { repoVocabularies } from '@platform/integrations/registry/repo-vocabulary.js';
 import { SpecConversation } from './conversation.js';
@@ -156,7 +156,7 @@ async function converse(db: Db, row: SpecSession, checkout: LiveCheckout, base: 
     intro: () => introFor(db, row),
     quotaWait: async () => {
       const waiting = await quotaWait();
-      return waiting ? resumeText(waiting.resetAt) : null;
+      return waiting ? answersWhen(waiting) : null;
     },
     talk: async (since) => chatTalk(db, (await getSession(db, row.id)) ?? row, since),
     actions: { asking: acting.asking, news: (conversation, since) => chatActionNews(db, conversation, since, { spec: row.id, heard: acting.heard }) },

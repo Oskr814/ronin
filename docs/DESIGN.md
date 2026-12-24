@@ -362,6 +362,18 @@ Lo que queda: dos corridas del mismo repo pueden leer el entorno de la otra mien
 
 A diferencia de un GitHub App (cuyo bot user no siempre es confiablemente @mencionable/notificable), `ronin` es una cuenta real — la misma que abre los PRs. Desde #831 no se le pide nada mencionándola: se pide desde el tablero ([Acciones](https://oskr814.github.io/ronin/referencia/acciones/)).
 
+### 7.4 El programa del agente (#1381, `platform/agents/program/`)
+
+Claude Code no viene en la imagen: cada instalación lo descarga de npm si lo usa. Codex todavía va en la imagen.
+
+- **Qué versión:** `agents.json` la fija para cada versión de ronin, con la dirección, el sha512 y el tamaño del paquete de cada arquitectura. `pnpm pin-agent claude <versión>` lo escribe con lo que dice npm. Es un binario nativo, sin scripts de instalación.
+- **Dónde:** en `RONIN_AGENTS_DIR` (`/agents`, un volumen que comparten la API y el runner), una carpeta por versión, de root. Quedan la que se usa y la anterior, así que una corrida en curso, o un runner que todavía drena, termina con la suya. `claude` en la imagen es `docker/agent-program.sh`, que hace `exec` de la versión de `agents.json`; en una terminal, si falta, pregunta y la instala.
+- **Cómo:** `install.ts` revisa el espacio, descarga a un archivo aparte (si la conexión se corta, sigue desde donde iba; sin datos por 60 s, la abre de nuevo), comprueba el hash, lo descomprime, lo corre con `--version` y recién ahí mueve la carpeta a su lugar. Es una instalación a la vez, con un archivo `lock` que se renueva: la API, el runner y la terminal son procesos distintos. El avance va en `state.json`, no en la base, porque un runner en otra máquina no la tiene.
+- **Cuándo:** la primera vez, solo si un administrador lo pide en la página del agente, y hasta entonces no se conecta una cuenta. Con una cuenta conectada, `keepPrograms` la instala al arrancar y vuelve a intentar a los 5 minutos si falla. Un runner en otra máquina la instala al conectarse y no pide corridas hasta tenerla; lo dice en su aviso periódico (`machine.program`).
+- **Mientras tanto,** `canLaunch` (`platform/quotas/gate.ts`) dice que no a todo lo de ese agente, como sin cuota: nada gasta intentos, y al terminar se encola un tick. El tablero lo muestra arriba de cada página (`GET /api/programs`).
+- **Sin `RONIN_AGENTS_DIR`,** o con otro `CLAUDE_COMMAND`, ronin no instala nada: una instalación a mano y la demo usan el suyo.
+- **Una imagen propia, sin internet:** `--build-arg AGENTS=claude` la deja en `/usr/local/lib/ronin-agents`.
+
 ### 8. Idioma
 
 Lo que el agente headless lee como instrucción va en español desde #257: las skills de `plugin/skills/` y los prompts de cada corrida (el `prompts.ts` de cada feature). Quedan en inglés los contratos de salida de `output.ts`, los revisores especializados de la review (`prompts/review-agents`), las reglas compartidas que todavía no pasaron a una skill (`platform/agents/prompts.ts`) y el texto de `templates/tracking-issue.md`. Lo que es comunicación humana (esta doc, `docs/BLOCKING.md`, el cuerpo de los emails de `src/platform/notify/notifier.ts`, los motivos de bloqueo en `apps/api/tick/steps/plan-issue.ts`) se mantiene en español.

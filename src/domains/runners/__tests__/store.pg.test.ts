@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@platform/db/db.js';
 import { TEST_DATABASE_URL, testDb } from '@platform/db/testing.js';
 import { LOST_MS } from '@platform/runners/protocol.js';
-import { addRunner, beatRunner, joinRunner, listRunners, pauseFromMachine, pauseRunner, removeRunner, renewCode } from '../store.js';
+import { addRunner, askInstall, beatRunner, joinRunner, listRunners, pauseFromMachine, pauseRunner, removeRunner, renewCode } from '../store.js';
 
 // The machines of a workspace (#1340), against a real Postgres. Invented
 // data: the workspaces Tienda and Contoso.
@@ -55,6 +55,18 @@ describe.skipIf(!TEST_DATABASE_URL)('the runners of a workspace', () => {
     const results = await Promise.allSettled([joinRunner(db, code, MACHINE, NOW), joinRunner(db, code, MACHINE, NOW)]);
 
     expect(results.map((r) => r.status).sort()).toEqual(['fulfilled', 'rejected']);
+  });
+
+  // #1381: from the page, for the machine's next beat, once.
+  it('tells a machine once to try its install again', async () => {
+    const { id, secret } = await joined();
+    await askInstall(db, shop, id);
+
+    const first = await beatRunner(db, secret, MACHINE, NOW);
+    const second = await beatRunner(db, secret, MACHINE, NOW);
+
+    expect([first?.install, second?.install]).toEqual([true, undefined]);
+    await expect(askInstall(db, contoso, id)).rejects.toThrow('Ese runner ya no existe.');
   });
 
   it('refuses a code that ran out, and the one before when another is made', async () => {
