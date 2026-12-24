@@ -101,7 +101,7 @@ export {
   setRoninStatus,
 } from './repo-code.js';
 export type { PrHead } from './repo-code.js';
-export { openChangeNumbers } from './open-changes.js';
+export { openChangeNumbers, openChangeOfBranch } from './open-changes.js';
 export { commentOnRepoIssue, openRepoIssue, openUnmanagedIssues, readRepoIssue, repoIssueComments, setRepoIssueBody } from './repo-issues.js';
 export { setWorkBase, workBase, workBaseOf, type WorkBase } from './work-base.js';
 export type { RunChoice } from './work-run.js';

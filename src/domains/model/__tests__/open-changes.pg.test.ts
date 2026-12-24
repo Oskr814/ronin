@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@platform/db/db.js';
 import { TEST_DATABASE_URL, testDb } from '@platform/db/testing.js';
 import type { ChangeState } from '@platform/db/schema.js';
-import { openChangeNumbers } from '../open-changes.js';
+import { openChangeNumbers, openChangeOfBranch } from '../open-changes.js';
 
 // The changes the model has open, by repo, against a real Postgres: what
 // the tick reads from GitHub by number instead of listing the repository.
@@ -30,7 +30,8 @@ describe.skipIf(!TEST_DATABASE_URL)('the open changes of the model', () => {
   afterAll(async () => drop());
 
   beforeEach(async () => {
-    for (const table of ['external_refs', 'changes', 'projects', 'workspaces', 'connections'] as const) await db.deleteFrom(table).execute();
+    for (const table of ['repo_changes', 'repo_reads', 'external_refs', 'changes', 'projects', 'workspaces', 'connections'] as const)
+      await db.deleteFrom(table).execute();
     connection = (
       await db
         .insertInto('connections')
@@ -73,5 +74,39 @@ describe.skipIf(!TEST_DATABASE_URL)('the open changes of the model', () => {
 
     // Assert
     expect(numbers).toEqual([]);
+  });
+
+  const listed = (number: number, state: string, shown: Record<string, unknown> | null) =>
+    db
+      .insertInto('repo_changes')
+      .values({ repo: REPO, number, position: number, state, title: 'Cupón', shown: shown && JSON.stringify(shown), closes: '[]' })
+      .execute();
+
+  it("gives a branch's open change from the model", async () => {
+    // Arrange
+    await change(REPO, 12, 'open');
+    await change(REPO, 7, 'merged');
+    await change(OTHER, 30, 'open');
+
+    // Act
+    const numbers = await Promise.all([12, 7, 30].map((n) => openChangeOfBranch(REPO, `ronin/${n}/slice-1`, db)));
+
+    // Assert
+    expect(numbers).toEqual([12, null, null]);
+  });
+
+  it("gives one that isn't ronin's from the repository's last read, never a fork's or a closed one", async () => {
+    // Arrange
+    await db.insertInto('repo_reads').values({ repo: REPO, read_at: new Date().toISOString() }).execute();
+    await listed(20, 'open', { headRefName: 'cupones' });
+    await listed(21, 'open', { headRefName: 'cupones', fork: true });
+    await listed(22, 'open', { headRefName: 'del-fork', fork: true });
+    await listed(23, 'closed', null);
+
+    // Act
+    const numbers = await Promise.all(['cupones', 'del-fork', 'otra'].map((b) => openChangeOfBranch(REPO, b, db)));
+
+    // Assert
+    expect(numbers).toEqual([20, null, null]);
   });
 });

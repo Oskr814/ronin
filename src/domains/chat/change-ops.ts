@@ -7,6 +7,7 @@ import { dropEdits } from '@platform/git/workshop-commits.js';
 import { branchSubjects, subjectRule } from '@platform/git/commit-style.js';
 import { codeOf } from '@platform/integrations/registry/code-of.js';
 import { log } from '@platform/logger.js';
+import { openChangeOfBranch } from '@domains/model/open-changes.js';
 import { changeRefusal, finishChange } from '@domains/review/companion/changes-store.js';
 import { changeUnderWay, startChatChange } from '@domains/review/companion/chat-changes.js';
 import { commitAsked, markChanges, settleChanges } from '@domains/review/companion/commit.js';
@@ -35,9 +36,15 @@ export function changeOps(at: ChangeAt): ChangeOps {
   const { db, repo, branch, dir } = at;
   const checkout: LiveCheckout = { dir, repo: activeRepo().productRepoPath, user: at.user };
   let pr: number | null = null;
-  // The open change of the branch, once.
+  // The open change of the branch, once. As the base has it: a rate limit of
+  // GitHub doesn't stop the turn. GitHub is asked only when it isn't there,
+  // and says whether it's still open when the commits are sent (companion/changes.ts).
   const prOf = async (): Promise<number | null> => {
     if (pr !== null) return pr;
+
+    pr = await openChangeOfBranch(repo, branch, db);
+    if (pr !== null) return pr;
+
     const code = await codeOf(repo);
     const [open] = await code.code.listChanges(code.project, { branch, first: 1 });
     pr = open?.number ?? null;

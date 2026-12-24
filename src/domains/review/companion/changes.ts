@@ -116,12 +116,12 @@ export function changeHandlers(deps: ChangeDeps) {
     return 'busy';
   };
 
-  // The PR's head on origin now, fetched into the shared repo.
-  const prHead = async () => {
+  // The PR now, with its head on origin fetched into the shared repo.
+  const prNow = async () => {
     await host().exec('git', ['fetch', '--quiet', 'origin', `+refs/heads/${branch}:refs/remotes/origin/${branch}`], { cwd: activeRepo().productRepoPath });
     const code = await codeOf(repo);
 
-    return (await code.code.getChange(code.change(pr))).headSha;
+    return code.code.getChange(code.change(pr));
   };
 
   // What's done with the ones kept apart (#1028).
@@ -143,7 +143,7 @@ export function changeHandlers(deps: ChangeDeps) {
         return null;
       }
       case 'redo':
-        await closeKept(db, repo, pr, { headSha: await prHead() });
+        await closeKept(db, repo, pr, { headSha: (await prNow()).headSha });
         await dropBranch(activeRepo().productRepoPath, apart).catch((error) => log.error(`compañero ${repo}#${pr}: no se pudo borrar ${apart}`, error));
         log.info(`compañero ${repo}#${pr}: ${a.askedBy} pidió de nuevo ${kept.length} cambios apartados`);
 
@@ -169,9 +169,12 @@ export function changeHandlers(deps: ChangeDeps) {
 
     switch (a.action) {
       case 'send': {
+        const now = await prNow();
+        if (now.state !== 'open') throw new SendRefused('el pull request ya no está abierto');
+
         const sha = await sendCommits(checkout, {
           base: marks.base,
-          head: await prHead(),
+          head: now.headSha,
           headRef: branch,
           squash: a.squash && !a.intoSha ? { message: a.message ?? pending[0]!.subject ?? 'Cambios pedidos desde el tablero' } : null,
           into: a.intoSha,
