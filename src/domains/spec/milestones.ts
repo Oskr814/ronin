@@ -52,10 +52,8 @@ export function conversationUrl(session: Pick<SpecSession, 'item'>): string | nu
   return github ? `${base}/${github[1]}/issues/${github[2]}` : `${base}/${session.item.replace(/\/([^/]+)$/, '/issues/$1')}`;
 }
 
-export function milestoneComment(session: Pick<SpecSession, 'item'>, m: Milestone): string {
-  const url = conversationUrl(session);
-  if (m.kind === 'started')
-    return `${m.by} pidió el spec de este issue. ronin lo conversa con el equipo en el tablero mientras lo escribe${url ? `: [ver la conversación](${url})` : ''}.`;
+export function milestoneComment(m: Milestone): string {
+  if (m.kind === 'started') return `${m.by} pidió el spec de este issue: se está escribiendo.`;
   if (m.kind === 'pr')
     return [
       `El spec está en el pull request [#${m.number}](${m.url}), como draft. Aprobarlo arranca las partes.`,
@@ -65,7 +63,7 @@ export function milestoneComment(session: Pick<SpecSession, 'item'>, m: Mileston
   if (m.closing) return `${m.by} detuvo el spec para cerrar el issue.`;
 
   return m.delegated
-    ? `${m.by} detuvo el spec: el issue sigue delegado a ronin, bloqueado hasta que se responda lo que preguntó.`
+    ? `${m.by} detuvo el spec: el issue sigue delegado, bloqueado hasta que se responda lo que preguntó.`
     : `${m.by} detuvo el spec: el issue vuelve a quedar sin tomar.`;
 }
 
@@ -77,7 +75,7 @@ export async function announce(db: Db, session: SpecSession, m: Milestone): Prom
     const stop = m.kind === 'stopped' ? { ...m, delegated: await delegatedWork(db, session) } : m;
     const assign = stop.kind !== 'stopped' || stop.delegated === true;
     await writes.specMilestone(target, m.kind === 'started' ? 'in_progress' : m.kind === 'pr' ? 'in_review' : null, { assign });
-    await writes.comment(target, milestoneComment(session, stop));
+    await writes.comment(target, milestoneComment(stop));
   } catch (error) {
     log.error(`spec ${session.issueKey}: no se pudo anotar en el tracker (${m.kind})`, error);
   }

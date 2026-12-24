@@ -106,7 +106,8 @@ export function Tree() {
     (r) => (S.filter !== 'running' || r.running) && (!q || r.app.toLowerCase().includes(q) || (num && r.pr?.number === Number(num))),
   );
   // The trackers' projects (#954), in their repo, with their issues under
-  // them: an issue of one isn't a row of its own. Not while filtering.
+  // them: an issue of one isn't a row of its own. A finished one is only in
+  // Siguiendo (#1352). Not while filtering.
   const projects = S.filter ? [] : listedProjects();
   const inProject = new Set(projects.flatMap(projectItems));
   const projectShown = (p: (typeof projects)[number]) =>
@@ -146,7 +147,7 @@ export function Tree() {
       {snap.repos.map((repo, index) => {
         // A blocked one in its place, with its red dot: no group of its own.
         const items = [...snap.items.filter((item) => item.repo === repo && shown(item)), ...undelegated(repo)].filter((item) => !inProject.has(item.id));
-        const groups = projects.filter((p) => p.repo === repo && projectShown(p));
+        const groups = projects.filter((p) => p.repo === repo && !p.finished && projectShown(p));
         return (
           <Fragment key={repo}>
             <div className="grp">

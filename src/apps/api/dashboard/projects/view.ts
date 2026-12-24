@@ -39,6 +39,8 @@ export interface ProjectView {
   state: string;
   open: boolean;
   followed: boolean;
+  // Nothing pending (#1352): only in Siguiendo, not in its repo.
+  finished: boolean;
   issues: ProjectIssueView[];
   // The issue of a spec of ronin's whose parts are its issues (#1002,
   // #1141): Linear moves it into the project made for the spec. It's not
@@ -53,7 +55,7 @@ export interface ProjectSpecView {
   title: string;
 }
 
-export async function projectViews(db: Db, projects: Array<StoredProject & { followed?: boolean }>): Promise<ProjectView[]> {
+export async function projectViews(db: Db, projects: Array<StoredProject & { followed?: boolean; finished?: boolean }>): Promise<ProjectView[]> {
   if (!projects.length) return [];
 
   const [workspaces, refs] = await Promise.all([
@@ -91,6 +93,7 @@ export async function projectViews(db: Db, projects: Array<StoredProject & { fol
         state: p.stateName,
         open: p.open,
         followed: Boolean(p.followed),
+        finished: Boolean(p.finished),
         issues: inOrder(
           p.children.filter((c) => !specOf(p, c, parts)),
           (c) => parts.get(`${p.connectionId}|${c.ref.id}`),

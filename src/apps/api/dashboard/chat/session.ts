@@ -83,7 +83,7 @@ export async function chooseFor(who: Viewer, slug: string | null, asked: Session
 
   if (asked.mode === 'change') {
     const change = changeOf(place.viewed, true);
-    if (!change.allowed) throw new DomainError(change.reason ?? 'Aquí ronin solo responde.', { status: 409 });
+    if (!change.allowed) throw new DomainError(change.reason ?? 'Aquí solo responde.', { status: 409 });
   }
 
   // Its connection (#1302): the one asked, or the one it had.

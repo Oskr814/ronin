@@ -1,3 +1,4 @@
+import { askedOf, type AskedWork } from './work-text.js';
 import { runAgentTask } from '@platform/agents/agent-task.js';
 import { fetchCommit, isCommitAvailable, pinReviewedSha } from '@platform/git/worktree.js';
 import { getInternalReviews, seedInternalReviews, setInternalReview } from '@platform/state/local-state.js';
@@ -88,16 +89,13 @@ async function availableSha(sha: string): Promise<string | undefined> {
 // (#508): the commit stays unreviewed, its status says until when, it runs
 // once the quota is back, and auto-merge waits for it. Either way it throws
 // the AgentQuotaError.
-// The work a review is of: `spec`, the spec.md of its spec approved in
-// ronin (#1141), for the review's «Cubre:», since it isn't in the checkout.
-export interface ReviewedWork {
+// The work a review is of, with what was asked: its part, whose criteria the
+// review checks, and its spec approved in ronin (work-text.ts).
+export interface ReviewedWork extends AskedWork {
   number: number | null;
   key: string;
   workId?: string;
-  spec?: Array<{ path: string; content: string }>;
 }
-
-const specOfWork = (issue: ReviewedWork) => (issue.spec?.length ? { spec: issue.spec } : {});
 
 export async function runInternalReview(issue: ReviewedWork, pr: ReviewedPr): Promise<void> {
   const head = pr.headRefOid;
@@ -125,7 +123,7 @@ export async function runInternalReview(issue: ReviewedWork, pr: ReviewedPr): Pr
       canExecute: true,
       mentions: [],
       own: true,
-      ...specOfWork(issue),
+      ...askedOf(issue),
     });
     const toAttend = toAttendOf(run.findings);
     log.metric('internal_review', {
@@ -230,7 +228,7 @@ export async function reviewStaged(issue: ReviewedWork, staged: StagedChange): P
       canExecute: true,
       mentions: [],
       own: true,
-      ...specOfWork(issue),
+      ...askedOf(issue),
     });
     const toAttend = toAttendOf(run.findings);
     log.metric('internal_review', { staged: true, findings: run.findings.length, toAttend: toAttend.length, agentMs: run.agentMs });

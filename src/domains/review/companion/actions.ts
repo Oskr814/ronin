@@ -55,7 +55,7 @@ export function issueFooter(pr: number, asked: Asked): string {
   const lines = asked.from && asked.to ? (asked.from === asked.to ? ` línea ${asked.to}` : ` líneas ${asked.from}–${asked.to}`) : '';
   const where = asked.path ? `, en \`${asked.path}\`${lines}` : '';
 
-  return `---\nSurgió en ${changeLink(pr)}${where}, a pedido de \`${asked.by}\` desde el tablero de ronin.`;
+  return `---\nSurgió en ${changeLink(pr)}${where}, a pedido de \`${asked.by}\`.`;
 }
 
 export async function startCompanionActions(opts: CompanionActionsOptions): Promise<CompanionActions> {

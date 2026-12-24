@@ -111,7 +111,7 @@ describe('renderFindingIssue', () => {
     expect(body).toContain('semilla 83121');
     expect(body).toContain(findingIssueKey('backoffice', 'F-0007'));
     expect(findingIssueKey('backoffice', 'F-0007')).toBe('ronin-ficha:backoffice/F-0007');
-    expect(body).toContain('Ya está asignado a ronin');
+    expect(body).toContain('<!-- ronin-ficha:backoffice/F-0007 -->');
     expect(body).not.toContain('Viene de');
   });
 
@@ -247,7 +247,7 @@ describe('renderDigest', () => {
       repo: 'o/r',
       apps: [{ appName: 'backoffice', memory, findingIds: new Set(['F-0007', 'F-0008', 'F-0009', 'F-0010']), runs: ['2026-10-14-123'] }],
     });
-    expect(digest).toContain('# Exploración de ronin — desde 2026-10-12');
+    expect(digest).toContain('# Exploración desde 2026-10-12');
     expect(digest).toContain('comenta en su ficha');
     expect(digest).toContain('rehago la captura del después');
     expect(digest).toContain(

@@ -1,3 +1,4 @@
+import { canEdit, editSent } from '@apps/dashboard/src/lib/chat/held.js';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState, type CSSProperties } from 'react';
 import { onAnnounce } from '../lib/motion.js';
@@ -13,6 +14,7 @@ import { ShellContext, useShellVersion } from './hooks.js';
 import { Sidebar } from './sidebar/Sidebar.js';
 import { StatusBar } from './StatusBar.js';
 import {
+  itemById,
   boot,
   changed,
   closeNewIssue,
@@ -65,6 +67,9 @@ function nextPrKey(event: KeyboardEvent) {
   return false;
 }
 
+// Whose chat the right column shows (Context.tsx).
+const openItem = () => itemById(S.sel)?.id ?? null;
+
 function onKey(event: KeyboardEvent) {
   if (!S.booted) return;
   const typing = event.metaKey || event.ctrlKey || event.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName ?? '');
@@ -80,9 +85,11 @@ function onKey(event: KeyboardEvent) {
     toggleChat(route().wide);
     return;
   }
-  if (event.key !== 'Escape') return;
+  // One the chat's box already took: a message back to edit it.
+  if (event.key !== 'Escape' || event.defaultPrevented) return;
   if (S.keysHelp) toggleKeysHelp();
   else if (S.newIssue) closeNewIssue();
+  else if (!typing && canEdit(openItem())) void editSent(openItem());
   // The chat over the page, where it has no room of its own.
   else if (S.chat.over && S.chat.view !== 'full' && S.snap) hideChat(route().wide);
 }

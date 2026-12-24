@@ -25,7 +25,7 @@ export function Problems({ repo, sha, check, crashed }: { repo: string; sha: str
         {check?.diagnosis && <p className="m">No es por cómo se levanta: {check.diagnosis}</p>}
         {check?.tried?.length ? (
           <>
-            <p className="m">ronin intentó ajustar cómo levantarla, sin éxito:</p>
+            <p className="m">Se intentó ajustar cómo levantarla, sin éxito:</p>
             {list(check.tried)}
           </>
         ) : null}

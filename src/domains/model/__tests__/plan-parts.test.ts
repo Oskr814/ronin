@@ -8,6 +8,7 @@ const part = (position: number, over: Partial<PlanPart> = {}): PlanPart => ({
   title: `La ${position}`,
   body: 'Su detalle',
   dependsOn: [],
+  covers: [],
   started: false,
   ...over,
 });
@@ -17,6 +18,7 @@ const add = { kind: 'add' as const, title: 'Nueva', body: 'Su detalle', dependsO
 describe("a change in a plan's parts", () => {
   it.each([
     ['the title of one that didn’t start', { kind: 'edit', part: 2, title: 'Otra' }],
+    ['the requirements one covers', { kind: 'edit', part: 2, covers: ['R1'] }],
     ['what one needs', { kind: 'edit', part: 4, dependsOn: [1, 2] }],
     ['a new one in the middle', { ...add, at: 2, dependsOn: [1] }],
     ['a new one at the end', { ...add, dependsOn: [4] }],

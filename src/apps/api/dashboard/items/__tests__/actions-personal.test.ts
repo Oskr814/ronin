@@ -60,7 +60,7 @@ describe('the actions in personal mode', () => {
   it('offers to delegate an issue to ronin, and what needs no server', () => {
     const actions = listActions({ kind: 'issue', number: 901 }, unmanaged, undefined, 'ana', APPS);
 
-    expect(actions[0]).toMatchObject({ id: 'assign', label: 'Delegar a ronin', primary: true });
+    expect(actions[0]).toMatchObject({ id: 'assign', label: 'Delegar', primary: true });
     expect(ids(actions)).toEqual(['assign', 'spike', 'close-issue']);
   });
 

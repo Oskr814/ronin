@@ -18,7 +18,7 @@ export function Slices({ item }: { item: SnapshotItem }) {
 
   const state = (slice: Slice) => {
     // Done and kept until ronin reviews and publishes it (#1220): still ronin's.
-    if ((slice.index === working && slice.status === 'pending') || slice.staged) return 'ronin la implementa';
+    if ((slice.index === working && slice.status === 'pending') || slice.staged) return 'en curso';
     if (slice.status === 'pending' && item.paused) return 'en pausa';
 
     // Planned with what it needs (#1002): what it waits for.
@@ -76,6 +76,7 @@ export function Slices({ item }: { item: SnapshotItem }) {
                 <small>
                   {slice.issue ? `${shortKey(slice.issue.key)} · ` : ''}
                   {state(slice)}
+                  {slice.covers ? <span title="Los requisitos del spec que cubre esta parte"> · cubre {slice.covers.join(', ')}</span> : null}
                   <SlicePreview item={item} slice={slice} />
                 </small>
               </div>

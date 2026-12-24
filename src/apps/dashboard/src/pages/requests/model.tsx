@@ -19,7 +19,7 @@ export type Reproduction = NonNullable<Detail['bug']>['reproductions'][number];
 export const EVERY_MS = 10_000;
 
 export const STATUS: Record<string, [string, string]> = {
-  thinking: ['run', 'ronin lo está leyendo'],
+  thinking: ['run', 'Leyendo…'],
   asking: ['warn', 'Espera a la persona'],
   answered: ['idle', 'Respondido'],
   interviewing: ['warn', 'Espera sus respuestas'],
@@ -64,18 +64,18 @@ export function waitsLabel(p: Row, w: Words, mine = false): string {
             : `${who}: responder`;
     case 'ronin':
       return p.running
-        ? 'ronin trabajando'
+        ? 'En curso'
         : p.status === 'approved' && (p.issue || p.work)
-          ? `ronin: el cambio en ${p.issue ? `#${p.issue}` : p.work!.key}`
+          ? `En curso: el cambio en ${p.issue ? `#${p.issue}` : p.work!.key}`
           : p.status === 'fixing' && (p.issue || p.work)
-            ? `ronin: el arreglo en ${p.issue ? `#${p.issue}` : p.work!.key}`
+            ? `En curso: el arreglo en ${p.issue ? `#${p.issue}` : p.work!.key}`
             : p.status === 'minor'
-              ? 'ronin: el prototipo'
+              ? 'En cola: el prototipo'
               : p.status === 'reproducing'
-                ? 'ronin: reproducirlo'
+                ? 'En cola: reproducirlo'
                 : p.status === 'thinking'
-                  ? 'ronin: leerlo'
-                  : 'ronin: abrir el issue';
+                  ? 'En cola: leerlo'
+                  : 'En cola: abrir el issue';
     case 'team':
       return p.status === 'awaiting-dev'
         ? mine

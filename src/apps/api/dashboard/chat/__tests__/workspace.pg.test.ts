@@ -237,7 +237,7 @@ describe.skipIf(!TEST_DATABASE_URL)("the workspace's chat", () => {
     // Assert
     expect(row.card?.notes).toEqual([
       'Se crean a tu nombre.',
-      'Al crear «Retiro en tienda», ronin lo investiga en web en solo lectura y agrega una sección de contexto al issue.',
+      'Al crear «Retiro en tienda», se investiga en web en solo lectura y se agrega una sección de contexto al issue.',
     ]);
     expect(confirmed.body).toMatchObject({ status: 'done' });
     expect(made.createIssueFor.mock.calls.map(([, , raw]) => raw)).toEqual([
@@ -266,7 +266,7 @@ describe.skipIf(!TEST_DATABASE_URL)("the workspace's chat", () => {
       'with the issues in another tracker',
       () => (tracker.types = []),
       {},
-      '«Envío gratis»: Los issues de este workspace están en otro tracker y no admiten /spike: se puede pedir un /spec o delegarlo a ronin.',
+      '«Envío gratis»: Los issues de este workspace están en otro tracker y no admiten /spike: se puede pedir un /spec o delegarlo.',
     ],
   ])('refuses a spike %s, as Nuevo issue does', async (_case, arrange, more, why) => {
     // Arrange
@@ -439,7 +439,7 @@ describe.skipIf(!TEST_DATABASE_URL)("the workspace's chat", () => {
     // Assert
     expect(row.card).toMatchObject({
       title: 'Crear el issue',
-      notes: ['Se crean a tu nombre.', 'Al crear «Puntos por compra», ronin empieza su spec en web.'],
+      notes: ['Se crean a tu nombre.', 'Al crear «Puntos por compra», empieza su spec en web.'],
     });
     expect(row.card?.text?.value).toBe('**Puntos por compra**\n\nSale de #27.\n\nContexto de puntos por compra.');
     expect(confirmed.body).toMatchObject({ status: 'done', links: [{ id: `${SHOP}#41`, label: 'Seguir en #41 →' }] });

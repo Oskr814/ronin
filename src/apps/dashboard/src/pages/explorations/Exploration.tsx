@@ -41,7 +41,7 @@ export function Exploration({ repo, app }: { repo: string; app: string }) {
           <div className="pd-card xpl-empty">
             <h3>{`Sin ${w.change.one} de exploración`}</h3>
             <p>
-              Se abre con la primera ficha que ronin proponga para {r.app}, y las corridas siguientes se suman al mismo {w.change.one} hasta que lo apruebes.
+              Se abre con la primera ficha que se proponga para {r.app}, y las corridas siguientes se suman al mismo {w.change.one} hasta que lo apruebes.
               {r.running ? ' La corrida de ahora puede abrirlo.' : ''}
             </p>
           </div>

@@ -1,6 +1,8 @@
 import type { ExternalRef } from '../contract/common.js';
 import type { ClosedReason, PlacedSpec, TaskView } from '../contract/issues.js';
 import { hasSubWorks, staysWhole, subWorkKey, type SubWorkRef } from '../contract/sub-works.js';
+import { log } from '@platform/logger.js';
+import { isIntegrationError, type IntegrationErrorCode } from '../contract/errors.js';
 import { specText } from '../contract/spec-text.js';
 import { adfToMarkdown, markdownToAdf, type AdfNode } from './adf.js';
 import type { JiraClient } from './client.js';
@@ -47,7 +49,7 @@ export async function reflectJiraSubWorks(core: JiraSubWorksCore, ref: ExternalR
   const children = found ? await issuesOf(core, `parent = ${quoted(found)} ORDER BY created ASC`) : [];
   if (staysWhole(tasks, children.some(isTaskChild))) {
     // A spec's epic made before its plan (placeJiraSpec) closes with its only task.
-    if (own && found && tasks.every((t) => t.state === 'merged')) await core.close(refOf(found), 'completed', null);
+    if (own && found) await closeEpic(core, refOf(found), tasks, children, parent.id);
     return [];
   }
 
@@ -71,9 +73,25 @@ export async function reflectJiraSubWorks(core: JiraSubWorksCore, ref: ExternalR
 
   const wanted = new Set(tasks.map(subWorkKey));
   for (const gone of children.filter((c) => isTaskChild(c) && !wanted.has(c.properties!.ronin!.key!))) await core.close(refOf(gone.id), 'not_planned', null);
-  if (own && tasks.every((t) => t.state === 'merged')) await core.close(refOf(epic), 'completed', null);
+  if (own) await closeEpic(core, refOf(epic), tasks, children, parent.id);
 
   return made;
+}
+
+// The epic ronin made, with its last task merged, unless a person put in it
+// an issue that's still open: then it closes once that one does (#1352,
+// domains/model/projects/complete.ts). One JIRA doesn't let it close (its
+// workflow, a permission) stays as it is, and the work isn't blocked for it.
+async function closeEpic(core: JiraSubWorksCore, epic: ExternalRef, tasks: TaskView[], children: JiraIssueNode[], work: string): Promise<void> {
+  if (!tasks.every((t) => t.state === 'merged')) return;
+  if (children.some((c) => c.id !== work && !isTaskChild(c) && c.fields.status.statusCategory.key !== 'done')) return;
+
+  try {
+    await core.close(epic, 'completed', null);
+  } catch (error) {
+    if (!['no_transition', 'forbidden', 'invalid', 'unsupported'].some((code) => isIntegrationError(error, code as IntegrationErrorCode))) throw error;
+    log.error(`JIRA: no se pudo completar el épico ${epic.id}`, error);
+  }
 }
 
 // A spec approved in ronin, in the epic of its parts (#1141): the one ronin
@@ -109,6 +127,9 @@ function isTaskChild(n: JiraIssueNode): boolean {
 }
 
 const epicKey = (work: ParentNode) => `epic:${work.id}`;
+
+// An epic ronin made for a work's parts.
+export const isMadeEpic = (n: JiraIssueNode): boolean => n.properties?.ronin?.key?.startsWith('epic:') ?? false;
 
 // The epic ronin made for the work, found by its key.
 async function madeEpic(core: JiraSubWorksCore, work: ParentNode, epicType: string): Promise<string | undefined> {

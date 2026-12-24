@@ -146,7 +146,7 @@ describe('JiraIssues: a spec approved in ronin, in the epic of its parts (#1141)
     const [epic] = epics();
     expect(epics()).toHaveLength(1);
     expect(placed).toEqual({ url: `${sim.site}/browse/${epic!.key}` });
-    expect(adfToMarkdown(epic!.description)).toBe('[El spec, aprobado en ronin](https://ronin.example.test/default/issues/APP-1)\n\nR1. A CSV.');
+    expect(adfToMarkdown(epic!.description)).toBe('[El spec aprobado](https://ronin.example.test/default/issues/APP-1)\n\nR1. A CSV.');
     expect(work.parent).toBe(epic!.key);
     expect(childrenOf(epic!.key).filter((c) => c.id !== work.id)).toHaveLength(2);
   });
@@ -164,7 +164,7 @@ describe('JiraIssues: a spec approved in ronin, in the epic of its parts (#1141)
     // Assert
     expect(epics()).toHaveLength(1);
     expect(adfToMarkdown(work.description)).toBe(
-      'Lo que pidió el equipo.\n\n## Spec\n\n[El spec, aprobado en ronin](https://ronin.example.test/default/issues/APP-1)\n\nR1. A CSV.',
+      'Lo que pidió el equipo.\n\n## Spec\n\n[El spec aprobado](https://ronin.example.test/default/issues/APP-1)\n\nR1. A CSV.',
     );
   });
 
@@ -179,5 +179,40 @@ describe('JiraIssues: a spec approved in ronin, in the epic of its parts (#1141)
 
     // Assert
     expect((await issues.get(ref(epics()[0]!.id))).status).toBe('closed');
+  });
+
+  it('says which epics it made, and completes one through the workflow (#1352)', async () => {
+    // Arrange
+    const { sim, issues, ref, epics } = await setup();
+    const work = sim.createIssue(PROJECT, { summary: 'Exportar pedidos' });
+    await issues.placeSpec(ref(work.id), spec);
+    const [made] = epics();
+    const theirs = sim.createIssue(PROJECT, { summary: 'Del equipo' });
+    theirs.type = '1';
+    const projectRef = (id: string): ExternalRef => ({ connectionId: 'conn-jira', kind: 'project', id });
+
+    // Act
+    const before = await issues.projects.get(projectRef(made!.id));
+    await issues.completeProject(projectRef(made!.id));
+
+    // Assert
+    expect(before).toMatchObject({ madeByRonin: true, open: true });
+    expect((await issues.projects.get(projectRef(made!.id))).open).toBe(false);
+    expect((await issues.projects.get(projectRef(theirs.id))).madeByRonin).toBeUndefined();
+  });
+
+  it("leaves the epic open while an issue a person put in it isn't finished (#1352)", async () => {
+    // Arrange
+    const { sim, issues, ref, epics } = await setup();
+    const work = sim.createIssue(PROJECT, { summary: 'Exportar pedidos' });
+    await issues.reflectTasks(ref(work.id), [task(1), task(2)]);
+    const [epic] = epics();
+    sim.createIssue(PROJECT, { summary: 'Uno más' }).parent = epic!.key;
+
+    // Act
+    await issues.reflectTasks(ref(work.id), [task(1, 'merged'), task(2, 'merged')]);
+
+    // Assert
+    expect((await issues.get(ref(epic!.id))).status).toBe('open');
   });
 });

@@ -202,7 +202,7 @@ describe.skipIf(!TEST_DATABASE_URL)('modelWorks', () => {
       .insertInto('tasks')
       .values([
         { work_id: work, position: 1, title: 'La tabla', state: 'merged', body: 'Lo que hace', depends_on: '[]' },
-        { work_id: work, position: 2, title: 'La pantalla', state: 'pending', body: 'Lo otro', depends_on: '[1]' },
+        { work_id: work, position: 2, title: 'La pantalla', state: 'pending', body: 'Lo otro', depends_on: '[1]', covers: '["R2"]' },
       ])
       .returning('id')
       .execute();
@@ -230,6 +230,7 @@ describe.skipIf(!TEST_DATABASE_URL)('modelWorks', () => {
         checked: false,
         prNumber: null,
         dependsOn: [0],
+        covers: ['R2'],
         issue: {
           id: 'tienda/ENG-42',
           key: 'ENG-42',

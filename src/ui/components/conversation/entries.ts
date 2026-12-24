@@ -68,7 +68,7 @@ function withCards<M extends EntryMessage, C extends EntryCard, B>(messages: M[]
 }
 
 // Where a person's message is while ronin answers.
-const NOTES: Record<string, string> = { queued: 'en cola', told: 'le llega mientras responde', taken: 'ronin lo está leyendo' };
+const NOTES: Record<string, string> = { queued: 'en cola', told: 'le llega mientras responde', taken: 'leyendo…' };
 export const waitNote = (m: Message): string | null => NOTES[m.status] ?? null;
 
 // Someone else's message goes on the left with their name; the person's own, on the right.

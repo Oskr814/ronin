@@ -22,7 +22,7 @@ export class FakeCiJobs implements CiJobs {
     return [...(this.fake.checks.get(head)?.values() ?? [])]
       .filter((c) => c.state === 'failure' && !opts.skip?.(c.name))
       .slice(0, opts.first ?? FAILED_FIRST)
-      .map((c) => ({ name: c.name, log: '', outOfMinutes: false, ...(c.url ? { url: c.url } : {}), ...logs?.get(c.name) }));
+      .map((c) => ({ name: c.name, log: '', ...(c.url ? { url: c.url } : {}), ...logs?.get(c.name) }));
   }
 
   // The failed ones start over: pending again.

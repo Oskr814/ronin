@@ -93,6 +93,7 @@ vi.mock('@domains/model/repo-code.js', () => ({
   setPrBody: (...args: unknown[]) => setPrBody(...args),
   setRoninStatus: (...args: unknown[]) => setRoninStatus(...args),
   failedChecksOf: (...args: unknown[]) => failedChecksOf(...args),
+  failingChecksOf: async () => [{ name: 'test', url: 'https://ci.example.com/jobs/1' }],
   othersOpenThreads: (...args: unknown[]) => othersOpenThreads(...args),
   commentOnPr: async () => {},
 }));
@@ -119,12 +120,16 @@ const resetChecksPendingCount = vi.fn();
 const setLastReviewedSha = vi.fn();
 const recordFailureSignature = vi.fn();
 const forgetFailureSignature = vi.fn();
+const recordFixReport = vi.fn();
+const fixReportsOf = vi.fn(async (): Promise<string[]> => []);
 vi.mock('@platform/state/local-state.js', () => ({
   incrementChecksPendingCount: (...args: unknown[]) => incrementChecksPendingCount(...args),
   resetChecksPendingCount: (...args: unknown[]) => resetChecksPendingCount(...args),
   setLastReviewedSha: (...args: unknown[]) => setLastReviewedSha(...args),
   recordFailureSignature: (...args: unknown[]) => recordFailureSignature(...args),
   forgetFailureSignature: (...args: unknown[]) => forgetFailureSignature(...args),
+  recordFixReport: (...args: unknown[]) => recordFixReport(...args),
+  fixReportsOf: () => fixReportsOf(),
   pruneFailureSignatures: vi.fn(),
   pruneInternalReviewedSha: vi.fn(),
   getOwnApprovals: async () => ({}),
@@ -1565,6 +1570,33 @@ describe('planIssue — the planner deciding and acting (#501, decide: true)', (
       expect.objectContaining({ reason: 'Feedback de review sin converger tras el límite de intentos', excerpt: 'Pull request #230' }),
     );
     expect(model.writes.filter((w) => !w.startsWith('slicePr'))).toEqual(['countChangeAttempt 228 230 1', 'state 228 blocked']);
+  });
+
+  it('blocks on its checks saying which ones fail, with their link, and what was tried', async () => {
+    planWork.mockResolvedValue(planned([{ kind: 'block', reason: 'same_failure', change: KEY, count: 'attempts', signature: 'abc' }]));
+    fixReportsOf.mockResolvedValueOnce(['Cambié el puerto del test.', 'El servicio de pagos no responde: no cambié nada.']);
+
+    await planIssue(issue(), [pr({ number: 230, sliceIndex: 0, headRefName: 'ronin/228/slice-1', baseRefName: 'main' })]);
+
+    expect(notifyBlocker).toHaveBeenCalledWith(
+      expect.objectContaining({
+        cause: 'same_failure',
+        checks: [{ name: 'test', url: 'https://ci.example.com/jobs/1' }],
+        excerpt: 'Pull request #230. ronin intentó arreglarlo 2 veces. En el último intento: El servicio de pagos no responde: no cambié nada.',
+      }),
+    );
+  });
+
+  it('keeps what fixing the checks reported, for the block to say it', async () => {
+    planWork.mockResolvedValue(planned([{ kind: 'fix_checks', change: KEY, signature: 'abc' }]));
+    runAgentTask.mockImplementation(async (task: { onReport?: (r: unknown) => unknown }) => {
+      await task.onReport?.({ threads: [], summary: 'Cambié el puerto del test.' });
+      return 'Listo.';
+    });
+
+    await planIssue(issue(), [pr({ number: 230, sliceIndex: 0, headRefName: 'ronin/228/slice-1', baseRefName: 'main' })]);
+
+    expect(recordFixReport).toHaveBeenCalledWith(230, 'Cambié el puerto del test.');
   });
 
   it('runs fix-e2e counting the attempt and the failure, and takes both back when the quota cut it', async () => {

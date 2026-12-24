@@ -138,6 +138,8 @@ export interface ChatMessage {
   endedAt: string | null;
   // A person's: what the page offered them when they sent it; null when nothing was read.
   offered?: ChatOffer[] | null;
+  // Just sent: whoever wrote it can still take it back, and ronin doesn't read it yet (#1356).
+  held?: boolean;
 }
 
 export type NewMessage = Pick<ChatMessage, 'kind' | 'text' | 'status'> &
@@ -149,6 +151,8 @@ export type NewMessage = Pick<ChatMessage, 'kind' | 'text' | 'status'> &
   > & {
     // The page's own id of it: the same one again isn't written twice.
     clientId?: string;
+    // How long it waits before ronin reads it, for them to edit it.
+    holdMs?: number;
   };
 
 export type MessagePatch = Partial<Pick<ChatMessage, 'text' | 'status' | 'steps' | 'card' | 'event'>>;

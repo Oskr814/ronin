@@ -14,10 +14,12 @@ import { conversationUrl } from './milestones.js';
 // (domains/spec). A /spec written on GitHub, or one the tablero queued
 // before, is answered with where to ask for it now.
 
-export function specMovedText(item: string): string {
-  const url = conversationUrl({ item });
+// The link to it goes only to who asked from the tablero: on GitHub, what
+// ronin writes doesn't point to it (#1347).
+export function specMovedText(item: string, inTablero: boolean): string {
+  const url = inTablero ? conversationUrl({ item }) : null;
 
-  return `El spec ya no se escribe con \`/spec\`: ahora se conversa con ronin en el tablero, en la página del issue${url ? ` ([abrirla](${url}))` : ''}, con *Pedir un spec* en Acciones.`;
+  return `El spec ya no se escribe con \`/spec\`: ahora se conversa en la página del issue${url ? ` ([abrirla](${url}))` : ''}, con *Pedir un spec* en Acciones.`;
 }
 
 // A /spec on one of the repo's GitHub issues: answered once.
@@ -36,7 +38,7 @@ async function answerSpec(trigger: Comment[], item: string, issueNumber: number 
   const taken = await claimTableroMentions(trigger);
   for (const m of taken) {
     try {
-      if (isTableroMention(m) || issueNumber !== null) await replyToAsker(issueNumber ?? 0, m, specMovedText(item));
+      if (isTableroMention(m) || issueNumber !== null) await replyToAsker(issueNumber ?? 0, m, specMovedText(item, isTableroMention(m)));
       await (isTableroMention(m) ? settleTableroMention(m) : markProcessed(m));
     } catch (error) {
       log.error(`spec: no se pudo responder el /spec de ${item}`, error);

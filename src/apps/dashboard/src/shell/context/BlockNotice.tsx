@@ -1,4 +1,5 @@
 import type { ChatBlockView } from '@apps/dashboard/src/lib/chat/api.js';
+import { FailingChecks } from '@apps/dashboard/src/lib/CheckName.js';
 import { short } from '@ui/time.js';
 
 // ronin says it in the conversation (#1085): what stopped it, in bold and
@@ -36,6 +37,7 @@ export function BlockNotice({ block }: { block: ChatBlockView }) {
               <b className="blk">Bloqueado</b>
               {block.at ? ` ${since(block.at)}` : ''}.{block.reason ? ` ${block.reason}` : ''}
             </p>
+            {block.checks?.length ? <FailingChecks checks={block.checks} /> : null}
             {block.excerpt && <blockquote>{block.excerpt}</blockquote>}
             <p>{(block.cause && NEEDS[block.cause]) ?? SAY}</p>
           </div>

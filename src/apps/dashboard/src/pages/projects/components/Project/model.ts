@@ -26,7 +26,7 @@ export function changesShown(issue: ProjectIssue, item?: SnapshotItem): ChangeSh
 
 // What ronin does with it, in a few words.
 export function roninText(issue: ProjectIssue, item?: SnapshotItem): string {
-  if (item?.status === 'running') return 'ronin lo implementa';
+  if (item?.status === 'running') return 'en curso';
   if (item?.status === 'blocked') return 'bloqueado';
   if (issue.inRonin) return issue.done ? 'ronin lo hizo' : 'delegado';
 

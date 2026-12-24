@@ -82,5 +82,7 @@ El reflejo sale del modelo **por la cola de escrituras**: unos segundos después
 - los comentarios en las fichas del pull request de una exploración, que son su revisión;
 - en Linear y JIRA, sacar o poner la etiqueta `ronin:blocked`, que destraba o bloquea el trabajo: es su estado, no una orden.
 
-El pie de sus pull requests enlaza el pull request en el tablero. Lo que se pide desde el tablero en un pull request (un cambio desde Archivos, las respuestas a sus preguntas) lo contesta el planificador antes de decidir el resto, en la misma pasada.
+Lo que ronin escribe en un repositorio o en un tracker no lo nombra ni manda al tablero: lo que necesita para reconocer lo suyo va en marcas ocultas (`<!-- ronin:… -->`). Se ven el check `ronin/review`, sus ramas `ronin/…`, el enlace al spec aprobado de un issue y, en el [modo personal](/ronin/operar/modo-personal/), la firma de lo que escribe con la cuenta de una persona.
+
+Lo que se pide desde el tablero en un pull request (un cambio desde Archivos, las respuestas a sus preguntas) lo contesta el planificador antes de decidir el resto, en la misma pasada.
 

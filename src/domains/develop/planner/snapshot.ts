@@ -144,14 +144,10 @@ async function readChanges(
   return read;
 }
 
-// Why a change's checks fail, from its failed checks: the fingerprint and
-// how many times ronin saw it before (failure-signature.ts).
-export function failureOf(failed: { outOfMinutes?: boolean }[], signature: string | null, seen: Record<string, number> | undefined): Failure {
-  return {
-    outOfMinutes: failed.length > 0 && failed.every((c) => c.outOfMinutes),
-    signature,
-    seen: signature ? (seen?.[signature] ?? 0) : 0,
-  };
+// Why a change's checks fail: the fingerprint of its failed checks and how
+// many times ronin saw it before (failure-signature.ts).
+export function failureOf(signature: string | null, seen: Record<string, number> | undefined): Failure {
+  return { signature, seen: signature ? (seen?.[signature] ?? 0) : 0 };
 }
 
 function viewOf(

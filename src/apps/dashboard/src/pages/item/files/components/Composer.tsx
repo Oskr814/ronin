@@ -40,11 +40,11 @@ export function Composer({ ctx, file }: { ctx: FilesCtx; file: PrFile | null }) 
   const ask = !c.reply && !c.edit && ctx.askRonin && (
     <button
       className="btn-s"
-      title="ronin lo cambia en estas líneas y responde en Corridas. No se comenta nada en GitHub."
+      title="Se cambia en estas líneas y la respuesta queda en Corridas. No se comenta nada en GitHub."
       disabled={Boolean(c.sending)}
       onClick={() => void ctx.askRonin!()}
     >
-      {c.sending === 'ronin' ? 'Pidiendo…' : 'Pedírselo a ronin'}
+      {c.sending === 'ronin' ? 'Pidiendo…' : 'Pedir el cambio'}
     </button>
   );
   const buttons = c.edit ? (
@@ -88,7 +88,7 @@ export function Composer({ ctx, file }: { ctx: FilesCtx; file: PrFile | null }) 
           </button>
         )}
         {toChat && (
-          <button className="dtool" title="Sumar estas líneas a la conversación con ronin" onClick={toChat}>
+          <button className="dtool" title="Sumar estas líneas a la conversación" onClick={toChat}>
             + A la conversación <kbd>Ctrl L</kbd>
           </button>
         )}

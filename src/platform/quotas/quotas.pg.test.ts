@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { useTestDb } from '../db/use-test-db.js';
 import { recordRateLimit, recordUsageLimitHit } from '../claude/claude-usage.js';
 import { claudeQuotaKey } from '../integrations/claude/quota.js';
-import { actionsQuotaKey, githubApiQuotaKey, recordActionsExhausted } from '../integrations/github/quota.js';
+import { githubApiQuotaKey } from '../integrations/github/quota.js';
 import { listQuotas, noticeOnce, quotaFor, recordQuota } from './quotas.js';
 
 // The quota registry in Postgres (#508), in the table quotas, with what writes it.
@@ -38,15 +38,10 @@ describe('the quota registry', () => {
       remaining: 0,
     });
     await recordQuota({ resource: githubApiQuotaKey('ronin'), state: 'available', source: 'headers', measuredAt: '2026-10-16T02:45:00.000Z', remaining: 4999 });
-    await recordActionsExhausted('acme/app', new Date('2026-10-25T12:00:00Z'));
 
     const quotas = await listQuotas(new Date('2026-10-26T00:00:00Z'));
 
-    expect(quotas.map((q) => [q.resource, q.state, q.remaining ?? q.resetAt])).toEqual([
-      ['actions:acme/app', 'exhausted', '2026-11-01T00:00:00.000Z'],
-      ['github-api:ronin', 'available', 4999],
-    ]);
-    expect(await quotaFor(actionsQuotaKey('acme/app'), new Date('2026-11-02T00:00:00Z'))).toMatchObject({ state: 'available' });
+    expect(quotas.map((q) => [q.resource, q.state, q.remaining])).toEqual([['github-api:ronin', 'available', 4999]]);
   });
 
   it('says a notice once per reset, and clears the expired ones', async () => {

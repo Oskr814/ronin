@@ -6,6 +6,7 @@ import type { ExternalWork } from './issues.js';
 // GitHub's milestone or a parent issue with sub-issues. ronin has one type
 // for all of them, `project`, and each integration translates its own to it.
 // Read only: ronin sees them, follows them and imports their issues (#1292).
+// The ones it made itself, it also completes (#1352).
 
 // What the tracker calls it, for its words (registry/vocabulary.ts).
 export type ProjectKind = 'epic' | 'project' | 'milestone' | 'parent';
@@ -47,6 +48,11 @@ export interface ExternalProject {
   open: boolean;
   url: string;
   children: ProjectChild[];
+  // It has more children than those: they may be open.
+  partial?: true;
+  // ronin made it for a spec or its parts, and not a person: only then it's
+  // ronin's to mark as completed (IssuesIntegration.completeProject).
+  madeByRonin?: true;
 }
 
 export interface ProjectsRead {

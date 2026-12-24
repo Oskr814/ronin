@@ -22,6 +22,7 @@ export type ItemStatus = 'running' | 'blocked' | 'waiting' | 'open' | RunState;
 export interface CheckView {
   name: string;
   outcome: 'passed' | 'pending' | 'failed';
+  url?: string;
 }
 
 export interface SliceView {
@@ -36,6 +37,8 @@ export interface SliceView {
   // Planned with its detail (#1002): the slices it needs, counted from 0,
   // and its issue in the tracker, the page it opens.
   dependsOn?: number[];
+  // The spec's requirements it covers (#1355).
+  covers?: string[];
   issue?: { id: string; key: string; url: string };
   // Done, and kept by ronin to review it and publish it (#1220): 'review'
   // while it's still to be reviewed, 'publish' once it's ready to go out.
@@ -224,6 +227,7 @@ export function buildItems(repos: string[], runs: RunSummary[], github: Array<Re
           ...(open ? { checks: checksOf(open), reviewDecision: open.reviewDecision } : {}),
           ...(draft ? { draft: true } : {}),
           ...(slice.dependsOn ? { dependsOn: slice.dependsOn } : {}),
+          ...(slice.covers ? { covers: slice.covers } : {}),
           ...(slice.issue ? { issue: { id: slice.issue.id, key: slice.issue.key, url: slice.issue.url } } : {}),
           ...(slice.staged ? { staged: slice.staged } : {}),
         };
@@ -244,7 +248,7 @@ export function buildItems(repos: string[], runs: RunSummary[], github: Array<Re
       const specIssue = issue.number !== undefined ? String(issue.number) : own ? branchIdOf(own.key) : undefined;
       const spec = gh.specs?.find((s) => s.issue === specIssue);
       let note: string | undefined;
-      if (spec) note = spec.working ? 'spec · ronin responde' : 'spec · borrador';
+      if (spec) note = spec.working ? 'spec · respondiendo' : 'spec · borrador';
       else if (!running && !blocked && own?.paused) note = 'pausado';
       else if (!running && !blocked) {
         if (tracked) note = movingPr ? prNote(movingPr) : staged ? 'en curso' : nextSlice ? `por arrancar la parte ${nextSlice.index + 1}` : 'en curso';

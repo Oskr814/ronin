@@ -56,6 +56,6 @@ export async function filesIn(entry: RepoEntry, { path, search }: Asked): Promis
     log.error(`chat: no se pudieron leer los archivos de ${entry.productRepo}`, error);
 
     // tone: keep, an answer to the agent.
-    return { why: `No se pudieron leer los archivos de ${entry.productRepo}: si se agregó hace poco, ronin todavía lo está preparando.` };
+    return { why: `No se pudieron leer los archivos de ${entry.productRepo}: si se agregó hace poco, todavía se está preparando.` };
   }
 }

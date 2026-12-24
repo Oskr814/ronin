@@ -162,11 +162,11 @@ export function rereadFiles(qc: QueryClient, shell: ShellActions, key: string): 
   return Promise.all([qc.invalidateQueries({ queryKey: filesKey(key) }), reread(key)]).then(() => {});
 }
 
-// A file, and a comment in it, picked in the review panel: shown once
-// Archivos is drawn with its files.
-let jump: { key: string; path: string; comment?: string } | null = null;
-export function goFile(key: string, path: string, comment?: string) {
-  jump = { key, path, comment };
+// A file, and a comment in it, picked in the review panel, or a line of it
+// (the chat's links, #1344): shown once Archivos is drawn with its files.
+let jump: { key: string; path: string; comment?: string; line?: number } | null = null;
+export function goFile(key: string, path: string, at: { comment?: string; line?: number } = {}) {
+  jump = { key, path, ...at };
 }
 export function takeJump(key: string) {
   const to = jump?.key === key ? jump : null;

@@ -33,7 +33,7 @@ describe('renderPrototypeComment', () => {
       'ana-dev',
     );
 
-    expect(body).toContain('_Lo pidió ana-dev desde el tablero._');
+    expect(body).toContain('_Lo pidió ana-dev._');
     expect(body.indexOf('El modal ahora entra entero.')).toBeLessThan(body.indexOf('<details><summary>Para el equipo</summary>'));
     expect(body).toContain('- ¿También en el de clientes?');
   });

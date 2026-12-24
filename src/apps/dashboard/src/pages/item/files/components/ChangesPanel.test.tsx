@@ -113,7 +113,7 @@ describe('the changes asked of ronin, under the files', () => {
 
     // Assert
     expect(panel).toContain('1 apartado en otra rama');
-    expect(panel).toContain('ronin necesitó el taller para otra corrida: el cambio sin enviar quedó en la rama feature-vivo.');
+    expect(panel).toContain('El taller hizo falta para otra corrida: el cambio sin enviar quedó en la rama feature-vivo.');
     expect(screen.queryByRole('button', { name: 'Enviar…' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Descartar' })).toBeTruthy();
     await waitFor(() => expect(posted()).toEqual([{ action: 'bring' }]));

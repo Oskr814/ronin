@@ -20,20 +20,11 @@ function afterOptions(w: Words, personal: boolean, tracker: string | null): Arra
     'Solo crearlo',
     tracker ? `Queda en ${tracker} para quien lo tome.` : 'Queda en GitHub (y en Linear, por la sincronización) para quien lo tome.',
   ];
-  const takes = `ronin lo toma enseguida: lo investiga, pregunta si le falta algo y abre ${w.change.a}.`;
-  const spec: [string, string, string] = [
-    'spec',
-    'Pedir un spec',
-    `ronin conversa contigo en el issue mientras escribe el spec; abres ${w.change.a} cuando quieras.`,
-  ];
-  if (personal) return [none, ['assign', 'Delegar a ronin', `${takes} Un spike se pide después, desde Acciones del issue.`]];
-  if (tracker) return [none, ['assign', 'Delegar a ronin', takes], spec];
-  return [
-    none,
-    ['assign', 'Delegar a ronin', takes],
-    ['spike', 'Pedir un /spike', 'ronin investiga en solo lectura y agrega una sección de contexto al issue.'],
-    spec,
-  ];
+  const takes = `Empieza enseguida: lo investiga, pregunta si le falta algo y abre ${w.change.a}.`;
+  const spec: [string, string, string] = ['spec', 'Pedir un spec', `El spec se conversa en el issue mientras se escribe; abres ${w.change.a} cuando quieras.`];
+  if (personal) return [none, ['assign', 'Delegar', `${takes} Un spike se pide después, desde Acciones del issue.`]];
+  if (tracker) return [none, ['assign', 'Delegar', takes], spec];
+  return [none, ['assign', 'Delegar', takes], ['spike', 'Pedir un /spike', 'Lo investiga en solo lectura y agrega una sección de contexto al issue.'], spec];
 }
 
 export function NewIssue() {
@@ -173,7 +164,7 @@ export function NewIssue() {
               disabled={n.sending || !n.title.trim() || (command && apps.length > 0 && !n.app)}
               onClick={() => void sendNewIssue()}
             >
-              {n.sending ? 'Creando…' : n.after === 'assign' ? 'Crear y delegar a ronin' : command ? `Crear y pedir /${n.after}` : 'Crear issue'}
+              {n.sending ? 'Creando…' : n.after === 'assign' ? 'Crear y delegar' : command ? `Crear y pedir /${n.after}` : 'Crear issue'}
             </button>
           </div>
         </div>

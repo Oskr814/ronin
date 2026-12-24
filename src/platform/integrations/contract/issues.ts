@@ -329,6 +329,10 @@ export interface IssuesIntegration extends Connection<IssuesCapabilities> {
   // doesn't group it (the issue is already in a project of the team's):
   // the issue then links to the spec.
   placeSpec?(ref: ExternalRef, spec: PlacedSpec, key: IdempotencyKey): Promise<{ url: string } | null>;
+  // Marks as completed a project ronin made (#1352), once all of its issues
+  // are finished. Absent where ronin makes none (GitHub: the parent issue is
+  // the work's own).
+  completeProject?(ref: ExternalRef): Promise<void>;
   setCycle?(ref: ExternalRef, cycleId: string): Promise<void>;
   // What its works went through, for Métricas (#839, activity.ts): the
   // scope's (a Linear team's), or `project`'s where the tracker has its

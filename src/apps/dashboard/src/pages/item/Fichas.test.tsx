@@ -99,7 +99,7 @@ describe('an exploration PR’s Fichas', () => {
   it('lists the findings by where they stand, and goes through them with j and k', async () => {
     const { container } = show();
     await screen.findByText('El buscador no avisa', { selector: '.tl' });
-    expect([...container.querySelectorAll('.fgrp span:first-child')].map((s) => s.textContent)).toEqual(['Por decidir', 'Esperando a ronin', 'Rechazadas']);
+    expect([...container.querySelectorAll('.fgrp span:first-child')].map((s) => s.textContent)).toEqual(['Por decidir', 'Esperando respuesta', 'Rechazadas']);
     expect(container.querySelector('.fprog')!.textContent).toBe('Revisadas 2 de 4');
     expect(container.querySelector('.doctab .c')!.textContent).toBe('4');
     expect(current()).toBe('backoffice/F-0001');
@@ -130,7 +130,7 @@ describe('an exploration PR’s Fichas', () => {
     expect(posted[0]).toEqual([URL_ACTIONS, { action: 'rechazar', ficha: 'backoffice/F-0001', text: 'Ya está cubierto' }]);
     await waitFor(() => expect(document.getElementById('flayer')).toBeNull());
     expect(shell.toast).toHaveBeenCalledWith(
-      'Comentaste en F-0001. ronin lo va a aplicar y te responde en el hilo.',
+      'Comentaste en F-0001. Se aplica y la respuesta queda en el hilo.',
       'https://github.com/acme/web/pull/12#issuecomment-1',
     );
   });
@@ -173,7 +173,7 @@ describe('an exploration PR’s Fichas', () => {
     show();
     await screen.findByText('El buscador no avisa', { selector: '.tl' });
     fireEvent.click(screen.getByRole('button', { name: 'Más acciones' }));
-    fireEvent.click(screen.getByRole('menuitem', { name: /Preguntarle a ronin/ }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /Preguntar/ }));
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(document.getElementById('flayer')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Más acciones' }));
@@ -197,15 +197,13 @@ describe('an exploration PR’s Fichas', () => {
     fireEvent.click(document.getElementById('fdlg-yes')!);
     await waitFor(() => expect(posted).toHaveLength(1));
     expect(posted[0]).toEqual([URL_ACTIONS, { action: 'desarrollar', ficha: 'backoffice/F-0001', text: 'Es urgente' }]);
-    await waitFor(() =>
-      expect(shell.toast).toHaveBeenCalledWith('Mandaste F-0001 a desarrollar. ronin abre su issue y te responde en el hilo con el número.', expect.anything()),
-    );
+    await waitFor(() => expect(shell.toast).toHaveBeenCalledWith('Mandaste F-0001 a desarrollar. El número de su issue queda en el hilo.', expect.anything()));
   });
 
   it('comments on a finding from the box under its thread', async () => {
     show();
     fireEvent.click(await screen.findByText('El menú tapa el botón', { selector: '.tl' }));
-    expect(screen.getByText('Esperando a ronin', { selector: 'b' })).toBeTruthy();
+    expect(screen.getByText('Esperando respuesta', { selector: 'b' })).toBeTruthy();
     const box = document.getElementById('fcomment')!;
     fireEvent.change(box, { target: { value: 'Gracias.' } });
     fireEvent.keyDown(box, { key: 'Enter', ctrlKey: true });
@@ -229,7 +227,7 @@ describe('an exploration PR’s Fichas', () => {
 
     // F-0002 waits on ronin: finishing waits for it.
     fireEvent.click(screen.getByRole('button', { name: 'Finalizar…' }));
-    await screen.findByText(/ronin todavía está aplicando comentarios en F-0002/);
+    await screen.findByText(/Todavía se aplican comentarios en F-0002/);
     expect(screen.getByText(/Quedan 2 fichas sin revisar \(F-0001, F-0003\)/)).toBeTruthy();
     expect((document.getElementById('fdlg-yes') as HTMLButtonElement).disabled).toBe(true);
     fireEvent.keyDown(document.getElementById('fdlg-text')!, { key: 'Enter', ctrlKey: true });
@@ -283,7 +281,7 @@ describe('an exploration PR’s Fichas, decided in ronin', () => {
     const { container, shell } = show();
     await screen.findByText('El buscador no avisa', { selector: '.tl' });
     fireEvent.keyDown(document, { key: 'r' });
-    expect(document.getElementById('fdlg-said')!.textContent).toContain('Queda rechazada en ronin');
+    expect(document.getElementById('fdlg-said')!.textContent).toContain('Queda rechazada en el tablero');
     fireEvent.click(await screen.findByRole('button', { name: 'Ya está cubierto' }));
     fireEvent.click(document.getElementById('fdlg-yes')!);
     await waitFor(() => expect(document.getElementById('flayer')).toBeNull());
@@ -328,12 +326,12 @@ describe('an exploration PR’s Fichas, decided in ronin', () => {
     pedidos = [pedido('running', [])];
     const { container } = show();
     await screen.findByText('El buscador no avisa', { selector: '.tl' });
-    expect([...container.querySelectorAll('.fgrp span:first-child')].map((x) => x.textContent)).toContain('Esperando a ronin');
+    expect([...container.querySelectorAll('.fgrp span:first-child')].map((x) => x.textContent)).toContain('Esperando respuesta');
     fireEvent.click(screen.getByText('El buscador no avisa', { selector: '.tl' }));
     const asked = container.querySelector('[data-pedido="9"]')!;
     expect(asked.textContent).toContain('beto-dev');
     expect(asked.textContent).toContain('desde el tablero');
-    expect(asked.textContent).toContain('ronin está en eso');
+    expect(asked.textContent).toContain('En curso…');
     expect(asked.textContent).toContain('Que diga el límite');
   });
 });

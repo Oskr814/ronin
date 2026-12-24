@@ -13,7 +13,7 @@ const Block = ({ title, text }: { title: string; text?: string | null }) =>
 
 export function Team({ d }: { d: Detail }) {
   const v = d.verdict;
-  if (!v) return <p className="note">ronin todavía no lo clasificó.</p>;
+  if (!v) return <p className="note">Todavía sin clasificar.</p>;
   // What the person decided in the interview (#225): the last summary, or their answers.
   const summary = d.messages.filter((m) => m.understood).at(-1);
   const answers = d.messages.filter((m) => m.answers);
@@ -40,7 +40,7 @@ export function Team({ d }: { d: Detail }) {
           ))}
         </>
       ) : null}
-      <Block title="Cómo reproducirlo, según ronin" text={d.bug?.steps} />
+      <Block title="Cómo reproducirlo" text={d.bug?.steps} />
       <Block title="Resumen técnico" text={v.summary} />
       <Block title="Lo que se le pidió al prototipo" text={v.instruction} />
       {d.prototypes.map((p) => [

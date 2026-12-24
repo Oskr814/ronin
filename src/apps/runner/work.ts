@@ -1,8 +1,10 @@
 import { log } from '@platform/logger.js';
-import { CLAIM_MS, EVENTS_MS, LOST_MS, type RemoteEvent, type RemoteRun, type RunEnd, type RunnerOrders } from '@platform/runners/protocol.js';
-import { CentralError, claim, endRun, sendEvents } from './central.js';
+import { ANSWER_MS, CLAIM_MS, EVENTS_MS, LOST_MS, type RemoteEvent, type RemoteRun, type RunEnd, type RunnerOrders } from '@platform/runners/protocol.js';
+import { askUntil, type Ask } from './actions.js';
+import { callAnswer, CentralError, claim, endRun, sendCall, sendEvents } from './central.js';
 import type { Credential } from './credential.js';
 import { runHere, type RunnerHome } from './run.js';
+import { tidyDocker } from './services.js';
 import { wait } from './wait.js';
 
 // The runs of this machine (#1340): it asks for one while it has a free
@@ -21,6 +23,7 @@ export interface WorkOptions {
 
 export async function workLoop({ home, now, claimMs = CLAIM_MS, eventsMs = EVENTS_MS }: WorkOptions, signal: AbortSignal): Promise<void> {
   const slots = new Map<number, Promise<void>>();
+  await tidyDocker();
 
   while (!signal.aborted) {
     const here = now();
@@ -82,9 +85,16 @@ async function oneRun(home: RunnerHome, slot: number, credential: Credential, ru
     }
   })();
 
+  const ask: Ask = (call) =>
+    askUntil(
+      () => sendCall(credential, run.id, call),
+      () => callAnswer(credential, run.id, call.id),
+      { gone: refused, giveUpMs: LOST_MS, everyMs: Math.min(ANSWER_MS, eventsMs) },
+    );
+
   let end: RunEnd;
   try {
-    end = await runHere(home, slot, run, (event) => pending.push(event), stop.signal);
+    end = await runHere(home, slot, run, (event) => pending.push(event), ask, stop.signal);
   } finally {
     done.abort();
     await telling;
@@ -92,7 +102,7 @@ async function oneRun(home: RunnerHome, slot: number, credential: Credential, ru
   }
   if (dropped) return log.info(`[${run.label}] se detuvo: el nodo central ya no la espera`);
 
-  if (stopping.aborted && end.outcome.kind !== 'succeeded') end = { outcome: { kind: 'unable', message: 'se apagó.' }, files: [] };
+  if (stopping.aborted && end.outcome.kind !== 'succeeded') end = { outcome: { kind: 'unable', message: 'se apagó.', stopped: true }, files: [] };
   await handBack(async () => {
     while (pending.length) await send();
     await endRun(credential, run.id, end);

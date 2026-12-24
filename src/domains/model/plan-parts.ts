@@ -25,6 +25,8 @@ export interface PlanPart {
   body: string | null;
   // The parts it needs, by their number.
   dependsOn: number[];
+  // The spec's requirements it covers (#1355).
+  covers: string[];
   // It ended, has a pull request, or ronin is on it.
   started: boolean;
 }
@@ -38,9 +40,9 @@ export interface Plan {
 }
 
 export type PlanChange =
-  | { kind: 'edit'; part: number; title?: string; body?: string; dependsOn?: number[] }
+  | { kind: 'edit'; part: number; title?: string; body?: string; dependsOn?: number[]; covers?: string[] }
   // `at`: the number it takes; after the last one without it. `dependsOn`: always parts before it.
-  | { kind: 'add'; at?: number; title: string; body: string; dependsOn: number[] }
+  | { kind: 'add'; at?: number; title: string; body: string; dependsOn: number[]; covers?: string[] }
   | { kind: 'remove'; part: number };
 
 // As many as a plan may leave (tasks.set).
@@ -85,7 +87,8 @@ export function refusedChange(plan: Pick<Plan, 'parts' | 'closed'>, change: Plan
   if (change.dependsOn && part.body === null && change.body === undefined)
     return `La parte ${part.position} no tiene detalle: para decir de qué depende, hace falta también su detalle.`;
   const next = edited(part, change);
-  if (next.title === part.title && next.body === part.body && sameNumbers(next.dependsOn, part.dependsOn)) return 'La parte ya está así.';
+  if (next.title === part.title && next.body === part.body && sameList(next.dependsOn, part.dependsOn) && sameList(next.covers, part.covers))
+    return 'La parte ya está así.';
 
   return badDependency(next.dependsOn, part.position);
 }
@@ -93,21 +96,22 @@ export function refusedChange(plan: Pick<Plan, 'parts' | 'closed'>, change: Plan
 const badDependency = (dependsOn: number[], position: number) =>
   dependsOn.some((n) => n < 1 || n >= position) ? 'Una parte depende solo de las anteriores.' : null;
 
-const sameNumbers = (a: number[], b: number[]) => a.length === b.length && a.every((n, i) => n === b[i]);
+const sameList = <T>(a: T[], b: T[]) => a.length === b.length && a.every((n, i) => n === b[i]);
 
 const inOrder = (numbers: number[]) => [...new Set(numbers)].sort((a, b) => a - b);
 
-export function edited(part: PlanPart, change: Extract<PlanChange, { kind: 'edit' }>): Pick<PlanPart, 'title' | 'body' | 'dependsOn'> {
+export function edited(part: PlanPart, change: Extract<PlanChange, { kind: 'edit' }>): Pick<PlanPart, 'title' | 'body' | 'dependsOn' | 'covers'> {
   return {
     title: change.title ?? part.title,
     body: change.body ?? part.body,
     dependsOn: change.dependsOn ? inOrder(change.dependsOn) : part.dependsOn,
+    covers: change.covers ?? part.covers,
   };
 }
 
 // The plan as a card was asked on: with another one, the card's part may not be the same.
 export function planMark(plan: Plan): string {
-  const said = [plan.workId, ...plan.parts.map((p) => [p.id, p.title, p.body, p.dependsOn])];
+  const said = [plan.workId, ...plan.parts.map((p) => [p.id, p.title, p.body, p.dependsOn, p.covers])];
 
   return createHash('sha256').update(JSON.stringify(said)).digest('hex').slice(0, 40);
 }
@@ -127,7 +131,17 @@ export async function planOf(db: Querier, workId: string): Promise<Plan | null> 
     db
       .selectFrom('tasks')
       .leftJoin('staged_changes as staged', 'staged.task_id', 'tasks.id')
-      .select(['tasks.id', 'tasks.position', 'tasks.title', 'tasks.body', 'tasks.depends_on', 'tasks.state', 'tasks.change_id', 'staged.task_id as staged'])
+      .select([
+        'tasks.id',
+        'tasks.position',
+        'tasks.title',
+        'tasks.body',
+        'tasks.depends_on',
+        'tasks.covers',
+        'tasks.state',
+        'tasks.change_id',
+        'staged.task_id as staged',
+      ])
       .where('tasks.work_id', '=', workId)
       .orderBy('tasks.position')
       .execute(),
@@ -146,6 +160,7 @@ export async function planOf(db: Querier, workId: string): Promise<Plan | null> 
       title: t.title,
       body: t.body,
       dependsOn: t.depends_on,
+      covers: t.covers,
       started: t.state !== 'pending' || t.change_id !== null || t.staged !== null || live.has(t.position - 1) || starting === t.position,
     })),
     closed: isClosedWork(work.state)
@@ -187,7 +202,7 @@ async function apply(trx: Querier, ctx: EventContext, work: WorkRef, parts: Plan
     for (const part of parts.filter((p) => p.position >= at).reverse())
       await update(trx, ctx, work, part, { ...part, position: part.position + 1, dependsOn: part.dependsOn.map((n) => (n >= at ? n + 1 : n)) });
 
-    return createTask(trx, ctx, work, at, change.title, { body: change.body, dependsOn: inOrder(change.dependsOn) });
+    return createTask(trx, ctx, work, at, change.title, { body: change.body, dependsOn: inOrder(change.dependsOn), covers: change.covers });
   }
 
   const gone = parts.find((p) => p.position === change.part)!;
@@ -206,7 +221,7 @@ async function update(
   ctx: EventContext,
   work: WorkRef,
   part: PlanPart,
-  next: Pick<PlanPart, 'position' | 'title' | 'body' | 'dependsOn'>,
+  next: Pick<PlanPart, 'position' | 'title' | 'body' | 'dependsOn' | 'covers'>,
 ): Promise<void> {
   await trx
     .updateTable('tasks')
@@ -215,6 +230,7 @@ async function update(
       title: next.title,
       body: next.body,
       depends_on: JSON.stringify(next.dependsOn),
+      covers: JSON.stringify(next.covers),
       updated_at: new Date().toISOString(),
     })
     .where('id', '=', part.id)

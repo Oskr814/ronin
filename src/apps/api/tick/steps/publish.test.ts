@@ -43,7 +43,7 @@ vi.mock('../work.js', () => ({
   taskIssueOf: (i: TrackingIssue) => ({ number: i.number, branch: i.number }),
 }));
 // Its spec, if any, is in the repo: none approved in ronin (#1141).
-vi.mock('./approved-specs.js', () => ({ approvedSpecOfIssue: async () => ({}) }));
+vi.mock('./approved-specs.js', () => ({ askedOfPart: async () => ({}) }));
 
 const presentStaged = vi.fn(async (..._args: unknown[]) => {});
 const keepStagedPresentation = vi.fn(async (..._args: unknown[]) => {});

@@ -107,6 +107,14 @@ describe('notifyBlocker — what a run that stopped left (#1189)', () => {
     expect(text).toContain('Se responde en el tablero: https://tablero.example.com/contoso/contoso/issues/228');
   });
 
+  it('names the checks that fail, each with its link when it has one', () => {
+    const checks = [{ name: 'test', url: 'https://ci.example.com/jobs/1' }, { name: 'lint' }];
+
+    const text = blockerMailLines({ issueUrl: stop.issueUrl, reason: 'La misma falla se repite', checks }).join('\n');
+
+    expect(text).toContain('Checks que fallan:\n- test: https://ci.example.com/jobs/1\n- lint');
+  });
+
   it('asks to mark a task as done in the tablero', () => {
     const text = blockerMailLines({ ...stop, waitingFor: 'task', questions: [] }).join('\n');
 

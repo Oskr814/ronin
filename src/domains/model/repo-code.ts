@@ -8,11 +8,11 @@ import { sameIdentity, type Actor, type IdentityRef } from '@platform/integratio
 import type { ChangeStatus, ExternalChange } from '@platform/integrations/contract/code.js';
 import { sameLogin } from '@platform/integrations/contract/login.js';
 import { signedAs } from '@platform/integrations/contract/signature.js';
-import { recordActionsExhausted } from '@platform/integrations/github/quota.js';
 import { codeOf, type RepoCode } from '@platform/integrations/registry/code-of.js';
 import { log } from '@platform/logger.js';
-import type { OwnApproval } from '@platform/state/local-state.js';
+import type { BlockCheck, OwnApproval } from '@platform/state/local-state.js';
 import { isRoninBranch } from '@platform/git/ronin-branch.js';
+import { webUrl } from '@ui/web-url.js';
 import { openChangeNumbers } from './open-changes.js';
 
 // What the tick and the work's flows read and write of the active repo's
@@ -233,16 +233,23 @@ export async function prFileStatuses(number: number): Promise<Array<{ path: stri
 }
 
 // The failed checks of its head with their logs, when the repo's host runs
-// the CI; without it, none to read. A check failed because the account's
-// minutes ran out goes to the quota registry (#508).
+// the CI; without it, none to read.
 export async function failedChecksOf(number: number): Promise<FailedCheck[]> {
   const repo = await activeCode();
   if (!repo.code.ci) return [];
 
   const failed = await repo.code.ci.failedChecks(repo.change(number), { skip: (name) => name.startsWith('ronin/') });
-  if (failed.some((c) => c.outOfMinutes)) await recordActionsExhausted(activeRepo().productRepo);
 
-  return failed.map((c) => ({ name: c.name, log: c.log, ...(c.outOfMinutes ? { outOfMinutes: true } : {}) }));
+  return failed.map((c) => ({ name: c.name, log: c.log }));
+}
+
+// The failed checks of its head by name, each with its link: what a block
+// says. Only a web address is one: whoever publishes the check writes it.
+export async function failingChecksOf(number: number): Promise<BlockCheck[]> {
+  const repo = await activeCode();
+  const { checks } = await repo.code.getChange(repo.change(number));
+
+  return checks.filter((c) => c.state === 'failure' && !c.name.startsWith('ronin/')).map((c) => ({ name: c.name, ...(webUrl(c.url) ? { url: c.url } : {}) }));
 }
 
 // The pull requests stacked on a branch that just merged go to its base.

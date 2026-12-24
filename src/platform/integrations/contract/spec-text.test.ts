@@ -12,7 +12,7 @@ describe("a spec approved in ronin as a tracker's text (#1141)", () => {
     });
 
     // Assert
-    expect(text).toBe('[El spec, aprobado en ronin](https://ronin.example.test/x)\n\nR1. Por cliente.');
+    expect(text).toBe('[El spec aprobado](https://ronin.example.test/x)\n\nR1. Por cliente.');
   });
 
   it("cuts a spec that doesn't fit, which the link has whole", () => {
@@ -21,6 +21,6 @@ describe("a spec approved in ronin as a tracker's text (#1141)", () => {
 
     // Assert
     expect(text.length).toBeLessThan(50_100);
-    expect(text.endsWith('…\n\n_El spec sigue en ronin._')).toBe(true);
+    expect(text.endsWith('…\n\n_El spec sigue en su página._')).toBe(true);
   });
 });

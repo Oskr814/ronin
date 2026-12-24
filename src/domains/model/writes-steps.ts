@@ -92,7 +92,7 @@ export async function syncPlanTasks(trx: Querier, ctx: EventContext, work: WorkR
 
   const have = await trx
     .selectFrom('tasks')
-    .select(['id', 'position', 'title', 'body', 'depends_on', 'change_id', 'state'])
+    .select(['id', 'position', 'title', 'body', 'depends_on', 'covers', 'change_id', 'state'])
     .where('work_id', '=', work.id)
     .execute();
   const planned = slices.map((s): PlannedSlice =>
@@ -106,11 +106,19 @@ export async function syncPlanTasks(trx: Querier, ctx: EventContext, work: WorkR
       await createTask(trx, ctx, work, position, slice.title, slice);
       continue;
     }
-    if (current.title === slice.title && current.body === slice.body && sameNumbers(current.depends_on, slice.dependsOn)) continue;
+    const covers = slice.covers ?? [];
+    if (current.title === slice.title && current.body === slice.body && sameList(current.depends_on, slice.dependsOn) && sameList(current.covers, covers))
+      continue;
 
     await trx
       .updateTable('tasks')
-      .set({ title: slice.title, body: slice.body, depends_on: JSON.stringify(slice.dependsOn), updated_at: new Date().toISOString() })
+      .set({
+        title: slice.title,
+        body: slice.body,
+        depends_on: JSON.stringify(slice.dependsOn),
+        covers: JSON.stringify(covers),
+        updated_at: new Date().toISOString(),
+      })
       .where('id', '=', current.id)
       .execute();
     await recordEvent(trx, ctx, { entity: { type: 'task', id: current.id }, kind: 'task.updated', payload: { work: work.id, position } });
@@ -121,7 +129,7 @@ export async function syncPlanTasks(trx: Querier, ctx: EventContext, work: WorkR
   }
 }
 
-const sameNumbers = (a: number[], b: number[]) => a.length === b.length && a.every((n, i) => n === b[i]);
+const sameList = <T>(a: T[], b: T[]) => a.length === b.length && a.every((n, i) => n === b[i]);
 
 export async function readSlices(db: Db, workId: string): Promise<ModelSlice[]> {
   const rows = await db

@@ -142,7 +142,7 @@ export function DiffTable({ ctx, file, rows, Composer }: { ctx: FilesCtx; file: 
     n === undefined ? (
       <td className={`n ${cls}`} />
     ) : ctx.readOnly && ctx.onLine && side === 'RIGHT' ? (
-      <td className={`n ${cls} fl`} title="Comentar esta línea para ronin" onClick={(e) => ctx.onLine!(file.path, n, text, e.currentTarget)}>
+      <td className={`n ${cls} fl`} title="Comentar esta línea" onClick={(e) => ctx.onLine!(file.path, n, text, e.currentTarget)}>
         {n}
       </td>
     ) : hunk === null || ctx.readOnly ? (
@@ -217,6 +217,7 @@ export function DiffTable({ ctx, file, rows, Composer }: { ctx: FilesCtx; file: 
           <Fragment key={i}>
             <tr
               data-k={k}
+              data-line={side === 'RIGHT' ? r.l.n : undefined}
               className={`ln ${r.l.t}${sel(side, side === 'LEFT' ? r.l.o : r.l.n) ? ' sel' : asked}${side === 'RIGHT' ? lineMark(ctx.item.id, file.path, r.l.n) : ''}`}
             >
               {num('', 'LEFT', r.l.o, r.hunk)}
@@ -233,7 +234,7 @@ export function DiffTable({ ctx, file, rows, Composer }: { ctx: FilesCtx; file: 
       case 'pair':
         return (
           <Fragment key={i}>
-            <tr className={`ln${lineMark(ctx.item.id, file.path, r.right?.n)}`}>
+            <tr data-line={r.right?.n} className={`ln${lineMark(ctx.item.id, file.path, r.right?.n)}`}>
               {cell(r.left, 'LEFT', r.left?.o, r.hunk)}
               {cell(r.right, 'RIGHT', r.right?.n, r.hunk)}
             </tr>

@@ -22,6 +22,7 @@ import {
   unreadFor,
   updateMessage,
   updateSession,
+  withdrawMessage,
   workingOn,
 } from '../store.js';
 import type { ItemPlace } from '../types.js';
@@ -49,6 +50,54 @@ describe.skipIf(!TEST_DATABASE_URL)('what the chat keeps', () => {
 
   afterAll(async () => {
     await drop();
+  });
+
+  describe('a message just sent, taken back to edit it', () => {
+    const held = (author: string, text: string) => ({ ...said(author, text), holdMs: 60_000 });
+
+    it('goes only while ronin has not taken it, and only for who wrote it', async () => {
+      // Arrange
+      const c = await openConversation(db, REPO, issue(901));
+      const { n } = await addMessage(db, c, held('ana-dev', 'Con un error'));
+      const { n: read } = await addMessage(db, c, said('ana-dev', 'Sin espera'));
+
+      // Act
+      const byOther = await withdrawMessage(db, c, 'luis-qa', n);
+      const taken = await takeQueued(db, c.id, 'ana-dev');
+      const outcomes = [await withdrawMessage(db, c, 'ana-dev', read), await withdrawMessage(db, c, 'ana-dev', n), await withdrawMessage(db, c, 'ana-dev', n)];
+
+      // Assert
+      expect(taken.map((m) => m.text)).toEqual(['Sin espera']);
+      expect([byOther, ...outcomes]).toEqual([false, false, true, false]);
+      expect((await listMessages(db, c.id, 'luis-qa')).messages.map((m) => m.text)).toEqual(['Sin espera']);
+    });
+
+    it('leaves the one sent after it, with its number, still to read for who had read it', async () => {
+      // Arrange
+      const c = await openConversation(db, REPO, issue(902));
+      const { n } = await addMessage(db, c, held('ana-dev', 'Con un error'));
+      await markRead(db, c, 'luis-qa', n);
+
+      // Act
+      await withdrawMessage(db, c, 'ana-dev', n);
+      const again = await addMessage(db, c, held('ana-dev', 'Sin el error'));
+
+      // Assert
+      expect(again.n).toBe(n);
+      expect((await getSession(db, c.id, 'luis-qa'))?.readN).toBe(n - 1);
+    });
+
+    it('takes its words out of the name of the conversation it started', async () => {
+      // Arrange
+      const c = await startConversation(db, { workspaceId, owner: 'eva-dev', repo: REPO, text: 'Con un error' });
+      const { n } = await addMessage(db, c, held('eva-dev', 'Con un error'));
+
+      // Act
+      await withdrawMessage(db, c, 'eva-dev', n);
+
+      // Assert
+      expect((await getConversation(db, c.id))?.title).toBeNull();
+    });
   });
 
   describe('the conversation of an item', () => {

@@ -42,7 +42,7 @@ describe('Aprobar el spec, from its page or a card of the chat (#1141)', () => {
 
   it('refuses whoever has no permission for actions, and says why it could not be approved', async () => {
     // Arrange
-    approveLocalSpec.mockRejectedValueOnce(new ApproveRefused('ronin está respondiendo'));
+    approveLocalSpec.mockRejectedValueOnce(new ApproveRefused('Respondiendo…'));
 
     // Act
     const denied = approveSpec(db, { login: 'ana-dev', access: access(false) }, session);
@@ -50,7 +50,7 @@ describe('Aprobar el spec, from its page or a card of the chat (#1141)', () => {
 
     // Assert
     await expect(denied).rejects.toMatchObject({ status: 403 });
-    await expect(refused).rejects.toMatchObject({ status: 409, message: 'No se pudo aprobar: ronin está respondiendo.' });
+    await expect(refused).rejects.toMatchObject({ status: 409, message: 'No se pudo aprobar: Respondiendo….' });
     expect(enqueue).not.toHaveBeenCalled();
   });
 });
