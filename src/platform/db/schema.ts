@@ -1198,6 +1198,11 @@ export interface TrackerProjectsTable {
   created_at: Created;
   // The periodic queries saw it change (0116, #1293): read again when it's opened.
   stale: ColumnType<boolean, boolean | undefined, boolean>;
+  // Whether it's finished, and whose it is (0124, #1352).
+  partial: ColumnType<boolean, boolean | undefined, boolean>;
+  made_by_ronin: ColumnType<boolean, boolean | undefined, boolean>;
+  completed: ColumnType<boolean, boolean | undefined, boolean>;
+  completed_at: ColumnType<Date | null, string | null | undefined, string | null>;
 }
 
 export interface WorkProjectChecksTable {

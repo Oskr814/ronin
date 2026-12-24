@@ -83,6 +83,7 @@ export const Q = {
     members(first: 100) { nodes { id name active } } } }`,
   statuses: 'query RoninProjectStatuses { projectStatuses { nodes { id type position } } }',
   project: 'mutation RoninProjectCreate($input: ProjectCreateInput!) { projectCreate(input: $input) { success project { id url } } }',
+  projectUpdate: 'mutation RoninProjectUpdate($id: String!, $input: ProjectUpdateInput!) { projectUpdate(id: $id, input: $input) { success } }',
   attach:
     'mutation RoninAttach($issueId: String!, $url: String!, $title: String!) { attachmentLinkURL(issueId: $issueId, url: $url, title: $title) { success } }',
   attachments: 'query RoninAttachments($id: String!) { issue(id: $id) { attachments(first: 100) { nodes { url } } } }',

@@ -36,7 +36,7 @@ function Pages() {
 function Work({ repo }: { repo: string }) {
   const projects = listedProjects();
   const inProject = new Set(projects.flatMap(projectItems));
-  const own = projects.filter((p) => p.repo === repo);
+  const own = projects.filter((p) => p.repo === repo && !p.finished);
   const items = S.snap!.items.filter((item) => item.repo === repo && isListed(item) && !inProject.has(item.id));
   if (!own.length && !items.length) return null;
 

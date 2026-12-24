@@ -58,6 +58,10 @@ El proyecto que ronin crea en Linear al aprobar un spec tiene adentro el issue d
 
 Entra al tablero de tres maneras: buscándolo (su código, su nombre o su enlace), solo cuando ronin trabaja en uno de sus issues (en el tick siguiente), o con **Seguir**, que lo deja en *Siguiendo*.
 
+Sale de la barra en cuanto no le queda nada pendiente, aunque en el tracker siga abierto: ningún issue abierto (los cancelados y los cerrados como «no planeado» no lo retienen), ningún pull request abierto y ninguna corrida en marcha. Sus issues terminados salen con él. Si lo sigues, queda en *Siguiendo*, y ya no en su repositorio. Si se le agrega un issue o se reabre uno, vuelve: ronin lo sigue leyendo, por lo menos una vez por hora. Mientras tanto se encuentra con el buscador y su página abre como siempre.
+
+El proyecto de Linear o el épico de JIRA que creó ronin para un spec o sus partes queda además **completado en el tracker** cuando terminan todos sus issues. Si el tracker no lo permite, queda completado solo en ronin y sale de la barra igual. Uno que creó una persona no se cambia.
+
 Su página dice qué es («Épico de JIRA»), su título y su código, su estado en el tracker, cuántos de sus issues están completados y cuántos tienen un pull request abierto. La pestaña **Issues** lista cada uno con su estado en el tracker, sus pull requests y qué hace ronin con él (un clic lo abre); la otra tiene su descripción.
 
 **Completado** es lo que cada tracker da por terminado, lo haya hecho ronin o no: en JIRA, un issue en la categoría «Done»; en Linear, uno en un estado de tipo «completado» (los cancelados no cuentan); en GitHub, uno cerrado como completado (los cerrados como «no planeado» no cuentan). Se lee del tracker en cada tick. Por ahora se ve y se sigue: crear un issue, pedir un spec o delegar lo que falta se hace en cada issue.

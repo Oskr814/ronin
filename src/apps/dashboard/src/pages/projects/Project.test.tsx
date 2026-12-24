@@ -38,6 +38,7 @@ const PROJECT = {
   state: 'En curso',
   open: true,
   followed: false,
+  finished: false,
   readAt: new Date().toISOString(),
   issues: [
     issue(21, { state: 'Finalizada', open: false, done: true }),
