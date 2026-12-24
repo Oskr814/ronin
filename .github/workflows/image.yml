@@ -1,0 +1,82 @@
+name: Image
+
+# The image (Dockerfile) on Intel: built, its tools run, and the demo
+# (scripts/demo.sh) taken end to end. The tests may run on an ARM runner
+# (CI_RUNNER), and none of them builds the image. Only on what changes how
+# it's built or how it starts, or by hand.
+on:
+  pull_request:
+    paths:
+      - Dockerfile
+      - .dockerignore
+      - docker/**
+      - bin/**
+      - demo/**
+      - compose.demo.yml
+      - scripts/demo.sh
+      - scripts/dist-aliases.ts
+      - package.json
+      - pnpm-lock.yaml
+      - .github/workflows/image.yml
+  workflow_dispatch:
+
+concurrency:
+  group: image-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  intel:
+    # Always GitHub's, never CI_RUNNER's: what it's for is the architecture.
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: The runner is Intel
+        run: test "$(uname -m)" = x86_64
+      - name: Build the image and bring the demo up
+        run: bash scripts/demo.sh up
+      - name: The demo works end to end
+        run: bash scripts/demo.sh check
+      - name: The image's tools run
+        run: |
+          docker run --rm -i --entrypoint bash ronin:demo -s <<'EOF'
+          set -euxo pipefail
+          test "$(uname -m)" = x86_64
+          node --version
+          pnpm --version
+          claude --version
+          codex --version
+          gh --version
+          git --version
+          docker --version
+          docker compose version
+          docker buildx version
+          tailscale version
+          EOF
+      - name: Its Chromium opens a page
+        # The full Chromium, as src/domains/runtime/browser.ts opens it.
+        run: |
+          docker run --rm -i --entrypoint node ronin:demo --input-type=commonjs - <<'EOF'
+          const { chromium } = require('/app/node_modules/playwright');
+
+          (async () => {
+            const browser = await chromium.launch({ channel: 'chromium' });
+            const page = await browser.newPage();
+            await page.setContent('<h1>ronin</h1>');
+            const shot = await page.screenshot();
+            console.log(`Chromium ${browser.version()}: ${await page.textContent('h1')}, ${shot.length} bytes`);
+            await browser.close();
+          })().catch((error) => {
+            console.error(error);
+            process.exit(1);
+          });
+          EOF
+      - name: The demo's log
+        if: failure()
+        run: docker compose -p ronin-demo -f compose.demo.yml logs --tail 200
+      - name: Take the demo down
+        if: always()
+        run: bash scripts/demo.sh down
