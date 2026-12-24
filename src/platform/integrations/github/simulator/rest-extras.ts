@@ -1,4 +1,4 @@
-import { iso, reviewJson, userJson, WEB } from './json.js';
+import { iso, pullJson, reviewJson, userJson, WEB } from './json.js';
 import { paginated, pullOf, REPO, repoOf, requireWrite, route, type RestContext } from './rest.js';
 import { SimHttpError, validationFailed, type SimComment, type SimRelease, type SimRepo, type SimReviewState, type SimWorkflowRun } from './state.js';
 import { addThread, dropReview, startReview } from './threads.js';
@@ -49,13 +49,39 @@ route('POST', `${REPO}/pulls/(\\d+)/reviews`, (ctx) => {
       });
     }
 
-    if (state) ctx.sim.submitReview(item, review, state, text);
+    if (state) {
+      ctx.sim.submitReview(item, review, state, text);
+      item.pull.requestedReviewers = item.pull.requestedReviewers.filter((u) => u.login !== ctx.viewer.login);
+    }
   } catch (error) {
     dropReview(item, review);
     throw error;
   }
 
   return { body: reviewJson(item, review) };
+});
+
+// All of them or none, as GitHub does.
+route('POST', `${REPO}/pulls/(\\d+)/requested_reviewers`, (ctx) => {
+  const item = pullOf(ctx);
+  requireWrite(ctx.viewer);
+
+  const logins = Array.isArray(ctx.body.reviewers) ? ctx.body.reviewers.map(String) : [];
+  const users = logins.map((login) => {
+    if (login.toLowerCase() === item.user.login.toLowerCase()) throw new SimHttpError(422, 'Review cannot be requested from pull request author.');
+    const user = ctx.sim.findUser(login);
+    if (!user || user.permission === 'none')
+      throw new SimHttpError(
+        422,
+        `Reviews may only be requested from collaborators. One or more of the users or teams you specified is not a collaborator of the ${item.repo} repository.`,
+      );
+
+    return user;
+  });
+  const waiting = item.pull.requestedReviewers;
+  waiting.push(...users.filter((u) => !waiting.some((w) => w.login === u.login)));
+
+  return { status: 201, body: pullJson(ctx.sim, item, ctx.api, true) };
 });
 
 // ── Reactions ──

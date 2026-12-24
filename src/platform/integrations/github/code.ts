@@ -44,7 +44,7 @@ import type { CiJobs, ReleasePublishing } from '../contract/code-ci.js';
 import type { GithubCodeCore } from './code/core.js';
 import { changeCommits, changeFiles, changeTexts, commitFiles, compareFiles, fileAt, listChanges } from './code/content.js';
 import { listBranches } from './code/branches.js';
-import { unreachable } from './code/reach.js';
+import { requestReview, unreachable } from './code/reach.js';
 import {
   closeChange,
   commentAs,
@@ -201,6 +201,7 @@ export class GithubCode implements CodeIntegration, GithubCodeCore {
   readonly resolveThread: CodeIntegration['resolveThread'] = (ref, thread, resolved, as) => resolveThread(this, ref, thread, resolved, as);
   readonly review: CodeIntegration['review'] = (ref, input, as) => review(this, ref, input, as);
   readonly closeChange: CodeIntegration['closeChange'] = (ref, as) => closeChange(this, ref, as);
+  readonly requestReview = (ref: ExternalRef, logins: string[], as: IdentityRef | null) => requestReview(this, ref, logins, as);
 
   // With a user's token (a service account, the dev's), the identity is
   // whoever GET /user says. An installation token can't ask that: an app's

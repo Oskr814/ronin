@@ -127,6 +127,28 @@ export function describeChangeReview({ h, open }: CodeContext): void {
     await expectIntegrationError(code().closeChange(ref, h().person), 'conflict');
   });
 
+  it('pide la review a alguien, una vez, y no de un cambio cerrado', async (ctx) => {
+    const login = h().person.login;
+    // Nobody reviews their own: with the dev's token the change is theirs.
+    if (!code().requestReview || !login || sameIdentity(code().actor.identity, h().person)) return ctx.skip();
+    const { ref } = await open();
+
+    await code().requestReview!(ref, [login], null);
+    const waiting = await code().requestReview!(ref, [login], null);
+    await code().closeChange(ref, null);
+
+    expect(waiting).toEqual([login]);
+    await expectIntegrationError(code().requestReview!(ref, [login], null), 'conflict');
+  });
+
+  it('no pide la review a quien no tiene acceso', async (ctx) => {
+    if (!code().requestReview) return ctx.skip();
+    const { ref } = await open();
+    await h().world.outsider('persona-de-fuera');
+
+    await expectIntegrationError(code().requestReview!(ref, ['persona-de-fuera'], null), 'invalid');
+  });
+
   it('dice not_found por un hilo que no existe', async () => {
     const { ref } = await open();
     const missing = { connectionId: code().connectionId, kind: 'thread', id: 'no-existe' };

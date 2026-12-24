@@ -309,6 +309,7 @@ export class SimRecords {
       mergeable: true,
       autoMerge: null,
       reviews: [],
+      requestedReviewers: [],
       reviewComments: [],
       threads: [],
       viewed: new Map(),

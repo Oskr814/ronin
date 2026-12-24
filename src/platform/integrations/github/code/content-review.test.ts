@@ -286,6 +286,16 @@ describe('GithubCode: la conversación de un pull request', () => {
     });
   });
 
+  it('pide la review como la persona, y dice de quiénes se espera', async () => {
+    gh.on(`GET ${PULLS}/7`, { body: restPull(7) });
+    gh.on(`POST ${PULLS}/7/requested_reviewers`, { status: 201, body: { ...restPull(7), requested_reviewers: [{ login: 'beto-dev' }, { login: 'luis-qa' }] } });
+
+    const waiting = await code.requestReview(ref, ['luis-qa'], ANA);
+
+    expect(waiting).toEqual(['beto-dev', 'luis-qa']);
+    expect(gh.one(`POST ${PULLS}/7/requested_reviewers`)).toMatchObject({ token: 'token-de-ana', body: { reviewers: ['luis-qa'] } });
+  });
+
   it('cierra un pull request abierto, deja uno cerrado y no cierra uno mergeado', async () => {
     gh.on(`GET ${PULLS}/7`, { body: restPull(7) });
     gh.on(`PATCH ${PULLS}/7`, { body: restPull(7, { state: 'closed' }) });
