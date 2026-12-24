@@ -66,14 +66,6 @@ export async function applyTree(dir: string, tree: RunTree, user: AgentUser | nu
   await git('update-ref', '-d', REF);
 }
 
-// Back to where the run started, to do it again here.
-export async function restoreTree(dir: string, start: string, branch: string, user: AgentUser | null): Promise<void> {
-  const git = async (...args: string[]) => (await host().exec('git', args, own(dir, user))).stdout.trim();
-
-  await clean(git);
-  await git('checkout', '--quiet', '--force', '-B', branch, start);
-}
-
 async function clean(git: (...args: string[]) => Promise<string>): Promise<void> {
   await git('reset', '--quiet', '--hard');
   await git('clean', '--quiet', '-fd');

@@ -12,14 +12,14 @@ import type { AgentSetup } from '../agents/agent-setup/manifest.js';
 //   POST /api/runners/pause   { paused } → RunnerOrders
 //   POST /api/runners/claim   { protocol } → { run: RemoteRun | null }
 //   POST /api/runners/runs/<id>/events  { events } → { cancel }
-//   POST /api/runners/runs/<id>/end     { outcome, files, tree } → {}
+//   POST /api/runners/runs/<id>/end     { outcome, files, tree, session } → {}
 //   POST /api/runners/runs/<id>/calls   { id, name, input, tree } → {}
 //   POST /api/runners/runs/<id>/calls/<call>  {} → { answer: ActionAnswer | null }
 // All but the first with the machine's secret, as `Authorization: Bearer`.
 // A run it no longer has answers 410: the machine stops it.
 
 // Goes up when an old runner and a new central node no longer understand each other.
-export const PROTOCOL = 3;
+export const PROTOCOL = 4;
 
 export const BEAT_MS = 15_000;
 // Without a beat for this long, it's disconnected.
@@ -66,8 +66,10 @@ export const TOOLS_MARK = '{{RONIN_TOOLS}}';
 // What a run may bring in or leave in its output directory, all together.
 export const MAX_FILES_BYTES = 20 * 1024 * 1024;
 const MAX_FILES = 500;
-// base64 takes a third more, and the JSON around it.
-export const MAX_END_BYTES = 30 * 1024 * 1024;
+// An agent's session, compressed: a longer one doesn't travel, and the run starts another.
+export const MAX_SESSION_BYTES = 8 * 1024 * 1024;
+// The files, the checkout and the session, a third more in base64, and the JSON around them.
+export const MAX_END_BYTES = 70 * 1024 * 1024;
 export const MAX_EVENTS_BYTES = 2 * 1024 * 1024;
 
 // A file of the output directory, by its path in it: never out of it.
@@ -99,7 +101,7 @@ export interface RemoteLaunch {
   files: RunFile[];
   // The repo's environment (`agent.setup`), which the machine prepares once.
   tools?: RemoteTools;
-  // Only in a run that changes the repo.
+  // Only in a run with actions.
   work?: RemoteWork;
 }
 
@@ -112,11 +114,17 @@ export interface RemoteTools {
   timeoutMs: number;
 }
 
-// A run that writes code (#1340): it works on its branch and asks for its
-// actions, which the central node checks and does. Nothing here lets the
-// machine write to the repository.
+// A run with actions (#1340): it works in its checkout and asks for them,
+// and the central node checks and does them. Nothing here lets the machine
+// write to the repository.
 export interface RemoteWork {
-  branch: string;
+  // The checkout as it starts, on top of the launch's `sha`: with commits
+  // GitHub doesn't have yet, or what a run that was cut left uncommitted.
+  start: RunTree;
+  // The agent's session to go on with, compressed, in base64. `fork`: on a copy.
+  session?: { id: string; data: string; fork: boolean };
+  // Whether the session it ends with comes back.
+  keepSession: boolean;
   // Whose commits they are.
   author: { name: string; email: string } | null;
   actions: ActionListing[];
@@ -225,5 +233,6 @@ export const endSchema = z.object({
   ]),
   files: z.array(fileSchema).max(MAX_FILES),
   tree: treeSchema.optional(),
+  session: z.object({ id: z.uuid(), data: z.string() }).optional(),
 });
-export type RunEnd = { outcome: RemoteOutcome; files: RunFile[]; tree?: RunTree };
+export type RunEnd = { outcome: RemoteOutcome; files: RunFile[]; tree?: RunTree; session?: { id: string; data: string } };

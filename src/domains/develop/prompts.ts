@@ -52,6 +52,7 @@ async function buildCommandTask(task: CommandTask): Promise<PreparedTask> {
           triggers: task.trigger.filter((m) => m.kind === 'command').map((m) => ({ id: m.id, kind: m.kind })),
           allowed: ['issue.update-body', 'issue.comment', 'result.report'],
         },
+        remote: true,
         prompt: [
           `Usa la skill ronin:spike. Eres ronin, en el issue #${task.issueNumber} de ${repoUrl()}. Una persona pidió un spike para sumar contexto antes de decidir si te lo asigna para trabajarlo.`,
           task.appName
