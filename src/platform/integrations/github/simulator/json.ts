@@ -100,7 +100,7 @@ export function pullJson(sim: GithubSimulator, item: SimItem & { pull: SimPull }
     draft: pull.draft,
     labels: item.labels.map((l) => labelJson(item.repo, l)),
     assignees: item.assignees.map(userJson),
-    requested_reviewers: [],
+    requested_reviewers: pull.requestedReviewers.map(userJson),
     head: refJson(sim, item, pull.head, pull.headSha),
     base: refJson(sim, item, pull.base, repo.branches.get(pull.base) ?? ''),
     merged_at: iso(pull.mergedAt),

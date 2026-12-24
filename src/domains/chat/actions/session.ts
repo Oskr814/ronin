@@ -93,6 +93,7 @@ const SERVICES: ActionName[] = ['services.up', 'services.run'];
 // What has no card is a step of the answer: what it did.
 const DONE_STEPS: Record<string, string> = {
   'resolve-thread': 'Resolvió una conversación del código',
+  'ask-review': 'Pidió la review',
   // Without a card: into the person's pending review (#1080).
   'reply-comment': 'Sumó las respuestas a tu revisión pendiente',
   // Its findings come later: ronin says how many when the analysis ends (#1149).

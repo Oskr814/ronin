@@ -25,6 +25,7 @@ const idOf = (ctx: Ctx) => (ctx.ref.kind === 'work' ? ctx.ref.id : `${ctx.entry.
 
 const PAGE_ACTIONS = 'page.actions';
 const NEW_ISSUE = 'new-issue';
+const ASK_REVIEW = 'ask-review';
 const ANALYZE = 'analyze';
 const MARK = 'mark';
 const UNDO = 'undo-change';
@@ -61,6 +62,7 @@ export async function itemOffered(who: Viewer, items: string[]): Promise<ChatOff
   // Findings on an open PR's code (#1149, part 3): no button of the page, only the chat asks for them.
   const open = ctxs.find((ctx) => ctx.detail.pr?.state === 'OPEN');
   if (open && can(who.access, open.entry.productRepo, 'acciones')) {
+    offered.set(ASK_REVIEW, idOf(open));
     offered.set(ANALYZE, idOf(open));
     // What holds up an answer, marked on its code (part 5).
     offered.set(MARK, idOf(open));

@@ -98,6 +98,8 @@ export interface SimPull {
   mergeable: boolean | null;
   autoMerge: SimAutoMerge | null;
   reviews: SimReview[];
+  // Asked to review it, and not done yet.
+  requestedReviewers: SimUser[];
   // Every comment on the diff, oldest first; each is also in its thread.
   reviewComments: SimReviewComment[];
   threads: SimThread[];

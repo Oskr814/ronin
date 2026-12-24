@@ -10,6 +10,26 @@ const reason = text.optional().describe('Por qué, si la persona lo dijo: queda 
 const focus = (what: string) => text.optional().describe(what);
 
 export const PAGE_CHAT_ACTIONS = {
+  // No button of the page: only the chat asks for it.
+  'pr.ask-review': {
+    summary:
+      'Le pide a alguien la review del pull request de la página, a nombre de la persona: le llega un aviso. Pídelo solo si la persona te lo pide y dice a quién. Va su usuario en la integración de código (`ana-dev`), no su nombre: si no lo sabes, pregúntalo, no lo adivines. No aprueba nada. Se hace en el momento.',
+    input: z
+      .object({
+        people: z
+          .array(
+            z
+              .string()
+              .trim()
+              .regex(/^@?[A-Za-z0-9][\w.-]{0,99}$/, { message: 'un usuario, como ana-dev' })
+              .transform((login) => login.replace(/^@/, '')),
+          )
+          .min(1)
+          .max(10)
+          .describe('Los usuarios a los que se les pide'),
+      })
+      .strict(),
+  },
   'pr.resolve-conflicts': {
     summary:
       'Pide a ronin traer la rama base al pull request y resolver lo que git no pudo, como Resolver conflictos; sin conflictos, solo lo pone al día. Se hace en el momento y queda una tarjeta con lo que se hizo.',
@@ -80,8 +100,10 @@ export const PAGE_CHAT_ACTIONS = {
   },
 } as const;
 
-// The id of each one in the item's list (items/types.ts's ActionId): all leave a card.
+// The id of each one in the item's list (items/types.ts's ActionId): all leave a card but
+// asking for a review, a step of the answer that says of whom.
 export const PAGE_CHAT_ACTION_OF = {
+  'pr.ask-review': { action: 'ask-review', card: false },
   'pr.resolve-conflicts': { action: 'resolve-conflicts', card: true },
   'pr.auto-merge-on': { action: 'auto-merge-on', card: true },
   'pr.auto-merge-off': { action: 'auto-merge-off', card: true },
@@ -96,4 +118,4 @@ export const PAGE_CHAT_ACTION_OF = {
   'issue.prototype': { action: 'prototype', card: true },
   'issue.explore': { action: 'explore', card: true },
   'work.link-pr': { action: 'link-pr', card: true },
-} as const satisfies Record<keyof typeof PAGE_CHAT_ACTIONS, { action: string; card: true }>;
+} as const satisfies Record<keyof typeof PAGE_CHAT_ACTIONS, { action: string; card: boolean }>;

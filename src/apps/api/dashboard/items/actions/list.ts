@@ -93,6 +93,7 @@ const CONFIRM: Record<ActionId, boolean> = {
   'request-changes': true,
   merge: true,
   'close-pr': true,
+  'ask-review': false,
   'to-draft': true,
   'to-ready': true,
   'edit-pr': true,

@@ -11,6 +11,7 @@ import { aimDelegate, aimPage, delegatedItem } from './delegate.js';
 import { unsentChatChanges } from '@domains/review/companion/chat-changes.js';
 import { checkChatAction, failureOf, GONE, NO_PERMISSION, personOf, type Checked } from './check.js';
 import { isAnalyze, runAnalyze } from './analyze.js';
+import { isAskReview, runAskReview } from './ask-review.js';
 import { isMark, runMark } from './mark.js';
 import { isUndo, runUndo } from './undo.js';
 import { isPartChange, partChangeCard, runPartChange } from './part-change.js';
@@ -113,6 +114,15 @@ async function take(db: Db, asked: ChatAction, wake?: Wake, again = false): Prom
     if (card && !again) return leaveCard(db, row.id, card, null);
 
     return atOnce(db, row, (running) => runWorkspaceAction(person, running, checked, wake), card ? { card } : {});
+  }
+
+  // A review asked of someone (#1146).
+  if (isAskReview(row)) {
+    const asked = await runAskReview(row, person);
+
+    return 'why' in asked
+      ? moveChatAction(db, row.id, ['asking'], 'refused', { error: asked.why })
+      : moveChatAction(db, row.id, ['asking'], 'done', { decidedBy: row.askedBy, result: asked.result });
   }
 
   // Analizar este PR (#1149): no button of the page offers it.

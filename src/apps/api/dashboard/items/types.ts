@@ -46,6 +46,8 @@ export type ActionId =
   | 'request-changes'
   | 'merge'
   | 'close-pr'
+  // A review asked of someone (#1146): only in the chat.
+  | 'ask-review'
   // Out of review and back (#1198), and its text, which only the chat changes; the issue's too.
   | 'to-draft'
   | 'to-ready'

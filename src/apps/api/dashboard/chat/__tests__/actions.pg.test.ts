@@ -256,6 +256,8 @@ describe.skipIf(!TEST_DATABASE_URL)("the chat's actions, taken by the API", () =
   it.each(
     Object.keys(CHAT_ACTION_OF).filter(
       (name) =>
+        // Asking someone for a review (#1146): ask-review.test.ts.
+        name !== 'pr.ask-review' &&
         CHAT_ACTION_OF[name as ChatActionName] !== null &&
         !/^(plan\.|read\.plan)/.test(name) &&
         !['issues.create', 'pr.analyze', 'pr.mark', 'preview.vars', 'part.change', 'changes.undo'].includes(name),

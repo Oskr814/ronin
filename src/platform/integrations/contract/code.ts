@@ -182,6 +182,11 @@ export interface CodeIntegration extends Connection<CodeCapabilities>, ChangeCon
   // (#1198): they can't read it, or there's no such account. Where the
   // integration can tell.
   unreachable?(project: ProjectRef, logins: string[]): Promise<string[]>;
+  // Asks these accounts to review an open change (#1146), as a person or,
+  // with null, as the connection: all of them or none. Whom the integration
+  // doesn't take (who opened it, who has no access): invalid; a closed one:
+  // conflict. Returns everyone whose review it waits for now. Where it has it.
+  requestReview?(ref: ExternalRef, logins: string[], as: IdentityRef | null): Promise<string[]>;
   // The API calls its credential has left (#508); null if it can't say.
   quota(): Promise<QuotaView | null>;
   // Whether the project runs CI at all. false: its changes never get
