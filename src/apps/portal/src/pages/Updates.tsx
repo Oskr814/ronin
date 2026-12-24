@@ -40,7 +40,9 @@ function ChangeItem({ c, lit, onZoom }: { c: Change; lit: boolean; onZoom: (src:
   return (
     <article className={`up-ch${lit ? ' lit' : ''}`} data-release={`${c.repo}/${c.tag}`}>
       <div className="up-meta">
-        <span className="up-badge" style={{ background: c.app.color }}>{c.app.name}</span>
+        <span className="up-badge" style={{ background: c.app.color }}>
+          {c.app.name}
+        </span>
         {c.fix && <span className="up-fix">Corrección</span>}
         {/* Its own class: the conversation's messages already use .mine. */}
         {c.mine && <span className="up-tag">Tu pedido</span>}
@@ -82,39 +84,62 @@ export function Updates({ release, onMenu, onZoom }: { release?: { repo: string;
   const missing = wanted && loaded && !all.some((c) => `${c.repo}/${c.tag}` === wanted);
   return (
     <>
-      <div className="top"><MenuButton onClick={onMenu} /><h2>Novedades</h2></div>
-      <div className="content"><div className="content-in up-in">
-        <p className="up-lead">Lo último que cambió en tus aplicaciones. Aquí quedan los cambios de las últimas dos semanas.</p>
-        {missing && <div className="note">Esa actualización ya no está en la lista: salió hace más de dos semanas.</div>}
-        {all.length > 0 && (
-          <div className="up-bar" role="group" aria-label="Filtrar">
-            {apps.length > 1 && <button className="up-chip" aria-pressed={!app} onClick={() => setApp(null)}>Todas</button>}
-            {apps.length > 1 && apps.map((a) => (
-              <button key={a.app} className="up-chip" aria-pressed={app === a.app} onClick={() => setApp(app === a.app ? null : a.app)}>
-                <span className="up-sw" style={{ background: a.color }} />{a.name}
+      <div className="top">
+        <MenuButton onClick={onMenu} />
+        <h2>Novedades</h2>
+      </div>
+      <div className="content">
+        <div className="content-in up-in">
+          <p className="up-lead">Lo último que cambió en tus aplicaciones. Aquí quedan los cambios de las últimas dos semanas.</p>
+          {missing && <div className="note">Esa actualización ya no está en la lista: salió hace más de dos semanas.</div>}
+          {all.length > 0 && (
+            <div className="up-bar" role="group" aria-label="Filtrar">
+              {apps.length > 1 && (
+                <button className="up-chip" aria-pressed={!app} onClick={() => setApp(null)}>
+                  Todas
+                </button>
+              )}
+              {apps.length > 1 &&
+                apps.map((a) => (
+                  <button key={a.app} className="up-chip" aria-pressed={app === a.app} onClick={() => setApp(app === a.app ? null : a.app)}>
+                    <span className="up-sw" style={{ background: a.color }} />
+                    {a.name}
+                  </button>
+                ))}
+              <button className="up-chip up-mine" aria-pressed={onlyMine} onClick={() => setOnlyMine(!onlyMine)}>
+                Solo mis pedidos
               </button>
-            ))}
-            <button className="up-chip up-mine" aria-pressed={onlyMine} onClick={() => setOnlyMine(!onlyMine)}>Solo mis pedidos</button>
-          </div>
-        )}
-        {updates.isLoading ? null : !all.length
-          ? <div className="note">Todavía no hay novedades de tus aplicaciones.</div>
-          : (
+            </div>
+          )}
+          {updates.isLoading ? null : !all.length ? (
+            <div className="note">Todavía no hay novedades de tus aplicaciones.</div>
+          ) : (
             <div className="up-feed" ref={list}>
-              {shown.length ? shown.map((c, i) => (
-                <Fragment key={`${c.repo}/${c.tag}/${i}`}>
-                  {(i === 0 || dayKey(c.at) !== dayKey(shown[i - 1].at)) && (() => {
-                    const [a, b] = dayLabel(c.at);
-                    return <div className="up-day"><b>{a}</b><span>{b}</span></div>;
-                  })()}
-                  <ChangeItem c={c} lit={`${c.repo}/${c.tag}` === wanted} onZoom={onZoom} />
-                  {i === lastNew && i < shown.length - 1 && <div className="up-since">Hasta aquí lo que salió desde tu última visita</div>}
-                </Fragment>
-              )) : <p className="up-lead">No hay cambios con este filtro en las últimas dos semanas.</p>}
+              {shown.length ? (
+                shown.map((c, i) => (
+                  <Fragment key={`${c.repo}/${c.tag}/${i}`}>
+                    {(i === 0 || dayKey(c.at) !== dayKey(shown[i - 1].at)) &&
+                      (() => {
+                        const [a, b] = dayLabel(c.at);
+                        return (
+                          <div className="up-day">
+                            <b>{a}</b>
+                            <span>{b}</span>
+                          </div>
+                        );
+                      })()}
+                    <ChangeItem c={c} lit={`${c.repo}/${c.tag}` === wanted} onZoom={onZoom} />
+                    {i === lastNew && i < shown.length - 1 && <div className="up-since">Hasta aquí lo que salió desde tu última visita</div>}
+                  </Fragment>
+                ))
+              ) : (
+                <p className="up-lead">No hay cambios con este filtro en las últimas dos semanas.</p>
+              )}
               {shown.length > 0 && <p className="up-end">Los cambios de hace más de dos semanas ya no aparecen aquí.</p>}
             </div>
           )}
-      </div></div>
+        </div>
+      </div>
     </>
   );
 }

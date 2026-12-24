@@ -49,9 +49,9 @@ x-ronin-env: &ronin-env
   CODEX_HOME: /codex/default
   # Its worktrees next to each repo's clone (repo-context.ts), in the volume
   # that the DinD service also mounts.
-  WORKTREE_BASE_PATH: ""
+  WORKTREE_BASE_PATH: ''
   DOCKER_HOST: tcp://localhost:2376
-  DOCKER_TLS_VERIFY: "1"
+  DOCKER_TLS_VERIFY: '1'
   DOCKER_CERT_PATH: /certs/client
 
 x-env-file: &env-file
@@ -67,11 +67,11 @@ services:
     hostname: ${TS_HOSTNAME:-ronin}
     restart: unless-stopped
     init: true
-    command: ["tail", "-f", "/dev/null"]
+    command: ['tail', '-f', '/dev/null']
     # The public listener (webhooks and portal), for the proxy or tunnel that
     # already reaches it.
     ports:
-      - "${RONIN_PUBLIC_BIND:-127.0.0.1}:${SERVER_PORT:-3939}:${SERVER_PORT:-3939}"
+      - '${RONIN_PUBLIC_BIND:-127.0.0.1}:${SERVER_PORT:-3939}:${SERVER_PORT:-3939}'
 
   tailscale:
     image: tailscale/tailscale:v1.94.1
@@ -86,9 +86,9 @@ services:
       # Userspace: no /dev/net/tun nor NET_ADMIN. `tailscale serve` works
       # the same; what it doesn't give is outgoing traffic to the tailnet,
       # which ronin doesn't use.
-      TS_USERSPACE: "true"
+      TS_USERSPACE: 'true'
       # The key only logs in the first time; then the state volume does.
-      TS_AUTH_ONCE: "true"
+      TS_AUTH_ONCE: 'true'
     volumes:
       - tailscale-state:/var/lib/tailscale
       - tailscale-socket:/var/run/tailscale
@@ -112,8 +112,8 @@ services:
       TS_TAILSCALED_EXTRA_ARGS: --port=0
       TS_STATE_DIR: /var/lib/tailscale
       TS_SOCKET: /var/run/tailscale-previews/tailscaled.sock
-      TS_USERSPACE: "true"
-      TS_AUTH_ONCE: "true"
+      TS_USERSPACE: 'true'
+      TS_AUTH_ONCE: 'true'
     volumes:
       - tailscale-previews-state:/var/lib/tailscale
       - tailscale-previews-socket:/var/run/tailscale-previews
@@ -131,7 +131,7 @@ services:
     image: busybox:1.37.0
     restart: unless-stopped
     init: true
-    command: ["tail", "-f", "/dev/null"]
+    command: ['tail', '-f', '/dev/null']
     network_mode: none
 
   # The API: the webhooks, the portal and the dashboard. It only queues, so
@@ -141,7 +141,7 @@ services:
     build: .
     image: ronin:${RONIN_IMAGE_TAG:-local}
     restart: unless-stopped
-    command: ["api"]
+    command: ['api']
     network_mode: service:net
     pid: service:procs
     env_file: *env-file
@@ -180,7 +180,7 @@ services:
     image: ronin:${RONIN_IMAGE_TAG:-local}
     pull_policy: never
     restart: unless-stopped
-    command: ["runner"]
+    command: ['runner']
     network_mode: service:net
     pid: service:procs
     # To tell which process is on the other end of a call to a run's actions
@@ -221,7 +221,7 @@ services:
     volumes:
       - postgres-data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD", "pg_isready", "-U", "ronin"]
+      test: ['CMD', 'pg_isready', '-U', 'ronin']
       interval: 10s
       timeout: 5s
       retries: 5
@@ -234,7 +234,7 @@ services:
     image: ronin:${RONIN_IMAGE_TAG:-local}
     pull_policy: never
     profiles: [tools]
-    entrypoint: ["ronin-entrypoint", "init"]
+    entrypoint: ['ronin-entrypoint', 'init']
     env_file: *env-file
     environment:
       <<: *ronin-env

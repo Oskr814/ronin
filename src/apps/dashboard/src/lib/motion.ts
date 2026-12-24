@@ -37,7 +37,10 @@ export function landOn(el: HTMLElement | null | undefined) {
   void el.offsetWidth;
   el.classList.add('landed');
   clearTimeout(landed.get(el));
-  landed.set(el, window.setTimeout(() => el.classList.remove('landed'), FLASH_MS));
+  landed.set(
+    el,
+    window.setTimeout(() => el.classList.remove('landed'), FLASH_MS),
+  );
 }
 
 // The words of something that changed on screen, for a screen reader: the

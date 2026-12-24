@@ -4,7 +4,8 @@ import { sql, type Kysely } from 'kysely';
 // the one `claude setup-token` gives, sealed, set from Ajustes → Cuentas de
 // Claude. By account name, as claude_account_plans.
 export async function up(db: Kysely<unknown>): Promise<void> {
-  await db.schema.createTable('claude_account_tokens')
+  await db.schema
+    .createTable('claude_account_tokens')
     .addColumn('account', 'text', (c) => c.primaryKey())
     .addColumn('token', 'text', (c) => c.notNull())
     .addColumn('updated_by', 'text', (c) => c.notNull())

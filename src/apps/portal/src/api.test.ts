@@ -5,7 +5,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 let api: typeof import('./api.js');
 const reload = vi.fn();
 let version = 'v1';
-const fetchMock = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => new Response(JSON.stringify({ ok: true }), { status: 200, headers: { 'Content-Type': 'application/json', 'X-Portal-Version': version } }));
+const fetchMock = vi.fn(
+  async (_input: RequestInfo | URL, _init?: RequestInit) =>
+    new Response(JSON.stringify({ ok: true }), { status: 200, headers: { 'Content-Type': 'application/json', 'X-Portal-Version': version } }),
+);
 
 beforeEach(async () => {
   vi.resetModules();

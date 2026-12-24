@@ -31,7 +31,13 @@ describe('public listener', () => {
 
   it('serves nothing else: the app and the rest of the API are only for the tailnet', async () => {
     github.mockClear();
-    for (const [method, path] of [['GET', '/'], ['GET', '/api/snapshot'], ['POST', '/api/auth/login'], ['GET', '/api/webhooks/github'], ['POST', '/api/webhooks/github/x']]) {
+    for (const [method, path] of [
+      ['GET', '/'],
+      ['GET', '/api/snapshot'],
+      ['POST', '/api/auth/login'],
+      ['GET', '/api/webhooks/github'],
+      ['POST', '/api/webhooks/github/x'],
+    ]) {
       const res = await fetch(`${base}${path}`, { method });
       expect(res.status, `${method} ${path}`).toBe(404);
     }

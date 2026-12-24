@@ -5,7 +5,8 @@ import { sql, type Kysely } from 'kysely';
 // everyone reviewing it, and written into the PR (the finding's estado,
 // knowledge.md) all at once when the review is finished.
 export async function up(db: Kysely<unknown>): Promise<void> {
-  await db.schema.createTable('finding_decisions')
+  await db.schema
+    .createTable('finding_decisions')
     .addColumn('repo', 'text', (c) => c.notNull())
     .addColumn('pr', 'integer', (c) => c.notNull())
     .addColumn('ficha', 'text', (c) => c.notNull())

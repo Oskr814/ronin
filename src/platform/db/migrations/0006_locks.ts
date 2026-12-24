@@ -6,7 +6,8 @@ import { sql, type Kysely } from 'kysely';
 // renews; one whose lease ran out — or whose process on this host is gone —
 // is taken over. And what's waiting for a slot, for the dashboard's queue.
 export async function up(db: Kysely<unknown>): Promise<void> {
-  await db.schema.createTable('locks')
+  await db.schema
+    .createTable('locks')
     .addColumn('scope', 'text', (c) => c.notNull())
     .addColumn('name', 'text', (c) => c.notNull())
     .addColumn('holder', 'text', (c) => c.notNull())
@@ -17,7 +18,8 @@ export async function up(db: Kysely<unknown>): Promise<void> {
     .addPrimaryKeyConstraint('locks_pkey', ['scope', 'name'])
     .execute();
   await db.schema.createIndex('locks_holder').on('locks').column('holder').execute();
-  await db.schema.createTable('lock_waits')
+  await db.schema
+    .createTable('lock_waits')
     .addColumn('id', 'bigserial', (c) => c.primaryKey())
     .addColumn('holder', 'text', (c) => c.notNull())
     .addColumn('kind', 'text', (c) => c.notNull())

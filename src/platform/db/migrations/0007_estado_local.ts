@@ -6,7 +6,8 @@ import { sql, type Kysely } from 'kysely';
 // reason… — by its kind and its key inside the kind (the issue or PR number,
 // the comment, the app; '' for the ones the repo has only one of).
 export async function up(db: Kysely<unknown>): Promise<void> {
-  await db.schema.createTable('repo_state')
+  await db.schema
+    .createTable('repo_state')
     .addColumn('repo', 'text', (c) => c.notNull())
     .addColumn('kind', 'text', (c) => c.notNull())
     .addColumn('key', 'text', (c) => c.notNull())

@@ -7,7 +7,8 @@ import { sql, type Kysely } from 'kysely';
 // waiting or running with a dedupe key is never asked twice: the second
 // one gets the first.
 export async function up(db: Kysely<unknown>): Promise<void> {
-  await db.schema.createTable('commands')
+  await db.schema
+    .createTable('commands')
     .addColumn('id', 'bigserial', (c) => c.primaryKey())
     .addColumn('repo', 'text', (c) => c.notNull())
     .addColumn('number', 'integer', (c) => c.notNull())

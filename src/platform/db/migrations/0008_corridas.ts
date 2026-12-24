@@ -6,7 +6,8 @@ import { sql, type Kysely } from 'kysely';
 // (logs/runs/<day>/<run_id>.jsonl). `day` is the local day the file is
 // under, which is how a listing picks the runs of the last few days.
 export async function up(db: Kysely<unknown>): Promise<void> {
-  await db.schema.createTable('runs')
+  await db.schema
+    .createTable('runs')
     .addColumn('run_id', 'text', (c) => c.primaryKey())
     .addColumn('day', 'text', (c) => c.notNull())
     .addColumn('repo', 'text', (c) => c.notNull())

@@ -6,9 +6,26 @@ import { Side } from './Side.js';
 
 afterEach(cleanup);
 
-const ME = { name: 'Ana Pérez', email: 'persona@gmail.com', apps: [], today: { used: 0, limit: 3, priorityUsed: 0, priorityLimit: 1 }, mails: { answer: false, updates: false, deployed: true }, updates: 0 };
+const ME = {
+  name: 'Ana Pérez',
+  email: 'persona@gmail.com',
+  apps: [],
+  today: { used: 0, limit: 3, priorityUsed: 0, priorityLimit: 1 },
+  mails: { answer: false, updates: false, deployed: true },
+  updates: 0,
+};
 const req = (number: number, status: string) => ({ number, title: `Pedido ${number}`, appName: 'Backoffice', status }) as Summary;
-const REQUESTS = [req(9, 'asking'), req(8, 'proposed'), req(7, 'thinking'), req(6, 'big'), req(5, 'answered'), req(4, 'done'), req(3, 'cancelled'), req(2, 'declined'), req(1, 'some-new-status')];
+const REQUESTS = [
+  req(9, 'asking'),
+  req(8, 'proposed'),
+  req(7, 'thinking'),
+  req(6, 'big'),
+  req(5, 'answered'),
+  req(4, 'done'),
+  req(3, 'cancelled'),
+  req(2, 'declined'),
+  req(1, 'some-new-status'),
+];
 
 const side = (requests = REQUESTS) => render(<Side me={ME} requests={requests} current={null} onNew={vi.fn()} onOpen={vi.fn()} onOut={vi.fn()} />);
 const filter = (name: string) => screen.getByRole('button', { name: new RegExp(`^${name}`) });
@@ -16,7 +33,9 @@ const shown = () => screen.queryAllByText(/^Pedido \d+$/).map((e) => e.textConte
 
 describe('Novedades in the side bar (#462)', () => {
   it('says how many came out since they last looked, and nothing when none did', () => {
-    const { unmount } = render(<Side me={{ ...ME, updates: 3 }} requests={REQUESTS} current={null} onNew={vi.fn()} onOpen={vi.fn()} onOut={vi.fn()} onUpdates={vi.fn()} />);
+    const { unmount } = render(
+      <Side me={{ ...ME, updates: 3 }} requests={REQUESTS} current={null} onNew={vi.fn()} onOpen={vi.fn()} onOut={vi.fn()} onUpdates={vi.fn()} />,
+    );
     expect(screen.getByRole('button', { name: /Novedades/ }).textContent).toBe('Novedades3');
     expect(screen.getByLabelText('3 nuevas')).toBeTruthy();
     unmount();

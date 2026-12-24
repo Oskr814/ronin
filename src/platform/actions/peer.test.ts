@@ -10,12 +10,20 @@ import { connectionFromRun, descendsFrom, socketInode } from './peer.js';
 async function fakeProc(): Promise<string> {
   const proc = await mkdtemp(join(tmpdir(), 'ronin-proc-'));
   await mkdir(join(proc, 'net'));
-  await writeFile(join(proc, 'net', 'tcp'), [
-    '  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode',
-    '   0: 0100007F:9858 00000000:0000 0A 00000000:00000000 00:00000000 00000000     0        0 11111 1',
-    '   1: 0100007F:9C40 0100007F:9858 01 00000000:00000000 00:00000000 00000000  1500        0 22222 1',
-  ].join('\n'));
-  for (const [pid, ppid, fds] of [[100, 1, []], [200, 100, []], [300, 200, ['socket:[22222]']], [900, 1, []]] as const) {
+  await writeFile(
+    join(proc, 'net', 'tcp'),
+    [
+      '  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode',
+      '   0: 0100007F:9858 00000000:0000 0A 00000000:00000000 00:00000000 00000000     0        0 11111 1',
+      '   1: 0100007F:9C40 0100007F:9858 01 00000000:00000000 00:00000000 00000000  1500        0 22222 1',
+    ].join('\n'),
+  );
+  for (const [pid, ppid, fds] of [
+    [100, 1, []],
+    [200, 100, []],
+    [300, 200, ['socket:[22222]']],
+    [900, 1, []],
+  ] as const) {
     await mkdir(join(proc, String(pid), 'fd'), { recursive: true });
     await writeFile(join(proc, String(pid), 'stat'), `${pid} (proc name) S ${ppid} 0 0`);
     for (const [i, target] of fds.entries()) await symlink(target, join(proc, String(pid), 'fd', String(i)));

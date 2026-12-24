@@ -3,7 +3,15 @@ import { pairsOf } from './Compare.js';
 
 describe("a prototype's shots in pairs (#407)", () => {
   it('each before with the after of the same number, without the side in the caption', () => {
-    expect(pairsOf({ images: ['p2-antes-1.png', 'p2-despues-1.png', 'p2-antes-2.png', 'p2-despues-2.png'], captions: ['Antes: hoy', 'Después: con el cambio', 'Antes: b', 'Después: c'] }, (f) => `/img/${f}`)).toEqual([
+    expect(
+      pairsOf(
+        {
+          images: ['p2-antes-1.png', 'p2-despues-1.png', 'p2-antes-2.png', 'p2-despues-2.png'],
+          captions: ['Antes: hoy', 'Después: con el cambio', 'Antes: b', 'Después: c'],
+        },
+        (f) => `/img/${f}`,
+      ),
+    ).toEqual([
       { before: { src: '/img/p2-antes-1.png', caption: 'hoy' }, after: { src: '/img/p2-despues-1.png', caption: 'con el cambio' } },
       { before: { src: '/img/p2-antes-2.png', caption: 'b' }, after: { src: '/img/p2-despues-2.png', caption: 'c' } },
     ]);
@@ -12,7 +20,7 @@ describe("a prototype's shots in pairs (#407)", () => {
     ]);
   });
 
-  it("none for the images the person sent", () => {
+  it('none for the images the person sent', () => {
     expect(pairsOf({ images: ['1-1.png', '1-2.png'] })).toBeNull();
     expect(pairsOf({ images: [] })).toBeNull();
   });

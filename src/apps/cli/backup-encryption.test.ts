@@ -44,7 +44,11 @@ function install(env: string): { dir: string; run: (script: string, args: string
   mkdirSync(join(root, 'out'));
   writeFileSync(join(dir, '.env'), env);
   const run = (script: string, args: string[]) =>
-    execFileSync('bash', [join(dir, 'scripts', script), ...args], { env: { ...process.env, PATH: `${join(root, 'bin')}:${process.env.PATH}`, OUT: join(root, 'out') }, encoding: 'utf8', stdio: 'pipe' });
+    execFileSync('bash', [join(dir, 'scripts', script), ...args], {
+      env: { ...process.env, PATH: `${join(root, 'bin')}:${process.env.PATH}`, OUT: join(root, 'out') },
+      encoding: 'utf8',
+      stdio: 'pipe',
+    });
   return { dir, run };
 }
 

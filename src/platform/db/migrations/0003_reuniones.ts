@@ -6,7 +6,8 @@ import { sql, type Kysely } from 'kysely';
 // columns too, to find one and to keep the same notes from coming in twice.
 // The notes and the uploaded file stay files (meetings/<n>/).
 export async function up(db: Kysely<unknown>): Promise<void> {
-  await db.schema.createTable('meetings')
+  await db.schema
+    .createTable('meetings')
     .addColumn('number', 'integer', (c) => c.primaryKey())
     .addColumn('repo', 'text', (c) => c.notNull())
     .addColumn('hash', 'text', (c) => c.notNull())

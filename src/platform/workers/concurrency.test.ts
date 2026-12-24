@@ -3,7 +3,9 @@ import { runWithConcurrency, runJobs } from './concurrency.js';
 
 function deferred<T>(): { promise: Promise<T>; resolve: (v: T) => void } {
   let resolve!: (v: T) => void;
-  const promise = new Promise<T>((r) => { resolve = r; });
+  const promise = new Promise<T>((r) => {
+    resolve = r;
+  });
   return { promise, resolve };
 }
 
@@ -43,7 +45,9 @@ describe('runWithConcurrency', () => {
 
   it('resolves immediately for an empty list', async () => {
     let called = false;
-    await runWithConcurrency([], 2, async () => { called = true; });
+    await runWithConcurrency([], 2, async () => {
+      called = true;
+    });
     expect(called).toBe(false);
   });
 
@@ -115,7 +119,19 @@ describe('runJobs', () => {
 
   it('keeps going when a job rejects', async () => {
     const log: string[] = [];
-    await runJobs([{ kind: 'a', label: 'boom', run: async () => { throw new Error('boom'); } }, job('a', 'ok', log)], 1);
+    await runJobs(
+      [
+        {
+          kind: 'a',
+          label: 'boom',
+          run: async () => {
+            throw new Error('boom');
+          },
+        },
+        job('a', 'ok', log),
+      ],
+      1,
+    );
     expect(log).toEqual(['start ok', 'end ok']);
   });
 });

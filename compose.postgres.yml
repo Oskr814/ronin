@@ -13,11 +13,11 @@ services:
       POSTGRES_PASSWORD: ${RONIN_PG_PASSWORD:?falta RONIN_PG_PASSWORD en .env}
       POSTGRES_DB: ronin
     ports:
-      - "127.0.0.1:${RONIN_PG_PORT:?falta RONIN_PG_PORT en .env}:5432"
+      - '127.0.0.1:${RONIN_PG_PORT:?falta RONIN_PG_PORT en .env}:5432'
     volumes:
       - ronin-pg:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD", "pg_isready", "-U", "ronin"]
+      test: ['CMD', 'pg_isready', '-U', 'ronin']
       interval: 10s
       timeout: 5s
       retries: 5
