@@ -13,7 +13,41 @@ import { log } from '@platform/logger.js';
 // monorepo built before the linter reads its types). The same user's runs of ronin run anything, sealed as this. What
 // goes in the commit is still what it wrote with Edit and Write, and deleted
 // with `git rm`: what these commands leave (a build, a store) stays out.
-export const BUILD_COMMANDS = ['pnpm', 'npm', 'npx', 'yarn', 'bun', 'make', 'bundle', 'uv', 'poetry', 'go', 'cargo', 'mvn', 'gradle', './gradlew', 'composer'];
+export const BUILD_COMMANDS = [
+  'pnpm',
+  'npm',
+  'npx',
+  'yarn',
+  'bun',
+  'make',
+  'bundle',
+  'uv',
+  'poetry',
+  'go',
+  'cargo',
+  'mvn',
+  'gradle',
+  './gradlew',
+  'composer',
+  // The interpreters and test runners a repository calls by their name (#1146):
+  // no more than `npx` or `make` already run, and as the same sealed user.
+  'node',
+  'deno',
+  'python',
+  'python3',
+  'pytest',
+  'php',
+  'phpunit',
+  'vendor/bin/phpunit',
+  './vendor/bin/phpunit',
+  'ruby',
+  'rake',
+  'rails',
+  'bin/rails',
+  './bin/rails',
+  'rspec',
+  'dotnet',
+];
 
 // How many times the agent gets what a refused commit's hooks printed, to
 // fix it, before the change fails.
