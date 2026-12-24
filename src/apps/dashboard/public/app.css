@@ -15259,6 +15259,39 @@ table.fdiff tr.inctx.flash td {
   justify-content: flex-end;
   gap: var(--s-2);
 }
+.runner-cmd {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  padding: var(--s-2) var(--s-3);
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  background: var(--bg);
+}
+.runner-cmd code {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.runner-open {
+  display: grid;
+  gap: var(--s-3);
+}
+.runner-open dl {
+  display: grid;
+  grid-template-columns: 110px minmax(0, 1fr);
+  gap: var(--s-1) var(--s-3);
+  margin: 0;
+  font-size: 12.5px;
+}
+.runner-open dt {
+  color: var(--muted);
+}
+.runner-open dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
 .conn-err {
   padding: var(--s-2) var(--s-3);
   border: 1px solid var(--crit);

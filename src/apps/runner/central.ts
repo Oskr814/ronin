@@ -1,0 +1,34 @@
+import { PROTOCOL, type Joined, type MachineState, type RunnerOrders } from '@platform/runners/protocol.js';
+import type { Credential } from './credential.js';
+
+// The calls to the central node (#1340, platform/runners/protocol.ts).
+
+const TIMEOUT_MS = 10_000;
+
+export class CentralError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+  }
+}
+
+async function post<T>(url: string, path: string, body: unknown, secret?: string): Promise<T> {
+  const res = await fetch(`${url}/api/runners/${path}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...(secret ? { Authorization: `Bearer ${secret}` } : {}) },
+    body: JSON.stringify(body),
+    // The credential goes only where it was given.
+    redirect: 'error',
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+  });
+  const answer = (await res.json().catch(() => null)) as (T & { error?: string }) | null;
+  if (!res.ok || !answer) throw new CentralError(answer?.error ?? `El nodo central respondió ${res.status}.`, res.status);
+
+  return answer;
+}
+
+export const join = (url: string, code: string, machine: MachineState) => post<Joined>(url, 'join', { code, protocol: PROTOCOL, machine });
+export const beat = ({ url, secret }: Credential, machine: MachineState) => post<RunnerOrders>(url, 'beat', { protocol: PROTOCOL, machine }, secret);
+export const pause = ({ url, secret }: Credential, paused: boolean) => post<RunnerOrders>(url, 'pause', { paused }, secret);

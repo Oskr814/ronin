@@ -1,4 +1,5 @@
-import type { ColumnType, Generated } from 'kysely';
+import type { ColumnType, Generated, GeneratedAlways } from 'kysely';
+import type { MachineState } from '../runners/protocol.js';
 
 // The tables, as Kysely sees them (#235, stage 2): one interface per table,
 // named as in Postgres. Created by the migrations in ./migrations.
@@ -1278,6 +1279,24 @@ export interface PrVisitsTable {
 }
 
 // A branch of ronin with another name on the repository (#991, platform/git/branch-names.ts).
+// A machine that runs a workspace's work (#1340). `code_hash` until it joins,
+// `secret_hash` from then on; `machine`, what its last beat said of it.
+export interface RunnersTable {
+  id: GeneratedAlways<string>;
+  workspace_id: string;
+  name: string;
+  slots: number;
+  code_hash: string | null;
+  code_expires_at: MaybeStamp;
+  secret_hash: string | null;
+  joined_at: MaybeStamp;
+  last_seen_at: MaybeStamp;
+  machine: ColumnType<MachineState | null, string | null | undefined, string | null>;
+  paused_at: MaybeStamp;
+  machine_paused_at: MaybeStamp;
+  created_by: string;
+  created_at: Created;
+}
 export interface BranchNamesTable {
   repo: string;
   ronin_branch: string;
@@ -1393,4 +1412,6 @@ export interface Database {
   pr_visits: PrVisitsTable;
   branch_names: BranchNamesTable;
   finding_issues: FindingIssuesTable;
+  // The machines that run a workspace's work (0119, #1340).
+  runners: RunnersTable;
 }

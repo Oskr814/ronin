@@ -32,6 +32,7 @@
     "ronin:init": "tsx src/apps/cli/init.ts",
     "ronin:open": "tsx --env-file=.env src/apps/cli/open.ts",
     "docker:init": "bash scripts/init.sh",
+    "runner": "bash scripts/runner.sh",
     "backup": "bash scripts/backup.sh",
     "restore": "bash scripts/restore.sh",
     "db:migrate": "tsx --env-file=.env scripts/db-migrate.ts",

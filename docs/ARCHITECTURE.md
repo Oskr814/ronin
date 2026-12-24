@@ -97,10 +97,11 @@ src/
 │   │                  dashboard/ (lo que lee el tablero: items/, follows/, runs.ts, events.ts con el SSE, y las rutas que lo cruzan con un dominio)
 │   ├── dashboard/     el tablero, en React: src/shell/ (el marco), src/pages/<dominio>/, y public/ (index.html, app.css, fuentes)
 │   ├── portal/        el portal de pedidos: src/pages/, src/components/
+│   ├── runner/        lo que corre en otra máquina (#1340): se une al nodo central y le dice cómo está; sin base ni .env
 │   └── live/          el chat sobre una preview (#752, #898), sin React: src/main.ts y public/loader.js
 ├── domains/           la lógica de ronin, una carpeta por dominio, con sus rutas (routes.ts), su lógica y su almacenamiento
 │                      portal, meetings, deploys, explorations, metrics, workspaces, access, model, knowledge,
-│                      review, develop, previews, runtime
+│                      review, develop, previews, runtime, runners
 ├── platform/          lo técnico que usan todos: config/, db/, github/, linear/, git/, claude/, agents/, state/, locks/, workers/, notify/,
 │                      http/, store/, fs/, logger, timing, errors.ts
 └── ui/                React compartido por el tablero y el portal: components/, api-client.ts, time.ts; y attention.ts,
@@ -418,28 +419,22 @@ La base de datos resuelve los dos primeros.
 
 ## Proyección: runners y ejecución distribuida
 
-Fuera de #235, que deja todo preparado:
+En curso en #1340. Reemplaza la proyección de #235, donde Claude corría solo en el central y usaba las herramientas del runner por MCP sobre SSH.
 
-- **ronin es el nodo central** y el único con Claude: las cuentas y la suscripción viven solo ahí.
-- **ronin también es un runner, el local.** Una instalación de una sola máquina sigue funcionando sola.
-- **Runners en otras máquinas suman capacidad** o le sacan carga al central.
-  - Se conectan por SSH, de preferencia Tailscale SSH con ACLs por tag.
-  - No guardan estado ni tienen credenciales de Claude.
-  - Son la misma imagen con el rol `runner`: sshd y `ronin-runner`.
-- **Cómo usa un runner el agente:**
-  - `claude -p` corre en el central, con las herramientas propias de Claude Code apagadas.
-  - Recibe un servidor MCP del runner por stdio sobre SSH (`ssh runner ronin-runner tools --workspace …`), con leer, editar, buscar y ejecutar en el worktree del runner.
-  - El MCP del navegador va por el mismo camino.
-- **El trabajo sin agente** (worktrees, previews, tests, evidencias) es un `SshHost` que implementa la misma interfaz `Host`.
-- **Cada trabajo sabe en qué host corre sin que nadie lo cambie a mitad de camino:**
-  - un worker recibe su runner al arrancar, en el entorno, y `host()` lo resuelve una vez para todo el proceso;
-  - el servidor y el tick, que atienden varias cosas a la vez, lo fijan por llamada con un `AsyncLocalStorage`, como `activeRepo()` con el repo;
-  - por eso `host()` es una función y no hay un `setHost` global, que haría que dos peticiones se pisaran.
-- **El planificador reparte** según capacidades (repos, Docker, navegadores), turnos y carga.
-- **El runner local tiene una preferencia configurable:** usarlo como a cualquiera, solo si los demás están ocupados, o nunca.
-- **Antes de construirlo, un spike:**
-  - comparar con `fix-replay` la calidad, el tiempo y la cuota que gastan las herramientas MCP contra las propias de Claude Code;
-  - resolver cómo recibe el agente el `CLAUDE.md` del repo cuando el worktree es remoto.
+- **El nodo central conserva el flujo, la base y las decisiones;** un runner solo ejecuta. Una instalación de una sola máquina sigue funcionando sola.
+- **Un runner es de un solo workspace** y lo comparten todos sus trabajos. Nunca recibe trabajo, código ni credenciales de otro.
+- **El runner abre todas las conexiones,** por HTTPS, a la dirección del tablero en la tailnet. No llega a la base ni recibe `RONIN_CONNECTIONS_KEY`.
+- **Las credenciales, por corrida:** el central abre las que necesita y las envía; el runner las tiene solo en memoria. Quien controla la máquina puede verlas mientras se usan.
+- **El agente corre en el runner,** con sus herramientas nativas. El runner sube la rama; el central abre el pull request y comenta.
+
+**Hecho (etapa 1: alta, conexión y estado).** Todavía no corre trabajos en otra máquina.
+- `platform/runners/protocol.ts` tiene los mensajes que comparten los dos lados, con su versión (`PROTOCOL`): si no coinciden, el central responde 426.
+- `domains/runners/` guarda las máquinas (tabla `runners`, migración `0119`): el código de alta, de un solo uso y de 15 minutos, y la credencial del runner, ambos solo como hash.
+- `apps/api/http/runner-api.ts` atiende `/api/runners/*` en el listener de la tailnet, antes de la sesión: la credencial del runner no sirve para nada más.
+- `apps/runner/` es lo que corre en la máquina (`compose.runner.yml`, `scripts/runner.sh`). Avisa cada 15 segundos; sin aviso durante 50, el tablero lo muestra sin conexión.
+- Hay dos pausas, la del tablero y la de la máquina: ninguna quita la otra.
+
+**Lo que sigue:** una corrida remota de solo lectura, implementar un issue y subir su rama, el reparto por carga con la preferencia del nodo central, y los talleres, chats y previews, que se quedan en la máquina que tiene sus archivos.
 
 **Lo que #235 respeta para no cerrarle la puerta:**
 - nada del dominio supone que el código, los procesos o los archivos están en la misma máquina: todo pasa por `Host`;

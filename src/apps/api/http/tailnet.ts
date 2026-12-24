@@ -13,6 +13,7 @@ import { GITHUB_WEBHOOK_PATHS } from './public.js';
 import { serveStatic, staticAsk, WEB_ROOT } from './static.js';
 import { connectedGithubToken } from '@domains/access/my-accounts.js';
 import { handleLocalAuth, localHostAllowed, localOriginAllowed, type PersonalAuth } from './local-login.js';
+import { handleRunner, RUNNER_PREFIX } from './runner-api.js';
 import { handleLiveRelay, LIVE_RELAY_PREFIX } from './live-relay.js';
 
 // What the tailnet listener serves (#65): the whole API under /api and the
@@ -95,6 +96,12 @@ export function createTailnetHandler(auth: AuthConfig, options: TailnetOptions =
     // A preview's chat process (#1084): its own key, not a session.
     if (path.startsWith(LIVE_RELAY_PREFIX)) {
       await handleLiveRelay(req, res, path, { accessOf, tokenOf });
+      return;
+    }
+
+    // A machine that runs a workspace's work (#1340): its own credential, not a session.
+    if (path.startsWith(RUNNER_PREFIX)) {
+      await handleRunner(req, res);
       return;
     }
 
