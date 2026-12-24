@@ -12,6 +12,7 @@ import { unsentChatChanges } from '@domains/review/companion/chat-changes.js';
 import { checkChatAction, failureOf, GONE, NO_PERMISSION, personOf, type Checked } from './check.js';
 import { isAnalyze, runAnalyze } from './analyze.js';
 import { isMark, runMark } from './mark.js';
+import { isUndo, runUndo } from './undo.js';
 import { isPartChange, partChangeCard, runPartChange } from './part-change.js';
 import { isPlanChange, isPlanRead, planChangeCard, readPlan, runPlanChange } from './plan-change.js';
 import { isVars, varsCard } from './vars.js';
@@ -130,6 +131,15 @@ async function take(db: Db, asked: ChatAction, wake?: Wake, again = false): Prom
     return 'why' in marked
       ? moveChatAction(db, row.id, ['asking'], 'refused', { error: marked.why })
       : moveChatAction(db, row.id, ['asking'], 'done', { decidedBy: row.askedBy, result: marked.result });
+  }
+
+  // The last change not sent yet, undone (#1146).
+  if (isUndo(row)) {
+    const undone = await runUndo(db, row, person);
+
+    return 'why' in undone
+      ? moveChatAction(db, row.id, ['asking'], 'refused', { error: undone.why })
+      : moveChatAction(db, row.id, ['asking'], 'done', { decidedBy: row.askedBy, result: undone.result });
   }
 
   // The variables its preview lacks (#1162): a card with a field for each.

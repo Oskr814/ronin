@@ -32,3 +32,31 @@ export const gapLine = z
   .min(1)
   .max(500)
   .transform((s) => s.replace(/\s+/g, ' '));
+
+// What a read names (#959): an issue or a PR, and a file in a repository.
+export const itemRef = z
+  .string()
+  .trim()
+  .regex(/^(?:[\w.-]+\/[\w.-]+)?#\d+$/, { message: 'va como #27, o dueño/nombre#27 para otro repositorio' })
+  .describe('#27 en este repositorio, o dueño/nombre#27 en otro');
+
+// read.item also names an issue of the workspace's tracker by its key (#1124).
+const trackerKey = /^[A-Za-z][A-Za-z0-9_]*-\d+$/;
+
+export const readRef = z
+  .string()
+  .trim()
+  .regex(/^(?:(?:[\w.-]+\/[\w.-]+)?#\d+|[A-Za-z][A-Za-z0-9_]*-\d+)$/, {
+    message: 'va como #27, dueño/nombre#27 para otro repositorio, o la clave de un issue del tracker (PROJ-12)',
+  })
+  .describe('#27 en este repositorio, dueño/nombre#27 en otro, o la clave de un issue de Jira o Linear (PROJ-12)');
+
+export const isTrackerKey = (ref: string) => trackerKey.test(ref);
+
+export const repoPath = z
+  .string()
+  .trim()
+  .min(1)
+  .max(300)
+  .refine((p) => !p.startsWith('/') && !p.split('/').includes('..'), { message: 'una ruta dentro del repositorio' })
+  .describe('La ruta del archivo en el repositorio');

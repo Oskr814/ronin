@@ -1,4 +1,4 @@
-import { CHAT_ACTION_OF, CHAT_ACTION_NAMES, PREVIEW_EXEC } from '@platform/actions/catalog/chat.js';
+import { CHAT_ACTION_OF, CHAT_ACTION_NAMES, PREVIEW_EXEC, PREVIEW_LOGS } from '@platform/actions/catalog/chat.js';
 import { log } from '@platform/logger.js';
 import { getDb } from '@platform/db/db.js';
 import { can } from '@domains/access/team.js';
@@ -27,6 +27,7 @@ const PAGE_ACTIONS = 'page.actions';
 const NEW_ISSUE = 'new-issue';
 const ANALYZE = 'analyze';
 const MARK = 'mark';
+const UNDO = 'undo-change';
 const PREVIEW_VARS = 'preview-vars';
 
 // The conversation's items, and the PR an issue's page shows.
@@ -63,6 +64,8 @@ export async function itemOffered(who: Viewer, items: string[]): Promise<ChatOff
     offered.set(ANALYZE, idOf(open));
     // What holds up an answer, marked on its code (part 5).
     offered.set(MARK, idOf(open));
+    // Its last change not sent yet, undone (#1146): whether there's one is read when it's asked for.
+    offered.set(UNDO, idOf(open));
     // The variables its preview lacks (#1162).
     offered.set(PREVIEW_VARS, idOf(open));
   }
@@ -70,7 +73,7 @@ export async function itemOffered(who: Viewer, items: string[]): Promise<ChatOff
   // there: the session runs it (domains/chat/actions/preview.ts).
   for (const { entry, detail } of ctxs)
     if (detail.preview && !detail.preview.paused && !offered.has(PREVIEW_EXEC) && can(who.access, entry.productRepo, 'acciones'))
-      offered.set(PREVIEW_EXEC, `${entry.productRepo}#${detail.preview.prNumber}`);
+      for (const name of [PREVIEW_EXEC, PREVIEW_LOGS]) offered.set(name, `${entry.productRepo}#${detail.preview.prNumber}`);
 
   return [...offered].map(([action, item]) => ({ action, item }));
 }

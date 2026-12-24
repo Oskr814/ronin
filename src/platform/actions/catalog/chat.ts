@@ -1,7 +1,8 @@
 import { z } from 'zod';
 import { hasMention } from '../mention.js';
 import { EDIT_CHAT_ACTION_OF, EDIT_CHAT_ACTIONS } from './chat/edit.js';
-import { agreed, app, gapLine, published, repoName, text } from './chat/fields.js';
+import { UNDO_CHAT_ACTION_OF, UNDO_CHAT_ACTIONS } from './chat/changes.js';
+import { agreed, app, gapLine, itemRef, published, readRef, repoName, repoPath, text } from './chat/fields.js';
 import { ISSUE_READ_ACTIONS } from './chat/issues.js';
 import { PAGE_CHAT_ACTION_OF, PAGE_CHAT_ACTIONS } from './chat/page.js';
 import { PLAN_CHAT_ACTION_OF, PLAN_CHAT_ACTIONS } from './chat/plan.js';
@@ -17,33 +18,7 @@ import { PREVIEW_READ_ACTION_OF, PREVIEW_READ_ACTIONS } from './chat/preview.js'
 // come from the conversation and the message it answers. Each schema is
 // strict, so one that does is refused.
 
-// What a read names (#959): an issue or a PR, and a file in a repository.
-const itemRef = z
-  .string()
-  .trim()
-  .regex(/^(?:[\w.-]+\/[\w.-]+)?#\d+$/, { message: 'va como #27, o dueño/nombre#27 para otro repositorio' })
-  .describe('#27 en este repositorio, o dueño/nombre#27 en otro');
-
-// read.item also names an issue of the workspace's tracker by its key (#1124).
-const trackerKey = /^[A-Za-z][A-Za-z0-9_]*-\d+$/;
-
-const readRef = z
-  .string()
-  .trim()
-  .regex(/^(?:(?:[\w.-]+\/[\w.-]+)?#\d+|[A-Za-z][A-Za-z0-9_]*-\d+)$/, {
-    message: 'va como #27, dueño/nombre#27 para otro repositorio, o la clave de un issue del tracker (PROJ-12)',
-  })
-  .describe('#27 en este repositorio, dueño/nombre#27 en otro, o la clave de un issue de Jira o Linear (PROJ-12)');
-
-export const isTrackerKey = (ref: string) => trackerKey.test(ref);
-
-const repoPath = z
-  .string()
-  .trim()
-  .min(1)
-  .max(300)
-  .refine((p) => !p.startsWith('/') && !p.split('/').includes('..'), { message: 'una ruta dentro del repositorio' })
-  .describe('La ruta del archivo en el repositorio');
+export { isTrackerKey } from './chat/fields.js';
 
 export const CHAT_ACTIONS = {
   'pr.approve': {
@@ -354,6 +329,7 @@ export const CHAT_ACTIONS = {
   },
   ...ISSUE_READ_ACTIONS,
   ...RECORD_READ_ACTIONS,
+  ...UNDO_CHAT_ACTIONS,
   // Which repositories there are, and what is in one (#1161).
   'read.repos': {
     summary:
@@ -449,6 +425,7 @@ export const CHAT_ACTION_OF = {
   'read.file': null,
   'read.issues': null,
   ...RECORD_READ_ACTION_OF,
+  ...UNDO_CHAT_ACTION_OF,
   'read.repos': null,
   'read.files': null,
   'today.attention': { action: 'attention', card: false },
@@ -481,6 +458,9 @@ export const GAP_NOTE = 'gap.note' as const satisfies ChatActionName;
 // while that preview is up (apps/api/dashboard/chat/offered.ts), and the
 // session runs it (domains/chat/actions/preview.ts).
 export const PREVIEW_EXEC = 'app.exec';
+
+// What that stack printed (#1146): offered and run as PREVIEW_EXEC.
+export const PREVIEW_LOGS = 'preview.logs' as const satisfies ChatActionName;
 
 // What only reads, and no button of the page offers: always there (page.actions, read.*).
 export const CHAT_READS = CHAT_ACTION_NAMES.filter((name) => CHAT_ACTION_OF[name] === null && name !== GAP_NOTE);

@@ -11,4 +11,5 @@ export type { LiveSession } from './live-edit/types.js';
 export { startLocalPublisher } from './local-publisher.js';
 export { launchPreviewUpdates, launchPreviewWorker, listPreviewStates, missingVarsIn, previewWorkerBusy, readPreviewOf, sweepPreviews } from './preview.js';
 export { execInPreview } from './preview/exec.js';
+export { logsOfPreview } from './preview/logs.js';
 export type { PreviewData, PreviewTimings, PreviewCheck, PreviewCrash, PreviewUser } from './types.js';

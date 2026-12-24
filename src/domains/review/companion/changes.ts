@@ -197,6 +197,7 @@ export function changeHandlers(deps: ChangeDeps) {
       case 'undo': {
         const last = pending[pending.length - 1]!;
         if (last.askedBy !== a.askedBy) throw new SendRefused('el último cambio es de otra persona');
+        if (a.message && a.message !== last.id) throw new SendRefused('hubo otro cambio después del que se pidió deshacer');
 
         await undoCommit(checkout, last.commitSha!);
         await undoneChange(db, last.id);

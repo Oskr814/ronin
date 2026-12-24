@@ -60,10 +60,10 @@ export async function crashedServices(dir: string): Promise<CrashedService[]> {
 }
 
 // The end of what `services` printed, without the values of the variables.
-export async function serviceLogs(dir: string, services: string[], vars: AppVars = {}): Promise<string> {
+export async function serviceLogs(dir: string, services: string[] | 'all', vars: AppVars = {}, lines = 40): Promise<string> {
   if (services.length === 0) return '';
 
-  return maskVars((await compose(dir, ['logs', '--no-color', '--tail', '40', ...services])) ?? '', vars);
+  return maskVars((await compose(dir, ['logs', '--no-color', '--tail', String(lines), ...(services === 'all' ? [] : services)])) ?? '', vars);
 }
 
 // Starts again a service that went down, with its container and its data.

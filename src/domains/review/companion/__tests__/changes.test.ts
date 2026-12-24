@@ -207,4 +207,24 @@ describe("a PR companion's changes", () => {
     expect(store.undoneChange).toHaveBeenCalledWith(expect.anything(), '1');
     expect(state.marks).toBeNull();
   });
+
+  it('undoes the change it was asked for, never one made after (#1146)', async () => {
+    // Arrange
+    state.marks = { owner: 'ana-dev', base: 'base0' };
+    state.head = 'c2';
+    pending.push({ id: '1', askedBy: 'ana-dev', request: 'Naranja', commitSha: 'c1', subject: 'Botón naranja' });
+    pending.push({ id: '2', askedBy: 'ana-dev', request: 'Azul', commitSha: 'c2', subject: 'Botón azul' });
+
+    // Act
+    await handlers([]).action({ id: '8', action: 'undo', message: '1', askedBy: 'ana-dev' } as never);
+    const before = vi.mocked(commits.undoCommit).mock.calls.length;
+    await handlers([]).action({ id: '9', action: 'undo', message: '2', askedBy: 'ana-dev' } as never);
+
+    // Assert
+    expect(before).toBe(0);
+    expect(store.finishAction).toHaveBeenCalledWith(expect.anything(), 'northwind/shoppingcart', 12, '8', {
+      error: 'hubo otro cambio después del que se pidió deshacer',
+    });
+    expect(store.undoneChange).toHaveBeenCalledExactlyOnceWith(expect.anything(), '2');
+  });
 });

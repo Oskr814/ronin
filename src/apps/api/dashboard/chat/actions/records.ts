@@ -6,10 +6,10 @@ import type { Meeting, ProposedIssue } from '@domains/meetings/types.js';
 import { isWorkspaceItem } from '@platform/actions/catalog/chat.js';
 import { HISTORY_DAYS, itemKey, readRunLines, runPath, type RunSummary } from '@platform/agents/runs.js';
 import { stepText } from '@platform/agents/run-record.js';
+import { maskCredentials } from '@platform/mask-credentials.js';
 import { itemRunKeys } from '@apps/api/dashboard/items/list.js';
 import { itemRef } from '@apps/api/dashboard/items/service.js';
 import type { Person } from '@apps/api/dashboard/items/service/acts.js';
-import { maskCredentials } from './checks.js';
 
 // What ronin keeps of its own work, read from the chat (#1146): an issue's
 // runs with the end of one's transcript, and what it proposed out of a

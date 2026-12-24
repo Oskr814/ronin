@@ -1,7 +1,7 @@
 import { prOfItem } from '@apps/api/dashboard/items/service.js';
 import type { Person } from '@apps/api/dashboard/items/service/acts.js';
 import { codeOf } from '@platform/integrations/registry/code-of.js';
-import { redact } from '@platform/logger.js';
+import { maskCredentials } from '@platform/mask-credentials.js';
 
 // What the chat reads of a pull request's CI (#1190, `read.checks`): the
 // checks of its head and, of the ones that failed, the end of their log. A
@@ -14,23 +14,6 @@ const FAILED_FIRST = 5;
 
 // tone: keep, an answer to the agent.
 export const NO_PR = 'Ese issue no tiene un pull request, o quien te escribió no lo ve en ronin.';
-
-// The shapes of a credential that a log may print: a token, a key, the
-// password of a URL or of an assignment. GitHub masks the repository's
-// secrets itself; these are the ones it doesn't know.
-const CREDENTIALS: Array<[RegExp, string]> = [
-  [/\b(gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})\b/g, '[token]'],
-  [/\b(sk-[A-Za-z0-9_-]{20,}|xox[abposr]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16})\b/g, '[token]'],
-  [/\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/g, '[token]'],
-  [/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/g, '[clave privada]'],
-  [/(\b[a-z][a-z0-9+.-]*:\/\/[^\s:/@]+:)[^\s@/]+@/gi, '$1[oculto]@'],
-  [/(\b(?:authorization|bearer)\b[:\s]+(?:bearer\s+)?)[A-Za-z0-9._~+/=-]{12,}/gi, '$1[oculto]'],
-  [/(\b[\w.-]*(?:password|passwd|secret|token|api[_-]?key)[\w.-]*\s*[=:]\s*["']?)[^\s"']{6,}/gi, '$1[oculto]'],
-];
-
-export function maskCredentials(text: string): string {
-  return CREDENTIALS.reduce((out, [shape, mask]) => out.replace(shape, mask), redact(text));
-}
 
 const tail = (log: string) => (log.length > LOG_TAIL ? `[…principio recortado]\n${log.slice(-LOG_TAIL)}` : log);
 

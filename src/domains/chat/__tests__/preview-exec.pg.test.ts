@@ -19,12 +19,16 @@ const REPO = 'northwind/shoppingcart';
 const PR = `${REPO}#51`;
 const ENTRY = { productRepo: REPO } as RepoEntry;
 
-const h = vi.hoisted(() => ({ exec: vi.fn(async (..._: unknown[]) => ({ exitCode: 0, output: 'UPDATE 1' })) }));
+const h = vi.hoisted(() => ({
+  exec: vi.fn(async (..._: unknown[]) => ({ exitCode: 0, output: 'UPDATE 1' })),
+  logs: vi.fn(async (..._: unknown[]) => ({ log: 'api | listo' })),
+}));
 
 vi.mock('@platform/agents/repo-context.js', () => ({ withActiveRepo: (_: unknown, fn: () => unknown) => fn() }));
 vi.mock('@domains/previews/preview/exec.js', () => ({ execInPreview: h.exec }));
+vi.mock('@domains/previews/preview/logs.js', () => ({ logsOfPreview: h.logs }));
 
-const { execOnItem } = await import('../actions/preview.js');
+const { execOnItem, logsOnItem } = await import('../actions/preview.js');
 
 const SQL = "update feature_flags set enabled = true where name = 'cupones';";
 const COMMAND = ['app.exec', '--service', 'db', '--command', 'psql -v ON_ERROR_STOP=1', '--stdin', SQL];
@@ -63,10 +67,10 @@ describe.skipIf(!TEST_DATABASE_URL)("app.exec on the item's preview", () => {
       label: 'chat',
       db,
       fromRun: () => true,
-      ...(inItem ? { execInPreview: (asked) => execOnItem(ENTRY, asked) } : {}),
+      ...(inItem ? { execInPreview: (asked) => execOnItem(ENTRY, asked), logsOfPreview: (asked) => logsOnItem(ENTRY, asked) } : {}),
     });
     acting.server.bind(process.pid);
-    acting.asking({ messageN: message.n, by: 'persona', offered: offered ? [{ action: 'app.exec', item: offered }] : [] });
+    acting.asking({ messageN: message.n, by: 'persona', offered: offered ? ['app.exec', 'preview.logs'].map((action) => ({ action, item: offered })) : [] });
   }
 
   async function act(args: string[]): Promise<{ ok: boolean; out: string }> {
@@ -91,6 +95,33 @@ describe.skipIf(!TEST_DATABASE_URL)("app.exec on the item's preview", () => {
     expect(done).toEqual({ ok: true, out: '{"ok":true,"exitCode":0}\nUPDATE 1\n' });
     expect(h.exec.mock.calls).toEqual([[51, 'persona', { service: 'db', command: 'psql -v ON_ERROR_STOP=1', oneOff: false, stdin: SQL }]]);
     expect(await db.selectFrom('chat_actions').select('id').execute()).toEqual([]);
+  });
+
+  it('reads what that preview printed, for who wrote (#1146)', async () => {
+    // Arrange
+    await turn(PR);
+
+    // Act
+    const read = await act(['preview.logs', '--service', 'api']);
+
+    // Assert
+    expect(read.ok).toBe(true);
+    expect(read.out).toContain('api | listo');
+    expect(h.logs.mock.calls).toEqual([[51, 'persona', { service: 'api' }]]);
+    expect(await db.selectFrom('chat_actions').select('id').execute()).toEqual([]);
+  });
+
+  it('has no logs to read without the preview up, and that is not kept as something ronin cannot do', async () => {
+    // Arrange
+    await turn(null);
+
+    // Act
+    const refused = await act(['preview.logs']);
+
+    // Assert
+    expect(refused.ok).toBe(false);
+    expect(h.logs).not.toHaveBeenCalled();
+    expect(await gaps()).toEqual([]);
   });
 
   it('is not there without the preview up, and that is not kept as something ronin cannot do', async () => {

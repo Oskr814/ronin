@@ -313,7 +313,8 @@ export async function askChangeAction(
   pr: number,
   action: ChangeActionKind,
   by: string,
-  opts: { how?: SendHow; why?: string } = {},
+  // `change`: the one to undo, so one made meanwhile isn't (#1146).
+  opts: { how?: SendHow; why?: string; change?: string } = {},
 ): Promise<PrChangeAction> {
   const onKept = action === 'bring' || action === 'drop' || action === 'redo';
   const changes = onKept ? await keptChanges(db, repo, pr) : await pendingChanges(db, repo, pr);
@@ -334,7 +335,7 @@ export async function askChangeAction(
       repo,
       pr,
       action,
-      message: how && 'squash' in how ? how.squash.trim() : action === 'keep' ? (opts.why ?? null) : null,
+      message: how && 'squash' in how ? how.squash.trim() : action === 'keep' ? (opts.why ?? null) : action === 'undo' ? (opts.change ?? null) : null,
       squash: !how || !('each' in how),
       into_sha: how && 'into' in how ? how.into : null,
       status: 'pending',

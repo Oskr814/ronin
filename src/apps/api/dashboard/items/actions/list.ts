@@ -133,6 +133,7 @@ const CONFIRM: Record<ActionId, boolean> = {
   // Never listed: only the chat asks for it (#1149). It writes nothing anyone else sees.
   analyze: false,
   mark: false,
+  'undo-change': false,
   'preview-vars': true,
   'part-change': true,
   'plan-edit-part': true,

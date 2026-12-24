@@ -29,7 +29,8 @@ vi.mock('@platform/integrations/registry/code-of.js', () => ({
   }),
 }));
 
-const { maskCredentials, readChecks, NO_PR } = await import('../actions/checks.js');
+const { readChecks, NO_PR } = await import('../actions/checks.js');
+const { maskCredentials } = await import('@platform/mask-credentials.js');
 
 const person = { access: { repos: [{ repo: REPO }] }, session: { login: 'persona' } } as unknown as Person;
 

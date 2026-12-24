@@ -61,6 +61,8 @@ export type ActionId =
   | 'mark'
   // The variables its preview lacks (#1162): the chat asks for them on a card, by name.
   | 'preview-vars'
+  // The last change not sent yet, undone (#1146): in the chat, as Archivos does.
+  | 'undo-change'
   | 'part-change'
   // The parts of the work's plan (#1241): only the chat asks for them.
   | 'plan-edit-part'
