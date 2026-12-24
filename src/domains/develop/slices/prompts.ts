@@ -1,7 +1,7 @@
 import type { AgentTask, PreparedTask } from '@platform/agents/agent-task.js';
 import { config } from '@platform/config/config.js';
 import { readPrHead } from '@domains/model/repo-code.js';
-import { branchNameRule, COMMIT_STYLE_RULE, fence, fenceBlock, PR_BODY_RULE, repoUrl } from '@platform/agents/prompts.js';
+import { branchNameRule, COMMIT_STYLE_RULE, fence, fenceBlock, NO_GITHUB_RULE, PR_BODY_RULE, repoUrl } from '@platform/agents/prompts.js';
 import { remoteBranchOf } from '@platform/git/ronin-branch.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
 import { remoteBranchExists } from '@platform/git/worktree.js';
@@ -141,7 +141,7 @@ function implementTask(task: {
     services: (checkoutDir, owner) => runServices({ checkoutDir, owner }),
     remote: true,
     // tone: keep, part of the agent's prompt.
-    withoutGithub: async () => `En esta máquina \`gh\` no tiene acceso a GitHub: no lo uses.\n\n${await conversationOf(task.issue)}`,
+    withoutGithub: async () => `${NO_GITHUB_RULE}\n\n${await conversationOf(task.issue)}`,
     // Its push and its PR stay in ronin until ronin publishes them (#1220,
     // apps/api/tick/steps/publish.ts), with the branch as the repository
     // calls it, if the agent renamed it (#991).
@@ -285,6 +285,7 @@ async function buildSliceTask(task: SliceTask): Promise<PreparedTask> {
         },
         ...(stage ? { stage } : {}),
         services: (checkoutDir, owner) => runServices({ checkoutDir, owner }),
+        remote: true,
         prompt: [
           `Usa la skill ronin:fix-ci. Eres ronin, en el PR #${task.prNumber} de ${repoUrl()}, que abriste tú para ${task.issue.number !== null ? `el issue #${task.issue.number}` : `el issue ${task.issue.key}`}: su CI está fallando. Este checkout es la cabeza del PR, en detached HEAD; su rama es "${pr.headRefName}".`,
         ].join('\n\n'),

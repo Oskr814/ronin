@@ -236,6 +236,7 @@ export class ClaudeAgent implements AgentIntegration {
         plugins: run.pluginDir !== undefined,
         noTools: run.noTools === true,
         timeoutMs: task.maxDurationMs ?? this.timeoutMs,
+        ...(task.session ? { session: task.session } : {}),
       },
       async (event) => {
         if (event.type === 'step') task.onStep?.(event.step);
