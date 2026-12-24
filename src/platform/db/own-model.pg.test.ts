@@ -275,7 +275,7 @@ describe.skipIf(!TEST_DATABASE_URL)('the own model', () => {
     const modelProjects = await import('./migrations/0112_model_projects.js');
     const runners = await import('./migrations/0119_runners.js');
     const runnerRuns = await import('./migrations/0120_runner_runs.js');
-    const runChanges = await import('./migrations/0124_run_changes.js');
+    const runChanges = await import('./migrations/0127_run_changes.js');
 
     await changingSchema(() => runChanges.down(db as never));
     await changingSchema(() => runnerRuns.down(db as never));
