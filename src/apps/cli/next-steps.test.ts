@@ -32,6 +32,14 @@ describe('nextSteps', () => {
     expect(steps).toEqual([expect.stringContaining('Todavía no hay un workspace')]);
   });
 
+  it('with a workspace without repos, says where to add them before the rest', () => {
+    const steps = nextSteps({ workspace: true, repos: false, missing: ['issues'], personal: true });
+
+    expect(steps).toHaveLength(2);
+    expect(steps[0]).toContain('GitHub → Repositorio nuevo');
+    expect(steps[1]).toContain('use-github-issues');
+  });
+
   it('says it is ready when nothing is missing', () => {
     const steps = nextSteps({ workspace: true, missing: [], personal: true });
 

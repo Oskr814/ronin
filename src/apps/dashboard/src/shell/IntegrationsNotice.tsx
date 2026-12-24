@@ -31,7 +31,7 @@ export function IntegrationsNotice() {
         : openSettings('integraciones', pageOf(state.missing));
 
   let text: string;
-  if (none) text = 'Todavía no hay un workspace: se crea en Ajustes → Workspaces, y ahí se suman sus repositorios.';
+  if (none) text = 'Todavía no hay un workspace: se crea en Ajustes → Workspaces, y sus repositorios se suman en su página de GitHub.';
   else if (!named) text = `Falta ${missingText(state.missing)}.`;
   else if (stopped.length === 1) text = `en ${first.name}. Falta ${missingText(first.missing)}.`;
   else text = `en ${stopped.map((w) => `${w.name} (falta ${missingText(w.missing)})`).join(' ni en ')}.`;

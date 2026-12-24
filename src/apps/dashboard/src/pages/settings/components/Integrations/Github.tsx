@@ -14,10 +14,12 @@ export function Github({ x, data, slug }: { x: IntegrationsData; data: Data; slu
   const code = x.code?.integration === 'github' ? x.code : null;
   const repos = code?.repos.length ? code.repos.join(', ') : 'Ninguno todavía.';
   const github = code?.github ?? null;
-  const days = github?.expires ? Math.round((Date.parse(github.expires) - Date.now()) / 86_400_000) : null;
+  const days = github?.expires ? Math.floor((Date.parse(github.expires) - Date.now()) / 86_400_000) : null;
   const answers = github ? (
     github.ok ? (
-      <span className="ok-t">● Responde{days !== null ? ` · vence en ${days} días` : ''}</span>
+      <span className="ok-t">
+        ● Responde{days === null ? '' : days < 1 ? ' · vence en menos de un día' : ` · vence en ${days} ${days === 1 ? 'día' : 'días'}`}
+      </span>
     ) : (
       <span className="bad">○ {github.error ?? 'No responde'}</span>
     )
