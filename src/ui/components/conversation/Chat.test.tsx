@@ -85,7 +85,7 @@ describe('the chat of a conversation', () => {
     expect(container.querySelector('.cv-card > :last-child')?.className).toBe('cv-acts');
   });
 
-  it('starts a new conversation with the box under a title and the suggestions below, and then the box goes to the foot', () => {
+  it('starts a new conversation with the suggestions over the box, under a title, and then the box goes to the foot', () => {
     // Arrange
     const box = <Composer text="" onText={() => {}} onSend={() => {}} sendKey="ctrl-enter" placeholder="" label="Mensaje" canSend={false} />;
 
@@ -106,7 +106,7 @@ describe('the chat of a conversation', () => {
     ).container;
 
     // Assert
-    expect(order).toEqual(['h2', 'div.chat-composer', 'div.spec-chips']);
+    expect(order).toEqual(['h2', 'div.spec-chips', 'div.chat-composer']);
     expect(going.querySelector('.cv')?.classList.contains('cv-new')).toBe(false);
     expect([...going.querySelector('.cv')!.children].map((e) => e.className.split(' ')[0])).toEqual(['chat', 'chat-composer']);
   });
