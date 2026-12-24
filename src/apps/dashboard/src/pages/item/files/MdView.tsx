@@ -64,7 +64,9 @@ async function drawDiagrams(root: HTMLElement): Promise<void> {
   if (!blocks.length) return;
   const m = await mermaid();
   // SVG text, not HTML labels: the page's Markdown styles would reach those and cut them.
+  // dagre and not elk, Mermaid's default, which isn't in the bundle (without-elk.ts).
   m.initialize({
+    layout: 'dagre',
     startOnLoad: false,
     securityLevel: 'strict',
     htmlLabels: false,
