@@ -22,11 +22,15 @@ export class AgentQuotaError extends Error {
   // Or the model of its level, no longer in the account (#1137,
   // run-model.ts): it waits until someone chooses another one, as
   // `resource` (model:<agent>:<account>:<model>), not the account's quota.
-  readonly reason?: 'login' | 'model';
+  // Or the agent's program, not installed yet (#1381, program/).
+  readonly reason?: 'login' | 'model' | 'program';
   readonly hint?: string;
   readonly resource?: string;
 
-  constructor(message: string, reset: Partial<LimitReset> & { gated?: boolean; reason?: 'login' | 'model'; hint?: string; resource?: string } = {}) {
+  constructor(
+    message: string,
+    reset: Partial<LimitReset> & { gated?: boolean; reason?: 'login' | 'model' | 'program'; hint?: string; resource?: string } = {},
+  ) {
     super(message);
     if (reset.reason) this.reason = reset.reason;
     if (reset.resource) this.resource = reset.resource;

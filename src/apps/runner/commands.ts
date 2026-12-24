@@ -1,3 +1,4 @@
+import { keepPrograms, missingProgram } from '@platform/agents/program/programs.js';
 import { log } from '@platform/logger.js';
 import { BEAT_MS, type RunnerOrders } from '@platform/runners/protocol.js';
 import { beat, CentralError, join, pause } from './central.js';
@@ -64,7 +65,11 @@ export async function runCommand(dir: string, signal: AbortSignal, { every = BEA
   };
 
   let here: { credential: Credential; orders: RunnerOrders } | null = null;
-  const working = workLoop({ home: runnerHome(dir), now: () => here, claimMs, eventsMs }, signal);
+  // Its agent's program (#1381), once it's connected; until it's there, it takes no run.
+  let joined = false;
+  const programs = keepPrograms(async () => (joined ? ['claude'] : []));
+  const now = () => (missingProgram('claude') ? null : here);
+  const working = workLoop({ home: runnerHome(dir), now, claimMs, eventsMs }, signal);
   while (!signal.aborted) {
     try {
       const credential = await readCredential(dir);
@@ -74,16 +79,24 @@ export async function runCommand(dir: string, signal: AbortSignal, { every = BEA
       } else {
         const orders = await beat(credential, await machineState(dir));
         here = { credential, orders };
+        if (!joined || orders.install) {
+          joined = true;
+          void programs.check(orders.install);
+        }
         say(`${orders.name}, runner de ${orders.workspace}: conectado, ${sayPause(orders.paused)}.`);
       }
     } catch (error) {
       here = null;
       say(error instanceof CentralError ? error.message : `No se pudo llegar al nodo central: ${(error as Error).message}. Se vuelve a intentar.`, true);
     }
-    await wait(every, signal);
+    // More often while it installs, for the dashboard to show how it goes.
+    await wait(here && missingProgram('claude') ? Math.min(every, INSTALLING_MS) : every, signal);
   }
+  programs.stop();
   await working;
 }
+
+const INSTALLING_MS = 2_000;
 
 interface Pace {
   every?: number;

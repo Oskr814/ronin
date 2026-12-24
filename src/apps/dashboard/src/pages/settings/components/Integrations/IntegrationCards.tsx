@@ -3,6 +3,7 @@ import { Logo } from '@apps/dashboard/src/lib/logos.js';
 import type { Words } from '@apps/dashboard/src/lib/words.js';
 import type { Integrations as IntegrationsData } from '@apps/dashboard/src/pages/settings/model.js';
 import type { Data } from '@apps/dashboard/src/pages/settings/Settings.js';
+import { usePrograms, type Program } from '@apps/dashboard/src/lib/programs/query.js';
 import { Chip, type Tone } from './Chip.js';
 
 type RoleKey = 'issues' | 'code' | 'agent';
@@ -47,6 +48,14 @@ const catalog = (words: Words): Array<{ role: RoleKey; title: string; lead: stri
   },
 ];
 
+// An agent's program that isn't there yet (#1381).
+const PROGRAM: Record<Exclude<Program['step'], 'installed'>, [Tone, string]> = {
+  missing: [null, 'Sin instalar'],
+  installing: [null, 'Instalando…'],
+  checking: [null, 'Instalando…'],
+  failed: [false, '○ No se pudo instalar'],
+};
+
 const connected = (n: number) => `${n} conectada${n === 1 ? '' : 's'}`;
 
 // Each role with its cards: whether it's set up, and each integration's state for it.
@@ -64,6 +73,7 @@ export function IntegrationCards({ x, data, slug }: { x: IntegrationsData; data:
   const gateways = own.filter((a) => a.integration === 'claude' && a.kind === 'gateway').length;
   const agents = (data.accounts?.cuentas.filter((a) => a.tokenSet && mine.has(a.account)).length ?? 0) + gateways;
   const github = x.code?.github ?? null;
+  const claude = usePrograms().of('claude');
 
   const role = (r: RoleKey): [Tone, string] => {
     const done = r === 'issues' ? Boolean(x.issues) : !x.missing.includes(r);
@@ -76,7 +86,11 @@ export function IntegrationCards({ x, data, slug }: { x: IntegrationsData; data:
       if (!x.code?.credential) return [false, '○ Falta el token'];
       return github?.ok ? [true, '● Conectado'] : [false, `○ ${github?.error ?? 'No responde'}`];
     }
-    if (r === 'agent' && id === 'claude') return agents ? [true, `● ${connected(agents)}`] : [false, '○ Falta el token'];
+    if (r === 'agent' && id === 'claude') {
+      if (claude && claude.step !== 'installed') return PROGRAM[claude.step];
+      if (agents) return [true, `● ${connected(agents)}`];
+      return claude ? [null, 'Instalado, falta conectar'] : [false, '○ Falta el token'];
+    }
     if (r === 'agent' && id === 'codex') {
       if (!codex) return [null, 'Disponible'];
       if (codexAccount && (codexAccount.lostAt || !codexAccount.signedIn)) return [false, '○ Sin sesión'];

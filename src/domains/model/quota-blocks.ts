@@ -40,9 +40,11 @@ export async function blockOnQuota(trx: Querier, ctx: EventContext, on: BlockedT
     detail:
       error.reason === 'model'
         ? error.message
-        : error.reason === 'login'
-          ? `La cuenta de ${agentName(wait.resource.split(':')[0]!)} ${wait.account} perdió su sesión`
-          : `La cuenta de ${agentName(wait.resource.split(':')[0]!)} ${wait.account} se quedó sin cuota`,
+        : error.reason === 'program'
+          ? `Falta instalar el programa de ${agentName(wait.resource.split(':')[0]!)}`
+          : error.reason === 'login'
+            ? `La cuenta de ${agentName(wait.resource.split(':')[0]!)} ${wait.account} perdió su sesión`
+            : `La cuenta de ${agentName(wait.resource.split(':')[0]!)} ${wait.account} se quedó sin cuota`,
     unblock: { resolveAt, resource: wait.resource, ...(error.window ? { window: error.window } : {}), ...(estimated ? { estimated: true } : {}) },
     payload: { ...(wait.change ? { change: wait.change } : {}), cut: !error.gated },
   });

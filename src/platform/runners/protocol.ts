@@ -25,6 +25,18 @@ export const BEAT_MS = 15_000;
 // Without a beat for this long, it's disconnected.
 export const LOST_MS = 50_000;
 
+// The agent's program, while it isn't ready there (#1381): it takes no run.
+const programSchema = z.object({
+  name: z.string().max(60),
+  step: z.enum(['missing', 'installing', 'checking', 'failed']),
+  got: z.number().min(0),
+  bytes: z.number().min(0),
+  elapsedMs: z.number().min(0),
+  quietMs: z.number().min(0),
+  why: z.string().max(300).nullable(),
+  retryAt: z.iso.datetime().nullable(),
+});
+
 export const machineSchema = z.object({
   cores: z.number().int().min(1).max(4096),
   // From 0 to 1.
@@ -32,6 +44,7 @@ export const machineSchema = z.object({
   memUsedBytes: z.number().min(0),
   memTotalBytes: z.number().min(0),
   diskFreeBytes: z.number().min(0),
+  program: programSchema.optional(),
 });
 export type MachineState = z.infer<typeof machineSchema>;
 
@@ -52,6 +65,8 @@ export interface RunnerOrders {
   slots: number;
   // Who paused it: 'dashboard', 'machine' or both.
   paused: Array<'dashboard' | 'machine'>;
+  // Someone asked it to try its agent's install again (#1381).
+  install?: true;
 }
 
 // How often a machine with a free slot asks for a run, and tells how one goes.

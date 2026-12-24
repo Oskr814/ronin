@@ -1,3 +1,4 @@
+import { waitNotice } from '@platform/quotas/gate.js';
 import type { Db } from '@platform/db/db.js';
 import { log } from '@platform/logger.js';
 import type { TurnHooks, TurnResult } from '@platform/integrations/contract/agent.js';
@@ -458,7 +459,7 @@ export class SpecConversation {
       session.id,
       taken.map((m) => m.n),
     );
-    const text = `Sin cuota del agente: el mensaje espera y ronin responde ${until}.`;
+    const text = waitNotice(until);
     const last = (await listMessages(db, session.id)).filter((m) => m.author === RONIN).at(-1);
     if (last?.status !== 'notice' || last.text !== text) await addMessage(db, session, { author: RONIN, text, status: 'notice' });
   }

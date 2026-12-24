@@ -1,3 +1,4 @@
+import { requireProgram } from './programs.js';
 import { sql } from 'kysely';
 import { config } from '@platform/config/config.js';
 import { getDb } from '@platform/db/db.js';
@@ -187,6 +188,7 @@ export async function connectWorkspaceClaude(login: string, slug: string, body: 
   // Its Claude accounts only: a Codex one (#921) isn't this page's.
   const claude = w.agents.filter((a) => a.integration === 'claude');
   const current = claude.find((a) => a.default) ?? claude[0];
+  requireProgram('claude');
   if (current?.account && (await claudeAccountToken(current.account)))
     throw new SettingsError(`${w.name} ya tiene su cuenta de Claude (${current.account}) con su token: quítala antes de conectar otra`, { status: 409 });
   let account = current?.account ?? null;

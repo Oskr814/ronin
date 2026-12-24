@@ -11,6 +11,8 @@ on:
       - .dockerignore
       - docker/**
       - bin/**
+      - agents.json
+      - src/platform/agents/program/**
       - demo/**
       - compose.demo.yml
       - scripts/demo.sh
@@ -47,6 +49,8 @@ jobs:
           test "$(uname -m)" = x86_64
           node --version
           pnpm --version
+          # Not in the image: downloaded, checked and run (#1381).
+          node dist/apps/cli/agent-program.js claude
           claude --version
           codex --version
           gh --version

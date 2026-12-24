@@ -10,6 +10,7 @@ export { checkRunChoice, runChoicesOf } from './run-choices.js';
 export { editRepo } from './repos.js';
 export { roninIsPerson } from './integrations.js';
 export { workspaceRef, workspaceRefs } from './manage.js';
+export { agentsInUse, programsRoutes } from './programs.js';
 export { settingsRoutes } from './routes.js';
 export { record } from './settings.js';
 export { jiraProjects, linearTeams } from './tracker-people.js';

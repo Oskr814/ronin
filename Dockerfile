@@ -6,7 +6,8 @@
 # What it needs at run time:
 #   node and pnpm   ronin itself, and the product repos' scripts an agent runs
 #   git and gh      worktrees, pushes and the GitHub CLI the agents use
-#   claude          Claude Code, for every agent run (`claude -p`)
+#   claude          not Claude Code itself: ronin installs it from npm in each
+#                   installation that uses it, in /agents (#1381, agents.json)
 #   codex           Codex CLI, for a workspace whose agent is a Codex account
 #                   (#921): `codex exec` and `codex app-server`
 #   docker          the CLI and its compose and buildx plugins, talking to the
@@ -43,7 +44,6 @@ FROM tailscale/tailscale:v1.94.1 AS tailscale
 FROM docker:29-cli AS docker-cli
 
 FROM base
-ARG CLAUDE_CODE_VERSION=2.1.304
 ARG CODEX_VERSION=0.175.0
 
 # libatomic1: Node 25 and later need it. Node's image brings it since then;
@@ -64,9 +64,7 @@ COPY --from=docker-cli /usr/local/libexec/docker/cli-plugins/docker-compose /usr
 COPY --from=docker-cli /usr/local/libexec/docker/cli-plugins/docker-buildx /usr/local/libexec/docker/cli-plugins/docker-buildx
 COPY --from=tailscale /usr/local/bin/tailscale /usr/local/bin/tailscale
 
-RUN npm install -g @anthropic-ai/claude-code@${CLAUDE_CODE_VERSION} && npm cache clean --force
-# Claude Code goes with the image: updating itself inside the container
-# half-replaces the global install and leaves `claude` out of the PATH.
+# Each version of ronin fixes the one of Claude Code: it doesn't update itself.
 ENV DISABLE_AUTOUPDATER=1
 
 # Codex too goes with the image (each run's config.toml turns its update
@@ -120,6 +118,14 @@ RUN grep -qx 'export PATH' /etc/profile \
 RUN out="$(setpriv --reuid 1501 --regid 1501 --clear-groups ronin-act 2>&1 || true)"; \
   case "$out" in *'no tiene acciones'*) ;; *) echo "$out" >&2; exit 1 ;; esac
 COPY --chmod=a+rX templates ./templates
+# The agents' programs (#1381): which version, the command that runs it, and
+# the volume they're installed in. An image of one's own, for a machine that
+# doesn't reach npm, brings them: docker compose build --build-arg AGENTS=claude
+COPY --chmod=a+r agents.json ./
+COPY --chmod=755 docker/agent-program.sh /usr/local/bin/claude
+ENV RONIN_AGENTS_DIR=/agents
+ARG AGENTS=""
+RUN for kind in $AGENTS; do RONIN_AGENTS_DIR=/usr/local/lib/ronin-agents node dist/apps/cli/agent-program.js "$kind" || exit 1; done
 COPY --chmod=a+rX .env.example ./
 COPY --chmod=755 docker/entrypoint.sh /usr/local/bin/ronin-entrypoint
 # The demo (#1018, compose.demo.yml): its entrypoint, its seed and the
