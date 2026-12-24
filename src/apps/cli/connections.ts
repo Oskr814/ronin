@@ -85,6 +85,11 @@ if (!slug && !['next', 'set-github-token', 'set-github-app'].includes(command)) 
   }
 }
 
+async function hasRepos(workspaceId: string): Promise<boolean> {
+  const project = await db.selectFrom('projects').select('id').where('workspace_id', '=', workspaceId).limit(1).executeTakeFirst();
+  return Boolean(project);
+}
+
 async function readStdin(): Promise<string> {
   const chunks: Buffer[] = [];
   for await (const chunk of process.stdin) chunks.push(chunk as Buffer);
@@ -114,8 +119,9 @@ switch (positionals[0]) {
     for (const a of agents)
       console.log(`  ${'Agente'.padEnd(8)} ${a.name} · ${openCredential(a.credential_sealed, key) ? 'credencial guardada' : 'sin credencial'}`);
     const { ready, missing } = await readinessBySlug(db, key, slug);
-    const steps = nextSteps({ workspace: Boolean(workspace), missing, personal, slug: workspace?.slug });
-    console.log(ready ? `\n  ${steps[0]}\n` : `\n  ronin no toma trabajo. Falta:\n${steps.map((s) => `  - ${s}`).join('\n')}\n`);
+    const repos = workspace ? await hasRepos(workspace.id) : false;
+    const steps = nextSteps({ workspace: Boolean(workspace), repos, missing, personal, slug: workspace?.slug });
+    console.log(ready && repos ? `\n  ${steps[0]}\n` : `\n  ronin no toma trabajo. Falta:\n${steps.map((s) => `  - ${s}`).join('\n')}\n`);
     const others = (await db.selectFrom('workspaces').select(['slug', 'name']).orderBy('id').execute()).filter((w) => w.slug !== workspace?.slug);
     if (others.length) console.log(`  Otros workspaces: ${others.map((w) => `${w.name} (${w.slug})`).join(', ')}. Cada uno, con --workspace <slug>.\n`);
     break;
@@ -128,6 +134,15 @@ switch (positionals[0]) {
     }
     const all = await workspacesReadiness(db, key);
     if (!all.length) {
+      // Only the workspaces with repos are in `all`: one just created isn't.
+      const empty = await workspaceBySlug(db, null);
+      if (empty) {
+        const { missing } = await readinessBySlug(db, key, empty.slug);
+        for (const s of nextSteps({ workspace: true, repos: false, missing, personal, slug: empty.slug })) console.log(s);
+        process.exitCode = 3;
+        break;
+      }
+
       for (const s of nextSteps({ workspace: false, missing: [], personal })) console.log(s);
       process.exitCode = 3;
       break;

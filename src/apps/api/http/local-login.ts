@@ -121,7 +121,11 @@ export async function handleLocalAuth(
   if (path === '/api/auth/local' && req.method === 'GET') {
     if (!(await consumeLoginLink(personal, query.get('code') ?? ''))) {
       authLog('modo personal: un enlace para entrar que no vale (vencido, usado o de otro)');
-      text(res, 403, 'El enlace venció o ya se usó. Pide uno nuevo: `scripts/local.sh open`, en la carpeta de ronin.');
+      text(
+        res,
+        403,
+        'El enlace venció, ya se usó o se pidió otro después: solo vale el último. Para uno nuevo: `scripts/local.sh open`, en la carpeta de ronin.',
+      );
       return true;
     }
 

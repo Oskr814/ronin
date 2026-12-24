@@ -108,7 +108,7 @@ print_next() {
 }
 
 up() {
-  need docker "Instalá Docker: https://docs.docker.com/get-docker/"
+  need docker "Instala Docker: https://docs.docker.com/get-docker/"
   need gh "Instala la CLI de GitHub (https://cli.github.com) y entra con: gh auth login"
   docker compose version >/dev/null 2>&1 || { echo "ronin: falta Docker Compose v2 (docker compose)." >&2; exit 1; }
 
@@ -143,6 +143,8 @@ up() {
     local shown=$!
     compose stop ronin
     kill "$shown" 2>/dev/null || true
+    # Without it, bash says «Terminated» as if something had failed.
+    wait "$shown" 2>/dev/null || true
   fi
   compose up -d --build
   print_link

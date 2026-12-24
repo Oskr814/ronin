@@ -7,16 +7,18 @@ import type { Missing } from '@platform/integrations/registry/credentials.js';
 export interface Situation {
   // Whether there's a workspace: someone creates the first one, in Ajustes.
   workspace: boolean;
+  // Whether it has repos: without any there's nothing to work on.
+  repos?: boolean;
   missing: Missing[];
   personal: boolean;
   // Its slug, when there's more than one (#501, workspaces): the commands say it.
   slug?: string;
 }
 
-export function nextSteps({ workspace, missing, personal, slug }: Situation): string[] {
+export function nextSteps({ workspace, repos = true, missing, personal, slug }: Situation): string[] {
   if (!workspace)
     return [
-      'Todavía no hay un workspace: créalo en el tablero, en Ajustes → Workspaces, y suma ahí tus repositorios. Después, ' +
+      'Todavía no hay un workspace: créalo en el tablero, en Ajustes → Workspaces, y suma tus repositorios en su página de GitHub. Después, ' +
         (personal ? '`scripts/local.sh connections` dice qué falta.' : '`node dist/apps/cli/connections.js` dice qué falta.'),
     ];
 
@@ -36,7 +38,17 @@ export function nextSteps({ workspace, missing, personal, slug }: Situation): st
       'Elige qué modelo es cada nivel (Rápido, Equilibrado y Avanzado) del agente por defecto: en el tablero, Ajustes → Workspaces → el workspace → Agente y modelos.',
   };
 
+  if (!repos)
+    return [
+      'El workspace no tiene repositorios: súmalos en el tablero, en Ajustes → Workspaces → el workspace → GitHub → Repositorio nuevo.',
+      ...missing.map((m) => step[m]),
+    ];
+
   if (!missing.length)
-    return [personal ? 'Listo: ronin toma trabajo. Para trabajar, abre un issue en el tablero y elige Delegar.' : 'Listo: ronin toma trabajo.'];
+    return [
+      personal
+        ? 'Listo: ronin toma trabajo. Para trabajar, abre un issue en el tablero y elige Delegar (uno que ya existía pide antes Importar).'
+        : 'Listo: ronin toma trabajo.',
+    ];
   return missing.map((m) => step[m]);
 }
