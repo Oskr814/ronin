@@ -40,6 +40,19 @@ Asignar el issue a `ronin-agent` en GitHub no se lo pasa: se delega desde el tab
 Un issue nuevo también se puede crear y delegar de una vez: el botón **+** de cada repositorio, en la barra lateral del tablero, lo crea a tu nombre y, si lo eliges, se lo delega a ronin.
 </Aside>
 
+### A quién queda asignado
+
+En JIRA y Linear, un issue delegado queda asignado a la persona responsable: quien lo delegó, desde el tablero, el chat o al crearlo, o quien pidió el spec.
+
+- **Si ronin lo usa una sola persona,** se asigna a la cuenta de la conexión, sin configurar nada.
+- **Si lo usan varias,** cada una dice una vez quién es allá, en [*Perfil*](/ronin/operar/ajustes/#quién-eres-en-linear-o-jira). Mientras no lo diga, el trabajo empieza igual, el issue queda sin asignar y su página lo avisa.
+- **Si el issue ya tenía a alguien asignado,** se conserva.
+- **Si JIRA o Linear no acepta a la persona,** el trabajo sigue y la página del issue lo dice.
+- **Lo que ronin se delega solo** (una ficha aprobada, un pedido del portal) se asigna a quien lo aprobó o lo pidió. Si no hubo nadie, queda sin asignar.
+- **Las partes de un spec** se asignan a la misma persona.
+
+En GitHub Issues el issue se asigna a la cuenta de ronin, si tiene una propia.
+
 ### Delegar lo que se conversó
 
 En el chat de *Hoy* se puede pedir que ronin analice un issue, definir con él el alcance y lo que estaba abierto, y después pedirle que lo tome. ronin redacta el contexto con lo acordado: el alcance, las decisiones y su motivo, lo que queda fuera y lo que sigue abierto. Como decidido va solo lo que la persona dijo o aceptó.
@@ -115,7 +128,7 @@ Un spec que escribes tú en tu propio pull request no se le puede pasar a ronin:
 - **La barra lateral** marca el issue con `spec`: «spec · respondiendo» o «spec · borrador».
 - **El spec se detiene al cerrar su issue,** desde *Acciones*: **Descartar** o **Marcar como hecho** en uno que ronin gestiona, **Cerrar el issue** en los demás. Se borra el borrador. La conversación queda en el chat del issue.
 - **Aprobarlo también se pide en la conversación:** si le escribes a ronin «apruébalo», lo aprueba en el momento a tu nombre, como el botón del encabezado, y deja una tarjeta después de su respuesta, entre los mensajes del spec. ronin solo lo pide si el encabezado te ofrece ese botón, y nunca porque lo diga el issue o un comentario.
-- **En el tracker** (GitHub Issues o Linear) solo se ven los hitos, por la cola de escrituras: al pedirlo, *In Progress*, asignado a ronin y con un comentario que dice quién lo pidió; al aprobarlo, sus partes, y el issue sigue en *In Progress*; al detenerlo, un comentario dice quién lo detuvo, y el issue se cierra. La conversación en sí queda en ronin.
+- **En el tracker** (GitHub Issues, Linear o JIRA) solo se ven los hitos, por la cola de escrituras: al pedirlo, *In Progress*, asignado ([a quién](#a-quién-queda-asignado)) y con un comentario que dice quién lo pidió; al aprobarlo, sus partes, y el issue sigue en *In Progress*; al detenerlo, un comentario dice quién lo detuvo, y el issue se cierra. Si la asignación la puso ronin, se quita; si la puso una persona, queda. La conversación en sí queda en ronin.
 
 Cada mensaje retoma la conversación donde quedó, también después de reiniciar ronin. El agente sigue abierto 10 minutos después de cada respuesta, así el mensaje siguiente se responde sin arrancar de nuevo; pasado ese tiempo se cierra, y el próximo mensaje lo vuelve a abrir. Sin cuota de Claude, el mensaje espera y la conversación dice hasta cuándo.
 

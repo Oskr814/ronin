@@ -4,10 +4,11 @@ import type { BlockedThing } from '@domains/model/work/types.js';
 import { recordEvent } from '@domains/model/work/events.js';
 import type { Db } from '@platform/db/db.js';
 import type { ActorProfile, Database, OutboxTable } from '@platform/db/schema.js';
-import type { Actor, ExternalRef, IdempotencyKey, WriteAttempt } from '@platform/integrations/contract/common.js';
+import type { Actor, ExternalRef, IdempotencyKey, IdentityRef, WriteAttempt } from '@platform/integrations/contract/common.js';
 import { IntegrationError, isIntegrationError } from '@platform/integrations/contract/errors.js';
 import { OPERATIONS, isOperation, signature } from './operations.js';
-import type { OperationName, OperationPayloads, Roles, WriteRole, UnblockAction, MadeChildren } from './types.js';
+import { keepAssignment, placedOn } from './assignment.js';
+import type { AssignOutcome, OperationName, OperationPayloads, Roles, WriteRole, UnblockAction, MadeChildren } from './types.js';
 
 // The outbox (#501, docs/INTEGRATIONS.md §7): the core notes each write to
 // an integration in the same transaction in which it changes its state
@@ -132,6 +133,9 @@ export const BLOCK_WRITE_FAILED = 'write_failed';
 export const BLOCK_WRITE_EXPIRED = 'write_expired';
 
 type OutboxRow = Selectable<OutboxTable>;
+
+// What needs to know the assignee ronin put before (assignment.ts).
+const RESPONSIBLE = new Set<OperationName>(['issues.assignResponsible', 'issues.releaseResponsible']);
 
 // The single entry point a job calls (§7): sends the due writes, batch by
 // batch, until none is due or `max` were handled.
@@ -272,9 +276,9 @@ async function dispatchRow(db: Db, row: OutboxRow, opts: DispatchOptions): Promi
   if (!isOperation(row.operation)) return fail(db, row, now, BLOCK_WRITE_FAILED, 'invalid', `operación desconocida: ${row.operation}`);
 
   try {
-    const { ref, children, actor } = await send(db, row, row.operation, opts.registry);
+    const sent = await send(db, row, row.operation, opts.registry);
 
-    return await succeed(db, row, clock.now(), ref, actor, children);
+    return await succeed(db, row, clock.now(), sent);
   } catch (e) {
     const error = isIntegrationError(e) ? e : new IntegrationError('transient', e instanceof Error ? e.message : String(e), { cause: e });
     const at = clock.now();
@@ -284,23 +288,33 @@ async function dispatchRow(db: Db, row: OutboxRow, opts: DispatchOptions): Promi
   }
 }
 
-async function send(
-  db: Db,
-  row: OutboxRow,
-  operation: OperationName,
-  registry: IntegrationRegistry,
-): Promise<{ ref: ExternalRef | null; children: MadeChildren['children']; actor: Actor }> {
+interface Sent {
+  ref: ExternalRef | null;
+  children: MadeChildren['children'];
+  assigned?: AssignOutcome;
+  actor: Actor;
+}
+
+async function send(db: Db, row: OutboxRow, operation: OperationName, registry: IntegrationRegistry): Promise<Sent> {
   const op = OPERATIONS[operation] as unknown as {
     role: WriteRole;
     sign?: (payload: unknown, footer: string) => unknown;
-    run: (integration: unknown, payload: unknown, key: string, attempt: WriteAttempt) => Promise<ExternalRef | MadeChildren | void>;
+    run: (
+      integration: unknown,
+      payload: unknown,
+      key: string,
+      attempt: WriteAttempt,
+    ) => Promise<ExternalRef | MadeChildren | { assigned: AssignOutcome } | void>;
   };
   const integration = await registry.resolve(row.connection_id, op.role);
-  const payload = op.sign && !integration.actor.distinctActor ? op.sign(row.payload, signature(await requester(db, row))) : row.payload;
+  let payload = op.sign && !integration.actor.distinctActor ? op.sign(row.payload, signature(await requester(db, row))) : row.payload;
+  if (RESPONSIBLE.has(operation) && !row.payload.part) payload = { ...row.payload, ours: await placedOn(db, row.entity_id) };
+
   // Each claim counts as an attempt (claimDue): the first one is the only
   // one that can't have written anything before.
   const made = await op.run(integration, payload, row.idempotency_key, { firstTry: row.attempts === 1 });
   if (made && 'children' in made) return { ref: null, children: made.children, actor: integration.actor };
+  if (made && 'assigned' in made) return { ref: null, children: [], assigned: made.assigned, actor: integration.actor };
 
   return { ref: made ?? null, children: [], actor: integration.actor };
 }
@@ -328,7 +342,7 @@ async function requester(db: Db, row: OutboxRow): Promise<{ login: string | null
   return { login: person.login, name: person.name };
 }
 
-async function succeed(db: Db, row: OutboxRow, now: Date, ref: ExternalRef | null, actor: Actor, children: MadeChildren['children'] = []): Promise<Outcome> {
+async function succeed(db: Db, row: OutboxRow, now: Date, { ref, children, assigned, actor }: Sent): Promise<Outcome> {
   return db.transaction().execute(async (trx) => {
     const done = await trx
       .updateTable('outbox')
@@ -339,8 +353,17 @@ async function succeed(db: Db, row: OutboxRow, now: Date, ref: ExternalRef | nul
       .executeTakeFirst();
     if (done.numUpdatedRows === 0n) return 'lost';
 
-    await writeEvent(trx, row, now, 'write.sent', { ...(ref ? { ref } : {}) }, actor.profile, `outbox:${row.idempotency_key}`);
+    await writeEvent(
+      trx,
+      row,
+      now,
+      'write.sent',
+      { ...(ref ? { ref } : {}), ...(assigned ? { assigned: assigned.state } : {}) },
+      actor.profile,
+      `outbox:${row.idempotency_key}`,
+    );
 
+    if (assigned && row.entity_id) await keepAssignment(trx, row.entity_id, (row.payload.who as IdentityRef | null | undefined) ?? null, assigned);
     if (ref && row.entity_type && row.entity_id) {
       await trx
         .insertInto('external_refs')

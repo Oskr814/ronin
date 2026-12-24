@@ -7,6 +7,7 @@ import { log } from '@platform/logger.js';
 import { createTrackerWork, delegateRepoIssue, otherTracker, workByKey } from '@domains/model/tracker-work.js';
 import { modelWrites } from '@domains/model/writes.js';
 import { issueRef } from './memory.js';
+import type { Asker } from '@domains/model/types.js';
 import type { IssueId } from './types.js';
 
 // The issues an exploration opens, closes and writes on (#501, B7e): a
@@ -27,30 +28,34 @@ export interface NewExplorationIssue {
   options?: Record<string, unknown>;
   // Whose exploration it comes from: its issues go to the app's project (Ajustes → Repositorios).
   app?: string;
+  // Who approved it, or asked for it: its responsible (#1371). Nobody, when
+  // ronin opens it by itself.
+  asker?: Asker;
 }
 
 // Created and handed to ronin: asking for it in the review was the decision.
 // Returns its number or key, and its URL.
 export async function openExplorationIssue(input: NewExplorationIssue): Promise<{ id: IssueId; url: string }> {
   const repo = activeRepo().productRepo;
+  const asked = input.asker ? { asker: input.asker } : {};
   const tracker = await otherTracker(repo);
   if (!tracker) {
     const { number, url } = await createGithubIssue(repo, input.title, input.body);
     // Handed to ronin in the model (#838), which assigns it where it can.
-    await delegateRepoIssue(repo, number, { origin: 'exploration', ...(input.options ? { options: input.options } : {}), by: null });
+    await delegateRepoIssue(repo, number, { origin: 'exploration', ...(input.options ? { options: input.options } : {}), ...asked, by: null });
     return { id: number, url };
   }
 
   const projectId = input.app ? await projectOfApp(tracker.issues, input.app) : null;
-  const asked = { title: input.title, body: input.body, ...(projectId ? { projectId } : {}) };
-  const { id, work } = await createTrackerWork(tracker.db, repo, asked, input.key, {
+  const issue = { title: input.title, body: input.body, ...(projectId ? { projectId } : {}) };
+  const { id, work } = await createTrackerWork(tracker.db, repo, issue, input.key, {
     origin: 'exploration',
     ...(input.options ? { options: input.options } : {}),
     by: null,
   });
   const { state } = await tracker.db.selectFrom('works').select('state').where('id', '=', id).executeTakeFirstOrThrow();
   // Once: a retry finds it already delegated (or being worked).
-  if (state === 'new') await modelWrites('exploration').delegate(work.ref, null);
+  if (state === 'new') await modelWrites('exploration').delegate(work.ref, null, asked);
 
   return { id: work.key, url: work.url };
 }

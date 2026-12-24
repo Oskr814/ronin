@@ -1,4 +1,6 @@
-import type { ExternalRef } from './common.js';
+import { log } from '@platform/logger.js';
+import type { ExternalRef, IdentityRef } from './common.js';
+import { IntegrationError } from './errors.js';
 import type { TaskView } from './issues.js';
 
 // A work's tasks as child works (#1002, the issues contract's reflectTasks).
@@ -28,4 +30,19 @@ export interface SubWorkRef {
 // The key a task's child work is made once by.
 export function subWorkKey(task: TaskView): string {
   return `task:${task.key ?? task.position}`;
+}
+
+// A child work made with its assignee (#1371), or without one when the
+// tracker doesn't take them (they can't be assigned there): the child is
+// made all the same.
+export async function createAssigned<T>(assignee: IdentityRef | undefined, create: (who: IdentityRef | undefined) => Promise<T>): Promise<T> {
+  try {
+    return await create(assignee);
+  } catch (error) {
+    if (!assignee || !(error instanceof IntegrationError) || (error.code !== 'invalid' && error.code !== 'forbidden')) throw error;
+
+    const made = await create(undefined);
+    log.error('tracker: no aceptó el asignado del issue de una parte, que queda sin asignar', error);
+    return made;
+  }
 }

@@ -29,6 +29,7 @@ const PAGE = {
     notificaciones,
     notifyTo: 'equipo@example.com',
     linear: [],
+    jira: [],
     valores: [
       setting('dashboard.sessionDays', 7),
       setting('portal.dailyLimit', 8, { source: 'tablero', base: 5 }),
@@ -42,7 +43,7 @@ const PAGE = {
     portal: { url: 'https://portal.example.com' },
     dashboard: { url: '' },
   },
-  member: { me: { login: 'beto-qa', admin: false }, perfil: {}, notificaciones, linear: [] },
+  member: { me: { login: 'beto-qa', admin: false }, perfil: {}, notificaciones, linear: [], jira: [] },
 };
 const USER = {
   login: 'beto-qa',
@@ -311,6 +312,29 @@ describe('Ajustes, in React', () => {
       expect(calls).toEqual([{ path: '/api/settings/profile', body: { linear: { key: 'contoso', id: 'u1' } } }]);
     } finally {
       Object.assign(PAGE.member, { linear: [], perfil: {} });
+    }
+  });
+
+  // #1371: and in JIRA, what they delegate is assigned to that account.
+  it("shows who they are in each workspace's JIRA project, and saves it", async () => {
+    who = 'member';
+    const jira = [
+      { key: 'contoso', name: 'Contoso', repos: ['acme/web'], team: 'APP', workspace: 'contoso.atlassian.net', people: [{ id: 'a1', name: 'Ana' }] },
+    ];
+    Object.assign(PAGE.member, { jira });
+    try {
+      const shell = show({ section: 'perfil' });
+
+      const select = (await screen.findByLabelText('Tu usuario en APP')) as HTMLSelectElement;
+      const before = select.value;
+      fireEvent.change(select, { target: { value: 'a1' } });
+
+      await waitFor(() => expect(shell.toast).toHaveBeenCalled());
+      expect(before).toBe('');
+      expect(screen.getByText('contoso.atlassian.net · proyecto APP')).toBeTruthy();
+      expect(calls).toEqual([{ path: '/api/settings/profile', body: { jira: { key: 'contoso', id: 'a1' } } }]);
+    } finally {
+      Object.assign(PAGE.member, { jira: [] });
     }
   });
 

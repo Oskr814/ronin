@@ -24,7 +24,8 @@ import { appsWithMemory, commitAndPush, ensureBatchWorktree, explorationBranch, 
 import { closeExplorationIssue, openExplorationIssue } from './tracker.js';
 import { clip, LIMITS, replaceProposal } from './output.js';
 import { feedbackCommitChange } from './commit-changes.js';
-import { before, clean, developRequest, doneWith, FINDING_PATH_RE, isBot, isCommand, mentionsHandle } from './comments.js';
+import type { Asker } from '@domains/model/types.js';
+import { accountOf, before, clean, developRequest, doneWith, FINDING_PATH_RE, isBot, isCommand, mentionsHandle } from './comments.js';
 
 // The reviewers' comments on the open exploration PR, applied: reject,
 // edit, add to the knowledge, open a follow-up issue. Redoing an after image
@@ -131,6 +132,8 @@ export async function rejectFinding(
   return finding;
 }
 
+const askerOfFeedback = (f: { author: string; command?: boolean }): Asker => accountOf({ authorLogin: f.author, ...(f.command ? { kind: 'command' } : {}) });
+
 // Applies what each new comment asks for — the agent only classifies it,
 // the changes are made here: reject (finding + knowledge, and its issue
 // closed if it had one), edit (title, proposal), add to the knowledge, open
@@ -222,12 +225,13 @@ export async function applyFeedback(pr: ExplorationChange, batch: string, fileCo
   // `app`: whose exploration it comes from, for its Linear project; unknown in
   // a general comment on a PR with findings of several apps. Assigned to
   // ronin, like a finding's issue: asking for it in the PR is the decision.
-  const openIssue = async (action: FeedbackAction, ref: string, reply: string, app: string | undefined): Promise<string> => {
+  const openIssue = async (action: FeedbackAction, ref: string, reply: string, app: string | undefined, asker: Asker): Promise<string> => {
     if (!action.issue?.titulo?.trim()) return reply;
     const created = await openExplorationIssue({
       title: clean(action.issue.titulo.trim()).slice(0, 200),
       body: `${clean(action.issue.cuerpo?.trim() ?? '')}\n\n${ref}`,
       key: `exploration-comment:${pr.number}:${action.commentId}`,
+      asker,
       ...(app ? { app } : {}),
     }).catch((error) => {
       log.error(`exploración: no se pudo crear el issue pedido en el comentario ${action.commentId}`, error);
@@ -243,7 +247,13 @@ export async function applyFeedback(pr: ExplorationChange, batch: string, fileCo
     if (!action) continue;
     let reply = action.respuesta ? clean(action.respuesta) : '';
     if (action.accion === 'crear-issue')
-      reply = await openIssue(action, `Pedido en un comentario sobre la ficha ${p.findingId} del pull request de exploración #${pr.number}.`, reply, p.app);
+      reply = await openIssue(
+        action,
+        `Pedido en un comentario sobre la ficha ${p.findingId} del pull request de exploración #${pr.number}.`,
+        reply,
+        p.app,
+        askerOfFeedback(p),
+      );
     else await applyToFinding(p.app, p.findingId, action, p.commentId, p.command ? 'command' : 'review', p.author);
     if (reply) replies.push({ commentId: p.commentId, kind: p.command ? 'command' : 'review', body: reply });
   }
@@ -265,7 +275,8 @@ export async function applyFeedback(pr: ExplorationChange, batch: string, fileCo
       await appendKnowledge(memoryDirFor(batchDir, app), `${texto} (pedido en #${pr.number})`);
       knowledge.push({ app, texto });
     }
-    if (action.issue) reply = await openIssue(action, `Pedido en un comentario del pull request de exploración #${pr.number}.`, reply, appOf(undefined));
+    if (action.issue)
+      reply = await openIssue(action, `Pedido en un comentario del pull request de exploración #${pr.number}.`, reply, appOf(undefined), askerOfFeedback(g));
     if (reply) replies.push({ commentId: g.commentId, kind: g.command ? 'command' : 'issue', body: reply });
   }
 

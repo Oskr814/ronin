@@ -3,7 +3,9 @@ import type { ExternalRef } from '@platform/integrations/contract/common.js';
 import { GITHUB_KEY, REFLECTED_BLOCK_REASONS, refKey, workItemId } from '@domains/model/keys.js';
 import type { WorkPause } from '@domains/model/types.js';
 import { stagedPhaseOfRow } from '@domains/model/staged.js';
-import type { IssueView, SliceIssue } from './types.js';
+import { assignmentOf } from '@domains/model/responsible.js';
+import { INTEGRATION_NAMES } from '@platform/integrations/registry/vocabulary.js';
+import type { IssueView, SliceIssue, UnassignedView } from './types.js';
 
 // ronin's works of a repo, for the dashboard (#501, plan B's B5): from the
 // model, not from the tracker's labels and checklist. A work's state, its
@@ -32,13 +34,37 @@ function sliceIssue(workspace: string, connectionId: string, id: string, url: st
   return { id: workItemId(shown, workspace), key: shown, url: url ?? '', tracker: { connectionId, kind: 'work', id, ...(url ? { url } : {}) } };
 }
 
+interface AssignedRow {
+  options: unknown;
+  integration: string | null;
+  responsible_name: string | null;
+  responsible_login: string | null;
+}
+
+function unassignedOf(work: AssignedRow): { unassigned?: UnassignedView } {
+  const assignment = assignmentOf(work.options);
+  if (assignment?.state !== 'unknown' && assignment?.state !== 'rejected') return {};
+
+  return {
+    unassigned: {
+      tracker: INTEGRATION_NAMES[work.integration ?? ''] ?? 'el tracker',
+      reason: assignment.state,
+      ...(work.responsible_name ? { responsible: { login: work.responsible_login, name: work.responsible_name } } : {}),
+      ...(assignment.who?.login ? { who: assignment.who.login } : {}),
+    },
+  };
+}
+
 // The repo's open works (not done nor discarded), the newest first.
 export async function modelWorks(db: Db, repo: string): Promise<IssueView[]> {
   const works = await db
     .selectFrom('works')
     .innerJoin('projects', 'projects.id', 'works.project_id')
     .innerJoin('workspaces', 'workspaces.id', 'works.workspace_id')
+    .leftJoin('connections', 'connections.id', 'workspaces.issues_connection_id')
+    .leftJoin('users', 'users.id', 'works.responsible_user_id')
     .select(['works.id', 'works.key', 'works.title', 'works.state', 'works.options', 'workspaces.slug', 'workspaces.issues_connection_id'])
+    .select(['connections.integration', 'users.name as responsible_name', 'users.login as responsible_login'])
     .where('projects.repo', '=', repo)
     .where('works.state', 'not in', ['done', 'discarded'])
     .orderBy('works.created_at', 'desc')
@@ -187,6 +213,7 @@ export async function modelWorks(db: Db, repo: string): Promise<IssueView[]> {
         url: ref?.url ?? '',
         status: blockOf.has(work.id) ? 'blocked' : work.state === 'in_progress' || work.state === 'in_review' ? 'in-progress' : 'other',
         ...(paused ? { paused } : {}),
+        ...unassignedOf(work),
         ...(block?.detail ? { block: { reason: block.detail, url: ref?.url ?? '', at: new Date(block.created_at).toISOString() } } : {}),
         slices,
         ...(prs.length ? { prs } : {}),

@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import type { AgentQuotaError } from '@platform/agents/errors.js';
 import { repoAccount, repoAgentResource } from '@platform/agents/repo-agent.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
+import { install } from '@platform/config/reach.js';
 import { getDb } from '@platform/db/db.js';
 import type { WorkState } from '@platform/db/schema.js';
 import { log } from '@platform/logger.js';
@@ -13,7 +14,19 @@ import { openBlock, resolveBlock } from '@domains/model/work/blocks.js';
 import type { EventContext, Querier } from '@domains/model/work/types.js';
 import { moveChange, moveTask, moveWork, settleProgress } from '@domains/model/work/work.js';
 import { BLOCK_LABELED, refKey } from './keys.js';
-import type { WorkTarget, TickState, ClosedAs, ModelSlice, ModelWritesDeps, OpenTaskChange, SlicePr, WorkPause, WorkRef, WorkTechnical } from './types.js';
+import type {
+  Asker,
+  WorkTarget,
+  TickState,
+  ClosedAs,
+  ModelSlice,
+  ModelWritesDeps,
+  OpenTaskChange,
+  SlicePr,
+  WorkPause,
+  WorkRef,
+  WorkTechnical,
+} from './types.js';
 import { blockOnQuota } from './quota-blocks.js';
 import { reflectWork, reflectWorkTasks } from './reflect.js';
 import {
@@ -45,6 +58,7 @@ import {
   placeSpecLinks,
   registry,
   showsTasks,
+  trackerActor,
   writeSpecMilestone,
 } from './writes-tracker.js';
 import { WORKING } from './constants.js';
@@ -300,47 +314,32 @@ export class ModelWrites {
   }
 
   // Delegated from the dashboard (B5c): ready, for the tick to start it (discoverDelegatedIssues), as `by`.
-  // When ronin acts in the tracker with an account of its own that can be assigned (a service account's token), the
-  // tracker also shows it assigned to it; an app (#610) can't be, and the dev's own in personal mode means nothing.
-  // With `base`, it starts from that branch (#1040); `context`, what was agreed.
-  async delegate(target: WorkTarget, by: string | null, opts: { base?: string; run?: RunChoice; context?: string } = {}): Promise<void> {
+  // Its responsible, assigned in the tracker, is `by` or the `asker`; `base`, its branch (#1040); `context`, what was agreed.
+  async delegate(target: WorkTarget, by: string | null, opts: { base?: string; run?: RunChoice; context?: string; asker?: Asker } = {}): Promise<void> {
     const work = await this.work(target);
     if (!work) throw new Error(`${this.named(target)} no está en el modelo: no se pudo delegar`);
-    const actor = this.deps.integrations
-      ? await this.deps.integrations
-          .issues(work.connectionId)
-          .then((i) => i.actor)
-          .catch((error: unknown) => {
-            log.error(`modelo: no sé con qué cuenta escribe la conexión ${work.connectionId}; delego sin asignar`, error);
-            return null;
-          })
-      : null;
+    const assigning = await this.assigning(work);
 
     await this.on(target, 'delegación', async (trx, work) => {
       const user = by ? await userOf(trx, by) : null;
       await moveWork(trx, { ...this.ctx, onBehalfOf: user }, work.id, 'ready', { payload: { by, ...(opts.base ? { base: opts.base } : {}) } });
       await writeWorkBase(trx, work.id, opts.base ? { branch: opts.base } : null).then(() => writeWorkRun(trx, work.id, opts.run));
       if (opts.context) await keepContext(trx, work, { text: opts.context, by });
-      await enqueueDelegatedAssign(trx, work, actor, user);
+      await enqueueDelegatedAssign(trx, work, opts.asker ?? (by ? { login: by } : null), user, assigning);
     });
   }
 
-  // A spec's milestone (#772): the tracker shows `shown` (In Progress while
-  // it's talked over, In Review with its pull request) without moving the
-  // work, which waits for its spec as before, and ronin assigned to it or
-  // not, as delegate() does. Stopped, `shown` is null: the work's own state
-  // again, unassigned.
-  async specMilestone(target: WorkTarget, shown: WorkState | null, opts: { assign: boolean }): Promise<void> {
+  // A spec's milestone (#772): the tracker shows `shown` without moving the work, which waits for its spec, assigned
+  // to who asked for it (`by`) or not. Stopped, `shown` is null: its own state, without the assignee ronin put.
+  async specMilestone(target: WorkTarget, shown: WorkState | null, opts: { assign: boolean; by?: string }): Promise<void> {
     const work = await this.work(target);
     if (!work) throw new Error(`${this.named(target)} no está en el modelo: no se pudo anotar el spec`);
-    const actor = this.deps.integrations
-      ? await this.deps.integrations
-          .issues(work.connectionId)
-          .then((i) => i.actor)
-          .catch(() => null)
-      : null;
 
-    await writeSpecMilestone(this.deps.db, work, shown, opts, actor);
+    await writeSpecMilestone(this.deps.db, work, shown, opts, await this.assigning(work));
+  }
+
+  private async assigning(work: WorkRef) {
+    return { actor: await trackerActor(this.deps, work), onePerson: this.deps.onePerson ?? false };
   }
 
   // Closed by a person from the dashboard (B5c): done or discarded, its
@@ -491,6 +490,7 @@ export function modelWrites(source = 'tick'): ModelWrites {
     db,
     repo: activeRepo().productRepo,
     source,
+    onePerson: install().people === 'one',
     showsTasks,
     integrations: {
       issues: (id) => registry().then((r) => r.resolve(id, 'issues')),

@@ -10,7 +10,7 @@ import type { ExplorationChange, IssueId, FichaComment } from './types.js';
 import { commitAndPush, ensureBatchWorktree, ensureFindingIssue, explorationBranch, upsertExplorationPr } from './pr.js';
 import { readBranchFile } from './review.js';
 import { developCommitChange } from './commit-changes.js';
-import { askerOf, clean, developRequest, doneWith, FINDING_PATH_RE, isBot, isCommand } from './comments.js';
+import { accountOf, askerOf, clean, developRequest, doneWith, FINDING_PATH_RE, isBot, isCommand } from './comments.js';
 import { githubWeb } from '@platform/integrations/github/web.js';
 
 // Sends the findings asked for to development before the PR is approved
@@ -69,7 +69,10 @@ export async function developNow(pr: Pick<ExplorationChange, 'number' | 'branch'
       `Se mandó a desarrollar desde el pull request de exploración #${pr.number}, antes de aprobarlo, a pedido de ${c.authorLogin}.`,
       ...(context ? ['', `Contexto: ${clean(context)}`] : []),
     ].join('\n');
-    const issue = await ensureFindingIssue(app, finding, githubWeb(`${activeRepo().productRepo}/blob/${base}/${c.path}`), { note });
+    const issue = await ensureFindingIssue(app, finding, githubWeb(`${activeRepo().productRepo}/blob/${base}/${c.path}`), {
+      note,
+      asker: accountOf(c),
+    });
     if (issue.created) {
       await reply(
         c,

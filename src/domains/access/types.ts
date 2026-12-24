@@ -57,6 +57,8 @@ export interface Member {
   email?: string;
   // Who they are in each repo's Linear team, by productRepo.
   linear?: Record<string, { id: string; name: string }>;
+  // Who they are in each workspace's JIRA project, by its slug (#1371).
+  jira?: Record<string, { id: string; name: string }>;
   role?: 'admin' | 'member';
   // Their role in each workspace, by slug (#713).
   workspaces?: Record<string, WorkspaceGrant>;

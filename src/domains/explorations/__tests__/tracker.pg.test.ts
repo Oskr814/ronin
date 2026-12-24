@@ -103,6 +103,16 @@ describe.skipIf(!TEST_DATABASE_URL)('the issues of an exploration', () => {
     expect(works).toEqual([{ key: 'ENG-1', origin: 'exploration', state: 'in_progress', options: { finding: 'tienda/F-0003' } }]);
   });
 
+  it('has as its responsible who approved it, and nobody when ronin opens it on its own (#1371)', async () => {
+    const { id: ana } = await db.insertInto('users').values({ name: 'Ana', login: 'ana-1371' }).returning('id').executeTakeFirstOrThrow();
+
+    await openExplorationIssue({ ...issue, asker: { login: 'ana-1371' } });
+    await openExplorationIssue({ ...issue, key: 'ronin-ficha:tienda/F-0004' });
+
+    const works = await db.selectFrom('works').select('responsible_user_id').orderBy('key').execute();
+    expect(works.map((w) => w.responsible_user_id)).toEqual([ana, null]);
+  });
+
   it('closes it as discarded, saying why, and comments on it through the model', async () => {
     await openExplorationIssue(issue);
     const { external_id } = await db.selectFrom('external_refs').select('external_id').where('entity_type', '=', 'work').executeTakeFirstOrThrow();

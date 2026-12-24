@@ -7,9 +7,11 @@ import { FailingChecks } from '@apps/dashboard/src/lib/CheckName.js';
 import { hhmm, when } from '@apps/dashboard/src/lib/format.js';
 import type { Action } from '@apps/dashboard/src/pages/item/model.js';
 import { short } from '@ui/time.js';
+import { Unassigned } from './Unassigned.js';
 
 // What keeps the item from going on, in bars under its head, on every tab:
-// a person paused it, it's blocked, or its repo's agent is out of quota.
+// a person paused it, it's blocked, or its repo's agent is out of quota;
+// and, last, an issue its tracker shows without its responsible.
 // Each with the button that solves it, for who can.
 
 type Pick = (action: Action) => void;
@@ -21,6 +23,7 @@ export function Notices({ item, unblock, resume, pick }: { item: SnapshotItem; u
       <Blocked item={item} unblock={unblock} pick={pick} />
       <SliceBlocked item={item} />
       <QuotaWait item={item} />
+      <Unassigned item={item} />
     </>
   );
 }

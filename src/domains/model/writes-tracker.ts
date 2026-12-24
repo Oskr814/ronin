@@ -9,7 +9,8 @@ import { enqueueWrite } from '@domains/model/outbox/outbox.js';
 import { readProjectOf } from './projects/sync.js';
 import { reflectWork, trackerRef } from './reflect.js';
 import { codeConnection } from './writes-rows.js';
-import type { ModelWritesDeps, OpenTaskChange, WorkRef } from './types.js';
+import { assignResponsible, clearResponsible, releaseResponsible, setResponsible } from './responsible.js';
+import type { Asker, ModelWritesDeps, OpenTaskChange, WorkRef } from './types.js';
 
 // What the model's writes ask of a work's tracker and its code (writes.ts):
 // opening its change, linking it, the spec's assignment and its links, and
@@ -54,33 +55,65 @@ export async function enqueueLinkChange(trx: Querier, work: WorkRef, opened: { n
   });
 }
 
-// The work assigned to ronin's own account, when it's one that can be
-// (a service account's token), as delegate() does.
-export async function enqueueDelegatedAssign(trx: Querier, work: WorkRef, actor: Actor, user: string | null): Promise<void> {
-  if (actor?.profile !== 'service_account' || !actor.identity) return;
+// Which account the connection of a work's tracker writes with; null when
+// it can't be told now.
+export async function trackerActor(deps: Pick<ModelWritesDeps, 'integrations'>, work: WorkRef): Promise<Actor> {
+  if (!deps.integrations) return null;
 
+  try {
+    return (await deps.integrations.issues(work.connectionId)).actor;
+  } catch (error) {
+    log.error(`modelo: no se sabe con qué cuenta escribe la conexión ${work.connectionId}`, error);
+    return null;
+  }
+}
+
+interface Assigning {
+  actor: Actor;
+  onePerson: boolean;
+}
+
+// The delegated work's assignee: ronin's own account, when it's one that
+// can be (a service account's token); on a tracker whose connection is a
+// person's, its responsible (responsible.ts).
+export async function enqueueDelegatedAssign(trx: Querier, work: WorkRef, asker: Asker | null, user: string | null, opts: Assigning): Promise<void> {
+  if (opts.actor?.profile !== 'service_account' || !opts.actor.identity) return assignResponsible(trx, work, asker, opts);
+
+  await setResponsible(trx, work, asker);
   const ref: ExternalRef = { connectionId: work.connectionId, kind: 'work', id: work.externalId };
   await enqueueWrite(trx, {
     connectionId: work.connectionId,
     operation: 'issues.assign',
-    payload: { ref, who: actor.identity },
-    key: `assign:${work.id}:${actor.identity.id}`,
+    payload: { ref, who: opts.actor.identity },
+    key: `assign:${work.id}:${opts.actor.identity.id}`,
     onBehalfOf: user,
     concerns: { type: 'work', id: work.id },
   });
 }
 
 // What specMilestone() writes: the state the tracker shows and the
-// assignment, in one transaction.
-export async function writeSpecMilestone(db: Db, work: WorkRef, shown: WorkState | null, opts: { assign: boolean }, actor: Actor): Promise<void> {
+// assignment, in one transaction. `by`: who asked for the spec.
+export async function writeSpecMilestone(
+  db: Db,
+  work: WorkRef,
+  shown: WorkState | null,
+  { assign, by }: { assign: boolean; by?: string },
+  opts: Assigning,
+): Promise<void> {
   const reflected = { id: work.id, connectionId: work.connectionId, externalId: work.externalId };
+  const actor = opts.actor;
 
   await db.transaction().execute(async (trx) => {
     await reflectWork(trx, reflected, shown ?? undefined);
-    if (actor?.profile !== 'service_account' || !actor.identity) return;
+    if (actor?.profile !== 'service_account' || !actor.identity) {
+      if (!assign) return releaseResponsible(trx, work);
+      return assignResponsible(trx, work, by ? { login: by } : null, opts);
+    }
 
+    if (assign) await setResponsible(trx, work, by ? { login: by } : null);
+    else await clearResponsible(trx, work);
     const ref: ExternalRef = { connectionId: work.connectionId, kind: 'work', id: work.externalId };
-    const who = opts.assign ? actor.identity : null;
+    const who = assign ? actor.identity : null;
     await enqueueWrite(trx, {
       connectionId: work.connectionId,
       operation: 'issues.assign',

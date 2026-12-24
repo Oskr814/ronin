@@ -13,9 +13,15 @@ Cada ajuste vale lo que se guardó en el tablero o, si nadie lo cambió, el de p
 
 Para todos:
 
-- **Perfil:** tu nombre (el de tu cuenta también), tu correo, *Tu acceso* (los repositorios que ves y tu rol en cada uno), quién eres en el equipo de Linear de cada workspace (o, donde el workspace no eligió equipo, en el de cada repositorio con Linear) y el tema. El correo es uno solo: con el que entras y al que te escribe ronin. No lo cambias tú: lo cambia un administrador, en *Usuarios*.
+- **Perfil:** tu nombre (el de tu cuenta también), tu correo, *Tu acceso* (los repositorios que ves y tu rol en cada uno), quién eres en el Linear o el JIRA de cada workspace ([para qué sirve](#quién-eres-en-linear-o-jira)) y el tema. El correo es uno solo: con el que entras y al que te escribe ronin. No lo cambias tú: lo cambia un administrador, en *Usuarios*.
 - **Mis cuentas:** tu propia cuenta de GitHub, conectada con un token tuyo (clásico con el scope `repo`, o fine-grained con acceso a los repositorios). Tu usuario de ronin y tu login de GitHub pueden ser distintos: al conectarla, lo que ronin trae de esa cuenta de GitHub (sus issues y comentarios) queda a tu nombre. Con ella ronin aprueba, mergea, comenta y revisa a tu nombre desde el tablero, y mergea los pull requests que apruebas. Una cuenta de GitHub la conecta una sola persona. ronin prueba el token contra GitHub antes de guardarlo, lo guarda cifrado y avisa cuando le quedan menos de 7 días. Conectada, tiene *Quitar*: para cambiar el token, se quita, se pega el nuevo y se pulsa *Conectar*. Sin conectarla, no puedes aprobar, mergear ni comentar en GitHub desde el tablero, y ves solo los repositorios que te dio un administrador.
 - **Notificaciones:** qué correos de ronin te llegan, repositorio por repositorio: *Pedido para el equipo*, *Pedido para revisar*, *Pedido prioritario*, *Propuestas de una reunión* y *Bloqueos*. Las eliges tú y nadie más las cambia. Lo que no le llega a nadie va a `NOTIFY_TO`.
+
+### Quién eres en Linear o JIRA
+
+En *Perfil* hay un selector por cada workspace con Linear o JIRA. En Linear muestra a las personas del equipo y en JIRA, a las que se les puede asignar una incidencia del proyecto. Lo que delegas se asigna a la cuenta que elijas ([a quién queda asignado](/ronin/guias/darle-trabajo/#a-quién-queda-asignado)). No hace falta un token tuyo: escribe la conexión del workspace.
+
+Al elegirla, se te asignan también los trabajos abiertos que habían quedado sin asignar. Si ronin lo usa una sola persona, no hace falta elegir nada.
 
 ## Administración
 

@@ -2,8 +2,6 @@ import { claudeModel } from '@platform/integrations/claude/model-name.js';
 import { config } from '@platform/config/config.js';
 import { log } from '@platform/logger.js';
 import type { RepoEntry } from '@platform/agents/repo-context.js';
-import { connectionRegistry } from '@platform/integrations/registry/registry.js';
-import { getDb } from '@platform/db/db.js';
 import { applySettings, EFFORTS, invalidValue, MODELS, settingDef, settingsView, type SettingValue } from '@platform/config/settings.js';
 import {
   recordChange,
@@ -17,6 +15,7 @@ import { sendMail } from '@platform/notify/notifier.js';
 import { notificationsOf } from '../access/users.js';
 import { profileOf } from '../access/profile.js';
 import { readMember } from '../access/team-store.js';
+import { jiraProjects, linearTeams } from './tracker-people.js';
 
 // The dashboard's Ajustes (#174), stage 1:
 //   GET  /api/settings           the person's profile, and for an admin the settings of General
@@ -31,98 +30,21 @@ export { SettingsError };
 
 export type { SettingsLogEntry };
 
-const LINEAR_TTL_MS = 10 * 60_000;
-
 export const record = recordChange;
 
 const currentSettings = () => readSettings();
 
-// Who someone is in Linear, for Perfil (#713): one per workspace the
-// person sees whose Linear team is chosen, with that team's people, from
-// its connection (#1294). Each read once every few minutes; a Linear that
-// doesn't answer leaves it out.
-export interface LinearTeam {
-  // What the person's choice is kept under: the workspace's slug.
-  key: string;
-  name: string;
-  repos: string[];
-  team: string;
-  workspace?: string;
-  people: Array<{ id: string; name: string }>;
-}
-
-const linearCache = new Map<string, { at: number; value: { team: string; workspace?: string; people: Array<{ id: string; name: string }> } | null }>();
-async function cachedPeople(
-  id: string,
-  read: () => Promise<{ team: string; workspace?: string; people: Array<{ id: string; name: string }> } | null>,
-  what: string,
-  now: number,
-) {
-  const cached = linearCache.get(id);
-  if (cached && now - cached.at < LINEAR_TTL_MS) return cached.value;
-  const value = await read().catch((error) => {
-    log.error(`ajustes: no se pudo leer el equipo de Linear de ${what}`, error);
-    return cached?.value ?? null;
-  });
-  linearCache.set(id, { at: now, value });
-  return value;
-}
-
-// The workspaces with their Linear team chosen: their repos, and the key of their connection.
-async function workspaceTeams(): Promise<
-  Array<{ slug: string; name: string; repos: string[]; teamId: string; team: string; connectionId: string; org: string | null }>
-> {
-  const db = getDb();
-  const rows = await db.selectFrom('workspaces').select(['id', 'slug', 'name', 'issues_scope']).execute();
-  const projects = await db.selectFrom('projects').select(['workspace_id', 'repo']).where('archived_at', 'is', null).execute();
-  const out = [];
-  for (const w of rows) {
-    const linear = (w.issues_scope as { linear?: { connectionId?: string; teamId?: string; teamKey?: string } } | null)?.linear;
-    if (!linear?.connectionId || !linear.teamId) continue;
-    const connection = await db.selectFrom('connections').select(['id', 'config']).where('id', '=', linear.connectionId).executeTakeFirst();
-    if (!connection) continue;
-    out.push({
-      slug: w.slug,
-      name: w.name,
-      repos: projects.filter((p) => p.workspace_id === w.id).map((p) => p.repo),
-      teamId: linear.teamId,
-      team: linear.teamKey ?? '',
-      connectionId: connection.id,
-      org: typeof connection.config.org === 'string' ? connection.config.org : null,
-    });
-  }
-  return out;
-}
-
-export async function linearTeams(entries: RepoEntry[], now = Date.now()): Promise<LinearTeam[]> {
-  const seen = new Set(entries.map((e) => e.productRepo));
-  const workspaces = (await workspaceTeams()).filter((w) => w.repos.some((r) => seen.has(r)));
-  const teams = await Promise.all(
-    workspaces.map(async (w): Promise<LinearTeam | null> => {
-      const read = async () => {
-        const issues = await connectionRegistry().resolve(w.connectionId, 'issues');
-        const people = (await issues.planning?.())?.people ?? [];
-
-        return { team: w.team, ...(w.org ? { workspace: w.org } : {}), people: [...people].sort((a, b) => a.name.localeCompare(b.name, 'es')) };
-      };
-      const value = await cachedPeople(`workspace:${w.slug}:${w.teamId}`, read, w.name, now);
-
-      return value ? { key: w.slug, name: w.name, repos: w.repos, ...value } : null;
-    }),
-  );
-
-  return teams.filter((t) => t !== null);
-}
-
 export async function settingsPageView(login: string, admin: boolean, entries: RepoEntry[]): Promise<unknown> {
-  const member = await readMember(login);
+  const [member, linear, jira] = await Promise.all([readMember(login), linearTeams(entries), jiraProjects(entries)]);
+
   return {
     me: { login, admin },
     perfil: await profileOf(login),
     notificaciones: notificationsOf(member, entries),
     // The address itself, only to an admin.
     ...(admin ? { notifyTo: config.notifyTo } : {}),
-    linear: await linearTeams(entries),
+    linear,
+    jira,
     ...(admin
       ? {
           valores: settingsView(await currentSettings()),

@@ -14,12 +14,18 @@ export interface ModelWritesDeps {
   // Whether the tracker of a connection shows a work's tasks (its
   // capabilities.tasks); without it, none does.
   showsTasks?: (connectionId: string) => Promise<boolean>;
+  // An installation of one person (#1371): what they delegate is the connection's account's.
+  onePerson?: boolean;
   // The integrations of a connection, to open a work's change (B4).
   integrations?: {
     issues: (connectionId: string) => Promise<IssuesIntegration>;
     code: (connectionId: string) => Promise<CodeIntegration>;
   };
 }
+
+// Who asked for a work: by their username in ronin, or by their GitHub
+// account when they did it there (approving a pull request).
+export type Asker = { login: string } | { github: string };
 
 // The change a run opens for a task: its branch, already pushed, and what
 // it says. `closes`: whether merging it finishes the work (a direct issue's

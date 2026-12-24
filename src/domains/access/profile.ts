@@ -9,14 +9,14 @@ import { notificationsOf } from './users.js';
 
 // Mi perfil (#834, from Ajustes in workspaces): what each person says about
 // themselves and which emails they get, only their own.
-//   POST /api/settings/profile        { name?, linear?: { key, id } }: `key`, a workspace's slug or, where it has no Linear team, a repo
+//   POST /api/settings/profile        { name?, linear?: { key, id }, jira?: { key, id } }: `key`, a workspace's slug
 //   POST /api/settings/notifications  { repo, event, on }: one of their own emails
 
-export type Profile = Pick<Member, 'name' | 'email' | 'linear'>;
+export type Profile = Pick<Member, 'name' | 'email' | 'linear' | 'jira'>;
 
-// A Linear team the person can say who they are in (workspaces/settings.ts
-// reads them, linearTeams): its key, a workspace's slug or a repo.
-export interface LinearChoice {
+// A Linear team or a JIRA project the person can say who they are in
+// (workspaces/tracker-people.ts reads them): its key is a workspace's slug.
+export interface TrackerChoice {
   key: string;
   name: string;
   repos: string[];
@@ -29,36 +29,48 @@ const profile = (m: Member | undefined): Profile => ({
   ...(m?.name ? { name: m.name } : {}),
   ...(m?.email ? { email: m.email } : {}),
   ...(m?.linear ? { linear: m.linear } : {}),
+  ...(m?.jira ? { jira: m.jira } : {}),
 });
 
 export async function profileOf(login: string): Promise<Profile> {
   return profile(await readMember(login));
 }
 
-// Who they are in a Linear team: the change to their Linear, and what to record.
-function chooseLinear(m: Member, body: unknown, teams: LinearChoice[]): { what: string; from: string; to: string } | null {
+const TRACKER_NAMES = { linear: 'Linear', jira: 'JIRA' } as const;
+export type Tracker = keyof typeof TRACKER_NAMES;
+const TRACKERS = Object.keys(TRACKER_NAMES) as Tracker[];
+
+// Who they are in a workspace's tracker: the change to their profile, and what to record.
+function choosePerson(m: Member, tracker: Tracker, body: unknown, teams: TrackerChoice[]): { key: string; what: string; from: string; to: string } | null {
+  const name = TRACKER_NAMES[tracker];
   // `repo` is what the page sent before #713.
   const { key, repo, id } = (body ?? {}) as { key?: unknown; repo?: unknown; id?: unknown };
   const team = teams.find((t) => t.key === (key ?? repo));
-  if (!team) throw new SettingsError('Ese workspace no tiene Linear, o no lo ves.');
+  if (!team) throw new SettingsError(`Ese workspace no tiene ${name}, o no lo ves.`);
 
   const person = id === null || id === '' ? null : team.people.find((x) => x.id === id);
-  if (person === undefined) throw new SettingsError('Esa persona no está en el equipo de Linear.');
+  if (person === undefined) throw new SettingsError(`Esa persona no está en el ${tracker === 'linear' ? 'equipo' : 'proyecto'} de ${name}.`);
 
-  const linear = { ...(m.linear ?? {}) };
-  const was = (linear[team.key] ?? team.repos.map((r) => linear[r]).find(Boolean))?.name ?? '—';
+  const chosen = { ...(m[tracker] ?? {}) };
+  const was = (chosen[team.key] ?? team.repos.map((r) => chosen[r]).find(Boolean))?.name ?? '—';
   // A workspace's replaces what was chosen repo by repo in it.
-  for (const r of team.repos) if (r !== team.key) delete linear[r];
-  if (person) linear[team.key] = { id: person.id, name: person.name };
-  else delete linear[team.key];
-  if (Object.keys(linear).length) m.linear = linear;
-  else delete m.linear;
+  for (const r of team.repos) if (r !== team.key) delete chosen[r];
+  if (person) chosen[team.key] = { id: person.id, name: person.name };
+  else delete chosen[team.key];
+  if (Object.keys(chosen).length) m[tracker] = chosen;
+  else delete m[tracker];
 
-  return was === (person?.name ?? '—') ? null : { what: `Perfil · Linear de ${team.name}`, from: was, to: person?.name ?? '—' };
+  return was === (person?.name ?? '—') ? null : { key: team.key, what: `Perfil · ${name} de ${team.name}`, from: was, to: person?.name ?? '—' };
 }
 
 // POST /api/settings/profile: only the person's own. An empty name clears it.
-export async function saveProfile(login: string, body: Record<string, unknown>, teams: LinearChoice[]): Promise<unknown> {
+// `chosen`: told of each tracker where they said who they are.
+export async function saveProfile(
+  login: string,
+  body: Record<string, unknown>,
+  choices: Partial<Record<Tracker, TrackerChoice[]>>,
+  chosen: (tracker: Tracker, workspace: string) => Promise<unknown> = async () => {},
+): Promise<unknown> {
   // One email per person (#663): the one they enter with, which only an
   // admin changes, in Usuarios.
   if (body.email !== undefined) throw new SettingsError('Tu correo lo cambia un administrador, en Ajustes → Usuarios.', { status: 403 });
@@ -66,6 +78,7 @@ export async function saveProfile(login: string, body: Record<string, unknown>, 
     throw new SettingsError(`El nombre puede tener hasta ${NAME_MAX} caracteres.`);
 
   const changes: Array<{ what: string; from: string; to: string }> = [];
+  const said: Array<{ tracker: Tracker; workspace: string }> = [];
   const saved = await withMember(
     login,
     (m) => {
@@ -76,9 +89,12 @@ export async function saveProfile(login: string, body: Record<string, unknown>, 
         else delete m.name;
       }
 
-      if (body.linear !== undefined) {
-        const change = chooseLinear(m, body.linear, teams);
-        if (change) changes.push(change);
+      for (const tracker of TRACKERS) {
+        if (body[tracker] === undefined) continue;
+
+        const change = choosePerson(m, tracker, body[tracker], choices[tracker] ?? []);
+        if (change) changes.push({ what: change.what, from: change.from, to: change.to });
+        if (change && change.to !== '—') said.push({ tracker, workspace: change.key });
       }
 
       return profile(m);
@@ -89,6 +105,9 @@ export async function saveProfile(login: string, body: Record<string, unknown>, 
   if (typeof body.name === 'string' && body.name.trim())
     await renameAccount(login, body.name).catch((error) => log.error(`equipo: no se pudo poner el nombre de la cuenta de ${login}`, error));
   for (const change of changes) await recordChange({ login, ...change });
+  // Their choice is saved whatever happens with the works that waited for it.
+  for (const { tracker, workspace } of said)
+    await chosen(tracker, workspace).catch((error: unknown) => log.error(`perfil: no se pudieron asignar los trabajos de ${login} en ${workspace}`, error));
 
   return { perfil: saved!.result };
 }

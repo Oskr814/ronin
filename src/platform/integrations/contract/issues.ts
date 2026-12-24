@@ -270,8 +270,12 @@ export interface IssuesIntegration extends Connection<IssuesCapabilities> {
   // follow the task, with the children it needs and its change; merged, it
   // closes as done. A child ronin made for a task that's no longer there
   // closes as not planned. One a person closed stays closed.
-  // With child works, returns each one by its task.
-  reflectTasks?(ref: ExternalRef, tasks: TaskView[]): Promise<SubWorkRef[] | void>;
+  // With child works, returns each one by its task. `assignee`: who a child
+  // is assigned to when it's made (#1371); later it's whoever people put.
+  reflectTasks?(ref: ExternalRef, tasks: TaskView[], opts?: { assignee?: IdentityRef }): Promise<SubWorkRef[] | void>;
+  // The people a work of the scope can be assigned to (#1371), where
+  // `planning` doesn't give them (JIRA's project).
+  assignable?(): Promise<Array<{ id: string; name: string }>>;
   // Iff capabilities.proposals.
   proposals?(cursor: Cursor | null): Promise<Page<Proposal>>;
   // The open works of the scope (a Linear team's) or of `project` (a GitHub

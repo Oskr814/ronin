@@ -1,6 +1,7 @@
 import { activeRepo } from '@platform/agents/repo-context.js';
 import { agentModelName } from '@platform/agents/repo-agent.js';
 import { openRunIssue } from '@domains/model/run-issue.js';
+import { onlyAsker } from './asker.js';
 import type { AgentDefinition, AgentTask, PreparedTask } from '@platform/agents/agent-task.js';
 import { reviewWorkerModel } from '@platform/config/config.js';
 import type { Comment } from '@platform/commands/comment.js';
@@ -260,7 +261,7 @@ async function personFindings(task: {
     ...(task.stage ? { stage: task.stage } : {}),
     services: (checkoutDir, owner) => runServices({ checkoutDir, owner }),
     remote: true,
-    ...(task.newIssues ? { openIssue: (input) => openRunIssue(input) } : {}),
+    ...(task.newIssues ? { openIssue: (input) => openRunIssue(input, null, onlyAsker(task.asked)) } : {}),
     prompt: [
       task.intro,
       `Lo que pidió la persona desde el tablero:\n${askedList}`,

@@ -374,6 +374,15 @@ export type WorkSlice = Slice & {
   staged?: 'review' | 'publish';
 };
 
+// Why a delegated work's issue is unassigned in its tracker (#1371): nobody
+// knows who its responsible is there, or the tracker didn't take them (`who`).
+export interface UnassignedView {
+  tracker: string;
+  reason: 'unknown' | 'rejected';
+  responsible?: { login: string | null; name: string };
+  who?: string;
+}
+
 // A work as the sidebar lists it. `id` is the dashboard's: the key itself in
 // GitHub Issues (owner/repo#552, so its URL and its runs stay as they were),
 // the workspace and the key in any other tracker (`<workspace>/ENG-12`, as
@@ -391,6 +400,8 @@ export interface IssueView {
   status: 'in-progress' | 'blocked' | 'other';
   // A person paused it (#973): the tick starts nothing of it until Reanudar.
   paused?: WorkPause;
+  // Its issue has no assignee in the tracker (#1371).
+  unassigned?: UnassignedView;
   // Why it's blocked, from the model's open block: what the dashboard shows
   // when the repo's state has no record of it.
   block?: { reason: string; url: string; at: string };

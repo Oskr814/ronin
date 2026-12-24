@@ -1,3 +1,4 @@
+import type { TrackerPeople, WhoTheyAre } from './components/Profile/model.js';
 import type { TrackerStates } from './states-model.js';
 import { capital, type Words } from '@apps/dashboard/src/lib/words.js';
 import type { Level, LevelMap } from '@apps/dashboard/src/lib/levels.js';
@@ -27,12 +28,12 @@ export interface Notifications {
 
 export interface Page {
   me: { login: string; admin: boolean };
-  perfil: { name?: string; email?: string; linear?: Record<string, { id: string; name?: string }> };
+  perfil: { name?: string; email?: string; linear?: WhoTheyAre; jira?: WhoTheyAre };
   notificaciones: Notifications[];
   notifyTo?: string;
-  // Who they are in Linear (#713): one per workspace with its Linear team
-  // (`key` its slug), or per repo where the workspace has none.
-  linear: Array<{ key: string; name: string; repos: string[]; team: string; workspace?: string | null; people: Array<{ id: string; name: string }> }>;
+  // Who they can be in Linear (#713) and in JIRA (#1371): one per workspace that has it.
+  linear: TrackerPeople[];
+  jira: TrackerPeople[];
   valores: Setting[];
   fixed: { previewPortRange: string; runnerId: string; githubLogin: string };
   // The models and efforts a run can take, and the ones a workspace that

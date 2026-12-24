@@ -104,6 +104,33 @@ describe.skipIf(!TEST_DATABASE_URL)('modelWorks', () => {
     ]);
   });
 
+  it('tells why its issue is unassigned in its tracker, and nothing once it is assigned (#1371)', async () => {
+    // Arrange
+    await db.updateTable('workspaces').set({ issues_connection_id: linear }).execute();
+    const work = await addWork('ENG-12', 'ready', { connection: linear });
+    const { id: ana } = await db.insertInto('users').values({ name: 'Ana', login: 'ana-1371' }).returning('id').executeTakeFirstOrThrow();
+    const view = async (assignment: object) => {
+      await db
+        .updateTable('works')
+        .set({ responsible_user_id: ana, options: JSON.stringify({ assignment }) })
+        .where('id', '=', work)
+        .execute();
+
+      return (await modelWorks(db, REPO))[0]!.unassigned;
+    };
+
+    // Act
+    const unknown = await view({ state: 'unknown' });
+    const rejected = await view({ state: 'rejected', who: { id: 'u1', login: 'Ana R.' } });
+    const placed = await view({ state: 'placed', who: { id: 'u1', login: 'Ana R.' } });
+
+    // Assert
+    const responsible = { login: 'ana-1371', name: 'Ana' };
+    expect(unknown).toEqual({ tracker: 'Linear', reason: 'unknown', responsible });
+    expect(rejected).toEqual({ tracker: 'Linear', reason: 'rejected', responsible, who: 'Ana R.' });
+    expect(placed).toBeUndefined();
+  });
+
   it('tells a slice done and kept for ronin to review, from one reviewed and ready to go out (#1220)', async () => {
     // Arrange
     const work = await addWork(`${REPO}#13`, 'in_progress');

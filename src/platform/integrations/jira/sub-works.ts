@@ -1,6 +1,6 @@
-import type { ExternalRef } from '../contract/common.js';
+import type { ExternalRef, IdentityRef } from '../contract/common.js';
 import type { ClosedReason, PlacedSpec, TaskView } from '../contract/issues.js';
-import { hasSubWorks, staysWhole, subWorkKey, type SubWorkRef } from '../contract/sub-works.js';
+import { createAssigned, hasSubWorks, staysWhole, subWorkKey, type SubWorkRef } from '../contract/sub-works.js';
 import { log } from '@platform/logger.js';
 import { isIntegrationError, type IntegrationErrorCode } from '../contract/errors.js';
 import { specText } from '../contract/spec-text.js';
@@ -36,7 +36,7 @@ interface ParentNode {
   fields: { summary: string; issuetype?: { hierarchyLevel?: number }; parent?: { key: string } | null; description?: AdfNode | null };
 }
 
-export async function reflectJiraSubWorks(core: JiraSubWorksCore, ref: ExternalRef, tasks: TaskView[]): Promise<SubWorkRef[]> {
+export async function reflectJiraSubWorks(core: JiraSubWorksCore, ref: ExternalRef, tasks: TaskView[], assignee?: IdentityRef): Promise<SubWorkRef[]> {
   if (!hasSubWorks(tasks)) return [];
 
   const epicType = await core.epicType();
@@ -61,7 +61,8 @@ export async function reflectJiraSubWorks(core: JiraSubWorksCore, ref: ExternalR
     const key = subWorkKey(task);
     const body = bodyOf(task, keys);
     const child = children.find((c) => c.properties?.ronin?.key === key);
-    const { id, key: issueKey } = child ?? (await create(core, task.title, body, key, { parent: { key: epic } }));
+    const { id, key: issueKey } =
+      child ?? (await createAssigned(assignee, (who) => create(core, task.title, body, key, { parent: { key: epic }, ...assigneeOf(who) })));
     keys.set(task.position, issueKey);
     made.push({ task: task.key!, ref: { ...refOf(id), url: `${core.site}/browse/${issueKey}` }, key: issueKey });
 
@@ -145,6 +146,8 @@ async function makeEpic(core: JiraSubWorksCore, work: ParentNode, epicType: stri
 
   return epic.key;
 }
+
+const assigneeOf = (who: IdentityRef | undefined) => (who ? { assignee: { accountId: who.id } } : {});
 
 async function create(
   core: JiraSubWorksCore,

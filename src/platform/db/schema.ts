@@ -862,6 +862,8 @@ export interface UsersTable {
   // Their email and who they are in each repo's Linear team (#663).
   email: ColumnType<string | null, string | null | undefined, string | null>;
   linear: ColumnType<Record<string, { id: string; name: string }> | null, string | null | undefined, string | null>;
+  // Who they are in each workspace's JIRA (0128, #1371), by its slug.
+  jira: ColumnType<Record<string, { id: string; name: string }> | null, string | null | undefined, string | null>;
 }
 
 // A person's place in the team (#663, migrations/0037_team.ts), by the login
