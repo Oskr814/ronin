@@ -119,7 +119,7 @@ import * as m0117 from './0117_run_cancel.js';
 import * as m0118 from './0118_finding_detail.js';
 import * as m0119 from './0119_runners.js';
 import * as m0120 from './0120_runner_runs.js';
-import * as m0123 from './0123_chosen_models.js';
+import * as m0126 from './0126_chosen_models.js';
 
 // Every migration, in order, by name. Listed here rather than read from the
 // folder: they're compiled into dist like the rest, and a missing one is a
@@ -246,5 +246,5 @@ export const migrations: Record<string, Migration> = {
   '0118_finding_detail': m0118,
   '0119_runners': m0119,
   '0120_runner_runs': m0120,
-  '0123_chosen_models': m0123,
+  '0126_chosen_models': m0126,
 };
