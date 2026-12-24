@@ -6,6 +6,7 @@ node_modules
 dist
 docs
 test
+evals
 **/*.test.ts
 **/*.test.tsx
 .env

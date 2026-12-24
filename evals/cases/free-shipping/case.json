@@ -1,0 +1,1 @@
+{ "expects": "done", "about": "Una función nueva que toca varios archivos, con sus límites", "allowed": ["src/", "test/", "README.md"] }

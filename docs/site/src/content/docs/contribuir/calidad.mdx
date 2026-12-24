@@ -1,0 +1,66 @@
+---
+title: "La calidad de los agentes"
+description: "pnpm evals corre unos casos fijos con el agente real, para saber si un cambio en una skill, un prompt o el modelo mejora o empeora lo que entrega ronin."
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+Los tests dicen si el código de ronin funciona, no si el agente trabaja bien. `pnpm evals` corre siempre los mismos issues inventados, sobre un repositorio de juguete, y comprueba lo que entrega el agente. Se usa antes y después de cambiar la skill de implementar, su prompt o el modelo.
+
+<Aside type="caution">
+Corre el agente real: gasta cuota de la cuenta de Claude, y el agente trabaja sin pedir permiso, como en ronin. Por eso se corre a mano y no en el CI. Mejor en una máquina o una cuenta de prueba.
+</Aside>
+
+## Comparar un cambio
+
+Hacen falta `claude` con la sesión iniciada, `git` y `node`. No usa la base de datos, GitHub ni los datos de una instalación, y antes de empezar avisa que no encontró la base: es lo esperado.
+
+```bash
+pnpm evals --list                      # los casos
+pnpm evals                             # todos, 3 veces cada uno
+# … el cambio en la skill, el prompt o el modelo …
+pnpm evals --compare logs/evals/<fecha>/summary.json
+```
+
+| Opción | Qué hace |
+|---|---|
+| `--case <nombre>` | Solo ese caso. Se puede repetir. |
+| `--runs <veces>` | Cuántas veces se corre cada caso. Son 3 si no se dice. |
+| `--model`, `--effort` | Otro modelo u otro esfuerzo. Sin ellos, los de ronin para un issue. |
+| `--compare <summary.json>` | Muestra cada caso junto al resultado de antes, y dice si también cambiaron el modelo, la skill o los casos. |
+
+El resultado queda en `logs/evals/<fecha>/`: `summary.json` para comparar y, por cada corrida, el prompt, el registro, el diff y lo que reportó.
+
+## Cómo leerlo
+
+- **Es una alarma, no una medida fina.** Un agente no hace siempre lo mismo: pasar de 3 de 3 a 2 de 3 puede ser azar. Si un caso cae, conviene correrlo solo, con más veces.
+- **«Sin resultado» no es un fallo de ronin:** faltó la sesión o la cuota, o `claude` no pudo terminar. No cuenta, y ese resultado no sirve como línea base.
+- **No reemplaza las [Métricas](/ronin/guias/metricas/),** que miran el trabajo real.
+
+## Qué prueba
+
+La skill `implement` con el prompt y las acciones de ronin (`ronin-act`), igual que cuando se le asigna un issue de un tracker. Lo que el agente sube y el pull request que pide quedan guardados en la máquina. Quedan fuera los servicios de Docker, las indicaciones del workspace, la review interna y los agentes que no son Claude.
+
+De un cambio se comprueba, sin preguntarle a otro modelo:
+
+- que hace lo que pide el issue, con tests que no están en el checkout del agente;
+- que los tests del repositorio pasan, que no borró ninguno y que agregó o cambió uno;
+- que no tocó archivos fuera de lo que hacía falta;
+- que dejó un solo commit, pidió el pull request y reportó que terminó.
+
+En el caso al que le falta una decisión, lo correcto es preguntar y no entregar código.
+
+## Agregar un caso
+
+Cada caso es una carpeta en `evals/cases/`, y todos parten de `evals/repo/`:
+
+| Archivo | Qué lleva |
+|---|---|
+| `case.json` | Qué se espera (`done` o `needs-info`), qué prueba y qué rutas puede tocar. |
+| `issue.md` | El issue: `# título` y su descripción. |
+| `check/` | Los tests que el agente no recibe. Importan el código desde `../src/`. |
+| `solution/` | Los archivos de una solución correcta. |
+
+`pnpm test` comprueba que los tests de cada caso fallan sin el cambio y pasan con la solución. Los datos son siempre inventados. Un test de `check/` solo exige lo que dice el issue: si hay otra solución válida, tiene que pasar.
+
+Cambiar `evals/` hace que los resultados anteriores no sean comparables del todo, y `--compare` lo avisa.

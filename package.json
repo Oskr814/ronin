@@ -18,6 +18,7 @@
     "smoke-test": "tsx scripts/smoke-test.ts",
     "timings": "tsx scripts/timings.ts",
     "perf": "tsx scripts/perf.ts",
+    "evals": "tsx src/apps/cli/evals/main.ts",
     "review:dry-run": "tsx scripts/review-dry-run.ts",
     "fix:replay": "tsx scripts/fix-replay.ts",
     "app": "tsx --env-file=.env scripts/app.ts",

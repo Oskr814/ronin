@@ -21,6 +21,7 @@ export { planWork } from './planner/planner.js';
 export { failureOf } from './planner/snapshot.js';
 export type { BlockReason, Effects, Failure, PlannerDeps } from './planner/types.js';
 export { commandTask } from './prompts.js';
+export { fixIssuePrompt, implementRules, issueText } from './slices/implement/prompts.js';
 export { githubTaskIssue, sliceTask } from './slices/prompts.js';
 export type { SpecText } from './slices/prompts.js';
 export type { TaskIssue } from './slices/types.js';
