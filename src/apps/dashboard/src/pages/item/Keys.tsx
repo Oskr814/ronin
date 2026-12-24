@@ -7,7 +7,10 @@
 import { landOn, reducedMotion } from '@apps/dashboard/src/lib/motion.js';
 
 export const KEY_SEQ_MS = 900;
-export const UNITS: Record<string, string> = { pr: '.page .psec, .page .md > :is(h1, h2, h3), .conv .comments > article', issue: '.page .md > :is(h1, h2, h3), .conv .comments > article' };
+export const UNITS: Record<string, string> = {
+  pr: '.page .psec, .page .md > :is(h1, h2, h3), .conv .comments > article',
+  issue: '.page .md > :is(h1, h2, h3), .conv .comments > article',
+};
 
 const units = (tab: string) => (UNITS[tab] ? [...document.querySelectorAll<HTMLElement>(`#doc :is(${UNITS[tab]})`)] : []);
 

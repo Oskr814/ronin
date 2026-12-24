@@ -26,10 +26,16 @@ function call(method, path, body) {
     const req = request(`${url}${path}`, { method, headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' } }, (res) => {
       let raw = '';
       res.setEncoding('utf8');
-      res.on('data', (chunk) => { raw += chunk; });
+      res.on('data', (chunk) => {
+        raw += chunk;
+      });
       res.on('end', () => {
         let payload;
-        try { payload = JSON.parse(raw); } catch { payload = { error: `respuesta inválida (${res.statusCode})` }; }
+        try {
+          payload = JSON.parse(raw);
+        } catch {
+          payload = { error: `respuesta inválida (${res.statusCode})` };
+        }
         resolve({ ok: res.statusCode >= 200 && res.statusCode < 300, payload });
       });
     });
@@ -47,7 +53,9 @@ function usage(action) {
   const lines = [`${action.name} — ${action.summary}`];
   for (const [key, schema] of Object.entries(props)) {
     const simple = ['string', 'integer', 'number', 'boolean'].includes(schema.type);
-    const how = simple ? `--${kebab(key)} <${schema.type}>${schema.type === 'string' ? ` | --${kebab(key)}-file <ruta>` : ''}` : `(dentro de --json o --json-file)`;
+    const how = simple
+      ? `--${kebab(key)} <${schema.type}>${schema.type === 'string' ? ` | --${kebab(key)}-file <ruta>` : ''}`
+      : `(dentro de --json o --json-file)`;
     lines.push(`  ${key}${required.has(key) ? '' : ' (opcional)'}: ${how}${schema.description ? ` — ${schema.description}` : ''}`);
   }
   if (Object.values(props).some((s) => !['string', 'integer', 'number', 'boolean'].includes(s.type))) {
@@ -65,8 +73,14 @@ function parseArgs(argv, action) {
     const value = argv[i + 1];
     if (value === undefined) throw new Error(`${arg} necesita un valor`);
     i++;
-    if (arg === '--json') { input = { ...input, ...JSON.parse(value) }; continue; }
-    if (arg === '--json-file') { input = { ...input, ...JSON.parse(readFileSync(value, 'utf8')) }; continue; }
+    if (arg === '--json') {
+      input = { ...input, ...JSON.parse(value) };
+      continue;
+    }
+    if (arg === '--json-file') {
+      input = { ...input, ...JSON.parse(readFileSync(value, 'utf8')) };
+      continue;
+    }
     const fromFile = arg.endsWith('-file');
     const key = camel(arg.slice(2, fromFile ? -5 : undefined));
     const type = props[key]?.type;
@@ -84,7 +98,9 @@ if (!listed.ok) {
 }
 const actions = listed.payload.actions;
 if (!name || name === '--help' || name === 'help') {
-  console.log(['Acciones de esta corrida:', ...actions.map((a) => `  ${a.name} — ${a.summary}`), '', 'ronin-act <acción> --help para sus argumentos.'].join('\n'));
+  console.log(
+    ['Acciones de esta corrida:', ...actions.map((a) => `  ${a.name} — ${a.summary}`), '', 'ronin-act <acción> --help para sus argumentos.'].join('\n'),
+  );
   process.exit(0);
 }
 const action = actions.find((a) => a.name === name);

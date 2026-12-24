@@ -25,9 +25,19 @@ export const STATUS: Record<string, [string, string]> = {
 // tablero's: what waits for them first, then what ronin or the team has, then
 // what ended (a question ronin answered, too). Each one with its icon's path.
 export const FILTERS: { id: string; label: string; statuses: string[]; icon: string }[] = [
-  { id: 'yours', label: 'Esperando tu respuesta', statuses: ['asking', 'interviewing', 'confirming', 'proposed'], icon: 'M4 20c1-4 4-6 8-6s7 2 8 6M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8' },
+  {
+    id: 'yours',
+    label: 'Esperando tu respuesta',
+    statuses: ['asking', 'interviewing', 'confirming', 'proposed'],
+    icon: 'M4 20c1-4 4-6 8-6s7 2 8 6M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8',
+  },
   { id: 'ronin', label: 'En curso', statuses: ['thinking', 'minor', 'reproducing'], icon: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16M12 8v4l3 2' },
-  { id: 'team', label: 'Con el equipo', statuses: ['awaiting-dev', 'big', 'approved', 'fixing'], icon: 'M3 19c.7-3 2.8-4.5 6-4.5s5.3 1.5 6 4.5M9 11.5a3 3 0 1 0 0-6 3 3 0 0 0 0 6M16 6a3 3 0 0 1 0 5.5M18 14.6c1.6.5 2.6 2 3 4.4' },
+  {
+    id: 'team',
+    label: 'Con el equipo',
+    statuses: ['awaiting-dev', 'big', 'approved', 'fixing'],
+    icon: 'M3 19c.7-3 2.8-4.5 6-4.5s5.3 1.5 6 4.5M9 11.5a3 3 0 1 0 0-6 3 3 0 0 0 0 6M16 6a3 3 0 0 1 0 5.5M18 14.6c1.6.5 2.6 2 3 4.4',
+  },
   { id: 'done', label: 'Listos', statuses: ['done', 'resolved', 'answered'], icon: 'm5 12.5 4.5 4.5L19 7.5' },
   { id: 'closed', label: 'Cancelados', statuses: ['cancelled', 'declined'], icon: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16M6.5 6.5l11 11' },
 ];
@@ -64,11 +74,23 @@ export const TEAM_NAME = 'Equipo de desarrollo';
 // Its page asks again every few seconds meanwhile.
 export const WORKING: Record<string, [string, string]> = {
   thinking: ['ronin está revisando tu pedido…', 'Lee lo que escribiste y revisa la aplicación. Suele tardar unos minutos.'],
-  minor: ['ronin está armando el prototipo…', 'Abre la aplicación, hace el cambio de prueba y toma capturas de antes y después. Suele tardar entre 5 y 15 minutos.'],
-  reproducing: ['ronin está reproduciendo el error…', 'Abre una copia de la aplicación con datos de prueba y sigue tus pasos. Suele tardar entre 5 y 15 minutos.'],
+  minor: [
+    'ronin está armando el prototipo…',
+    'Abre la aplicación, hace el cambio de prueba y toma capturas de antes y después. Suele tardar entre 5 y 15 minutos.',
+  ],
+  reproducing: [
+    'ronin está reproduciendo el error…',
+    'Abre una copia de la aplicación con datos de prueba y sigue tus pasos. Suele tardar entre 5 y 15 minutos.',
+  ],
 };
 
-export const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('');
+export const initials = (name: string) =>
+  name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0].toUpperCase())
+    .join('');
 export const hhmm = (iso: string) => new Date(iso).toLocaleString('es', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 // "Te quedan 2 pedidos", "Te queda 1 ajuste".
 export const left = (n: number, one: string, many: string) => `Te ${n === 1 ? `queda 1 ${one}` : `quedan ${n} ${many}`}`;

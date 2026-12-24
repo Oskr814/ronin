@@ -39,13 +39,25 @@ describe('readJson', () => {
 describe('withJson', () => {
   it('takes turns: changes at once all land', async () => {
     const path = join(dir, 'counter.json');
-    await Promise.all(Array.from({ length: 20 }, () => withJson(path, () => ({ last: 0 }), (c) => ++c.last)));
+    await Promise.all(
+      Array.from({ length: 20 }, () =>
+        withJson(
+          path,
+          () => ({ last: 0 }),
+          (c) => ++c.last,
+        ),
+      ),
+    );
     expect(await readJson(path, () => ({ last: 0 }))).toEqual({ last: 20 });
   });
 
   it('writes only when something changed', async () => {
     const path = join(dir, 'same.json');
-    await withJson(path, () => ({ last: 0 }), () => {});
+    await withJson(
+      path,
+      () => ({ last: 0 }),
+      () => {},
+    );
     await expect(stat(path)).rejects.toThrow();
   });
 });

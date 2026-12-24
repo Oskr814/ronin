@@ -16,7 +16,7 @@ services:
     network_mode: host
     # To tell which process asks for an action of a run (src/platform/actions/peer.ts).
     cap_add: [SYS_PTRACE]
-    command: ["remote-runner", "run"]
+    command: ['remote-runner', 'run']
     environment:
       DOCKER_HOST: unix:///run/ronin-docker/docker.sock
     volumes:

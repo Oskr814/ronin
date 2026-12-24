@@ -8,7 +8,11 @@ import type { SuccessStatusCode } from 'hono/utils/http-status';
 // An answer that didn't go well: what the server said, its status, and the
 // rest of its body (a deploy's new plan).
 export class ApiError extends Error {
-  constructor(message: string, readonly status: number, readonly body: Record<string, unknown> | null = null) {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly body: Record<string, unknown> | null = null,
+  ) {
     super(message);
   }
 }

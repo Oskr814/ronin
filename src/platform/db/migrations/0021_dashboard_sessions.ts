@@ -5,7 +5,8 @@ import { sql, type Kysely } from 'kysely';
 // when. Logging out, logging in again or GitHub refusing the token deletes
 // the row, and the cookie stops working although it still decrypts.
 export async function up(db: Kysely<unknown>): Promise<void> {
-  await db.schema.createTable('dashboard_sessions')
+  await db.schema
+    .createTable('dashboard_sessions')
     .addColumn('session_hash', 'text', (c) => c.primaryKey())
     .addColumn('login', 'text', (c) => c.notNull())
     .addColumn('created_at', 'timestamptz', (c) => c.notNull().defaultTo(sql`now()`))

@@ -5,7 +5,8 @@ import { sql, type Kysely } from 'kysely';
 // queued twice (a partial unique index); a running one carries a lease its
 // process renews.
 export async function up(db: Kysely<unknown>): Promise<void> {
-  await db.schema.createTable('jobs')
+  await db.schema
+    .createTable('jobs')
     .addColumn('id', 'bigserial', (c) => c.primaryKey())
     .addColumn('kind', 'text', (c) => c.notNull())
     .addColumn('repo', 'text')

@@ -7,8 +7,14 @@ import { createPortal } from 'react-dom';
 // click opens them to compare at full size, with what each one shows. The
 // page's CSS styles .cmp.
 
-export interface Shot { src: string; caption: string }
-export interface Pair { before?: Shot; after?: Shot }
+export interface Shot {
+  src: string;
+  caption: string;
+}
+export interface Pair {
+  before?: Shot;
+  after?: Shot;
+}
 
 const SIDE = /-(antes|despues|error|arreglo)-(\d+)\.\w+$/;
 
@@ -56,12 +62,24 @@ export function Compare({ pairs, start, close }: { pairs: Pair[]; start: number;
         <b>{pairs.length > 1 ? `Captura ${at + 1} de ${pairs.length}` : 'Antes y después'}</b>
         {pairs.length > 1 && <span className="kb">← → otra captura</span>}
         <span className="sp" />
-        {(['both', 'before', 'after'] as const).map((k) => <button key={k} aria-pressed={mode === k} onClick={() => setMode(k)}>{k === 'both' ? 'Lado a lado' : LABEL[k]}</button>)}
+        {(['both', 'before', 'after'] as const).map((k) => (
+          <button key={k} aria-pressed={mode === k} onClick={() => setMode(k)}>
+            {k === 'both' ? 'Lado a lado' : LABEL[k]}
+          </button>
+        ))}
         <button onClick={close}>Cerrar ✕</button>
       </div>
-      <div className={`cmp-stage ${sides.length === 1 ? 'one' : ''}`}>{sides.map((k) => (
-        <div key={k} className={`cmp-side ${k}`}><div className="h"><b>{LABEL[k]}</b>{pair[k]!.caption}</div><img src={pair[k]!.src} alt={`${LABEL[k]}: ${pair[k]!.caption}`} /></div>
-      ))}</div>
+      <div className={`cmp-stage ${sides.length === 1 ? 'one' : ''}`}>
+        {sides.map((k) => (
+          <div key={k} className={`cmp-side ${k}`}>
+            <div className="h">
+              <b>{LABEL[k]}</b>
+              {pair[k]!.caption}
+            </div>
+            <img src={pair[k]!.src} alt={`${LABEL[k]}: ${pair[k]!.caption}`} />
+          </div>
+        ))}
+      </div>
     </div>,
     document.body,
   );

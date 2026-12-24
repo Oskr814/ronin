@@ -6,7 +6,8 @@ import { sql, type Kysely } from 'kysely';
 // spent that way since its counter was last reset from Ajustes.
 export async function up(db: Kysely<unknown>): Promise<void> {
   await db.schema.alterTable('runs').addColumn('billing', 'text').execute();
-  await db.schema.createTable('api_budgets')
+  await db.schema
+    .createTable('api_budgets')
     .addColumn('repo', 'text', (c) => c.primaryKey())
     .addColumn('spent_usd', 'double precision', (c) => c.notNull().defaultTo(0))
     .addColumn('reset_at', 'timestamptz')

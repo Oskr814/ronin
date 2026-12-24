@@ -5,7 +5,8 @@ import { sql, type Kysely } from 'kysely';
 // and revokes the oldest past that, so ronin revokes the ones no session can
 // use anymore. By the token's hash, to forget one without opening them all.
 export async function up(db: Kysely<unknown>): Promise<void> {
-  await db.schema.createTable('dashboard_tokens')
+  await db.schema
+    .createTable('dashboard_tokens')
     .addColumn('token_hash', 'text', (c) => c.primaryKey())
     .addColumn('login', 'text', (c) => c.notNull())
     .addColumn('token', 'text', (c) => c.notNull())

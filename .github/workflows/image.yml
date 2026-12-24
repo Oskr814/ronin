@@ -67,7 +67,7 @@ jobs:
           const { chromium } = require('/app/node_modules/playwright');
 
           (async () => {
-            const browser = await chromium.launch({ channel: 'chromium' });
+            const browser = await chromium.launch({ channel: 'chromium', executablePath: process.env.RONIN_CHROMIUM });
             const page = await browser.newPage();
             await page.setContent('<h1>ronin</h1>');
             const shot = await page.screenshot();

@@ -5,12 +5,14 @@ import { sql, type Kysely } from 'kysely';
 // last measurement (a document, as the dashboard shows it) and every
 // measurement before, for Métricas → Suscripción.
 export async function up(db: Kysely<unknown>): Promise<void> {
-  await db.schema.createTable('claude_usage')
+  await db.schema
+    .createTable('claude_usage')
     .addColumn('account', 'text', (c) => c.primaryKey())
     .addColumn('data', 'jsonb', (c) => c.notNull())
     .addColumn('updated_at', 'timestamptz', (c) => c.notNull().defaultTo(sql`now()`))
     .execute();
-  await db.schema.createTable('claude_usage_history')
+  await db.schema
+    .createTable('claude_usage_history')
     .addColumn('id', 'bigserial', (c) => c.primaryKey())
     .addColumn('account', 'text', (c) => c.notNull())
     .addColumn('at', 'timestamptz', (c) => c.notNull())

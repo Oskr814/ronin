@@ -29,7 +29,8 @@ const inList = (column: string, values: string[]) => sql.raw(`${column} in (${va
 export async function up(db: Kysely<unknown>): Promise<void> {
   // The people. ronin is not one of them (§5): a work is delegated to ronin
   // with one of these as its responsible.
-  await db.schema.createTable('users')
+  await db.schema
+    .createTable('users')
     .addColumn('id', 'bigserial', (c) => c.primaryKey())
     .addColumn('name', 'text', (c) => c.notNull())
     .addColumn('created_at', 'timestamptz', (c) => c.notNull().defaultTo(sql`now()`))
@@ -40,7 +41,8 @@ export async function up(db: Kysely<unknown>): Promise<void> {
   // never guessed from an email (§5). `site` tells apart the instances of
   // one integration whose ids don't share a namespace (a JIRA site, a
   // Linear workspace); '' where they do (github.com).
-  await db.schema.createTable('identity_accounts')
+  await db.schema
+    .createTable('identity_accounts')
     .addColumn('id', 'bigserial', (c) => c.primaryKey())
     .addColumn('user_id', 'bigint', (c) => c.notNull().references('users.id').onDelete('cascade'))
     .addColumn('integration', 'text', (c) => c.notNull())
@@ -57,7 +59,8 @@ export async function up(db: Kysely<unknown>): Promise<void> {
   // can share one; a personal agent (owner_user_id) is only its owner's,
   // and its credential never reaches the server (credential_sealed null).
   // The credential is sealed (crypto/sealed.ts), never in the clear.
-  await db.schema.createTable('connections')
+  await db.schema
+    .createTable('connections')
     .addColumn('id', 'bigserial', (c) => c.primaryKey())
     .addColumn('integration', 'text', (c) => c.notNull())
     .addColumn('name', 'text', (c) => c.notNull())
@@ -75,7 +78,8 @@ export async function up(db: Kysely<unknown>): Promise<void> {
   // A team's space (§4): one source of issues, one of code, and N agents
   // (workspace_agents). The default agent runs what has no person behind
   // it (the nightly exploration); without one, that doesn't run.
-  await db.schema.createTable('workspaces')
+  await db.schema
+    .createTable('workspaces')
     .addColumn('id', 'bigserial', (c) => c.primaryKey())
     .addColumn('slug', 'text', (c) => c.notNull().unique())
     .addColumn('name', 'text', (c) => c.notNull())
@@ -86,7 +90,8 @@ export async function up(db: Kysely<unknown>): Promise<void> {
     .addColumn('created_at', 'timestamptz', (c) => c.notNull().defaultTo(sql`now()`))
     .execute();
 
-  await db.schema.createTable('workspace_members')
+  await db.schema
+    .createTable('workspace_members')
     .addColumn('workspace_id', 'bigint', (c) => c.notNull().references('workspaces.id').onDelete('cascade'))
     .addColumn('user_id', 'bigint', (c) => c.notNull().references('users.id').onDelete('cascade'))
     .addColumn('role', 'text', (c) => c.notNull().check(inList('role', ['admin', 'member'])))
@@ -96,24 +101,29 @@ export async function up(db: Kysely<unknown>): Promise<void> {
 
   // The workspace's agents, and who may use each (agent_grants): everyone,
   // a role, or a person. A personal agent is never one of these.
-  await db.schema.createTable('workspace_agents')
+  await db.schema
+    .createTable('workspace_agents')
     .addColumn('workspace_id', 'bigint', (c) => c.notNull().references('workspaces.id').onDelete('cascade'))
     .addColumn('connection_id', 'bigint', (c) => c.notNull().references('connections.id'))
     .addPrimaryKeyConstraint('workspace_agents_pk', ['workspace_id', 'connection_id'])
     .execute();
 
-  await db.schema.createTable('agent_grants')
+  await db.schema
+    .createTable('agent_grants')
     .addColumn('workspace_id', 'bigint', (c) => c.notNull())
     .addColumn('connection_id', 'bigint', (c) => c.notNull())
     .addColumn('subject_type', 'text', (c) => c.notNull().check(inList('subject_type', ['all', 'role', 'user'])))
     .addColumn('subject', 'text', (c) => c.notNull().defaultTo(''))
     .addPrimaryKeyConstraint('agent_grants_pk', ['workspace_id', 'connection_id', 'subject_type', 'subject'])
-    .addForeignKeyConstraint('agent_grants_agent', ['workspace_id', 'connection_id'], 'workspace_agents', ['workspace_id', 'connection_id'], (fk) => fk.onDelete('cascade'))
+    .addForeignKeyConstraint('agent_grants_agent', ['workspace_id', 'connection_id'], 'workspace_agents', ['workspace_id', 'connection_id'], (fk) =>
+      fk.onDelete('cascade'),
+    )
     .execute();
 
   // A code repo in a workspace (today, an entry of repos.json): `repo` is
   // its name in the code connection, `config` the rest of the entry.
-  await db.schema.createTable('projects')
+  await db.schema
+    .createTable('projects')
     .addColumn('id', 'bigserial', (c) => c.primaryKey())
     .addColumn('workspace_id', 'bigint', (c) => c.notNull().references('workspaces.id'))
     .addColumn('repo', 'text', (c) => c.notNull())
@@ -127,7 +137,8 @@ export async function up(db: Kysely<unknown>): Promise<void> {
   // delegating one makes its work.
   // Its issue is kept here, not in external_refs: delegating it gives that
   // same issue to its work, and external_refs has each external thing once.
-  await db.schema.createTable('tracker_items')
+  await db.schema
+    .createTable('tracker_items')
     .addColumn('id', 'bigserial', (c) => c.primaryKey())
     .addColumn('workspace_id', 'bigint', (c) => c.notNull().references('workspaces.id').onDelete('cascade'))
     .addColumn('connection_id', 'bigint', (c) => c.notNull().references('connections.id'))
@@ -151,7 +162,8 @@ export async function up(db: Kysely<unknown>): Promise<void> {
   // to say (requester_*), not a user of ronin. Its states and the rest of
   // the cycle (questions, proposal, approval) are #509's to design: kept in
   // `data` until then.
-  await db.schema.createTable('requests')
+  await db.schema
+    .createTable('requests')
     .addColumn('id', 'bigserial', (c) => c.primaryKey())
     .addColumn('workspace_id', 'bigint', (c) => c.notNull().references('workspaces.id'))
     .addColumn('project_id', 'bigint', (c) => c.references('projects.id'))
@@ -169,7 +181,8 @@ export async function up(db: Kysely<unknown>): Promise<void> {
   // Something delegated to ronin, with the person in charge of it (§5) and
   // the agent it started with: everything that runs on it uses that agent
   // until its responsible moves it to one of the workspace's (§4).
-  await db.schema.createTable('works')
+  await db.schema
+    .createTable('works')
     .addColumn('id', 'bigserial', (c) => c.primaryKey())
     .addColumn('workspace_id', 'bigint', (c) => c.notNull().references('workspaces.id'))
     .addColumn('project_id', 'bigint', (c) => c.references('projects.id'))
@@ -191,7 +204,8 @@ export async function up(db: Kysely<unknown>): Promise<void> {
 
   // A PR, or what the code integration calls one. Its checks and reviews
   // are read from there, not kept here (§6).
-  await db.schema.createTable('changes')
+  await db.schema
+    .createTable('changes')
     .addColumn('id', 'bigserial', (c) => c.primaryKey())
     .addColumn('project_id', 'bigint', (c) => c.notNull().references('projects.id'))
     .addColumn('work_id', 'bigint', (c) => c.references('works.id'))
@@ -205,7 +219,8 @@ export async function up(db: Kysely<unknown>): Promise<void> {
   await db.schema.createIndex('changes_work').on('changes').column('work_id').execute();
 
   // A part of a work (today, a slice of the checklist), in its order.
-  await db.schema.createTable('tasks')
+  await db.schema
+    .createTable('tasks')
     .addColumn('id', 'bigserial', (c) => c.primaryKey())
     .addColumn('work_id', 'bigint', (c) => c.notNull().references('works.id').onDelete('cascade'))
     .addColumn('position', 'integer', (c) => c.notNull())
@@ -222,7 +237,8 @@ export async function up(db: Kysely<unknown>): Promise<void> {
   // pull_request, comment), so an issue and a PR with the same number
   // don't collide. A comment ronin wrote is its own because it's here
   // (§5), never because of its author.
-  await db.schema.createTable('external_refs')
+  await db.schema
+    .createTable('external_refs')
     .addColumn('id', 'bigserial', (c) => c.primaryKey())
     .addColumn('entity_type', 'text', (c) => c.notNull().check(inList('entity_type', ENTITIES)))
     .addColumn('entity_id', 'bigint', (c) => c.notNull())
@@ -239,7 +255,8 @@ export async function up(db: Kysely<unknown>): Promise<void> {
   // only place that says something is blocked (a work has no `blocked`
   // state). Open while resolved_at is null; one open block per thing and
   // reason, and several reasons at once are several blocks.
-  await db.schema.createTable('blocks')
+  await db.schema
+    .createTable('blocks')
     .addColumn('id', 'bigserial', (c) => c.primaryKey())
     .addColumn('entity_type', 'text', (c) => c.notNull().check(inList('entity_type', ['work', 'change'])))
     .addColumn('entity_id', 'bigint', (c) => c.notNull())
@@ -256,7 +273,8 @@ export async function up(db: Kysely<unknown>): Promise<void> {
   // comes in (written before it's applied; `dedupe_key` makes applying it
   // twice a no-op) and every write that went out, with on whose behalf and
   // as which actor.
-  await db.schema.createTable('events')
+  await db.schema
+    .createTable('events')
     .addColumn('id', 'bigserial', (c) => c.primaryKey())
     .addColumn('at', 'timestamptz', (c) => c.notNull().defaultTo(sql`now()`))
     .addColumn('source', 'text', (c) => c.notNull())
@@ -273,7 +291,8 @@ export async function up(db: Kysely<unknown>): Promise<void> {
 
   // The writes waiting to go out (§7): noted in the same transaction as the
   // state change, sent by another process, retried with the same key.
-  await db.schema.createTable('outbox')
+  await db.schema
+    .createTable('outbox')
     .addColumn('id', 'bigserial', (c) => c.primaryKey())
     .addColumn('connection_id', 'bigint', (c) => c.notNull().references('connections.id'))
     .addColumn('operation', 'text', (c) => c.notNull())
@@ -292,7 +311,8 @@ export async function up(db: Kysely<unknown>): Promise<void> {
 
   // Where each read left off, per connection and project ('' for the whole
   // connection): the reconciliation asks only for what changed since.
-  await db.schema.createTable('sync_cursors')
+  await db.schema
+    .createTable('sync_cursors')
     .addColumn('connection_id', 'bigint', (c) => c.notNull().references('connections.id').onDelete('cascade'))
     .addColumn('scope', 'text', (c) => c.notNull().defaultTo(''))
     .addColumn('cursor', 'text', (c) => c.notNull())
@@ -302,7 +322,26 @@ export async function up(db: Kysely<unknown>): Promise<void> {
 }
 
 export async function down(db: Kysely<unknown>): Promise<void> {
-  for (const table of ['sync_cursors', 'outbox', 'events', 'blocks', 'external_refs', 'tasks', 'changes', 'works', 'requests', 'tracker_items', 'projects', 'agent_grants', 'workspace_agents', 'workspace_members', 'workspaces', 'connections', 'identity_accounts', 'users']) {
+  for (const table of [
+    'sync_cursors',
+    'outbox',
+    'events',
+    'blocks',
+    'external_refs',
+    'tasks',
+    'changes',
+    'works',
+    'requests',
+    'tracker_items',
+    'projects',
+    'agent_grants',
+    'workspace_agents',
+    'workspace_members',
+    'workspaces',
+    'connections',
+    'identity_accounts',
+    'users',
+  ]) {
     await db.schema.dropTable(table).execute();
   }
 }

@@ -6,7 +6,10 @@
 export class RateLimit {
   private hits = new Map<string, number[]>();
 
-  constructor(private readonly max: number, private readonly windowMs: number) {}
+  constructor(
+    private readonly max: number,
+    private readonly windowMs: number,
+  ) {}
 
   private recent(key: string, now: number): number[] {
     const kept = (this.hits.get(key) ?? []).filter((t) => t > now - this.windowMs);

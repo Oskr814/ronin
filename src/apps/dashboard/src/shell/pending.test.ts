@@ -5,7 +5,12 @@ import { addPending, dropPending, pendingOn, resetPending, sentPending } from '.
 // #368: a comment just written shows until what's read brings it.
 describe('what was just written', () => {
   beforeEach(() => resetPending());
-  const read = (c: Partial<{ url: string; author: string; body: string }> = {}) => ({ url: 'https://github.com/acme/tienda/issues/7#issuecomment-1', author: 'ana', body: 'otro', ...c });
+  const read = (c: Partial<{ url: string; author: string; body: string }> = {}) => ({
+    url: 'https://github.com/acme/tienda/issues/7#issuecomment-1',
+    author: 'ana',
+    body: 'otro',
+    ...c,
+  });
 
   it('shows in its own conversation until a read brings it, by its URL or by who wrote what', () => {
     const a = addPending({ repo: 'acme/tienda', number: 7, author: 'oskr', body: 'Va con el cliente nuevo' });

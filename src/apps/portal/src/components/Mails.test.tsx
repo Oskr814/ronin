@@ -5,18 +5,28 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Me } from '../api.js';
 import { Mails } from './Mails.js';
 
-const ME: Me = { name: 'Ana Pérez', email: 'persona@gmail.com', apps: [], today: { used: 0, limit: 3, priorityUsed: 0, priorityLimit: 1 }, mails: { answer: false, updates: false, deployed: true }, updates: 0 };
+const ME: Me = {
+  name: 'Ana Pérez',
+  email: 'persona@gmail.com',
+  apps: [],
+  today: { used: 0, limit: 3, priorityUsed: 0, priorityLimit: 1 },
+  mails: { answer: false, updates: false, deployed: true },
+  updates: 0,
+};
 let posted: unknown[] = [];
 let fail = false;
 beforeEach(() => {
   posted = [];
   fail = false;
-  vi.stubGlobal('fetch', vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
-    const body = JSON.parse(String(init?.body ?? '{}')) as Record<string, boolean>;
-    posted.push(body);
-    if (fail) return new Response(JSON.stringify({ error: 'no' }), { status: 500, headers: { 'Content-Type': 'application/json' } });
-    return new Response(JSON.stringify({ mails: { ...ME.mails, ...body } }), { status: 200, headers: { 'Content-Type': 'application/json' } });
-  }));
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body ?? '{}')) as Record<string, boolean>;
+      posted.push(body);
+      if (fail) return new Response(JSON.stringify({ error: 'no' }), { status: 500, headers: { 'Content-Type': 'application/json' } });
+      return new Response(JSON.stringify({ mails: { ...ME.mails, ...body } }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }),
+  );
 });
 afterEach(() => {
   cleanup();
@@ -27,8 +37,20 @@ function show() {
   const queryClient = new QueryClient();
   queryClient.setQueryData(['me'], ME);
   const View = () => <Mails me={queryClient.getQueryData<Me>(['me'])!} onClose={() => {}} />;
-  const r = render(<QueryClientProvider client={queryClient}><View /></QueryClientProvider>);
-  return { queryClient, rerender: () => r.rerender(<QueryClientProvider client={queryClient}><View /></QueryClientProvider>) };
+  const r = render(
+    <QueryClientProvider client={queryClient}>
+      <View />
+    </QueryClientProvider>,
+  );
+  return {
+    queryClient,
+    rerender: () =>
+      r.rerender(
+        <QueryClientProvider client={queryClient}>
+          <View />
+        </QueryClientProvider>,
+      ),
+  };
 }
 const sw = (name: RegExp) => screen.getByRole('switch', { name }) as HTMLInputElement;
 

@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Reportar una vulnerabilidad
+    url: https://github.com/Oskr814/ronin/security/advisories/new
+    about: En privado. No abras un issue para esto.
+  - name: Documentación
+    url: https://oskr814.github.io/ronin/
+    about: Cómo se instala, cómo se usa y los problemas más comunes.

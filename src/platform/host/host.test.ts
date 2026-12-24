@@ -27,7 +27,9 @@ describe('localHost', () => {
     const logFile = join(dir, 'app.log');
     await localHost.runLogged('echo listo', { cwd: dir, env: process.env, logFile, timeoutMs: 5_000 });
     expect(await readFile(logFile, 'utf8')).toBe('\n$ echo listo\nlisto\n');
-    await expect(localHost.runLogged('echo se rompió; exit 2', { cwd: dir, env: process.env, logFile, timeoutMs: 5_000 })).rejects.toThrow(/salió con código 2[\s\S]*se rompió/);
+    await expect(localHost.runLogged('echo se rompió; exit 2', { cwd: dir, env: process.env, logFile, timeoutMs: 5_000 })).rejects.toThrow(
+      /salió con código 2[\s\S]*se rompió/,
+    );
   });
 
   it('leaves a process running in its own group, and stops it', async () => {

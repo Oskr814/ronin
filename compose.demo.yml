@@ -30,7 +30,7 @@ services:
     tmpfs:
       - /var/lib/postgresql/data
     healthcheck:
-      test: ["CMD", "pg_isready", "-U", "ronin"]
+      test: ['CMD', 'pg_isready', '-U', 'ronin']
       interval: 2s
       timeout: 5s
       retries: 30
@@ -39,19 +39,19 @@ services:
     image: ronin:demo
     pull_policy: never
     init: true
-    command: ["node", "dist/apps/cli/github-sim.js"]
+    command: ['node', 'dist/apps/cli/github-sim.js']
     environment:
       SIM_HOST: 0.0.0.0
-      SIM_PORT: "3971"
+      SIM_PORT: '3971'
       SIM_GIT_ROOT: /sim
       SIM_WEB_URL: http://127.0.0.1:${RONIN_DEMO_SIM_PORT:-3971}
       SIM_USERS: ronin-demo:${RONIN_DEMO_TOKEN:-ghp_sim_demo_ronin}:write
     tmpfs:
       - /sim
     ports:
-      - "127.0.0.1:${RONIN_DEMO_SIM_PORT:-3971}:3971"
+      - '127.0.0.1:${RONIN_DEMO_SIM_PORT:-3971}:3971'
     healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3971/rate_limit').then((r) => process.exit(r.status < 500 ? 0 : 1), () => process.exit(1))"]
+      test: ['CMD', 'node', '-e', "fetch('http://127.0.0.1:3971/rate_limit').then((r) => process.exit(r.status < 500 ? 0 : 1), () => process.exit(1))"]
       interval: 2s
       timeout: 5s
       retries: 30
@@ -59,8 +59,8 @@ services:
   ronin:
     build: .
     image: ronin:demo
-    entrypoint: ["/app/docker/demo-entrypoint.sh"]
-    command: ["server"]
+    entrypoint: ['/app/docker/demo-entrypoint.sh']
+    command: ['server']
     init: true
     # To tell which process is on the other end of a call to a run's actions
     # server (src/platform/actions/peer.ts), as in compose.yml.
@@ -72,7 +72,7 @@ services:
       # brings the simulator's changes. Previews stay as in a team (on the
       # tailnet): the demo has neither Docker nor Tailscale, so they don't
       # come up (the guide says so).
-      RONIN_WEBHOOKS: "false"
+      RONIN_WEBHOOKS: 'false'
       RONIN_DEMO_TOKEN: *demo-token
       RONIN_GITHUB_TOKEN: *demo-token
       # The demo's guard runs before ronin's entrypoint sets it.
@@ -91,7 +91,7 @@ services:
       # localhost: a browser keeps the __Host- cookie, Secure, over http there.
       DASHBOARD_URL: http://localhost:${RONIN_DEMO_PORT:-3970}
       DASHBOARD_LISTEN_HOST: 0.0.0.0
-      RONIN_PUBLISH_DASHBOARD: "off"
+      RONIN_PUBLISH_DASHBOARD: 'off'
       RUNNER_ID: demo
       RONIN_DATA_DIR: /data
       RONIN_REPOS_DIR: /repos
@@ -101,9 +101,9 @@ services:
       SEED_CATALOG_DATA_DIR: /data/seed-catalog-data
       KNOWLEDGE_DATA_DIR: /data/knowledge
       PREVIEW_RESERVATIONS_DIR: /data/.preview-reservations
-      WORKTREE_BASE_PATH: ""
+      WORKTREE_BASE_PATH: ''
     ports:
-      - "127.0.0.1:${RONIN_DEMO_PORT:-3970}:3940"
+      - '127.0.0.1:${RONIN_DEMO_PORT:-3970}:3940'
     depends_on:
       postgres:
         condition: service_healthy

@@ -9,8 +9,7 @@ import { dirname, join, relative, sep } from 'node:path';
 const dist = join(import.meta.dirname, '..', 'dist');
 const alias = /((?:\bfrom|\bimport|\bimport\()\s*)(['"])@(apps|domains|platform|ui)\/([^'"]+)\2/g;
 
-const files = readdirSync(dist, { recursive: true, encoding: 'utf8' })
-  .filter((f) => f.endsWith('.js') && !f.startsWith(`public${sep}`));
+const files = readdirSync(dist, { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.js') && !f.startsWith(`public${sep}`));
 
 const missing: string[] = [];
 for (const file of files) {
