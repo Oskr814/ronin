@@ -15334,6 +15334,9 @@ table.fdiff tr.inctx.flash td {
   max-height: min(70vh, 560px);
   overflow: auto;
 }
+.cpop .d.reading {
+  padding: var(--s-2) var(--s-3);
+}
 .cpop.cmenu .conn small {
   display: block;
   font-weight: 400;
