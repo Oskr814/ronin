@@ -6,6 +6,7 @@ const writeFile = vi.fn();
 const readFile = vi.fn();
 vi.mock('@platform/host/host.js', () => ({
   host: () => ({
+    freePort: async () => 41000,
     exec: (...args: unknown[]) => exec(...args),
     fs: { writeFile: (...a: unknown[]) => writeFile(...a), readFile: (...a: unknown[]) => readFile(...a) },
   }),
@@ -14,7 +15,6 @@ vi.mock('@platform/agents/repo-context.js', () => ({
   activeRepo: () => ({ productRepo: 'acme/tienda', productRepoPath: '/repos/tienda/repo', worktreeBasePath: '/repos/tienda/wt' }),
 }));
 vi.mock('@platform/config/config.js', () => ({ config: { worktreeBaseRef: 'origin/main' } }));
-vi.mock('@platform/git/worktree.js', () => ({ getFreePort: async () => 41000 }));
 const appCompose = vi.fn();
 vi.mock('../app.js', async (importOriginal) => ({ ...(await importOriginal<object>()), appCompose: (...args: unknown[]) => appCompose(...args) }));
 

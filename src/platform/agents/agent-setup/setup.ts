@@ -5,10 +5,12 @@ import { config } from '@platform/config/config.js';
 import { host } from '@platform/host/host.js';
 import { log } from '@platform/logger.js';
 import { signature, signerAlive } from '@platform/workers/process.js';
-import { agentUsersOn, leaseAgentUser, releaseAgentUser, repoGroup, type AgentUser } from '../agent-user.js';
+import { agentUsersOn, leaseAgentUser, releaseAgentUser, repoGroup } from '../agent-user.js';
 import { activeRepo, type RepoEntry } from '../repo-context.js';
-import { AGENT_ENV_KEYS } from '../sealed-env.js';
-import { agentSetupOf, renderTools, type AgentSetup } from './manifest.js';
+import { runSteps, setupEnv, setupTimeoutMs, toolsOf, type AgentTools } from './build.js';
+import { agentSetupOf, type AgentSetup } from './manifest.js';
+
+export { withToolsPath, type AgentTools } from './build.js';
 
 // The repo's environment for the agent's runs (#1044): the manifest's
 // `agent.setup`, run once per repo, architecture and version of what it
@@ -30,23 +32,11 @@ import { agentSetupOf, renderTools, type AgentSetup } from './manifest.js';
 // Never stops a run: one that fails is said in the run's prompt, so the
 // agent doesn't build it on its own, and isn't tried again for a while.
 
-export interface AgentTools {
-  // ready: in the run's environment; failed: the agent is told, and goes on.
-  status: 'ready' | 'failed';
-  dir: string;
-  // What the run adds: its environment, and what goes before its PATH.
-  env: Record<string, string>;
-  path: string[];
-  steps: string[];
-  error?: string;
-}
-
 // A failed setup isn't tried again by every run: only after this long, or
 // once what it depends on changes (a new key).
 export const RETRY_FAILED_MS = 60 * 60_000;
 // How many versions of the cache are kept per repo and architecture.
 export const TOOLS_KEPT = 2;
-const DEFAULT_STEP_SECONDS = 30 * 60;
 const POLL_MS = 2000;
 const READY = '.ronin-ready';
 const MANIFEST_MAX_BUFFER = 10 * 1024 * 1024;
@@ -85,22 +75,6 @@ export async function setupKey(setup: AgentSetup, entry: RepoEntry, machine = ar
   return hash.digest('hex').slice(0, 16);
 }
 
-function toolsOf(setup: AgentSetup, dir: string, status: AgentTools['status'], error?: string): AgentTools {
-  return {
-    status,
-    dir,
-    env: { RONIN_TOOLS: dir, ...Object.fromEntries(Object.entries(setup.env ?? {}).map(([k, v]) => [k, renderTools(v, dir)])) },
-    path: (setup.path ?? []).map((p) => renderTools(p, dir)),
-    steps: setup.steps.map((s) => s.name ?? s.run),
-    ...(error ? { error } : {}),
-  };
-}
-
-// The PATH of a run with the tools before it.
-export function withToolsPath(tools: AgentTools | null, path: string): string {
-  return tools?.status === 'ready' && tools.path.length ? [...tools.path, path].join(':') : path;
-}
-
 const building = new Map<string, Promise<AgentTools>>();
 
 // The repo's tools for a run of the active repo: ready, failed, or null
@@ -121,6 +95,15 @@ export async function prepareAgentTools(): Promise<AgentTools | null> {
   return pending;
 }
 
+// The active repo's block and its key, for another machine to prepare it
+// (#1340): that one adds its own architecture.
+export async function remoteSetup(): Promise<{ setup: AgentSetup; key: string } | null> {
+  const entry = activeRepo();
+  const setup = agentSetupOf(await manifestText(entry));
+
+  return setup && { setup, key: await setupKey(setup, entry, 'runner') };
+}
+
 async function failedRecently(dir: string): Promise<string | null> {
   const text = await host()
     .fs.readFile(`${dir}.failed`, 'utf8')
@@ -133,8 +116,7 @@ async function failedRecently(dir: string): Promise<string | null> {
 }
 
 async function settle(setup: AgentSetup, dir: string, entry: RepoEntry): Promise<AgentTools> {
-  const timeoutMs = setup.steps.reduce((sum, s) => sum + (s.timeoutSeconds ?? DEFAULT_STEP_SECONDS) * 1000, 0);
-  const deadline = Date.now() + timeoutMs + 60_000;
+  const deadline = Date.now() + setupTimeoutMs(setup) + 60_000;
   for (;;) {
     if (await host().fs.exists(join(dir, READY))) return toolsOf(setup, dir, 'ready');
 
@@ -224,15 +206,7 @@ async function build(setup: AgentSetup, dir: string, entry: RepoEntry): Promise<
       timeoutMs: 10 * 60_000,
       ...ids,
     });
-    for (const step of setup.steps) {
-      await host().runLogged(renderTools(step.run, dir), {
-        cwd: join(work, step.cwd ?? '.'),
-        env,
-        logFile,
-        timeoutMs: (step.timeoutSeconds ?? DEFAULT_STEP_SECONDS) * 1000,
-        ...ids,
-      });
-    }
+    await runSteps(setup, { dir, work, logFile, user });
 
     await host().fs.writeFile(join(dir, READY), new Date().toISOString());
     await seal(dir, gid, true);
@@ -252,25 +226,6 @@ async function build(setup: AgentSetup, dir: string, entry: RepoEntry): Promise<
     await releaseAgentUser(user).catch((error) => log.error('agent setup: no se pudo liberar el usuario', error));
     await host().fs.rm(work, { recursive: true, force: true });
   }
-}
-
-// Nothing of ronin's environment: what a sealed run keeps (sealed-env.ts),
-// HOME inside the cache, so what the tools install by default stays there,
-// and the block's own.
-function setupEnv(setup: AgentSetup, dir: string, user: AgentUser | null): NodeJS.ProcessEnv {
-  const env: NodeJS.ProcessEnv = {};
-  for (const key of AGENT_ENV_KEYS) if (process.env[key] !== undefined) env[key] = process.env[key];
-
-  const tools = toolsOf(setup, dir, 'ready');
-
-  return {
-    ...env,
-    ...(user ? { USER: user.name, LOGNAME: user.name } : {}),
-    ...tools.env,
-    HOME: join(dir, 'home'),
-    CI: 'true',
-    PATH: withToolsPath(tools, process.env.PATH ?? '/usr/local/bin:/usr/bin:/bin'),
-  };
 }
 
 // The newest versions of an architecture's cache stay; the rest go, with

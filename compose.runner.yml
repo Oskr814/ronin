@@ -1,10 +1,11 @@
 # A machine that runs a workspace's work (#1340), managed with
 # scripts/runner.sh. No database, no .env and no ports: it only calls the
-# central node, on the tailnet. The machine's own network, to reach it by
-# its Tailscale and its names. The volume keeps the machine's credential.
+# central node, on the tailnet.
 name: ronin-runner
 
 services:
+  # The machine's own network, to reach the central node by its Tailscale and
+  # its names.
   runner:
     image: ronin:${RONIN_IMAGE_TAG:-runner}
     build:
@@ -13,9 +14,40 @@ services:
     restart: unless-stopped
     init: true
     network_mode: host
+    # To tell which process asks for an action of a run (src/platform/actions/peer.ts).
+    cap_add: [SYS_PTRACE]
     command: ["remote-runner", "run"]
+    environment:
+      DOCKER_HOST: unix:///run/ronin-docker/docker.sock
     volumes:
+      # The machine's credential, the copies of the repos and their environments.
       - runner-data:/data
+      - runner-homes:/home
+      - docker-socket:/run/ronin-docker
+    depends_on:
+      - docker
+
+  # A Docker of its own, never the machine's, for the services the tests of a
+  # run need. Only root of the runner reaches its socket: not the agents.
+  docker:
+    image: docker:29-dind
+    privileged: true
+    restart: unless-stopped
+    command:
+      - sh
+      - -c
+      - |
+        chmod 700 /run/ronin-docker
+        hostname -i > /run/ronin-docker/address
+        exec dockerd-entrypoint.sh dockerd --host=unix:///run/ronin-docker/docker.sock
+    volumes:
+      - docker-data:/var/lib/docker
+      - docker-socket:/run/ronin-docker
+      # The same path as in the runner: the services mount the run's checkout.
+      - runner-homes:/home
 
 volumes:
   runner-data:
+  runner-homes:
+  docker-data:
+  docker-socket:

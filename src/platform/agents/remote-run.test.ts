@@ -7,16 +7,36 @@ import type { PreparedTask } from './agent-task-types.js';
 const at = vi.hoisted(() => ({ config: { remoteRuns: true, githubWebUrl: 'https://github.com' }, kind: 'claude' }));
 const runOnRunner = vi.hoisted(() => vi.fn());
 vi.mock('../config/config.js', () => ({ config: at.config }));
-vi.mock('./repo-context.js', () => ({ activeRepo: () => ({ productRepo: 'northwind/shoppingcart' }) }));
+vi.mock('./repo-context.js', () => ({
+  activeRepo: () => ({ productRepo: 'northwind/shoppingcart', productRepoPath: '/repo', worktreeBaseRef: 'origin/main' }),
+}));
 vi.mock('./repo-agent.js', () => ({ repoAccount: () => ({ kind: at.kind }), repoAgent: () => ({ projectFiles: ['.claude', 'CLAUDE.md'] }) }));
 vi.mock('../runners/remote.js', () => ({ runOnRunner }));
+const trees = vi.hoisted(() => ({ applyTree: vi.fn(), restoreTree: vi.fn() }));
+vi.mock('../runners/tree.js', () => trees);
+const github = vi.hoisted(() => ({ agent: 'lee' as string | null }));
+vi.mock('@platform/integrations/github/read-token.js', () => ({ mintReadToken: async () => null }));
+vi.mock('@platform/integrations/github/runner-token.js', () => ({ runnerGithubToken: async () => ({ git: 'g', agent: github.agent }) }));
+vi.mock('../host/host.js', async (original) => {
+  const real = await original<typeof import('../host/host.js')>();
+  const exec = async (_: string, args: string[]) => ({ stdout: args[0] === 'rev-parse' ? 'b'.repeat(40) : args[0] === 'config' ? args[1] : '', stderr: '' });
+  return { ...real, host: () => ({ ...real.host(), exec }) };
+});
 
 const { remoteFor } = await import('./remote-run.js');
 
 const SHA = 'b'.repeat(40);
 let out: string;
 let prepared: PreparedTask;
-const ctx = () => ({ record: { runId: 'r1', step: vi.fn() }, label: 'review-pr #7', dir: '/work/pr-7', as: null, signal: new AbortController().signal });
+const ctx = () => ({
+  record: { runId: 'r1', step: vi.fn() },
+  label: 'review-pr #7',
+  dir: '/work/pr-7',
+  as: null,
+  signal: new AbortController().signal,
+  tools: null,
+  server: null,
+});
 const launch = { account: 'default', plugins: true, noTools: false, timeoutMs: 1_000 };
 
 beforeEach(async () => {
@@ -67,5 +87,80 @@ describe('a run that may go to a runner', () => {
     const codex = await remoteFor(prepared, ctx());
 
     expect([off, acts, unmarked, codex]).toEqual([undefined, undefined, undefined, undefined]);
+  });
+});
+
+describe('a run that writes code', () => {
+  const tree = { head: SHA, branch: 'ronin/7/slice-1', bundle: '' };
+  const writing = (more: Partial<PreparedTask> = {}): PreparedTask => ({
+    branch: 'ronin/7/slice-1',
+    prompt: 'p',
+    checkout: { kind: 'dir', dir: '/work/x' },
+    actions: { push: { mode: 'branch', baseRef: 'origin/main' }, allowed: ['git.push'], threads: [], triggers: [] },
+    conversation: { resume: null, dir: '/c', onSession: async () => {} },
+    remote: true,
+    withoutGithub: async () => 'EL ISSUE',
+    ...more,
+  });
+  const server = { actions: () => [{ name: 'git.push', summary: '', inputSchema: {} }], call: vi.fn(async () => ({ status: 200, payload: {} })) };
+  const work = () => ({ ...ctx(), server: server as never });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    github.agent = 'lee';
+  });
+
+  it('has its actions done here, on the state it brings, and keeps no session', async () => {
+    const order: string[] = [];
+    trees.applyTree.mockImplementation(async () => void order.push('tree'));
+    server.call.mockImplementation(async () => (order.push('call'), { status: 200, payload: {} }));
+    runOnRunner.mockImplementation(async (_launch, sink) => {
+      await sink.event({ type: 'stats', stats: { sessionId: 's1', numTurns: 2 } });
+      await sink.call({ id: 'x', name: 'git.push', input: {}, tree });
+      return { outcome: { kind: 'succeeded', output: 'listo' }, files: [], tree };
+    });
+    const events: unknown[] = [];
+
+    const outcome = await (await remoteFor(writing(), work()))!({ ...launch, prompt: 'p' }, (event) => void events.push(event));
+
+    expect(outcome).toEqual({ kind: 'succeeded', output: 'listo' });
+    expect(order).toEqual(['tree', 'call', 'tree']);
+    expect(events).toEqual([{ type: 'stats', stats: { sessionId: undefined, numTurns: 2 } }]);
+    expect(runOnRunner.mock.calls[0][0]).toMatchObject({
+      prompt: 'p',
+      sha: SHA,
+      work: { branch: 'ronin/7/slice-1', author: { name: 'user.name', email: 'user.email' }, actions: [{ name: 'git.push' }] },
+    });
+  });
+
+  it('starts over here, from its commit, when its runner is lost halfway', async () => {
+    runOnRunner.mockImplementation(async (_launch, sink) => {
+      await sink.call({ id: 'x', name: 'git.push', input: {}, tree });
+      return null;
+    });
+
+    const outcome = await (await remoteFor(writing(), work()))!({ ...launch, prompt: 'p' }, () => {});
+
+    expect(outcome).toBeNull();
+    expect(trees.restoreTree).toHaveBeenCalledWith('/work/pr-7', SHA, 'ronin/7/slice-1', null);
+  });
+
+  it('takes the issue in its prompt when the agent gets no GitHub credential', async () => {
+    github.agent = null;
+    runOnRunner.mockResolvedValue({ outcome: { kind: 'succeeded', output: '' }, files: [] });
+
+    await (await remoteFor(writing(), work()))!({ ...launch, prompt: 'p' }, () => {});
+
+    expect(runOnRunner.mock.calls[0][0].prompt).toBe('p\n\nEL ISSUE');
+  });
+
+  it('stays here to go on with a session or with what a cut run left', async () => {
+    const kept = { dir: '/c', onSession: async () => {} };
+
+    const resumed = await remoteFor(writing({ conversation: { ...kept, resume: 's0' } }), work());
+    const interrupted = await remoteFor(writing({ conversation: { ...kept, resume: null, interrupted: true } }), work());
+    const amend = await remoteFor(writing({ actions: { push: { mode: 'amend' }, allowed: ['git.push'], threads: [], triggers: [] } }), work());
+
+    expect([resumed, interrupted, amend]).toEqual([undefined, undefined, undefined]);
   });
 });

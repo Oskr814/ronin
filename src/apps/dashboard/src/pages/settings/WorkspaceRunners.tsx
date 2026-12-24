@@ -56,7 +56,7 @@ export function WorkspaceRunners({ slug }: { slug: string }) {
       <p className="lead">
         Máquinas para correr los trabajos de este workspace.{' '}
         {data.takesRuns
-          ? 'Por ahora reciben solo corridas que leen el código: el inventario de una exploración y la review de un fork. Con cada una viajan sus credenciales, que quien controla la máquina puede ver.'
+          ? 'Por ahora implementan issues, hacen el inventario de una exploración y revisan forks. Con cada corrida viajan sus credenciales, que quien controla la máquina puede ver.'
           : 'Por ahora se conectan y muestran su estado: ronin todavía corre todo en el nodo central.'}
       </p>
       <Sec title="Runners">

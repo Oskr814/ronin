@@ -87,7 +87,7 @@ Ver [Cuándo se bloquea](/ronin/referencia/bloqueos/).
 | `SLOW_REQUEST_MS` | `500` | Desde cuántos ms un request de la API queda en el log como lento. |
 | `DASHBOARD_SESSION_SECRET` | — | Firma las sesiones. Cambiarlo las cierra todas. |
 | `RONIN_CONNECTIONS_KEY` | — | Abre las credenciales de las integraciones, guardadas cifradas en la base. La generan `init` y `local.sh`. Sin ella, ronin no toma trabajo; si se pierde, hay que volver a conectar GitHub y Claude. |
-| `RONIN_REMOTE_RUNS` | — | Con `on`, los [runners](/ronin/operar/runners/#las-corridas-que-recibe) de cada workspace reciben las corridas que solo leen código, con las credenciales de cada una. |
+| `RONIN_REMOTE_RUNS` | — | Con `on`, los [runners](/ronin/operar/runners/#las-corridas-que-recibe) de cada workspace reciben las corridas que pueden ir a otra máquina, con las credenciales de cada una. |
 | `DASHBOARD_URL` | — | Dónde se abre el tablero. En modo personal, `http://ronin.localhost:<SERVER_TAILNET_PORT>`. |
 | `DASHBOARD_LISTEN_HOST` | `127.0.0.1` | Dónde escucha el tablero. En un contenedor cuyo puerto el host publica en su propio `127.0.0.1`, `0.0.0.0`. |
 | `DASHBOARD_MD_IMAGE_HOSTS` | — | Hosts extra cuyas imágenes de un comentario el tablero trae por `/api/md-images`. Sonar (`sonarsource.github.io`, `sonarcloud.io`) ya va. Coma-separados, solo el hostname (`cdn.example.com`). La CSP no cambia: el navegador solo pide a ronin. |
