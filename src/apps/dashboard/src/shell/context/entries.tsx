@@ -4,14 +4,12 @@ import type { ChatActionView } from '@apps/dashboard/src/lib/chat/cards.js';
 import { chatLiveKey } from '@apps/dashboard/src/lib/chat/events.js';
 import { editSent, isHeld } from '@apps/dashboard/src/lib/chat/held.js';
 import { when } from '@apps/dashboard/src/lib/format.js';
-import { Md } from '@apps/dashboard/src/lib/markdown.js';
 import { useLiveText } from '@apps/dashboard/src/lib/spec-live.js';
-import { COMMIT_HASH, linkCommit } from '@ui/components/conversation/commit-link.js';
 import { asMessage, waitNote, type ThreadEntry } from '@ui/components/conversation/entries.js';
 import { MessageView, type ThreadParts } from '@ui/components/conversation/Thread.js';
 import type { Message } from '@ui/components/conversation/types.js';
 import { ActionCard } from './ActionCard.js';
-import { CommitLinks } from './CommitLinks.js';
+import { AnswerText } from './AnswerText.js';
 import { BlockNotice } from './BlockNotice.js';
 import { AnswerMarks, findingState, FindingsLeft, type useChatFindings } from './Findings.js';
 import { FailedText, PreviewFailed } from './PreviewFailed.js';
@@ -56,12 +54,8 @@ export function drawing({
       // A preview that didn't come up (#1082): its log and Volver a intentar under it.
       if (preview) return <FailedText text={m.text} preview={preview} />;
 
-      // A change's commit, a link to it in Archivos.
-      const text = m.text ? (
-        <CommitLinks item={itemOf(m)}>
-          <Md text={linkCommit(m.text, (sha) => `${COMMIT_HASH}${sha}`)} repo={repo} />
-        </CommitLinks>
-      ) : null;
+      // The files it names, of this page's pull request only: those of another part aren't here.
+      const text = m.text ? <AnswerText text={m.text} repo={repo} item={itemOf(m)} files={m.fromAgent && itemOf(m) === item} /> : null;
       // An analysis asked here ended (#1149): how many findings it left, a chip to each.
       if (findings) return <FindingsLeft data={findings} item={itemOf(m)} text={text} />;
 

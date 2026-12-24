@@ -114,7 +114,7 @@ describe('portal issues', () => {
     expect([request.title, delegated]).toEqual(['Total en negrita en Gestionar pedidos', true]);
     for (const part of [
       issueMarker(n),
-      'de María Fernández, en **Backoffice** (`backoffice` en ronin.app.json)',
+      'de María Fernández, en **Backoffice** (`backoffice`)',
       'El total se ve en negrita.',
       '**Después: en negrita**',
       '/despues-1.png?raw=true',
@@ -256,7 +256,7 @@ describe('portal issues', () => {
     expect(delegated).toBe(true);
     for (const part of [
       issueMarker(n),
-      'Es un **reporte de error**: ronin lo reprodujo con un test que falla y el arreglo es pequeño. Este issue es para hacer ese arreglo.',
+      'Es un **reporte de error**: se reprodujo con un test que falla y el arreglo es pequeño. Este issue es para hacer ese arreglo.',
       '## Reproducción',
       'Partir del diff de la reproducción',
       '+[Fact]',
@@ -296,12 +296,7 @@ describe('portal issues', () => {
       undefined,
       undefined,
     );
-    for (const part of [
-      '**No se pudo reproducir** con datos de prueba',
-      '**Lo que sospecha ronin:**',
-      '**El test que se intentó** (e2e)',
-      'no prueba el error',
-    ])
+    for (const part of ['**No se pudo reproducir** con datos de prueba', '**Lo que se sospecha:**', '**El test que se intentó** (e2e)', 'no prueba el error'])
       expect(body).toContain(part);
   });
 
@@ -343,7 +338,7 @@ describe('portal issues', () => {
       '- ¿A quién se avisa? → _No sé, que lo decida el equipo_',
     ])
       expect(confirmed).toContain(part);
-    expect(confirmed.indexOf('## Lo que definió la persona')).toBeLessThan(confirmed.indexOf('## Lo que vio ronin'));
+    expect(confirmed.indexOf('## Lo que definió la persona')).toBeLessThan(confirmed.indexOf('## Lo que se encontró'));
     expect(body({ interview: { rounds: 1, corrections: 0 } })).toContain('La persona **no confirmó** este resumen');
     // Answered, no summary: the answers as a table.
     const answered = body({ interview: { rounds: 1, corrections: 0 }, messages: base.messages.slice(0, 3) });
@@ -445,9 +440,9 @@ describe('portal issues', () => {
     expect(delegated).toBe(false);
     for (const part of [
       'Es para el equipo de desarrollo: La persona vio el prototipo y no lo aprobó',
-      'Lo que ronin le propuso: El total se ve en negrita.',
+      'Lo que se le propuso: El total se ve en negrita.',
       'Diff del último prototipo',
-      'ronin le avisa a la persona por correo',
+      'le llega un aviso a la persona por correo',
     ])
       expect(body).toContain(part);
     expect(body).not.toContain('Para implementarlo');

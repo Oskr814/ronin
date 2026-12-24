@@ -78,7 +78,7 @@ describe.skipIf(!TEST_DATABASE_URL)("a new issue in a workspace with Linear's is
     expect(created).toEqual({ id: 'tienda/ENG-1', key: 'ENG-1', url: 'https://linear.app/northwind/issue/ENG-1', workId: expect.any(String) });
     expect(again).toEqual(created);
     expect([...sim.issues.values()].map((i) => i.title)).toEqual(['El total']);
-    expect([...sim.issues.values()][0].description).toContain('Lo creó ana desde el tablero de ronin.');
+    expect([...sim.issues.values()][0].description).toContain('Lo creó ana.');
     const work = await db.selectFrom('works').select(['id', 'key', 'title', 'origin', 'state']).executeTakeFirstOrThrow();
     expect(work).toEqual({ id: created.workId, key: 'ENG-1', title: 'El total', origin: 'assigned', state: 'new' });
     expect(github.createIssue).not.toHaveBeenCalled();

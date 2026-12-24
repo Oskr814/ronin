@@ -139,8 +139,9 @@ export async function commitAndPush(dir: string, branch: string, change: CommitC
   return true;
 }
 
-// The visible key an issue carries for its finding — searched in the body,
-// so it must be plain text (GitHub search skips HTML comments).
+// The key an issue carries for its finding, hidden in its body: the agent
+// that develops it reads there that a person approved it. The issue is found
+// by the model (finding-issues.ts), not by searching this.
 export function findingIssueKey(appName: string, id: string): string {
   return `ronin-ficha:${appName}/${id}`;
 }
@@ -151,11 +152,11 @@ export function renderFindingIssue(appName: string, finding: Finding, fileUrl: s
   const body = [
     finding.body.replace(/^## .*\n+/, ''),
     '',
-    `Encontrado por la exploración de ronin en \`${appName}\` (charter \`${finding.charter}\`, ${finding.viewport}, rol ${finding.rol}, semilla ${finding.semilla}). Ficha: [${finding.id}](${fileUrl}).`,
+    `Encontrado al explorar \`${appName}\` (charter \`${finding.charter}\`, ${finding.viewport}, rol ${finding.rol}, semilla ${finding.semilla}). Ficha: [${finding.id}](${fileUrl}).`,
     ...(finding.origen ? ['', `Viene de lo que se pidió en ${issueRef(finding.origen)}.`] : []),
     ...(note ? ['', note] : []),
     '',
-    `Ya está asignado a ronin, que lo empieza solo. \`${findingIssueKey(appName, finding.id)}\``,
+    `<!-- ${findingIssueKey(appName, finding.id)} -->`,
   ].join('\n');
   return { title: finding.titulo, body };
 }
@@ -271,9 +272,9 @@ export interface DigestApp {
 export function renderDigest(opts: { since: string; branch: string; repo: string; apps: DigestApp[] }): string {
   const lines = [
     DIGEST_MARKER,
-    `# Exploración de ronin — desde ${opts.since}`,
+    `# Exploración desde ${opts.since}`,
     '',
-    'ronin levantó la aplicación, la usó como cada rol en desktop y mobile y propone lo de abajo. Cada propuesta tiene su ficha en el repositorio (memoria de la exploración), con las capturas del antes y, si ayuda a decidir, del después: abre la ficha desde la tabla para verlas. Mientras este pull request siga abierto, las corridas de cada noche se suman aquí.',
+    'Se levantó la aplicación, se usó como cada rol en desktop y mobile, y de ahí salen las propuestas de abajo. Cada propuesta tiene su ficha en el repositorio (memoria de la exploración), con las capturas del antes y, si ayuda a decidir, del después: abre la ficha desde la tabla para verlas. Mientras este pull request siga abierto, las corridas de cada noche se suman aquí.',
     '',
     '**Cómo revisar:**',
     '- **Para rechazar una propuesta**, comenta en su ficha (en "Files changed") con el motivo, por ejemplo: "ya está cubierto". La marco como rechazada y la sumo a `knowledge.md` para no volver a proponerla.',
@@ -365,7 +366,7 @@ export async function upsertExplorationPr(batch: string, batchDir: string): Prom
     return open.number;
   }
   const convention = await repoCommitConvention(batchDir, baseRef());
-  const text = convention.language === 'es' ? `exploración de ronin desde ${batch}` : `ronin exploration since ${batch}`;
+  const text = convention.language === 'es' ? `exploración desde ${batch}` : `exploration since ${batch}`;
   const title = convention.style === 'conventional' ? `docs(exploration): ${text}` : `${text[0].toUpperCase()}${text.slice(1)}`;
   return openExplorationChange({ branch, base: baseBranchName(), title, body });
 }

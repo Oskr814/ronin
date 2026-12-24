@@ -24,7 +24,7 @@ describe('a /spec on GitHub (#772)', () => {
     markProcessed.mockReset();
   });
 
-  it("answers once with where it's asked for now, the issue's page in the tablero", async () => {
+  it("answers once with where it's asked for now, the issue's page, without a link to the tablero", async () => {
     // Arrange
     const trigger = [{ id: 5, kind: 'issue' as const, body: '@ronin /spec backoffice', reactionsEyes: 0, authorLogin: 'someone' }];
 
@@ -32,8 +32,8 @@ describe('a /spec on GitHub (#772)', () => {
     await answerSpecCandidate({ issueNumber: 900, appName: 'backoffice', trigger });
 
     // Assert
-    expect(replyToAsker).toHaveBeenCalledWith(900, trigger[0], expect.stringContaining('ahora se conversa con ronin en el tablero'));
-    expect(replyToAsker.mock.calls[0]![2]).toContain('https://ronin.example.com/northwind/shoppingcart/issues/900');
+    expect(replyToAsker).toHaveBeenCalledWith(900, trigger[0], expect.stringContaining('ahora se conversa en la página del issue'));
+    expect(replyToAsker.mock.calls[0]![2]).not.toContain('https://ronin.example.com');
     expect(markProcessed).toHaveBeenCalledWith(trigger[0]);
   });
 });

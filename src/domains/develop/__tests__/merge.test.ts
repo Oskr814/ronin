@@ -129,7 +129,7 @@ describe('mergeAsPerson', () => {
     await mergeAsPerson(20, ANA, head);
 
     // Assert
-    expect(before).toContain('la review interna de ronin');
+    expect(before).toContain('la review interna');
     expect(await stateOf(slice)).toBe('merged');
   });
 

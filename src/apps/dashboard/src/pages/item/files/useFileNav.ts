@@ -41,7 +41,7 @@ export function useFileNav({ key, data, files, cur, setCur, setTree, fold, setFo
   const markInView = (path: string | null) => {
     for (const row of document.querySelectorAll<HTMLElement>('#ftrows .ffile')) row.setAttribute('aria-current', String(row.dataset.path === path));
   };
-  // `thread`: a thread of the file to land on (#960), opened even if the file was viewed.
+  // `thread`: a thread of the file to land on (#960), or a line (#1344), opened even if the file was viewed.
   const go = (path: string, comment?: string, thread?: string) => {
     inView.current = path;
     chosen.current = { path, top: null };
@@ -54,7 +54,8 @@ export function useFileNav({ key, data, files, cur, setCur, setTree, fold, setFo
     redraw();
   };
   const jump = data && takeJump(key);
-  if (jump) go(jump.path, jump.comment);
+  // A line the diff doesn't show leaves it at its file.
+  if (jump) go(jump.path, jump.comment, jump.line ? `tr[data-line="${jump.line}"]` : undefined);
   useLayoutEffect(() => {
     const to = scrollTo.current;
     if (!to) return;

@@ -266,7 +266,7 @@ describe.skipIf(!TEST_DATABASE_URL)("the workspace's chat", () => {
       'with the issues in another tracker',
       () => (tracker.types = []),
       {},
-      '«Envío gratis»: Los issues de este workspace están en otro tracker y no admiten /spike: se puede pedir un /spec o delegarlo a ronin.',
+      '«Envío gratis»: Los issues de este workspace están en otro tracker y no admiten /spike: se puede pedir un /spec o delegarlo.',
     ],
   ])('refuses a spike %s, as Nuevo issue does', async (_case, arrange, more, why) => {
     // Arrange

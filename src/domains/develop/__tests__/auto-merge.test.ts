@@ -183,12 +183,12 @@ describe('autoMergeBlockers', () => {
   // and for the questions it left in the description.
   it("waits for the internal review of a slice PR's head", () => {
     const slice = candidate({ number: 20, headRefName: 'ronin/5/slice-1', headRefOid: 'h2' });
-    expect(autoMergeBlockers(slice, none).waits).toEqual(['la review interna de ronin']);
-    expect(autoMergeBlockers(slice, none, { 20: 'h1' }).waits).toEqual(['la review interna de ronin']);
+    expect(autoMergeBlockers(slice, none).waits).toEqual(['la review interna']);
+    expect(autoMergeBlockers(slice, none, { 20: 'h1' }).waits).toEqual(['la review interna']);
     expect(autoMergeBlockers(slice, none, { 20: 'h2' }).waits).toEqual([]);
     // Failed on its head: the tablero says so, the merge doesn't wait (#491).
     expect(autoMergeBlockers(slice, none, {}, { 20: 'h2' }).waits).toEqual([]);
-    expect(autoMergeBlockers(slice, none, {}, { 20: 'h1' }).waits).toEqual(['la review interna de ronin']);
+    expect(autoMergeBlockers(slice, none, {}, { 20: 'h1' }).waits).toEqual(['la review interna']);
     expect(autoMergeBlockers(candidate({ number: 21 }), none, {}).waits).toEqual([]);
   });
 

@@ -25,8 +25,7 @@ import { openSessions, type SpecSession } from './store.js';
 // conversation goes on as it was, in a new checkout at the repo's base. An
 // approved one isn't here: its parts read it where it is.
 
-export const MIGRATED_NOTE =
-  'El spec sigue en ronin: se conversa y se aprueba en el chat del issue, en el tablero, y sus archivos quedan en ronin, con su historial. Este pull request ya no se usa.';
+export const MIGRATED_NOTE = 'El spec sigue fuera de este repositorio, con sus archivos y su historial. Este pull request ya no se usa.';
 
 export type Migrated = { session: string; issue: string; files: number; closedPr: number | null } | { session: string; issue: string; skipped: string };
 
