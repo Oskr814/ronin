@@ -66,7 +66,7 @@ async function upsertConnection(rec: Recorder, spec: ConnectionSpec): Promise<st
 
   if (spec.credentialFromAjustes) {
     const kept = row.config as Record<string, unknown>;
-    if (row.credential_kind === 'app') want.actor_profile = row.actor_profile;
+    if (row.credential_kind === 'app' || row.credential_sealed) want.actor_profile = row.actor_profile;
     want.credential_kind = row.credential_kind;
     want.config = {
       ...kept,

@@ -34,7 +34,7 @@ describe('the dashboard in personal mode', () => {
     writeFileSync(join(web, 'index.html'), '<!doctype html><title>ronin</title>');
     const dataDir = mkdtempSync(join(tmpdir(), 'ronin-local-login-'));
     mkdirSync(dataDir, { recursive: true });
-    personal = { login: 'Ana', token: 'gho_del_dev', dataDir };
+    personal = { login: 'Ana', token: () => 'gho_del_dev', dataDir };
 
     let handle: ReturnType<typeof createTailnetHandler> = async () => {};
     server = createServer((req, res) => void handle(req, res));

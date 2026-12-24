@@ -33,11 +33,12 @@ describe('nextSteps', () => {
   });
 
   it('with a workspace without repos, says where to add them before the rest', () => {
-    const steps = nextSteps({ workspace: true, repos: false, missing: ['issues'], personal: true });
+    const steps = nextSteps({ workspace: true, repos: false, missing: ['code', 'issues'], personal: true });
 
-    expect(steps).toHaveLength(2);
-    expect(steps[0]).toContain('GitHub → Repositorio nuevo');
-    expect(steps[1]).toContain('use-github-issues');
+    expect(steps).toHaveLength(3);
+    expect(steps[0]).toContain('pega un token o crea una GitHub App');
+    expect(steps[1]).toContain('GitHub → Repositorio nuevo');
+    expect(steps[2]).toContain('use-github-issues');
   });
 
   it('says it is ready when nothing is missing', () => {

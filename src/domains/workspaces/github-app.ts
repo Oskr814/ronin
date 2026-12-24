@@ -107,9 +107,9 @@ async function codeConnectionOf(db: Querier, workspace: string | null) {
 
 // The form to post to GitHub: where (an organization's, or the person's own
 // account), and the manifest. `hooks`: ronin's public address, where
-// GitHub's webhooks reach it (the portal's, by default).
+// GitHub's webhooks reach it (the portal's, by default). An installation
+// that takes no webhooks (#1393) has none: the App is made without them.
 export async function appManifest(by: string, body: Record<string, unknown>, workspace: string | null): Promise<{ action: string; manifest: string }> {
-  if (install().ownAccount) throw new SettingsError('en modo personal ronin trabaja con tu token de gh, no con una App', { status: 409 });
   if (!config.connectionsKey) throw new SettingsError('falta RONIN_CONNECTIONS_KEY en .env: sin ella no se puede guardar', { status: 409 });
   await codeConnectionOf(needDb(), workspace);
   const owner = str(body.owner);
@@ -117,7 +117,9 @@ export async function appManifest(by: string, body: Record<string, unknown>, wor
   const name = str(body.name);
   if (!name || name.length > NAME_MAX) throw new SettingsError(`ponle un nombre a la App, de hasta ${NAME_MAX} caracteres: así aparece lo que escribe ronin`);
   const hooks = str(body.hooks).replace(/\/+$/, '');
-  if (!/^https:\/\/[^\s/]+/.test(hooks)) throw new SettingsError('la dirección pública de ronin empieza con https://: es donde GitHub manda los webhooks');
+  const { webhooks } = install();
+  if (webhooks && !/^https:\/\/[^\s/]+/.test(hooks))
+    throw new SettingsError('la dirección pública de ronin empieza con https://: es donde GitHub manda los webhooks');
   const dashboard = config.dashboard.url;
   if (!dashboard) throw new SettingsError('falta DASHBOARD_URL en .env: es adonde GitHub vuelve después de crear la App', { status: 409 });
 
@@ -126,13 +128,12 @@ export async function appManifest(by: string, body: Record<string, unknown>, wor
   const manifest = {
     name,
     url: dashboard,
-    hook_attributes: { url: `${hooks}/api/webhooks/github`, active: true },
+    ...(webhooks ? { hook_attributes: { url: `${hooks}/api/webhooks/github`, active: true }, default_events: APP_EVENTS } : {}),
     redirect_url: `${back}/created`,
     setup_url: `${back}/installed`,
     setup_on_update: true,
     public: false,
     default_permissions: APP_PERMISSIONS,
-    default_events: APP_EVENTS,
   };
   const at = owner ? githubWeb(`organizations/${encodeURIComponent(owner)}/settings/apps/new`) : githubWeb('settings/apps/new');
   return { action: `${at}?state=${encodeURIComponent(state)}`, manifest: JSON.stringify(manifest) };

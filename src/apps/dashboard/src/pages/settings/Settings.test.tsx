@@ -791,7 +791,7 @@ describe('Ajustes, in React', () => {
       ]);
     });
 
-    it("doesn't offer a token in personal mode: it's gh's", async () => {
+    it('in personal mode, offers both ways too, and the App without a public address (#1393)', async () => {
       who = 'admin';
       vi.mocked(fetch).mockImplementation(async (input) => {
         const path = new URL(String(input), 'http://x').pathname;
@@ -800,14 +800,23 @@ describe('Ajustes, in React', () => {
         if (path === '/api/settings/workspaces') return json(WORKSPACES);
         if (path.startsWith('/api/settings/workspaces/contoso/access')) return json(ACCESS);
         if (path.startsWith('/api/settings/workspaces/default/models')) return json(MODELS_PAGE);
-        return json(path === '/api/settings/integrations' ? { ...INTEGRATIONS, personal: true } : path === '/api/settings/accounts' ? ACCOUNTS : PAGE.admin);
+        return json(
+          path === '/api/settings/integrations'
+            ? { ...INTEGRATIONS, personal: true, webhooks: false, code: { ...INTEGRATIONS.code, credential: false, github: null } }
+            : path === '/api/settings/accounts'
+              ? ACCOUNTS
+              : PAGE.admin,
+        );
       });
 
       show({ section: 'workspaces', workspace: 'default', integration: 'github' });
 
-      expect(await screen.findByText('El de gh')).toBeTruthy();
-      expect(screen.queryByLabelText('Token de GitHub')).toBeNull();
-      expect(screen.queryByText('Quitar el token')).toBeNull();
+      fireEvent.click(await screen.findByText('Crear una GitHub App'));
+
+      expect(screen.getByLabelText('Token de GitHub')).toBeTruthy();
+      expect((screen.getByLabelText(/Nombre de la App/) as HTMLInputElement).value).toMatch(/^ronin-.+/);
+      expect(screen.queryByText('Dirección pública de ronin')).toBeNull();
+      expect((screen.getByText('Crear la App en GitHub') as HTMLButtonElement).disabled).toBe(false);
     });
 
     it('connects Linear with a key, chooses the workspace team, and then uses it for the issues', async () => {

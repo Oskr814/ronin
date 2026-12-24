@@ -362,10 +362,24 @@ describe.skipIf(!TEST_DATABASE_URL)('Ajustes → Workspaces', () => {
     expect(JSON.stringify(at.log)).not.toContain('sk-ant');
   });
 
-  it("doesn't change the token in personal mode, where it's gh's", async () => {
+  // #1393: as with a team, and the person's own token is theirs.
+  it("takes a token in personal mode, the person's own or an account of ronin's", async () => {
     mutable.mode = 'personal';
+    const profile = async () =>
+      (await db.selectFrom('connections').select('actor_profile').where('integration', '=', 'github').executeTakeFirstOrThrow()).actor_profile;
 
-    await expect(setCodeToken('ana-dev', { token: 'ghp_nuevo' })).rejects.toThrow('gh auth token');
-    expect(await codeCredential(db, KEY)).toBe('ghp_viejo');
+    try {
+      Object.assign(config, { ownerLogin: 'ronin-bot' });
+      await setCodeToken('ana-dev', { token: 'ghp_nuevo' });
+      const own = await profile();
+      Object.assign(config, { ownerLogin: 'ana-dev' });
+      await setCodeToken('ana-dev', { token: 'ghp_nuevo' });
+      const other = await profile();
+
+      expect([own, other]).toEqual(['personal', 'service_account']);
+      expect(await codeCredential(db, KEY)).toBe('ghp_nuevo');
+    } finally {
+      Object.assign(config, { ownerLogin: '' });
+    }
   });
 });

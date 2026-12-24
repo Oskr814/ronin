@@ -43,7 +43,7 @@ const envLogins = (value: string | undefined) =>
 // Claude, where its token goes, is an admin's.
 export const envAdmins = () => [
   ...envLogins(process.env.DASHBOARD_ADMINS),
-  ...(install().ownAccount && config.githubLogin ? [config.githubLogin.toLowerCase()] : []),
+  ...(install().people === 'one' && config.ownerLogin ? [config.ownerLogin.toLowerCase()] : []),
 ];
 
 export const isAdmin = (team: Team, login: string) => envAdmins().includes(login) || team.people[login]?.role === 'admin';

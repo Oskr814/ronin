@@ -35,10 +35,15 @@ function githubAddress(name: string, fallback: string): string {
 const githubApiUrl = githubAddress('RONIN_GITHUB_API_URL', 'https://api.github.com');
 const githubWebUrl = githubAddress('RONIN_GITHUB_WEB_URL', 'https://github.com');
 const mode = install.preset;
-// With the dev's own account (#503), what the server asks for is derived:
-// the login from the dev's token, the session secret made once (personal.ts).
+// In a personal installation (#503), what the server asks for is derived:
+// who the dev is, and the session secret made once (personal.ts).
 const personal = install.ownAccount
-  ? await personalIdentity({ token: requireEnv('RONIN_GITHUB_TOKEN'), dataDir: resolve(process.env.RONIN_DATA_DIR || '.'), apiUrl: githubApiUrl })
+  ? await personalIdentity({
+      login: process.env.RONIN_OWNER_LOGIN,
+      token: process.env.RONIN_GITHUB_TOKEN,
+      dataDir: resolve(process.env.RONIN_DATA_DIR || '.'),
+      apiUrl: githubApiUrl,
+    })
   : null;
 
 // RONIN_MAIL_DIR: the emails go to files in that directory instead of Gmail
@@ -67,9 +72,12 @@ export const config = {
   // in .env. Losing it is connecting everything again. At startup, the
   // GitHub token of the code connection replaces githubToken (bootCredentials).
   connectionsKey: process.env.RONIN_CONNECTIONS_KEY ?? '',
+  // The person of a personal installation (#1393): who enters the dashboard
+  // and administers it, whatever account ronin works with. Empty with a team.
+  ownerLogin: personal?.login ?? '',
   // Username real de esa cuenta (sin sufijo "[bot]", no es un App). Usado
   // para detectar @menciones dirigidas al agente (mentions.ts). In personal
-  // mode the token is the dev's, and so is the login.
+  // mode, the dev's until the code connection says whose its credential is.
   // With ronin's GitHub App (#610), its bot (`<slug>[bot]`), set at startup.
   githubLogin: personal?.login ?? process.env.RONIN_GITHUB_LOGIN ?? '',
   // ronin's GitHub App, only for the agents' read-only token (#257,

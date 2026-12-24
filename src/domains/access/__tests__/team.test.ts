@@ -150,12 +150,16 @@ describe('teamAccess', () => {
   // #503: the dashboard is the dev's own, and Cuentas de Claude, where its token goes, an admin's.
   it('makes the dev admin of their own dashboard in personal mode', async () => {
     mutable.mode = 'personal';
-    mutable.githubLogin = 'Ana-Dev';
+    // With an App, ronin's account is its bot's (#1393): that one administers nothing.
+    mutable.githubLogin = 'ronin-de-ana[bot]';
+    Object.assign(config, { ownerLogin: 'Ana-Dev' });
     delete process.env.DASHBOARD_ADMINS;
 
     const access = await teamAccess({ login: 'ana-dev' }, entries(SC));
+    const bot = await teamAccess({ login: 'ronin-de-ana[bot]' }, entries(SC));
+    Object.assign(config, { ownerLogin: '' });
 
-    expect(access.admin).toBe(true);
+    expect([access.admin, bot.admin]).toEqual([true, false]);
   });
 
   it("makes no admin of ronin's account on a team's", async () => {

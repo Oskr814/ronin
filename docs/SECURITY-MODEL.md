@@ -14,7 +14,7 @@ Las prioridades de los huecos siguen el roadmap ([#506](https://github.com/Oskr8
 - El código y los datos de los repos de producto, y lo que los clientes cuentan en el portal o en una reunión.
 - Las previews, con sus datos.
 - La base de ronin, que con [`INTEGRATIONS.md`](INTEGRATIONS.md) pasa a ser irremplazable.
-- En modo personal ([#503](https://github.com/Oskr814/ronin/issues/503)), el token de `gh` del dev y su cuenta de Claude, con los que ronin trabaja.
+- En modo personal ([#503](https://github.com/Oskr814/ronin/issues/503)), la credencial de GitHub que eligió el dev (un token o una App) y su cuenta de Claude, con las que ronin trabaja.
 
 ## 2. Quién está del otro lado
 
@@ -105,14 +105,14 @@ Cruzan: el equipo, los externos que prueban previews y el código de los PRs que
 
 ### Modo personal
 
-El modo personal ([#503](https://github.com/Oskr814/ronin/issues/503), [guía](https://oskr814.github.io/ronin/operar/modo-personal/)) cambia las fronteras: no hay cuenta de ronin, ni tailnet, ni listener público. Hay una persona, su máquina y su cuenta. Lo que este documento dice de la cuenta de ronin, de la GitHub App, de la tailnet y del listener público es de una instalación de un equipo.
+El modo personal ([#503](https://github.com/Oskr814/ronin/issues/503), [guía](https://oskr814.github.io/ronin/operar/modo-personal/)) cambia las fronteras: no hay tailnet ni listener público. Hay una persona, su máquina y la credencial de GitHub que eligió: un token suyo, el de una cuenta de ronin, o una GitHub App. Lo que este documento dice de la tailnet y del listener público es de una instalación de un equipo.
 
 Cruzan: el dev desde su navegador, los agentes que trabajan lo que delega, y lo que GitHub cuenta de sus repos.
 
 - **El tablero escucha solo en la máquina.** Se publica en su `127.0.0.1`, nunca en la red local, y responde solo a un `Host` de `ronin.localhost`, `localhost` o `127.0.0.1` con su puerto. Desde otra máquina se llega por un túnel SSH, cifrado.
 - **Se entra con un enlace de un solo uso.** Es aleatorio, vence a los 10 minutos, se guarda solo su hash y uno nuevo reemplaza al anterior. Abre la misma sesión que el tablero de un equipo: guardada en el servidor y con su cookie `__Host-`. Lo que no es GET no se acepta con un `Origin` de otro sitio.
-- **No hay listener público ni webhooks.** ronin le pregunta a GitHub si algo cambió, con el token del dev. Nada de Internet llega a la máquina por ronin.
-- **El token del dev queda en la máquina:** `local.sh` se lo pasa al contenedor de ronin en cada arranque, sin escribirlo en un archivo, y ronin lo guarda cifrado en su base con `RONIN_CONNECTIONS_KEY`, que está en `.env.personal` (solo lo lee el dev, `600`). Se ve en la configuración del contenedor (`docker inspect`), como cualquier variable de entorno: quien usa el Docker de la máquina ya es root en ella. La base solo se alcanza desde adentro de su compose.
+- **No hay listener público ni webhooks.** ronin le pregunta a GitHub si algo cambió, con esa credencial. Una App creada aquí tampoco tiene webhooks. Nada de Internet llega a la máquina por ronin.
+- **La credencial de GitHub queda en la máquina:** se elige en el tablero, y ronin la guarda cifrada en su base con `RONIN_CONNECTIONS_KEY`, que está en `.env.personal` (solo lo lee el dev, `600`). El token de `gh` del dev no se usa ni entra al contenedor: `local.sh` solo le pregunta a `gh` quién es. La base solo se alcanza desde adentro de su compose.
 - **Las corridas, aisladas como en un servidor.** Cada una corre con un usuario propio dentro del contenedor, con un Docker propio (Docker-in-Docker). El socket de Docker de la máquina nunca se monta, y el agente no ve los archivos del dev ni el directorio de su cuenta de Claude.
 - **Lo de ronin se distingue de lo del dev,** aunque salga de la misma cuenta. Lleva una firma («🤖 ronin, a pedido de @dev»), y cada commit de un agente, la línea `Ronin-Run: <id>`, sin la cual el push se rechaza.
 - **ronin trabaja solo lo que el dev delega desde el tablero.** No lee órdenes en comentarios: con la cuenta del dev, quien lo mencione le estaría dando una orden a ronin. No hace reviews de PRs de otros, exploraciones, despliegues ni el portal.
@@ -124,7 +124,7 @@ Lo que el modo personal todavía no cubre se sigue, como el resto, en el repo pr
 ## 4. Riesgos aceptados
 
 - **ronin corre como root, con un Docker privilegiado.** Ejecutar código dentro del proceso de ronin equivale a root en la máquina. Se acepta porque los agentes, que procesan texto externo, no corren como root ni hablan con Docker; lo que se cuida es que no lleguen a hacerlo.
-- **En modo personal, ronin actúa con la cuenta del dev.** Lo que hace en GitHub lo hace él, con sus permisos en todos sus repos: es lo que hace simple instalarlo. La firma y el trailer dicen qué fue de ronin, y ronin trabaja solo lo que el dev le delega.
+- **En modo personal, con un token del dev, ronin actúa con su cuenta.** Lo que hace en GitHub lo hace él, con los permisos de ese token: un fine-grained PAT limita los repos, uno clásico no. Con una App, ronin actúa como su bot, solo en los repos donde se instaló. La firma y el trailer dicen qué fue de ronin, y ronin trabaja solo lo que el dev le delega.
 - **La inyección en el prompt no se puede impedir del todo.** Los marcadores y las instrucciones la hacen más difícil, pero un modelo puede seguir un texto externo. Por eso lo que importa es lo que el agente alcanza: sin las credenciales de ronin y con cada escritura validada en código.
 
 ## 5. El diseño de #501 contra este modelo

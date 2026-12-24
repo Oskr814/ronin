@@ -1,11 +1,11 @@
 ---
 title: "Modo personal"
-description: "ronin en tu máquina, como tú, con tu token de gh y tu cuenta de Claude: sin servidor, sin aplicaciones de GitHub, sin webhooks."
+description: "ronin en tu máquina, para ti, con un token de GitHub o una GitHub App y tu cuenta de Claude: sin servidor ni webhooks."
 ---
 
 import { Aside, Steps } from '@astrojs/starlight/components';
 
-En modo personal, ronin corre en tu máquina y trabaja **como tú**: con el token de tu `gh` y tu cuenta de Claude. No hace falta nada de lo que pide un servidor: ni GitHub App ni cuentas para el tablero, ni una cuenta aparte para el agente, ni webhooks con su túnel, ni la tailnet, ni el correo. Es [#503](https://github.com/Oskr814/ronin/issues/503). Para un equipo, sigue la [instalación con Docker](/ronin/operar/docker/), que no cambia.
+En modo personal, ronin corre en tu máquina y trabaja solo para ti, con tu cuenta de Claude y el token o la GitHub App que elijas. No hace falta nada de lo que pide un servidor: ni cuentas para el tablero, ni webhooks con su túnel, ni la tailnet, ni el correo. Es [#503](https://github.com/Oskr814/ronin/issues/503). Para un equipo, sigue la [instalación con Docker](/ronin/operar/docker/), que no cambia.
 
 <Aside type="caution">
 El modo personal es nuevo y se está probando. Lo que no hace todavía está en [Qué no hace](#qué-no-hace).
@@ -14,7 +14,7 @@ El modo personal es nuevo y se está probando. Lo que no hace todavía está en 
 ## Qué hace falta
 
 - **Docker** con Docker Compose v2 (`docker compose`), en Linux o macOS.
-- **La CLI de GitHub** (`gh`), con tu sesión abierta (`gh auth login`). Su token tiene que poder escribir en los repositorios que le des a ronin.
+- **La CLI de GitHub** (`gh`), con tu sesión abierta (`gh auth login`). El asistente la usa solo para saber quién eres, el administrador del tablero: ronin no usa su token.
 
 ## Arrancarlo
 
@@ -26,17 +26,19 @@ El modo personal es nuevo y se está probando. Lo que no hace todavía está en 
    ~/ronin/scripts/local.sh
    ```
 
-   Saca tu usuario y tu token de `gh`, arma la imagen y levanta todo. Al final imprime el enlace para entrar al tablero y lo que le falta para tomar trabajo, en pasos: la primera vez, crear tu workspace.
+   Le pregunta a `gh` quién eres, arma la imagen y levanta todo. Al final imprime el enlace para entrar al tablero y lo que le falta para tomar trabajo, en pasos: la primera vez, crear tu workspace.
 
 2. Abre el enlace. Vale 10 minutos y una sola vez. Para otro: `scripts/local.sh open`; solo vale el último que se pidió. Con el enlace abierto, la sesión dura 7 días (la duración de la sesión, en Ajustes → General). Si se termina, el tablero no pide correo ni contraseña: te dice que pidas otro enlace. Entrar con un enlace cierra la sesión que tenías antes, también la de otro navegador.
 
-3. La primera vez, crea tu workspace en **Ajustes → Workspaces** (*Nuevo workspace*) y suma tus repositorios (`owner/nombre`) en su página de **GitHub**, en *Repositorio nuevo*: ronin los clona al sumarlos. El primer workspace usa tu token de `gh` para el código.
+3. La primera vez, crea tu workspace en **Ajustes → Workspaces** (*Nuevo workspace*).
 
-4. Suma tu cuenta de Claude: en el tablero, **Ajustes → Workspaces**, en tu workspace → **Claude**, pulsa *Instalar*, que descarga Claude Code (130 MB, una sola vez). Después saca el token con `scripts/local.sh claude-token` y pega el token en el tablero, en **Ajustes → Workspaces**, en tu workspace → **Claude**, en la cuenta `default`. Con Codex en vez de Claude: en tu workspace → **Codex**, *Iniciar sesión*, o `scripts/local.sh codex-login`.
+4. En la página de **GitHub** del workspace, pega un token o crea una GitHub App ([cuál conviene](#con-qué-cuenta-trabaja)). Después, suma ahí mismo tus repositorios (`owner/nombre`), en *Repositorio nuevo*: ronin los clona al sumarlos.
 
-5. Elige GitHub Issues como la integración de issues: en el tablero, **Ajustes → Workspaces**, en tu workspace → **GitHub → Usar GitHub Issues**, o `scripts/local.sh connections use-github-issues`. ronin no la elige solo, y hasta entonces no toma trabajo ([Las integraciones](/ronin/referencia/entorno/#las-integraciones)). `scripts/local.sh connections` dice qué falta, y `scripts/local.sh connections next`, solo los pasos. Con más de un workspace, `--workspace <slug>` elige cuál, y `next` dice los de cada uno.
+5. Suma tu cuenta de Claude: en el tablero, **Ajustes → Workspaces**, en tu workspace → **Claude**, pulsa *Instalar*, que descarga Claude Code (130 MB, una sola vez). Después saca el token con `scripts/local.sh claude-token` y pega el token en el tablero, en **Ajustes → Workspaces**, en tu workspace → **Claude**, en la cuenta `default`. Con Codex en vez de Claude: en tu workspace → **Codex**, *Iniciar sesión*, o `scripts/local.sh codex-login`.
 
-6. Para darle trabajo, abre un issue en el tablero y elige **Delegar**. Si ya existía en GitHub, primero elige **Importar**, que lo trae a ronin sin empezar nada ([Acciones en modo personal](/ronin/referencia/acciones/#en-modo-personal)). Para uno que todavía no existe, el **+** de cada repositorio en la barra lateral lo crea y, si eliges **Delegar**, se lo pasa en el mismo paso.
+6. Elige GitHub Issues como la integración de issues: en el tablero, **Ajustes → Workspaces**, en tu workspace → **GitHub → Usar GitHub Issues**, o `scripts/local.sh connections use-github-issues`. ronin no la elige solo, y hasta entonces no toma trabajo ([Las integraciones](/ronin/referencia/entorno/#las-integraciones)). `scripts/local.sh connections` dice qué falta, y `scripts/local.sh connections next`, solo los pasos. Con más de un workspace, `--workspace <slug>` elige cuál, y `next` dice los de cada uno.
+
+7. Para darle trabajo, abre un issue en el tablero y elige **Delegar**. Si ya existía en GitHub, primero elige **Importar**, que lo trae a ronin sin empezar nada ([Acciones en modo personal](/ronin/referencia/acciones/#en-modo-personal)). Para uno que todavía no existe, el **+** de cada repositorio en la barra lateral lo crea y, si eliges **Delegar**, se lo pasa en el mismo paso.
 
 </Steps>
 
@@ -44,7 +46,7 @@ Los demás comandos del asistente:
 
 | Comando | Qué hace |
 |---|---|
-| `scripts/local.sh` | Lo levanta, o lo vuelve a levantar con el token que `gh` tiene ahora. Si ya corría, primero construye la imagen nueva y después espera a que terminen las corridas en curso, hasta 30 minutos, diciendo qué procesos espera. |
+| `scripts/local.sh` | Lo levanta, o lo vuelve a levantar. Si ya corría, primero construye la imagen nueva y después espera a que terminen las corridas en curso, hasta 30 minutos, diciendo qué procesos espera. |
 | `scripts/local.sh open` | Un enlace nuevo para entrar al tablero. |
 | `scripts/local.sh logs` | Sigue su log. |
 | `scripts/local.sh connections` | Sus integraciones y qué le falta para trabajar; con `use-github-issues`, elige GitHub Issues. |
@@ -65,7 +67,7 @@ Los demás comandos del asistente:
 
 Lo que guarda:
 
-- **`.env.personal`**, en la carpeta de ronin, que solo lees tú: la contraseña de la base, y la clave que cifra tus credenciales en la base (`RONIN_CONNECTIONS_KEY`). Tus repositorios están en la base. Tu token de `gh` no: `local.sh` se lo pasa al contenedor cada vez que lo levantas, y ronin lo guarda cifrado en su conexión de código. Si `.env.personal` lo tenía, de antes, lo saca.
+- **`.env.personal`**, en la carpeta de ronin, que solo lees tú: la contraseña de la base, y la clave que cifra tus credenciales en la base (`RONIN_CONNECTIONS_KEY`). También tu usuario de GitHub. Tus repositorios y la credencial de GitHub, cifrada, están en la base.
 - **Los volúmenes:** la base, los datos (con `personal.json`: tu usuario y el secreto de la sesión), los clones de tus repositorios y la cuenta de Claude.
 
 Las variables que pueden cambiar al levantarlo: `RONIN_PORT` (el puerto del tablero, `3940`), `RONIN_PREVIEW_PORTS` (los puertos de las previews, `20000-20009`) y `RONIN_IMAGE_TAG` (la imagen, `ronin:personal`). `RONIN_PORT` y `RONIN_PREVIEW_PORTS` se dan una vez (`RONIN_PORT=3941 RONIN_PREVIEW_PORTS=21000-21009 scripts/local.sh`) y quedan en `.env.personal`.
@@ -92,15 +94,31 @@ Con el túnel abierto, abre en tu navegador el enlace que imprime `scripts/local
 No lo publiques en la red local: el tablero es http, sin TLS, y por ahí viajaría tu sesión. Por el túnel va cifrado.
 </Aside>
 
+## Con qué cuenta trabaja
+
+En la página de **GitHub** del workspace eliges una de las dos, como en un equipo. Para cambiar, se quita la que hay y se elige de nuevo.
+
+| | Un token | Una GitHub App |
+|---|---|---|
+| **Cómo se conecta** | Se genera en GitHub y se pega en *Conectar con un token* | *Crear una GitHub App*: GitHub pide confirmarla y elegir los repositorios |
+| **A nombre de quién escribe** | La cuenta del token: la tuya, o una de ronin | El bot de la App |
+| **Cuánto dura** | Hasta la fecha que le pongas; al vencer se cambia a mano | Se renueva sola |
+
+- **El token** es un fine-grained PAT, solo para los repositorios que le des a ronin, con los [permisos de la instalación](/ronin/operar/instalacion/). El que da `gh auth token` también se puede pegar, pero alcanza a todos tus repositorios y puede vencer en unas horas.
+- **La App** se crea sin dirección pública, porque aquí no hay webhooks.
+- **Con la App, o con el token de una cuenta de ronin,** lo que tú apruebas, mergeas o comentas desde el tablero sale de tu cuenta: conéctala en **Ajustes → Perfil → Mis cuentas**.
+
+Una instalación de antes, que usaba el token de `gh`, sigue con el que tenía guardado hasta que lo cambies ahí: `local.sh` ya no lo renueva.
+
 ## Cómo trabaja
 
-El modo personal es un preajuste (`RONIN_PRESET=personal`, que pone `local.sh`): una persona, con su propia cuenta de GitHub, que toma solo lo delegado, sin webhooks y con las consultas periódicas, y con las previews en esta máquina. Cada uno de esos ajustes se puede cambiar por separado ([Los ajustes de la instalación](/ronin/referencia/entorno/#los-ajustes-de-la-instalación)).
+El modo personal es un preajuste (`RONIN_PRESET=personal`, que pone `local.sh`): una persona, que toma solo lo delegado, sin webhooks y con las consultas periódicas, y con las previews en esta máquina. Cada uno de esos ajustes se puede cambiar por separado ([Los ajustes de la instalación](/ronin/referencia/entorno/#los-ajustes-de-la-instalación)).
 
-- **Como tú:** los pull requests, los commits y los comentarios salen de tu cuenta. Para que se distinga qué es de ronin, todo lo suyo lleva una firma: un pie «🤖 ronin, a pedido de @tu-usuario» en sus comentarios, reviews, pull requests e issues, y la línea `Ronin-Run: <id>` al final de cada commit de un agente.
+- **Con un token tuyo, como tú:** los pull requests, los commits y los comentarios salen de tu cuenta. Para que se distinga qué es de ronin, todo lo suyo lleva una firma: un pie «🤖 ronin, a pedido de @tu-usuario» en sus comentarios, reviews, pull requests e issues, y la línea `Ronin-Run: <id>` al final de cada commit de un agente.
 - **Solo lo que delegas:** ronin no toma los issues asignados a tu cuenta ni lee órdenes en comentarios. Si alguien te menciona, no le está pidiendo nada a ronin. Todo se pide desde el tablero.
 - **Al lado de un ronin de equipo:** si el mismo repositorio lo atiende también la instalación de tu equipo, cada una se queda con lo suyo. Tu ronin trae a su modelo solo los issues que le delegaste y sus pull requests, y el tablero muestra solo esos: los issues del equipo no aparecen, no los trabaja, no les cambia el estado ni los cierra.
 - **Los pull requests que no abrió tu ronin** (los de una persona, o uno que abrió antes el ronin del equipo) no se revisan solos, pero lo que se pide desde [Archivos](/ronin/guias/revisar-un-pr/#pedir-cambios-al-compañero) sí: ronin sube el cambio a su rama y responde en el tablero. Solo eso: no revisa nada más ni contesta menciones.
-- **Apruebas en ronin:** GitHub no deja aprobar un pull request propio, así que **Aprobar** deja la aprobación en ronin, atada al commit que viste, sin review en GitHub. ronin mergea ese pull request apenas pasan los checks y su review interna, y no quedan preguntas. Si llega un commit nuevo, la aprobación deja de valer, como una de GitHub. No hay auto-merge: ronin no se lo activa a sus pull requests, porque el repositorio puede ser también de un ronin de equipo. Si la rama exige una review en GitHub, la aprueba otra persona, o ronin mergea como administrador si lo prendes en [Ajustes](/ronin/operar/ajustes/) y tu cuenta administra el repositorio.
+- **Apruebas en ronin:** con un token tuyo, GitHub no deja aprobar un pull request de ronin, porque es tuyo. Por eso **Aprobar** deja la aprobación en ronin, atada al commit que viste, sin review en GitHub. ronin mergea ese pull request apenas pasan los checks y su review interna, y no quedan preguntas. Si llega un commit nuevo, la aprobación deja de valer, como una de GitHub. No hay auto-merge: ronin no se lo activa a sus pull requests, porque el repositorio puede ser también de un ronin de equipo. Si la rama exige una review en GitHub, la aprueba otra persona, o ronin mergea como administrador si lo prendes en [Ajustes](/ronin/operar/ajustes/) y tu cuenta administra el repositorio.
 - **Sin webhooks:** ronin le pregunta a GitHub si algo cambió, cada 15 a 30 segundos con el tablero abierto y más espaciado con el tablero cerrado. Si nada cambió, la pregunta no cuenta en tu límite de la API. Ver [el entorno](/ronin/referencia/entorno/#en-modo-personal).
 - **El pull request aparece en su issue** apenas ronin lo abre: la pestaña del **pull request** lo toma del pull request que cierra el issue, sin esperar a que la pasada siguiente lo anote en la lista de **Partes**.
 - **Los bloqueos** se ven en el tablero. No hay correo.

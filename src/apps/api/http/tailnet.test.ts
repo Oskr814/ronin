@@ -348,7 +348,7 @@ describe('tailnet listener with one person', () => {
     const dataDir = mkdtempSync(join(tmpdir(), 'ronin-one-'));
     handle = createTailnetHandler(
       { ...AUTH, url },
-      { webRoot: web, access: seen, sessions: mine, connected: async () => null, personal: { login: 'ana', token: 'gho_del_dev', dataDir } },
+      { webRoot: web, access: seen, sessions: mine, connected: async () => null, personal: { login: 'ana', token: () => 'gho_del_dev', dataDir } },
     );
   });
 

@@ -81,7 +81,7 @@ export function createTailnetHandler(auth: AuthConfig, options: TailnetOptions =
       return null;
     });
 
-    return own ?? personal?.token ?? '';
+    return own ?? personal?.token() ?? '';
   };
   return async (req, res) => {
     for (const [name, value] of Object.entries(SECURITY_HEADERS)) res.setHeader(name, value);

@@ -1,4 +1,5 @@
 import { when } from '@apps/dashboard/src/lib/format.js';
+import { useSnapshot } from '@apps/dashboard/src/shell/hooks.js';
 import type { Integrations as IntegrationsData } from '@apps/dashboard/src/pages/settings/model.js';
 import { Row } from '@apps/dashboard/src/pages/settings/parts.js';
 import type { Data } from '@apps/dashboard/src/pages/settings/Settings.js';
@@ -26,6 +27,10 @@ export function Github({ x, data, slug }: { x: IntegrationsData; data: Data; slu
   ) : (
     <span className="bad">○ Sin credencial</span>
   );
+
+  const me = useSnapshot()?.me ?? '';
+  // GitHub refuses an App named as an account, and «ronin» is one (#1393).
+  const appName = x.personal && me ? `ronin-${me}`.slice(0, 34) : 'ronin';
 
   return (
     <>
@@ -115,7 +120,7 @@ export function Github({ x, data, slug }: { x: IntegrationsData; data: Data; slu
               }
             />
           ) : null}
-          {!x.personal && !code?.credential && !code?.pendingApp ? (
+          {!code?.credential && !code?.pendingApp ? (
             appForm ? (
               <div className="int-app" data-intapp>
                 <label className="field">
@@ -133,18 +138,24 @@ export function Github({ x, data, slug }: { x: IntegrationsData; data: Data; slu
                   <input className="aj-in" maxLength={34} value={appForm.name} onChange={(e) => setAppForm({ ...appForm, name: e.target.value })} />
                   <small>Lo que escribe ronin aparece como este nombre con [bot].</small>
                 </label>
-                <label className="field wide">
-                  <span>Dirección pública de ronin</span>
-                  <input
-                    className="aj-in mono"
-                    placeholder="https://ronin.example.com"
-                    value={appForm.hooks}
-                    onChange={(e) => setAppForm({ ...appForm, hooks: e.target.value })}
-                  />
-                  <small>Con https://. Ahí manda GitHub los webhooks de la App.</small>
-                </label>
+                {x.webhooks === false ? null : (
+                  <label className="field wide">
+                    <span>Dirección pública de ronin</span>
+                    <input
+                      className="aj-in mono"
+                      placeholder="https://ronin.example.com"
+                      value={appForm.hooks}
+                      onChange={(e) => setAppForm({ ...appForm, hooks: e.target.value })}
+                    />
+                    <small>Con https://. Ahí manda GitHub los webhooks de la App.</small>
+                  </label>
+                )}
                 <div className="actions">
-                  <button className="btn-s primary" disabled={!x.key || !appForm.name.trim() || !appForm.hooks.trim()} onClick={() => void createApp()}>
+                  <button
+                    className="btn-s primary"
+                    disabled={!x.key || !appForm.name.trim() || (x.webhooks !== false && !appForm.hooks.trim())}
+                    onClick={() => void createApp()}
+                  >
                     Crear la App en GitHub
                   </button>
                   <button className="btn-s" onClick={() => setAppForm(null)}>
@@ -155,13 +166,13 @@ export function Github({ x, data, slug }: { x: IntegrationsData; data: Data; slu
             ) : (
               <Row
                 label="Trabajar como una GitHub App"
-                desc="En vez de una cuenta con su token: sin ocupar un asiento, con tokens que vencen en una hora y se renuevan solos, y con los webhooks de la App. GitHub pide confirmar la App y después elegir los repositorios."
+                desc={`En vez de una cuenta con su token: sin ocupar un asiento, con tokens que vencen en una hora y se renuevan solos${x.webhooks === false ? '' : ', y con los webhooks de la App'}. GitHub pide confirmar la App y después elegir los repositorios.`}
                 ctl={
                   <button
                     className="btn-s"
                     data-intappstart
                     disabled={!x.key}
-                    onClick={() => setAppForm({ owner: '', name: 'ronin', hooks: x.publicUrl ?? '' })}
+                    onClick={() => setAppForm({ owner: '', name: appName, hooks: x.publicUrl ?? '' })}
                   >
                     Crear una GitHub App
                   </button>
@@ -169,21 +180,10 @@ export function Github({ x, data, slug }: { x: IntegrationsData; data: Data; slu
               />
             )
           ) : null}
-          {x.personal ? (
+          {code?.app || code?.pendingApp ? null : code?.credential ? (
             <Row
               label="Token"
-              desc={
-                <>
-                  En modo personal es el de <code>gh auth token</code>: <code>scripts/local.sh</code> lo vuelve a guardar en cada arranque. Para cambiarlo,{' '}
-                  <code>gh auth login</code> y otra vez <code>scripts/local.sh</code>.
-                </>
-              }
-              ctl={<span className="aj-ro">{code?.credential ? 'El de gh' : 'Sin token'}</span>}
-            />
-          ) : code?.app || code?.pendingApp ? null : code?.credential ? (
-            <Row
-              label="Token"
-              desc="Un PAT fine-grained de la cuenta de ronin. Para cambiarlo, o pasar a una GitHub App, quítalo y elige de nuevo."
+              desc="El de la cuenta con la que trabaja ronin. Para cambiarlo, o pasar a una GitHub App, quítalo y elige de nuevo."
               ctl={
                 <button className="btn-s" data-intcoderemove disabled={!x.key} onClick={removeCode}>
                   Quitar el token
@@ -193,7 +193,7 @@ export function Github({ x, data, slug }: { x: IntegrationsData; data: Data; slu
           ) : (
             <Row
               label="Conectar con un token"
-              desc="Un PAT fine-grained de una cuenta de ronin, en vez de la App. Se prueba contra GitHub antes de guardarlo, y vale desde ahora, sin reiniciar."
+              desc={`Un PAT fine-grained ${x.personal ? 'tuyo o ' : ''}de una cuenta de ronin, en vez de la App. Se prueba contra GitHub antes de guardarlo, y vale desde ahora, sin reiniciar.`}
               ctl={<TokenField label="Token de GitHub" placeholder="github_pat_…" data-intcodetoken disabled={!x.key} onSave={(el) => void setToken(el)} />}
             />
           )}

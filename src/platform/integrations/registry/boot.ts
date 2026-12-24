@@ -1,21 +1,12 @@
-import { config, defaultGithubToken, resolveGithubIdentity } from '@platform/config/config.js';
+import { config, defaultGithubLogin, defaultGithubToken, resolveGithubIdentity } from '@platform/config/config.js';
 import { currentRepo } from '@platform/agents/repo-context.js';
 import { identityOf, loadIdentities } from './identities.js';
 import { forgetChangedConnections } from './registry.js';
 import { log } from '@platform/logger.js';
 import { setGitToken } from '@platform/host/host.js';
 import { CLAUDE_TOKEN_PURPOSE } from '@platform/claude/claude-tokens.js';
-import {
-  codeApp,
-  codeCredential,
-  githubConnection,
-  migrateCredentials,
-  openCredential,
-  PERSONAL_TOKEN_SOURCE,
-  setConnectionCredential,
-  type Querier,
-} from './credentials.js';
-import { install } from '@platform/config/reach.js';
+import { codeApp, codeCredential, githubConnection, migrateCredentials, type Querier } from './credentials.js';
+import { install, isOwner } from '@platform/config/reach.js';
 
 // At the start of the processes that start the rest (the server and the
 // runner, #501): what still lives elsewhere moves into its connection once,
@@ -25,10 +16,8 @@ import { install } from '@platform/config/reach.js';
 // as before. After the move, a team's .env token isn't read: the
 // connection's is the one, and it's changed in Ajustes → Workspaces.
 //
-// In personal mode (#503) scripts/local.sh hands the container the dev's
-// `gh auth token` on every start, the one gh has now, by the environment and
-// not .env.personal: if it changed, it's sealed again, so a new gh login
-// works as before.
+// In personal mode it's the same (#1393): the token or the App is chosen in
+// Ajustes, and nothing in the environment replaces it.
 export async function bootCredentials(db: Querier): Promise<void> {
   gitWithRepoToken();
   const key = config.connectionsKey;
@@ -40,15 +29,12 @@ export async function bootCredentials(db: Querier): Promise<void> {
   const moved = await migrateCredentials(db, {
     key,
     env: process.env,
-    ...(install().ownAccount ? { envSource: PERSONAL_TOKEN_SOURCE } : {}),
     sessionSecret: config.dashboard.sessionSecret,
     claudeTokenPurpose: CLAUDE_TOKEN_PURPOSE,
   });
   if (moved.length) log.info(`integraciones: credenciales guardadas en la base: ${moved.join(', ')}`);
 
-  if (install().ownAccount) await resealPersonalToken(db, key);
-
-  await applyGithubApp(db, key);
+  if (!(await applyGithubApp(db, key))) await applyTokenLogin(db);
   useRepoIdentities();
   await loadIdentities(db, key).catch((error) => log.error('integraciones: no se pudo leer el GitHub de cada workspace', error));
   const token = await codeCredential(db, key);
@@ -102,7 +88,8 @@ const ENV_LOGIN = process.env.RONIN_GITHUB_LOGIN ?? '';
 // The code connection lost its credential (#610, removed in Ajustes): no
 // token and no App, in this process and in what it starts next.
 export function forgetGithubCredential(): void {
-  if (config.githubApp.login) forgetGithubApp(ENV_LOGIN);
+  // With one person, who ronin is until there's another credential.
+  if (config.githubApp.login || install().people === 'one') forgetGithubApp(ENV_LOGIN || config.ownerLogin);
   applyGithubToken('');
   delete process.env.GH_TOKEN;
 }
@@ -116,6 +103,26 @@ export function forgetGithubApp(login: string): void {
   for (const who of ['AUTHOR', 'COMMITTER']) {
     delete process.env[`GIT_${who}_NAME`];
     delete process.env[`GIT_${who}_EMAIL`];
+  }
+}
+
+// With one person (#1393), whose the connection's token is: theirs, or an
+// account of ronin's, which then signs its commits too. With a team, .env's
+// login says it, as before.
+async function applyTokenLogin(db: Querier): Promise<void> {
+  const code = await githubConnection(db);
+  if (code?.credential_sealed && typeof code.config.login === 'string') useTokenLogin(code.config.login);
+}
+
+export function useTokenLogin(login: string): void {
+  if (install().people !== 'one' || !login || login.toLowerCase() === defaultGithubLogin().toLowerCase()) return;
+
+  forgetGithubApp(login);
+  if (isOwner(login)) return;
+
+  for (const who of ['AUTHOR', 'COMMITTER']) {
+    process.env[`GIT_${who}_NAME`] = login;
+    process.env[`GIT_${who}_EMAIL`] = `${login}@users.noreply.github.com`;
   }
 }
 
@@ -134,7 +141,7 @@ export async function refreshGithubToken(db: Querier): Promise<boolean> {
   gitWithRepoToken();
   const key = config.connectionsKey;
   if (!key) return false;
-  await applyGithubApp(db, key);
+  if (!(await applyGithubApp(db, key))) await applyTokenLogin(db);
   useRepoIdentities();
   await loadIdentities(db, key).catch((error) => log.error('integraciones: no se pudo leer el GitHub de cada workspace', error));
   const token = await codeCredential(db, key);
@@ -162,15 +169,4 @@ export function watchGithubToken(db: Querier, everyMs = 60_000): () => void {
   }, everyMs);
   timer.unref();
   return () => clearInterval(timer);
-}
-
-// Into the installation's GitHub connection, which every workspace shares
-// for its code: not only the default workspace's.
-async function resealPersonalToken(db: Querier, key: string): Promise<void> {
-  const fresh = process.env.RONIN_GITHUB_TOKEN;
-  const code = await githubConnection(db);
-  // A GitHub App the dev chose stays: its secrets aren't a token to replace.
-  if (!fresh || !code || code.credential_kind === 'app') return;
-  if (openCredential(code.credential_sealed, key) === fresh) return;
-  await setConnectionCredential(db, code.id, fresh, key, PERSONAL_TOKEN_SOURCE);
 }

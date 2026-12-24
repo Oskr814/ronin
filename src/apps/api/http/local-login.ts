@@ -9,20 +9,22 @@ import { cookie, readSession, safeNext, sealSession, SESSION_COOKIE, type AuthCo
 import { newSessionId, type SessionStore } from './sessions.js';
 
 // Entering the dashboard with one person (#503, #617): no accounts. ronin is the
-// dev's, on their machine, and works with their token; the dashboard
+// dev's, on their machine; the dashboard
 // listens only on the machine. What lets a browser in is a link of one use,
 // which ronin prints when it starts and `ronin open` makes again: it opens
 // a session with the dev's login, and what the dashboard does on GitHub
-// goes with their token (tailnet.ts).
+// goes with their token: the one they connected in «Mis cuentas», or the one
+// ronin works with, if it's theirs (tailnet.ts).
 // The link lasts ten minutes and only its hash is kept, in the data
 // directory; a second one replaces the first.
 //
-// Since the dev's token is a `gh auth token`, never revoked here: leaving
-// only ends the session.
+// The dev's token is never revoked here: leaving only ends the session.
 
 export interface PersonalAuth {
   login: string;
-  token: string;
+  // The person's own token, asked each time: Ajustes changes it. Empty when
+  // ronin works with an App or an account of its own (#1393).
+  token: () => string;
   // Where the link's hash is kept: ronin's data directory.
   dataDir: string;
 }

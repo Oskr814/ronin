@@ -1,7 +1,7 @@
 import { config } from '@platform/config/config.js';
 import { getDb } from '@platform/db/db.js';
 import { githubFetch } from '@platform/integrations/github/rest.js';
-import { applyGithubToken, forgetGithubApp, forgetGithubCredential } from '@platform/integrations/registry/boot.js';
+import { applyGithubToken, forgetGithubApp, forgetGithubCredential, useTokenLogin } from '@platform/integrations/registry/boot.js';
 import {
   githubConnection,
   clearGithubCredential,
@@ -23,7 +23,7 @@ import { jiraView, removeJira, setJiraCredential, setJiraProject } from './jira.
 import { jiraTypes, setJiraType } from './jira-settings.js';
 import { rereadTrackerStates, setTrackerStates, trackerStates, type Tracker } from './tracker-states.js';
 import { record, SettingsError } from './settings.js';
-import { install } from '@platform/config/reach.js';
+import { install, isOwner } from '@platform/config/reach.js';
 import { readTeam } from '../access/team.js';
 import type { Db } from '@platform/db/db.js';
 import { githubWeb } from '@platform/integrations/github/web.js';
@@ -124,7 +124,7 @@ export async function personOfGithub(db: Db, githubLogin: string): Promise<strin
 // Then what they write themselves comes from the same account, and the page
 // doesn't mark it as ronin's.
 export async function roninIsPerson(db: Db, login: string): Promise<boolean> {
-  if (install().ownAccount) return true;
+  if (install().ownAccount) return isOwner(login);
   if (!login || login.endsWith('[bot]')) return false;
 
   return Boolean(await personOfGithub(db, login).catch(() => null));
@@ -133,7 +133,7 @@ export async function roninIsPerson(db: Db, login: string): Promise<boolean> {
 export async function identityOf(db: Db, app: { slug: string } | null, login: string | null): Promise<Identity> {
   if (app) return { kind: 'app', login: botLogin(app.slug) };
   const person = login ? await personOfGithub(db, login) : null;
-  return person || install().ownAccount ? { kind: 'person', login, ...(person ? { person } : {}) } : { kind: 'service', login };
+  return person || isOwner(login) ? { kind: 'person', login, ...(person ? { person } : {}) } : { kind: 'service', login };
 }
 
 export async function integrationsView(slug?: string | null): Promise<unknown> {
@@ -172,6 +172,8 @@ export async function integrationsView(slug?: string | null): Promise<unknown> {
     missing: state.missing,
     key: Boolean(key),
     personal: install().ownAccount,
+    // Whether GitHub's webhooks reach it: an App made here brings them, or not.
+    webhooks: install().webhooks,
     code: code && {
       name: code.name,
       integration: code.integration,
@@ -323,9 +325,7 @@ export async function removeIssues(login: string, slug?: string | null): Promise
 }
 
 // Another token for the code connection: it has to answer GitHub before it's
-// kept, and from then it's the one this process and the next jobs use. In
-// personal mode it's the dev's `gh auth token`, which scripts/local.sh puts
-// again on every start: it isn't changed here.
+// kept, and from then it's the one this process and the next jobs use.
 // The workspace's own connection (#688): one it shared is split off first.
 async function ownConnection(db: Querier, by: string, slug?: string | null): Promise<string> {
   try {
@@ -368,10 +368,6 @@ export async function removeCodeCredential(login: string, slug?: string | null):
 
 export async function setCodeToken(login: string, body: Record<string, unknown>, slug?: string | null): Promise<unknown> {
   const db = needDb();
-  if (install().ownAccount)
-    throw new SettingsError('en modo personal el token es el de `gh auth token`: cámbialo con `gh auth login` y vuelve a correr scripts/local.sh', {
-      status: 409,
-    });
   if (!config.connectionsKey) throw new SettingsError('falta RONIN_CONNECTIONS_KEY en .env: sin ella no se puede guardar', { status: 409 });
   const token = typeof body.token === 'string' ? body.token.trim() : '';
   if (!token || token.length > 512 || /\s/.test(token)) throw new SettingsError('pega el token, sin espacios');
@@ -389,11 +385,13 @@ export async function setCodeToken(login: string, body: Record<string, unknown>,
   const code = await connectionRow(db, workspace ? await ownConnection(db, login, slug) : null);
   if (!code || code.integration !== 'github') throw new SettingsError('el workspace todavía no tiene su conexión de GitHub', { status: 409 });
   const before = openCredential(code.credential_sealed, config.connectionsKey);
-  await setGithubToken(db, code.id, token, config.connectionsKey, login, check.login);
+  const profile = check.login && isOwner(check.login) ? 'personal' : 'service_account';
+  await setGithubToken(db, code.id, token, config.connectionsKey, login, check.login, profile);
   // Its adapter keeps the token it was built with: the next read goes with this one.
   connectionRegistry().forget(code.id);
   if (await isDefaultConnection(db, code.id)) {
     if (code.credential_kind === 'app' && check.login) forgetGithubApp(check.login);
+    if (check.login) useTokenLogin(check.login);
     applyGithubToken(token);
   }
   await loadIdentities(db, config.connectionsKey);

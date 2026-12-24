@@ -115,6 +115,17 @@ describe.skipIf(!TEST_DATABASE_URL)('the GitHub App from Ajustes', () => {
     await expect(appManifest('ana', { owner: 'no es/una org', name: 'x', hooks: 'https://a.example.com' }, null)).rejects.toThrow('la organización');
   });
 
+  // #1393: nothing reaches a personal installation, so the App has no webhooks.
+  it('without webhooks, asks for no public address and leaves them out of the manifest', async () => {
+    mutable.mode = 'personal';
+
+    const { manifest } = await appManifest('ana', { name: 'ronin de ana' }, null);
+
+    expect(JSON.parse(manifest)).toMatchObject({ name: 'ronin de ana', default_permissions: APP_PERMISSIONS });
+    expect(Object.keys(JSON.parse(manifest))).not.toEqual(expect.arrayContaining(['hook_attributes']));
+    expect(JSON.parse(manifest).default_events).toBeUndefined();
+  });
+
   it('takes the state back only from whoever started it, untouched and within the hour', () => {
     const state = signState({ workspace: null, by: 'ana' }, Date.now());
 
