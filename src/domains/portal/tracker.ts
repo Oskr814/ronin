@@ -71,7 +71,10 @@ export async function createRequestWork(
   });
   // Once: a worker that died after delegating it finds it already taken.
   const { state } = await tracker.db.selectFrom('works').select('state').where('id', '=', id).executeTakeFirstOrThrow();
-  if (delegate && state === 'new') await modelWrites('portal').delegate(work.ref, null);
+  // Its responsible is who of the team decided it (#1371); ronin's own decision has none.
+  const decidedBy = request.devDecision?.by;
+  const asker = decidedBy && decidedBy !== 'ronin' ? { asker: { login: decidedBy } } : {};
+  if (delegate && state === 'new') await modelWrites('portal').delegate(work.ref, null, asker);
 
   return { id, key: work.key, url: work.url, ref: work.ref };
 }

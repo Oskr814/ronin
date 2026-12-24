@@ -178,6 +178,30 @@ describe.skipIf(!TEST_DATABASE_URL)('a portal request with its issues in Linear'
     expect(publishEvidence).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['who of the team decided it', 'luis-1371', 'Luis'],
+    ['nobody, when ronin decided it', 'ronin', null],
+  ])('its responsible is %s (#1371)', async (_who, by, name) => {
+    await db
+      .insertInto('users')
+      .values({ name: 'Luis', login: 'luis-1371' })
+      .onConflict((c) => c.doNothing())
+      .execute();
+    const n = await request('approved');
+    await updateRequest(n, (r) => {
+      r.devDecision = { ...r.devDecision, by } as never;
+    });
+
+    await openPortalIssue(n);
+
+    const work = await db
+      .selectFrom('works')
+      .leftJoin('users', 'users.id', 'works.responsible_user_id')
+      .select(['works.state', 'users.name'])
+      .executeTakeFirstOrThrow();
+    expect(work).toEqual({ state: 'ready', name });
+  });
+
   it('a worker that died after creating it finds its work, without delegating it again', async () => {
     const n = await request('approved');
     await openPortalIssue(n);

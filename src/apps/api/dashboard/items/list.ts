@@ -5,7 +5,7 @@ import type { BlockRecord } from '@platform/state/local-state.js';
 import type { WorkPause } from '@domains/model/types.js';
 import { itemKey, workRunKey, type RunState, type RunSummary } from '@platform/agents/runs.js';
 import type { IssueView } from './github.js';
-import type { PreviewView, RepoGithub, WorkSlice } from './types.js';
+import type { PreviewView, RepoGithub, UnassignedView, WorkSlice } from './types.js';
 
 // The dashboard's sidebar (#65, #100): every open issue of each repo, put
 // together from GitHub (the issues, ronin's slices, the open PRs and the
@@ -82,6 +82,8 @@ export interface Item {
   block?: BlockRecord;
   // A person paused it (#973): who, when and why.
   paused?: WorkPause;
+  // Its issue has no assignee in the tracker, and why (#1371).
+  unassigned?: UnassignedView;
   // Shown in the sidebar without searching.
   listed: boolean;
   // The exploration PR, fixed on top of its repo.
@@ -275,6 +277,7 @@ export function buildItems(repos: string[], runs: RunSummary[], github: Array<Re
         ...(spec ? { spec: { id: spec.id, working: spec.working } } : {}),
         ...(block ? { block } : {}),
         ...(own?.paused ? { paused: own.paused } : {}),
+        ...(own?.unassigned ? { unassigned: own.unassigned } : {}),
         listed: own !== undefined || itemRuns.length > 0 || spec !== undefined,
         ...(linked.length ? { prs: linked } : {}),
       });

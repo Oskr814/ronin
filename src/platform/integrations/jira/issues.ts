@@ -20,6 +20,7 @@ import type { SubWorkRef } from '../contract/sub-works.js';
 import type { TrackerStatuses } from '../contract/states.js';
 import type { ProjectsRead } from '../contract/projects.js';
 import { adfToMarkdown, markdownToAdf } from './adf.js';
+import { assignablePeople } from './people.js';
 import { JiraProjects } from './projects.js';
 import { siteOf, type JiraClient } from './client.js';
 import { decodeCursor, encodeCursor, jqlMinute, nextPage, quoted, searchIssues, searchWords } from './search.js';
@@ -253,8 +254,12 @@ export class JiraIssues implements IssuesIntegration {
 
   // With the detail of every task, the issues of an epic (#1002, sub-works.ts).
   // Without it, JIRA doesn't show them (capabilities.tasks).
-  reflectTasks(ref: ExternalRef, tasks: TaskView[]): Promise<SubWorkRef[]> {
-    return reflectJiraSubWorks(this.subWorksCore(), ref, tasks);
+  reflectTasks(ref: ExternalRef, tasks: TaskView[], opts?: { assignee?: IdentityRef }): Promise<SubWorkRef[]> {
+    return reflectJiraSubWorks(this.subWorksCore(), ref, tasks, opts?.assignee);
+  }
+
+  assignable(): Promise<Array<{ id: string; name: string }>> {
+    return assignablePeople(this.client, this.project);
   }
 
   // The spec in the epic of its parts (sub-works.ts, #1141).

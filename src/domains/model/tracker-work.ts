@@ -6,6 +6,7 @@ import type { IdempotencyKey } from '@platform/integrations/contract/common.js';
 import type { ExternalWork, IssuesIntegration, NewWork } from '@platform/integrations/contract/issues.js';
 import { connectionRegistry } from '@platform/integrations/registry/registry.js';
 import { recordEvent } from '@domains/model/work/events.js';
+import type { Asker } from './types.js';
 
 // Where a work came from, as the model keeps it: a request's has its
 // request (works_request), and the options are the work's (the tick reads them).
@@ -200,7 +201,7 @@ export async function workByKey(db: Db, repo: string, key: string): Promise<{ id
 // isn't there, delegated, which is how the tick takes it
 // (discoverDelegatedIssues). Inside withActiveRepo. False when the model
 // can't have it (issues in another tracker).
-export async function delegateRepoIssue(repo: string, number: number, from: WorkOriginOptions & { by: string | null }): Promise<boolean> {
+export async function delegateRepoIssue(repo: string, number: number, from: WorkOriginOptions & { by: string | null; asker?: Asker }): Promise<boolean> {
   const db = getDb();
   if (!(await adoptRepoIssue(db, repo, number, from))) return false;
   // Once: one delegated before, or being worked, stays as it is.
@@ -214,6 +215,6 @@ export async function delegateRepoIssue(repo: string, number: number, from: Work
     .executeTakeFirst();
   if (work?.state !== 'new') return true;
   const { modelWrites } = await import('./writes.js');
-  await modelWrites('github-app').delegate(number, from.by);
+  await modelWrites('github-app').delegate(number, from.by, from.asker ? { asker: from.asker } : {});
   return true;
 }

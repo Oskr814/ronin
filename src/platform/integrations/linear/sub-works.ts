@@ -1,7 +1,7 @@
-import type { ExternalRef } from '../contract/common.js';
+import type { ExternalRef, IdentityRef } from '../contract/common.js';
 import { IntegrationError } from '../contract/errors.js';
 import type { ClosedReason, TaskView } from '../contract/issues.js';
-import { hasSubWorks, staysWhole, subWorkKey, type SubWorkRef } from '../contract/sub-works.js';
+import { createAssigned, hasSubWorks, staysWhole, subWorkKey, type SubWorkRef } from '../contract/sub-works.js';
 import { keptMarker, markerOf, withMarker } from '../github/shared.js';
 import type { LinearClient } from './client.js';
 import { ISSUE_FIELDS, Q, type LinearIssueNode } from './queries.js';
@@ -29,6 +29,7 @@ export async function reflectLinearSubWorks(
   team: { client: LinearClient; teamId: string },
   parent: ExternalRef,
   tasks: TaskView[],
+  assignee?: IdentityRef,
 ): Promise<SubWorkRef[]> {
   if (!hasSubWorks(tasks)) return [];
 
@@ -47,9 +48,12 @@ export async function reflectLinearSubWorks(
     const body = bodyOf(task, identifiers);
     let child = children.find((c) => (c.description ?? '').includes(marker));
     if (!child) {
-      const created = await team.client.request<{ issueCreate: { issue: LinearIssueNode } }>('RoninCreate', Q.create, {
-        input: { teamId: team.teamId, parentId, ...(projectId ? { projectId } : {}), title: task.title, description: withMarker(body, marker) },
-      });
+      const input = { teamId: team.teamId, parentId, ...(projectId ? { projectId } : {}), title: task.title, description: withMarker(body, marker) };
+      const created = await createAssigned(assignee, (who) =>
+        team.client.request<{ issueCreate: { issue: LinearIssueNode } }>('RoninCreate', Q.create, {
+          input: { ...input, ...(who ? { assigneeId: who.id } : {}) },
+        }),
+      );
       child = created.issueCreate.issue;
     }
     identifiers.set(task.position, child.identifier);

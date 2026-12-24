@@ -26,6 +26,7 @@ const memberColumns = [
   'users.name',
   'users.email',
   'users.linear',
+  'users.jira',
 ] as const;
 
 type MemberRow = {
@@ -40,12 +41,14 @@ type MemberRow = {
   name: string | null;
   email: string | null;
   linear: unknown;
+  jira: unknown;
 };
 
 const filled = (value: Record<string, unknown> | null | undefined) => (value && Object.keys(value).length ? value : undefined);
 
 function memberOf(r: MemberRow): Member {
   const linear = filled(r.linear as Record<string, unknown> | null) as Member['linear'];
+  const jira = filled(r.jira as Record<string, unknown> | null) as Member['jira'];
   const workspaces = filled(r.workspaces) as Member['workspaces'];
   const repos = filled(r.repos) as Member['repos'];
   const notify = filled(r.notify) as Member['notify'];
@@ -55,6 +58,7 @@ function memberOf(r: MemberRow): Member {
     ...(r.name && r.name !== r.login ? { name: r.name } : {}),
     ...(r.email ? { email: r.email } : {}),
     ...(linear ? { linear } : {}),
+    ...(jira ? { jira } : {}),
     // A member is the default: only an admin says it.
     ...(r.role === 'admin' ? { role: 'admin' as const } : {}),
     ...(workspaces ? { workspaces } : {}),
@@ -109,10 +113,16 @@ export async function withMember<R>(
     const member = structuredClone(before);
     const result = await fn(member);
     const userId = await personOfLogin(trx, login);
-    if (!row || !same(before.name, member.name) || !same(before.email, member.email) || !same(before.linear, member.linear))
+    const who = (m: Member) => [m.name, m.email, m.linear, m.jira];
+    if (!row || !same(who(before), who(member)))
       await trx
         .updateTable('users')
-        .set({ name: member.name || login, email: member.email ?? null, linear: member.linear ? JSON.stringify(member.linear) : null })
+        .set({
+          name: member.name || login,
+          email: member.email ?? null,
+          linear: member.linear ? JSON.stringify(member.linear) : null,
+          jira: member.jira ? JSON.stringify(member.jira) : null,
+        })
         .where('id', '=', userId)
         .execute();
 

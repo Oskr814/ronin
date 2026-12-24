@@ -4,7 +4,7 @@ import { adminsOnly, anyObject, jsonBody, onError, onlyJson } from '@platform/ht
 import type { DashboardEnv, WorkspaceRef } from './types.js';
 import { visibleRepos } from './visible.js';
 import { connectGithub, disconnectGithub, myAccounts } from './my-accounts.js';
-import { saveNotifications, saveProfile, type LinearChoice } from './profile.js';
+import { saveNotifications, saveProfile, type Tracker, type TrackerChoice } from './profile.js';
 import { addUser, giveUserAccount, removeUser, sendUserLink, takeUserAccount, updateTeamUser, usersView, userView } from './users.js';
 import { setRepoRole, setWorkspaceDefault, setWorkspaceRole, workspaceAccessView } from './workspace-access.js';
 import type { RepoEntry } from '@platform/agents/repo-context.js';
@@ -29,7 +29,9 @@ import type { RepoEntry } from '@platform/agents/repo-context.js';
 export interface AccessRoutesDeps {
   workspaceRefs: () => Promise<WorkspaceRef[]>;
   workspaceRef: (slug: string) => Promise<WorkspaceRef>;
-  linearTeams: (entries: RepoEntry[]) => Promise<LinearChoice[]>;
+  trackerPeople: Record<Tracker, (entries: RepoEntry[]) => Promise<TrackerChoice[]>>;
+  // Their works that waited to know who they are in that workspace's tracker (#1371).
+  assignWaiting: (login: string, tracker: Tracker, workspace: string) => Promise<unknown>;
 }
 
 export function accessRoutes(deps: AccessRoutesDeps) {
@@ -37,11 +39,19 @@ export function accessRoutes(deps: AccessRoutesDeps) {
   const users = adminsOnly('solo los administradores manejan los usuarios');
   const workspace = (slug: string | undefined) => deps.workspaceRef(slug ?? '');
 
+  // Each tracker's people are read only when they say who they are in it.
+  const profileSaved = async (login: string, body: Record<string, unknown>, entries: RepoEntry[]) => {
+    const people = async (tracker: Tracker) => (body[tracker] === undefined ? [] : deps.trackerPeople[tracker](entries));
+    const [linear, jira] = await Promise.all([people('linear'), people('jira')]);
+
+    return saveProfile(login, body, { linear, jira }, (tracker, workspace) => deps.assignWaiting(login, tracker, workspace));
+  };
+
   return (
     new Hono<DashboardEnv>()
       .onError(onError)
       .post('/profile', onlyJson, json(), anyObject(), async (c) =>
-        c.json(await saveProfile(c.env.session.login, c.req.valid('json'), await deps.linearTeams(await visibleRepos(c.env.access))), 200),
+        c.json(await profileSaved(c.env.session.login, c.req.valid('json'), await visibleRepos(c.env.access)), 200),
       )
       .post('/notifications', onlyJson, json(), anyObject(), async (c) =>
         c.json(await saveNotifications(c.env.session.login, c.req.valid('json'), await visibleRepos(c.env.access)), 200),

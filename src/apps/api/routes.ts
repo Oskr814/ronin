@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { settingsRoutes } from '@domains/workspaces/routes.js';
-import { linearTeams } from '@domains/workspaces/settings.js';
+import { assignWaiting } from '@domains/model/responsible.js';
+import { jiraProjects, linearTeams } from '@domains/workspaces/tracker-people.js';
 import { workspaceRef, workspaceRefs } from '@domains/workspaces/manage.js';
 import { accessRoutes } from '@domains/access/routes.js';
 import { autonomyRoutes } from '@domains/develop/autonomy/routes.js';
@@ -48,7 +49,15 @@ export const dashboardApp = new Hono<DashboardEnv>()
   .route('/api/settings', runnersRoutes())
   .route('/api/settings', settingsRoutes())
   .route('/api/settings', autonomyRoutes())
-  .route('/api/settings', accessRoutes({ workspaceRefs, workspaceRef, linearTeams }))
+  .route(
+    '/api/settings',
+    accessRoutes({
+      workspaceRefs,
+      workspaceRef,
+      trackerPeople: { linear: linearTeams, jira: jiraProjects },
+      assignWaiting: (login, tracker, workspace) => assignWaiting(getDb(), login, tracker, workspace),
+    }),
+  )
   .route('/api/runs', runsRoutes())
   .route('/api/events', eventsRoutes())
   .route('/api/evidence', evidenceRoutes())

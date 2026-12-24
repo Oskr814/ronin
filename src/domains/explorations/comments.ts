@@ -1,3 +1,4 @@
+import type { Asker } from '@domains/model/types.js';
 import { sameLogin } from '@platform/integrations/contract/login.js';
 import { markProcessed } from '@platform/state/processed-comments.js';
 import { config } from '@platform/config/config.js';
@@ -12,6 +13,10 @@ export const FINDING_PATH_RE = new RegExp(`^${EXPLORATION_DIR}/([^/]+)/findings/
 
 export const askerOf = (c: { id: number; kind?: string }) => ({ id: c.id, kind: c.kind === 'command' ? ('command' as const) : ('review' as const) });
 export const isCommand = (c: { kind?: string }) => c.kind === 'command';
+
+// Who left it (#1371): by their username in ronin when it's from the
+// tablero, by their GitHub account when it's a comment there.
+export const accountOf = (c: { kind?: string; authorLogin: string }): Asker => (isCommand(c) ? { login: c.authorLogin } : { github: c.authorLogin });
 // Done with: marked on GitHub, or its command ended.
 export const doneWith = (c: { id: number; kind?: string }, fallback: 'review' | 'issue' = 'review') =>
   isCommand(c) ? settleTableroMention(c) : markProcessed({ id: c.id, kind: fallback });

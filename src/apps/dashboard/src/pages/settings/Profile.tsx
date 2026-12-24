@@ -4,6 +4,7 @@ import { setTheme, useRepoColor, useShell, useSnapshot, useWords } from '@apps/d
 import { onCommit, Row, Sec, Switch, useChange } from './parts.js';
 import { events, type Notifications as NotificationsData, type Page } from './model.js';
 import { TokenField } from './TokenField.js';
+import { TrackerPeople } from './components/Profile/TrackerPeople.js';
 
 // Tu cuenta: everyone's own, admin or not.
 
@@ -12,6 +13,8 @@ export function Profile({ d }: { d: Page }) {
   const queryClient = useQueryClient();
   const change = useChange();
   const p = d.perfil;
+  const onePerson = useSnapshot()?.install?.people === 'one';
+  const unchosen = onePerson ? ' Sin elegir, se asigna a la cuenta de la conexión.' : ' Sin elegir, queda sin asignar.';
   const dark = document.documentElement.dataset.theme !== 'light';
   const save = (patch: Record<string, unknown>) =>
     change(async () => {
@@ -57,37 +60,24 @@ export function Profile({ d }: { d: Page }) {
       </Sec>
       <Access />
       <MyAccounts />
-      {d.linear.length > 0 && (
-        <Sec title="Linear" lead="Quién eres en el equipo de Linear de cada workspace, para sugerirte como líder de un proyecto o como asignado.">
-          {d.linear.map((t) => {
-            // The workspace's, or what was chosen before in one of its repos.
-            const mine = p.linear?.[t.key] ?? t.repos.map((r) => p.linear?.[r]).find(Boolean);
-            return (
-              <Row
-                key={t.key}
-                label={t.name}
-                desc={`${t.workspace ? `${t.workspace} · ` : ''}equipo ${t.team}`}
-                ctl={
-                  <select
-                    className="aj-in"
-                    data-ajlinear={t.key}
-                    aria-label={`Tu usuario en ${t.team}`}
-                    defaultValue={mine && t.people.some((x) => x.id === mine.id) ? mine.id : ''}
-                    ref={onCommit((el) => void save({ linear: { key: t.key, id: el.value || null } }))}
-                  >
-                    <option value="">—</option>
-                    {t.people.map((x) => (
-                      <option key={x.id} value={x.id}>
-                        {x.name}
-                      </option>
-                    ))}
-                  </select>
-                }
-              />
-            );
-          })}
-        </Sec>
-      )}
+      <TrackerPeople
+        title="Linear"
+        lead={`Quién eres en el equipo de Linear de cada workspace: lo que delegas se te asigna ahí, y se te sugiere como líder de un proyecto.${unchosen}`}
+        scope="equipo"
+        attr="linear"
+        list={d.linear}
+        mine={p.linear}
+        onChoose={(key, id) => void save({ linear: { key, id } })}
+      />
+      <TrackerPeople
+        title="JIRA"
+        lead={`Quién eres en el proyecto de JIRA de cada workspace: lo que delegas se te asigna ahí.${unchosen}`}
+        scope="proyecto"
+        attr="jira"
+        list={d.jira}
+        mine={p.jira}
+        onChoose={(key, id) => void save({ jira: { key, id } })}
+      />
       <Sec title="Interfaz">
         <Row
           label="Tema"

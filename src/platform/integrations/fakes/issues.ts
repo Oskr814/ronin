@@ -131,7 +131,7 @@ export class FakeIssues implements IssuesIntegration {
     this.pageSize = opts.pageSize ?? 50;
     this.blocks = opts.blocks ?? true;
     this.world = new FakeIssuesWorld(this);
-    if (this.capabilities.tasks !== 'none' || this.capabilities.subWorks) this.reflectTasks = (ref, tasks) => this.doReflectTasks(ref, tasks);
+    if (this.capabilities.tasks !== 'none' || this.capabilities.subWorks) this.reflectTasks = (ref, tasks, o) => this.doReflectTasks(ref, tasks, o?.assignee);
     if (this.capabilities.proposals) this.proposals = (cursor) => this.doProposals(cursor);
     if (this.capabilities.planning) {
       Object.assign(this.plan, structuredClone(opts.planning ?? { projects: [], cycles: [], people: [] }));
@@ -363,11 +363,11 @@ export class FakeIssues implements IssuesIntegration {
     this.touch(work, () => (work.assignee = who));
   }
 
-  private async doReflectTasks(ref: ExternalRef, tasks: TaskView[]): Promise<SubWorkRef[] | void> {
+  private async doReflectTasks(ref: ExternalRef, tasks: TaskView[], assignee?: IdentityRef): Promise<SubWorkRef[] | void> {
     this.failures.check('reflectTasks');
 
     const work = this.find(ref);
-    if (this.capabilities.subWorks && hasSubWorks(tasks)) return reflectSubWorks(this, work, tasks);
+    if (this.capabilities.subWorks && hasSubWorks(tasks)) return reflectSubWorks(this, work, tasks, assignee);
     const next = tasks.map((t) => ({ ...t })).sort((a, b) => a.position - b.position);
     if (JSON.stringify(next) === JSON.stringify(work.tasks)) return;
 

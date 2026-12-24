@@ -3,7 +3,8 @@ import { signature, withFooter } from '@platform/integrations/contract/signature
 import { IntegrationError } from '@platform/integrations/contract/errors.js';
 import { log } from '@platform/logger.js';
 import type { Notification } from '@platform/integrations/contract/notify.js';
-import type { WriteRole, Roles, OperationName, OperationPayloads, MadeChildren } from './types.js';
+import { placeResponsible, takeResponsibleOff } from './assignment.js';
+import type { AssignOutcome, WriteRole, Roles, OperationName, OperationPayloads, MadeChildren } from './types.js';
 
 // The writes the outbox sends (#501, §7), one entry per operation: the role
 // whose contract it runs on, its payload, whether its text gets the visible
@@ -20,7 +21,7 @@ interface Operation<R extends WriteRole, P> {
   // that doesn't tell ronin apart from a person. Without it, the operation
   // writes nothing a person would read as theirs.
   sign?: (payload: P, footer: string) => P;
-  run(integration: Roles[R], payload: P, key: IdempotencyKey, attempt?: WriteAttempt): Promise<ExternalRef | MadeChildren | void>;
+  run(integration: Roles[R], payload: P, key: IdempotencyKey, attempt?: WriteAttempt): Promise<ExternalRef | MadeChildren | { assigned: AssignOutcome } | void>;
 }
 
 type OperationTable = { [O in OperationName]: Operation<OperationRole<O>, OperationPayloads[O]> };
@@ -40,12 +41,23 @@ export const OPERATIONS: OperationTable = {
     role: 'issues',
     run: (issues, p) => issues.assign(p.ref, p.who),
   },
+  'issues.assignResponsible': {
+    role: 'issues',
+    run: async (issues, p) => {
+      const assigned = await placeResponsible(issues, p);
+      return p.part ? undefined : { assigned };
+    },
+  },
+  'issues.releaseResponsible': {
+    role: 'issues',
+    run: async (issues, p) => ({ assigned: await takeResponsibleOff(issues, p) }),
+  },
   'issues.reflectTasks': {
     role: 'issues',
     run: async (issues, p) => {
       if (!issues.reflectTasks) throw unsupported('issues.reflectTasks', 'tasks');
 
-      const children = await issues.reflectTasks(p.ref, p.tasks);
+      const children = await issues.reflectTasks(p.ref, p.tasks, p.assignee ? { assignee: p.assignee } : undefined);
       return children?.length ? { children } : undefined;
     },
   },

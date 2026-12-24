@@ -12,12 +12,37 @@ export interface MadeChildren {
   children: Array<{ task: string; ref: ExternalRef; key: string }>;
 }
 
+// What came of putting a work's responsible in the tracker (#1371), kept in
+// the work's options (`assignment`):
+// - asked: waiting to go out. placed: ronin put `who`.
+// - kept: the issue had another assignee, who stays.
+// - unknown: nobody knows who the responsible is in that tracker.
+// - rejected: the tracker didn't take `who`.
+export interface WorkAssignment {
+  state: 'asked' | 'placed' | 'kept' | 'unknown' | 'rejected';
+  who?: IdentityRef;
+  // The assignee ronin put on the issue: the only one it may change.
+  placed?: IdentityRef;
+}
+
+export interface AssignOutcome {
+  state: 'placed' | 'kept' | 'unknown' | 'rejected' | 'released';
+  placed: IdentityRef | null;
+}
+
 export interface OperationPayloads {
   'issues.comment': { ref: ExternalRef; body: string };
   'issues.reflectState': { ref: ExternalRef; reflection: WorkReflection };
   'issues.assign': { ref: ExternalRef; who: IdentityRef | null };
+  // The work's responsible as its assignee (#1371), unless the issue has
+  // another one ronin didn't put (assignment.ts). `who` null: nobody knows
+  // who they are there. `part`: the issue of one of its parts. `ours` is
+  // filled when it goes out: the assignee ronin put before.
+  'issues.assignResponsible': { ref: ExternalRef; who: IdentityRef | null; part?: true; ours?: IdentityRef | null };
+  // Takes off the assignee ronin put, if it's still there.
+  'issues.releaseResponsible': { ref: ExternalRef; ours?: IdentityRef | null };
   // Unless capabilities.tasks is 'none'.
-  'issues.reflectTasks': { ref: ExternalRef; tasks: TaskView[] };
+  'issues.reflectTasks': { ref: ExternalRef; tasks: TaskView[]; assignee?: IdentityRef };
   // The work's change as a link in the tracker (#501, B6d); nothing where it sees it on its own.
   'issues.linkChange': { ref: ExternalRef; url: string; title: string };
   // A pull request linked by hand and then unlinked (#945): its link out of the tracker.

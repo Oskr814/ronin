@@ -35,7 +35,8 @@ vi.mock('@platform/integrations/registry/registry.js', async (original) => ({
 }));
 
 const { getDb } = await import('@platform/db/db.js');
-const { SettingsError, settingsPageView, linearTeams, readSettingsLog, setValue } = await import('../settings.js');
+const { SettingsError, settingsPageView, readSettingsLog, setValue } = await import('../settings.js');
+const { linearTeams } = await import('../tracker-people.js');
 const { saveNotifications, saveProfile } = await import('@domains/access/profile.js');
 const { seedTeam } = await import('@domains/access/testing.js');
 const { readSettings } = await import('@platform/config/settings-store.js');
@@ -131,8 +132,8 @@ describe('saveProfile', () => {
       },
     ]);
 
-    await saveProfile('ana-dev', { name: ' Ana Rivera ', linear: { key: 'northwind', id: 'u1' } }, teams);
-    const refused = saveProfile('ana-dev', { email: 'persona@gmail.com' }, teams);
+    await saveProfile('ana-dev', { name: ' Ana Rivera ', linear: { key: 'northwind', id: 'u1' } }, { linear: teams });
+    const refused = saveProfile('ana-dev', { email: 'persona@gmail.com' }, { linear: teams });
 
     await expect(refused).rejects.toThrow(/lo cambia un administrador/);
     const view = (await settingsPageView('ana-dev', false, [SC])) as { perfil: unknown; valores?: unknown };
@@ -143,13 +144,13 @@ describe('saveProfile', () => {
 
   it("refuses a bad email, or someone who isn't in the team", async () => {
     const teams = await linearTeams([SC]);
-    await expect(saveProfile('ana-dev', { linear: { key: 'northwind', id: 'u9' } }, teams)).rejects.toThrow(/equipo de Linear/);
-    await expect(saveProfile('ana-dev', { linear: { repo: BM.productRepo, id: 'u1' } }, teams)).rejects.toThrow(/no tiene Linear/);
+    await expect(saveProfile('ana-dev', { linear: { key: 'northwind', id: 'u9' } }, { linear: teams })).rejects.toThrow(/equipo de Linear/);
+    await expect(saveProfile('ana-dev', { linear: { repo: BM.productRepo, id: 'u1' } }, { linear: teams })).rejects.toThrow(/no tiene Linear/);
   });
 
   it('clears a field with an empty string', async () => {
-    await saveProfile('ana-dev', { name: 'Ana' }, []);
-    await saveProfile('ana-dev', { name: '' }, []);
+    await saveProfile('ana-dev', { name: 'Ana' }, {});
+    await saveProfile('ana-dev', { name: '' }, {});
     expect((await settingsPageView('ana-dev', false, [])) as { perfil: unknown }).toMatchObject({ perfil: {} });
   });
 });

@@ -337,8 +337,8 @@ export class LinearIssues implements IssuesIntegration {
 
   // With the detail of every task, its sub-issues (#1002, sub-works.ts).
   // Without it, Linear doesn't show them (capabilities.tasks).
-  reflectTasks(ref: ExternalRef, tasks: TaskView[]): Promise<SubWorkRef[]> {
-    return reflectLinearSubWorks(this, { client: this.client, teamId: this.teamId }, ref, tasks);
+  reflectTasks(ref: ExternalRef, tasks: TaskView[], opts?: { assignee?: IdentityRef }): Promise<SubWorkRef[]> {
+    return reflectLinearSubWorks(this, { client: this.client, teamId: this.teamId }, ref, tasks, opts?.assignee);
   }
 
   // Its sub-issues, whoever made them (#1124).

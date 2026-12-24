@@ -8,6 +8,7 @@ import { askAside } from '@platform/agents/aside.js';
 import { getDb } from '@platform/db/db.js';
 import { openExplorationChange, openExplorationChanges, setExplorationBody } from './change.js';
 import { EXPLORATION_DIR, findingFileName, loadMemory, parseFinding, serializeFinding } from './memory.js';
+import type { Asker } from '@domains/model/types.js';
 import type { ExplorationMemory, Finding, FindingMeta, IssueId } from './types.js';
 import { host } from '@platform/host/host.js';
 import { otherTracker } from '@domains/model/tracker-work.js';
@@ -176,6 +177,7 @@ export async function openFindingIssues(
   checkoutDir: string,
   branchForLinks: string,
   select: (f: FindingMeta) => boolean,
+  asker?: Asker,
 ): Promise<Array<{ id: string; issue: IssueId }>> {
   const memory = await loadMemory(memoryDir);
   const candidates = memory.findings.filter((f) => !f.issue && f.estado !== 'rechazado' && select(f));
@@ -185,7 +187,7 @@ export async function openFindingIssues(
     const path = findingPath(memoryDir, meta);
     const finding = parseFinding(await host().fs.readFile(path, 'utf8'));
     const fileUrl = githubWeb(`${activeRepo().productRepo}/blob/${branchForLinks}/${relative(checkoutDir, path)}`);
-    const { issue } = await ensureFindingIssue(appName, finding, fileUrl);
+    const { issue } = await ensureFindingIssue(appName, finding, fileUrl, asker ? { asker } : {});
     await host().fs.writeFile(path, serializeFinding({ ...finding, issue }));
     opened.push({ id: meta.id, issue });
   }
@@ -203,7 +205,7 @@ export async function ensureFindingIssue(
   appName: string,
   finding: Finding,
   fileUrl: string,
-  opts: { note?: string } = {},
+  opts: { note?: string; asker?: Asker } = {},
 ): Promise<{ issue: IssueId; created: boolean }> {
   const db = getDb();
   const repo = activeRepo().productRepo;
@@ -215,7 +217,7 @@ export async function ensureFindingIssue(
 
   const key = findingWorkKey(findingIssueKey(appName, finding.id), fingerprint);
   const { title, body } = renderFindingIssue(appName, finding, fileUrl, opts.note);
-  const { id } = await openExplorationIssue({ title, body, key, app: appName, options: { finding: of } });
+  const { id } = await openExplorationIssue({ title, body, key, app: appName, options: { finding: of }, ...(opts.asker ? { asker: opts.asker } : {}) });
   await recordFindingIssue(db, repo, of, fingerprint, id);
   log.info(`exploración ${appName}: issue ${issueRef(id)} para ${finding.id}`);
   return { issue: id, created: true };

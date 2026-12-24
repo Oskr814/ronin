@@ -1,4 +1,5 @@
 import { enqueueWrite } from '@domains/model/outbox/outbox.js';
+import type { WorkAssignment } from '@domains/model/outbox/types.js';
 import type { Querier } from '@domains/model/work/types.js';
 import type { TaskView, WorkReflection } from '@platform/integrations/contract/issues.js';
 import { BLOCK_CLOSED_OUTSIDE, REFLECTED_BLOCK_REASONS } from './keys.js';
@@ -148,10 +149,15 @@ export async function reflectWorkTasks(trx: Querier, work: ReflectedWork): Promi
   const same = (a: TaskView[], b: TaskView[]) => JSON.stringify(a.map(fieldsOf)) === JSON.stringify(b.map(fieldsOf));
   if (same(lastTasks, tasks)) return false;
 
+  // The new ones, to the work's responsible (#1371), where it's known who they are.
+  const { options } = await trx.selectFrom('works').select('options').where('id', '=', work.id).executeTakeFirstOrThrow();
+  const assignment = (options as { assignment?: WorkAssignment }).assignment;
+  const assignee = assignment?.state === 'rejected' ? undefined : assignment?.who;
+
   const { created } = await enqueueWrite(trx, {
     connectionId: work.connectionId,
     operation: 'issues.reflectTasks',
-    payload: { ref: { connectionId: work.connectionId, kind: 'work', id: work.externalId }, tasks },
+    payload: { ref: { connectionId: work.connectionId, kind: 'work', id: work.externalId }, tasks, ...(assignee ? { assignee } : {}) },
     key: `tasks:${work.id}:after-${last?.id ?? 0}`,
     onBehalfOf: null,
     concerns: { type: 'work', id: work.id },

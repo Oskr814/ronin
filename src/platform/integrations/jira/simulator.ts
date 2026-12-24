@@ -210,6 +210,11 @@ export class JiraSimulator {
     let m: RegExpExecArray | null;
 
     if (method === 'GET' && p === '/rest/api/3/myself') return reply(200, { ...this.users.get(this.viewer), timeZone: 'UTC' });
+    if (method === 'GET' && p === '/rest/api/3/user/assignable/search') {
+      if (!this.projects.has(url.searchParams.get('project') ?? '')) return reply(404, { errorMessages: ['No project could be found'] });
+      const startAt = Number(url.searchParams.get('startAt') ?? 0);
+      return reply(200, [...this.users.values()].slice(startAt, startAt + Number(url.searchParams.get('maxResults') ?? 50)));
+    }
     if (method === 'GET' && p === '/rest/api/3/project/search')
       return reply(200, { values: [...this.projects].sort().map((key) => ({ key, name: `Proyecto ${key}` })), isLast: true });
     if (method === 'GET' && (m = /^\/rest\/api\/3\/issue\/createmeta\/([^/]+)\/issuetypes$/.exec(p))) {
@@ -238,6 +243,8 @@ export class JiraSimulator {
       const parent = b.fields.parent?.key ? this.find(b.fields.parent.key) : null;
       if (b.fields.parent && (b.fields.issuetype.id === '1' || parent?.type !== '1'))
         return reply(400, { errors: { parent: 'El padre tiene que ser un épico' } });
+      const who = b.fields.assignee?.accountId;
+      if (who && !this.users.has(who)) return reply(400, { errors: { assignee: 'El usuario no se puede asignar' } });
       const labels = (b.fields.labels ?? []) as string[];
       if (labels.some((l) => /\s/.test(l))) return reply(400, { errors: { labels: 'Labels cannot contain spaces' } });
       const issue = this.createIssue(project, { summary: b.fields.summary, by: this.viewer });

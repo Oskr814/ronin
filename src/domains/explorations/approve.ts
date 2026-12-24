@@ -23,9 +23,10 @@ export async function approveAndMerge(pr: Pick<ExplorationChange, 'number'>, bat
   const base = (activeRepo().worktreeBaseRef ?? config.worktreeBaseRef).replace(/^origin\//, '');
   const approved: Array<{ id: string; titulo: string }> = [];
   // Who approved the PR: the findings' reviewers.
-  const revisor = await approvers(pr.number)
-    .then((logins) => logins.join(', ') || undefined)
-    .catch(() => undefined);
+  const who = await approvers(pr.number).catch((): string[] => []);
+  const revisor = who.join(', ') || undefined;
+  // The last to approve answers for their issues (#1371).
+  const last = who.at(-1);
   // Approved now, by the issue whose request they came from (#376).
   const byOrigin = new Map<IssueId, Array<{ id: string; titulo: string; issue?: IssueId }>>();
   // What the team rejected from the tablero (#446), written first: the
@@ -53,7 +54,7 @@ export async function approveAndMerge(pr: Pick<ExplorationChange, 'number'>, bat
       rejected.push({ id, titulo: finding.titulo, motivo, ...(finding.issue ? { issue: finding.issue } : {}) });
     }
     const ids = await approveFindings(memoryDir, () => true, revisor);
-    await openFindingIssues(app, memoryDir, batchDir, base, (f) => f.estado === 'aprobado');
+    await openFindingIssues(app, memoryDir, batchDir, base, (f) => f.estado === 'aprobado', last ? { github: last } : undefined);
     const { findings } = await loadMemory(memoryDir);
     approved.push(...ids.map((id) => ({ id, titulo: findings.find((f) => f.id === id)?.titulo ?? id })));
     for (const f of findings.filter((x) => ids.includes(x.id) && x.origen)) {

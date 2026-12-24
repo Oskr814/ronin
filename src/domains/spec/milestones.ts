@@ -7,7 +7,8 @@ import type { SpecSession } from './store.js';
 
 // What the tracker shows of a spec's conversation (#772), by the model and
 // its outbox: only the milestones, never the conversation itself, which
-// stays in ronin. Asked for: In Progress, ronin assigned, and a comment
+// stays in ronin. Asked for: In Progress, assigned (its responsible is who
+// asked, #1371), and a comment
 // with the link to the conversation. Its pull request open: In Review, with
 // the decisions. Stopped: back to how it was, unassigned, said so; a
 // delegated issue that was becoming a spec stays ronin's, blocked; stopped
@@ -74,7 +75,10 @@ export async function announce(db: Db, session: SpecSession, m: Milestone): Prom
     const writes = modelWrites('spec');
     const stop = m.kind === 'stopped' ? { ...m, delegated: await delegatedWork(db, session) } : m;
     const assign = stop.kind !== 'stopped' || stop.delegated === true;
-    await writes.specMilestone(target, m.kind === 'started' ? 'in_progress' : m.kind === 'pr' ? 'in_review' : null, { assign });
+    await writes.specMilestone(target, m.kind === 'started' ? 'in_progress' : m.kind === 'pr' ? 'in_review' : null, {
+      assign,
+      ...(m.kind === 'started' ? { by: m.by } : {}),
+    });
     await writes.comment(target, milestoneComment(stop));
   } catch (error) {
     log.error(`spec ${session.issueKey}: no se pudo anotar en el tracker (${m.kind})`, error);

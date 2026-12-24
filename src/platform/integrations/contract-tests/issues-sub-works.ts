@@ -53,6 +53,25 @@ export function describeSubWorks(h: () => IssuesHarness): void {
     expect(again).toEqual(made);
   });
 
+  // Who's assigned comes from the work itself, as each tracker knows them.
+  it('asigna cada hijo nuevo, y no vuelve a asignar el que ya estaba', async (ctx) => {
+    const { integration: issues, world } = h();
+    const who = issues.actor.identity;
+    // GitHub Issues assigns ronin's own account, and only to the work.
+    if (!issues.capabilities.subWorks || !issues.capabilities.customStates || !who) return ctx.skip();
+    const ref = await world.createWork({ title: 'Con partes' });
+    const tasks = [task(1, 'La tabla'), task(2, 'La pantalla')];
+    const made = (await issues.reflectTasks!(ref, tasks, { assignee: who }))!;
+    const before = await world.subWorks!(ref);
+    await issues.assign(made[0]!.ref, null);
+
+    await issues.reflectTasks!(ref, tasks, { assignee: who });
+
+    const after = await world.subWorks!(ref);
+    expect(before.map((c) => c.assignee?.id)).toEqual([who.id, who.id]);
+    expect(after.map((c) => c.assignee?.id ?? null)).toEqual([null, who.id]);
+  });
+
   it('con una sola tarea no hace ningún hijo ni cambia la descripción', async (ctx) => {
     const issues = h().integration;
     if (!issues.capabilities.subWorks) return ctx.skip();

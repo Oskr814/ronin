@@ -11,5 +11,6 @@ export { editRepo } from './repos.js';
 export { roninIsPerson } from './integrations.js';
 export { workspaceRef, workspaceRefs } from './manage.js';
 export { settingsRoutes } from './routes.js';
-export { linearTeams, record } from './settings.js';
+export { record } from './settings.js';
+export { jiraProjects, linearTeams } from './tracker-people.js';
 export { addRepo, createWorkspace, listWorkspaces } from './workspaces.js';
