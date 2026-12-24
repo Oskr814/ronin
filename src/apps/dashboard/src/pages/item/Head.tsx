@@ -231,7 +231,6 @@ export function Head({
   // A draft is the chip of its state (#1198).
   const drafted = pr?.isDraft && !parts && item.note === `#${pr.number} en borrador`;
   if (item.note && item.status !== 'running' && !item.paused && !waitsReview && !drafted) facts.push(item.note);
-  if (item.kind === 'pr' && prDoc?.headRefName) facts.push(`${prDoc.headRefName} → ${prDoc.baseRefName}`);
   if (item.kind === 'pr' && pr?.author) facts.push(`de ${pr.author}`);
   const several = openLinkedFact(d?.linked ?? [], w, d?.work?.tracker ?? null);
   if (several) facts.push(several);

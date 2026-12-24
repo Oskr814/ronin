@@ -255,7 +255,7 @@ export function ReviewPanel({ v, review }: { v: ItemPage; review: Review }) {
                 className="ri"
                 onClick={() => {
                   review.close();
-                  goFile(v.item.id, c.path, c.nodeId);
+                  goFile(v.item.id, c.path, { comment: c.nodeId });
                   showDoc(v.item.id, 'files');
                 }}
               >

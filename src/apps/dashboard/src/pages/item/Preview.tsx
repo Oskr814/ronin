@@ -16,6 +16,7 @@ import { Vars } from './components/Preview/Vars.js';
 import { Problems } from './components/Preview/Problems.js';
 import { Timings } from './components/Preview/Timings.js';
 import { runsOf, type Action } from './model.js';
+import { CopyButton } from '@apps/dashboard/src/lib/CopyButton.js';
 
 // An item's preview (#518), in the panel of its head's chip since #1082:
 // the preview of its PR, up or the last one, with who to log in as and what
@@ -123,7 +124,7 @@ export function Preview({ v, pick }: { v: ItemView; pick: (action: Action) => vo
                 <a className="url" href={href} target="_blank" rel="noopener">
                   {host}
                 </a>
-                <Copy text={up.url} label="Copiar la URL" />
+                <CopyButton text={up.url} label="Copiar la URL" />
               </div>
             )}
             {live && up && (
@@ -191,32 +192,6 @@ export function Preview({ v, pick }: { v: ItemView; pick: (action: Action) => vo
   );
 }
 
-function Copy({ text, label }: { text: string; label: string }) {
-  const [done, setDone] = useState(false);
-  return (
-    <button
-      className={`icon-b${done ? ' done' : ''}`}
-      title={label}
-      aria-label={label}
-      onClick={() => {
-        void navigator.clipboard?.writeText(text).then(() => {
-          setDone(true);
-          setTimeout(() => setDone(false), 1200);
-        });
-      }}
-    >
-      {done ? (
-        '✓'
-      ) : (
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <rect x="9" y="9" width="12" height="12" rx="2" />
-          <path d="M5 15V5a2 2 0 0 1 2-2h10" />
-        </svg>
-      )}
-    </button>
-  );
-}
-
 type PreviewDetail = NonNullable<NonNullable<ItemView['detail']['data']>['preview']>;
 
 // Who to log in as: the password hidden until it's asked for. A list, not
@@ -241,11 +216,11 @@ function Users({ users }: { users: PreviewDetail['users'] | undefined }) {
               <span className="role">{u.role}</span>
               <span className="cell">
                 <span className="mono">{u.username}</span>
-                <Copy text={u.username} label={`Copiar el usuario de ${u.role}`} />
+                <CopyButton text={u.username} label={`Copiar el usuario de ${u.role}`} />
               </span>
               <span className="cell">
                 <span className={`mono${shown ? '' : ' masked'}`}>{shown ? u.password : '••••••••'}</span>
-                <Copy text={u.password} label={`Copiar la contraseña de ${u.role}`} />
+                <CopyButton text={u.password} label={`Copiar la contraseña de ${u.role}`} />
               </span>
             </li>
           ))}

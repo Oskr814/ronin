@@ -30,6 +30,9 @@ export function ChatBox({ item, view }: { item: string | null; view: ChatView })
   const [files, setFiles] = useState<File[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [switching, setSwitching] = useState<string | null>(null);
+  const [moving, setMoving] = useState<string | null>(null);
+  const [moveError, setMoveError] = useState<string | null>(null);
+  const [showModels, setShowModels] = useState(0);
   const [slashAt, setSlashAt] = useState(0);
   const failed = useRef<{ id: string; text: string } | null>(null);
   const fills = draftFills();
@@ -136,8 +139,29 @@ export function ChatBox({ item, view }: { item: string | null; view: ChatView })
   };
 
   // Another agent connection (#1302): at once when it goes on with the session, else asked first.
-  const switchTo = (agent: string) => void chooseChat(item, { agent }).catch((e: Error) => setError(e.message));
-  const pickAgent = (agent: string) => (asksFirst(view, agent) ? setSwitching(agent) : switchTo(agent));
+  // `asked`: the menu closed for the question, and opens again for its models (#1354).
+  const switchTo = async (agent: string, asked = false) => {
+    setMoving(agent);
+    setMoveError(null);
+    try {
+      await chooseChat(item, { agent });
+      setError(null);
+      if (asked) setShowModels((n) => n + 1);
+    } catch (e) {
+      setError((e as Error).message);
+      setMoveError((e as Error).message);
+    } finally {
+      setMoving(null);
+    }
+  };
+  // Whether it moves at once.
+  const pickAgent = (agent: string) => {
+    const asks = asksFirst(view, agent);
+    if (asks) setSwitching(agent);
+    else void switchTo(agent);
+
+    return !asks;
+  };
 
   return (
     <div className="ctx-foot">
@@ -149,7 +173,7 @@ export function ChatBox({ item, view }: { item: string | null; view: ChatView })
           onCancel={() => setSwitching(null)}
           onSwitch={() => {
             setSwitching(null);
-            switchTo(switching);
+            void switchTo(switching, true);
           }}
         />
       ) : (
@@ -202,7 +226,16 @@ export function ChatBox({ item, view }: { item: string | null; view: ChatView })
         }
         error={error}
       />
-      <ChatMeta item={item} view={view} onError={setError} onAsk={(what) => void ask(what)} onAgent={pickAgent} />
+      <ChatMeta
+        item={item}
+        view={view}
+        onError={setError}
+        onAsk={(what) => void ask(what)}
+        onAgent={pickAgent}
+        moving={moving}
+        moveError={moveError}
+        showModels={showModels}
+      />
     </div>
   );
 }

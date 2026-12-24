@@ -263,6 +263,16 @@ describe("the analysis of ronin's own PR (#1220)", () => {
 });
 
 describe('Analizar este pull request', () => {
+  it('is over the box in an empty chat, where it does not move it (#1351)', async () => {
+    // Act
+    await open();
+    const seed = await screen.findByRole('button', { name: 'Analizar este pull request' });
+    const box = screen.getByRole('textbox', { name: 'Mensaje' });
+
+    // Assert
+    expect(seed.compareDocumentPosition(box) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it('is offered in an empty chat of a PR without findings, and sends the message with a click', async () => {
     // Arrange
     await open();

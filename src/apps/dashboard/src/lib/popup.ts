@@ -27,5 +27,5 @@ export function usePopup<E extends HTMLElement>() {
     };
   }, [open]);
 
-  return { open, toggle: () => setOpen((was) => !was), ref };
+  return { open, toggle: () => setOpen((was) => !was), show: () => setOpen(true), ref };
 }
