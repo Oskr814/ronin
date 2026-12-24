@@ -65,7 +65,7 @@ describe('commentOnPreviewChange', () => {
     expect(comments(818)).toEqual(['La preview se pausó.', 'La preview se pausó.']);
   });
 
-  it('signs it with an account that is also the dev', async () => {
+  it('says nothing of itself with an account that is also the dev (#1394)', async () => {
     // Arrange
     code = new FakeCode({ actor: { profile: 'personal', identity: { id: '7', login: 'ana-dev' } } });
     await openFakeChange(code, REPO, 818);
@@ -74,6 +74,6 @@ describe('commentOnPreviewChange', () => {
     await commentOnPreviewChange(818, 'La preview se pausó.');
 
     // Assert
-    expect(comments(818)).toEqual(['La preview se pausó.\n\n---\n🤖 ronin, a pedido de @ana-dev']);
+    expect(comments(818)).toEqual(['La preview se pausó.']);
   });
 });

@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { activeRepo } from '@platform/agents/repo-context.js';
+import { withoutSignature } from '@platform/integrations/contract/signature.js';
 import type { FailedCheck } from '@platform/agents/failure-signature.js';
 import { config } from '@platform/config/config.js';
 import { isIntegrationError } from '@platform/integrations/contract/errors.js';
@@ -7,7 +8,6 @@ import type { PullRequestStatus } from './types.js';
 import { sameIdentity, type Actor, type IdentityRef } from '@platform/integrations/contract/common.js';
 import type { ChangeStatus, ExternalChange } from '@platform/integrations/contract/code.js';
 import { sameLogin } from '@platform/integrations/contract/login.js';
-import { signedAs } from '@platform/integrations/contract/signature.js';
 import { codeOf, type RepoCode } from '@platform/integrations/registry/code-of.js';
 import { log } from '@platform/logger.js';
 import type { BlockCheck, OwnApproval } from '@platform/state/local-state.js';
@@ -164,15 +164,6 @@ export async function prsStackedOn(branch: string): Promise<number[]> {
   return listed.map((c) => c.number);
 }
 
-// What ronin writes with an account that is also a person's (personal
-// mode, #503) carries its signature, as what the outbox sends. Without an
-// identity of its own, the account is the configured login.
-export function signedFor(integration: { actor: Actor }, body: string): string {
-  const own = integration.actor.identity ? null : { login: config.githubLogin, name: config.githubLogin };
-
-  return signedAs(integration.actor, body, own);
-}
-
 // The key of a comment of ronin's: the same text on the same pull request
 // is written once. `again`: one that can be said again later (the same
 // reason twice), once per moment.
@@ -185,13 +176,13 @@ export function commentKey(what: string, number: number, body: string, again = f
 export async function commentOnPr(number: number, body: string, what = 'comment', opts: { again?: boolean } = {}): Promise<void> {
   const repo = await activeCode();
 
-  await repo.code.comment(repo.change(number), signedFor(repo.code, body), commentKey(what, number, body, opts.again));
+  await repo.code.comment(repo.change(number), body, commentKey(what, number, body, opts.again));
 }
 
 export async function setPrBody(number: number, body: string): Promise<void> {
   const repo = await activeCode();
 
-  await repo.code.updateChange(repo.change(number), { body: signedFor(repo.code, body) });
+  await repo.code.updateChange(repo.change(number), { body: withoutSignature(body) });
 }
 
 // Closed without merging; one already closed stays so.

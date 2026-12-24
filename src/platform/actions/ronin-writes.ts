@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto';
 import type { ExternalRef } from '@platform/integrations/contract/common.js';
-import { signedAs } from '@platform/integrations/contract/signature.js';
 import { codeOf, type RepoCode } from '@platform/integrations/registry/code-of.js';
 import { numberedIssues, type NumberedIssues } from '@platform/integrations/registry/numbered-issues.js';
 import { activeRepo } from '../agents/repo-context.js';
@@ -32,7 +31,7 @@ const newKey = () => `ronin-comment:${randomUUID()}`;
 // A comment on the conversation of the change with that number.
 export async function commentAsRonin(number: number, body: string, repo?: RepoCode): Promise<{ url: string }> {
   const code = repo ?? (await activeCode());
-  const ref = await code.code.comment(code.change(number), signedAs(code.code.actor, body), newKey(), undefined, { firstTry: true });
+  const ref = await code.code.comment(code.change(number), body, newKey(), undefined, { firstTry: true });
 
   return { url: ref.url ?? '' };
 }
@@ -40,7 +39,7 @@ export async function commentAsRonin(number: number, body: string, repo?: RepoCo
 // A comment on the repo's issue with that number.
 export async function commentOnIssueAsRonin(number: number, body: string): Promise<{ url: string }> {
   const repo = await activeIssues();
-  const ref = await repo.issues.comment(repo.ref(number), signedAs(repo.issues.actor, body), newKey(), { firstTry: true });
+  const ref = await repo.issues.comment(repo.ref(number), body, newKey(), { firstTry: true });
 
   return { url: ref.url ?? '' };
 }
@@ -74,5 +73,5 @@ export async function replyAsRonin(number: number, comment: { id: number; kind: 
     return;
   }
 
-  await repo.code.reply(repo.change(number), thread, signedAs(repo.code.actor, body), null);
+  await repo.code.reply(repo.change(number), thread, body, null);
 }

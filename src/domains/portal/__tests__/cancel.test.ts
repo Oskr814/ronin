@@ -116,13 +116,13 @@ describe('cancelling a portal request', () => {
     expect((await legacyState(64))?.status).toBe('open');
   });
 
-  it('signs what it writes on that issue in a personal install', async () => {
+  it("doesn't sign what it writes on that issue in a personal install (#1394)", async () => {
     issues = new FakeIssues({ actor: { profile: 'personal', identity: { id: '9', login: 'dev-ejemplo' } } });
     const n = await request({ status: 'big', issue: { number: 65, url: 'u' } });
 
     await cancelRequest(n, entries);
 
     await vi.waitFor(async () => expect((await legacyState(65))?.status).toBe('closed'));
-    expect((await legacyState(65))?.comments[0]).toMatch(/---\n🤖 ronin, a pedido de @dev-ejemplo$/);
+    expect((await legacyState(65))?.comments[0]).not.toContain('🤖');
   });
 });

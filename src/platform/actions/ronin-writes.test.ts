@@ -42,14 +42,14 @@ describe('what ronin writes as itself', () => {
     expect(first.url).toContain('/pull/1');
   });
 
-  it("signs it only with the dev's account (#503)", async () => {
+  it("doesn't sign it with the dev's account (#1394)", async () => {
     code = await withChange(new FakeCode({ actor: { profile: 'personal', identity: DEV } }));
 
     await commentAsRonin(1, 'Hecho.');
 
     const { comments } = await code.discussion(change(1));
 
-    expect(comments.map((c) => c.body)).toEqual(['Hecho.\n\n---\n🤖 ronin, a pedido de @dev']);
+    expect(comments.map((c) => c.body)).toEqual(['Hecho.']);
   });
 
   it("answers a general comment or a review's own text with a new comment", async () => {

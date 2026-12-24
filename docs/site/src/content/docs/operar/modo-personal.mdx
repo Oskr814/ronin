@@ -98,6 +98,8 @@ No lo publiques en la red local: el tablero es http, sin TLS, y por ahí viajar�
 
 En la página de **GitHub** del workspace eliges una de las dos, como en un equipo. Para cambiar, se quita la que hay y se elige de nuevo.
 
+Para usarlo todos los días conviene la App: no hay un token que cambiar cuando vence, y en GitHub se distingue lo que hizo ronin de lo que hiciste tú. El token sirve para probarlo rápido.
+
 | | Un token | Una GitHub App |
 |---|---|---|
 | **Cómo se conecta** | Se genera en GitHub y se pega en *Conectar con un token* | *Crear una GitHub App*: GitHub pide confirmarla y elegir los repositorios |
@@ -114,7 +116,7 @@ Una instalación de antes, que usaba el token de `gh`, sigue con el que tenía g
 
 El modo personal es un preajuste (`RONIN_PRESET=personal`, que pone `local.sh`): una persona, que toma solo lo delegado, sin webhooks y con las consultas periódicas, y con las previews en esta máquina. Cada uno de esos ajustes se puede cambiar por separado ([Los ajustes de la instalación](/ronin/referencia/entorno/#los-ajustes-de-la-instalación)).
 
-- **Con un token tuyo, como tú:** los pull requests, los commits y los comentarios salen de tu cuenta. Para que se distinga qué es de ronin, todo lo suyo lleva una firma: un pie «🤖 ronin, a pedido de @tu-usuario» en sus comentarios, reviews, pull requests e issues, y la línea `Ronin-Run: <id>` al final de cada commit de un agente.
+- **Con un token tuyo, como tú:** los pull requests, los commits y los comentarios salen de tu cuenta. Quien los lee en GitHub no ve que los escribió ronin; solo lo dicen la rama, que empieza con `ronin/`, y la línea `Ronin-Run: <id>` al final de cada commit de un agente. Si prefieres que se note, usa una App.
 - **Solo lo que delegas:** ronin no toma los issues asignados a tu cuenta ni lee órdenes en comentarios. Si alguien te menciona, no le está pidiendo nada a ronin. Todo se pide desde el tablero.
 - **Al lado de un ronin de equipo:** si el mismo repositorio lo atiende también la instalación de tu equipo, cada una se queda con lo suyo. Tu ronin trae a su modelo solo los issues que le delegaste y sus pull requests, y el tablero muestra solo esos: los issues del equipo no aparecen, no los trabaja, no les cambia el estado ni los cierra.
 - **Los pull requests que no abrió tu ronin** (los de una persona, o uno que abrió antes el ronin del equipo) no se revisan solos, pero lo que se pide desde [Archivos](/ronin/guias/revisar-un-pr/#pedir-cambios-al-compañero) sí: ronin sube el cambio a su rama y responde en el tablero. Solo eso: no revisa nada más ni contesta menciones.

@@ -3,7 +3,7 @@ import { answerTableroMention } from '../commands/mentions.js';
 import { join } from 'node:path';
 import type { CommentKind } from '../commands/comment.js';
 import { bodyKeepsWhatItMust } from '@platform/integrations/contract/change-body.js';
-import { signedAs } from '@platform/integrations/contract/signature.js';
+import { withoutSignature } from '@platform/integrations/contract/signature.js';
 import { host } from '../host/host.js';
 import { activeCode, activeIssues, commentAsRonin, commentOnIssueAsRonin, replyAsRonin, threadOfComment } from './ronin-writes.js';
 import { asAgent, type AgentUser } from '../agents/agent-user.js';
@@ -254,7 +254,7 @@ export interface OpenedIssue {
 // (delegateRepoIssue). Only where the tracker numbers its issues by repo (numbered-issues.ts).
 export async function createIssue(body: string, title: string): Promise<{ number: number; url: string }> {
   const repo = await activeIssues();
-  const work = await repo.issues.createAs({ title, body: signedAs(repo.issues.actor, body), project: repo.project }, null);
+  const work = await repo.issues.createAs({ title, body, project: repo.project }, null);
   // The number people call it by, the one at the end of its key (#12),
   // when it names the same work again.
   const number = Number(/(\d+)$/.exec(work.key)?.[1]);
@@ -325,7 +325,7 @@ export async function executeAction(
       const change = repo.change(prNumberOf(scope));
       const refused = bodyKeepsWhatItMust((await repo.code.getChange(change)).body, action.input.body);
       if (refused) throw new ActionRefused(refused);
-      await repo.code.updateChange(change, { body: signedAs(repo.code.actor, action.input.body) });
+      await repo.code.updateChange(change, { body: withoutSignature(action.input.body) });
       return {};
     }
     case 'pr.create': {
@@ -351,7 +351,7 @@ export async function executeAction(
         branch,
         base: pr.base,
         title: action.input.title,
-        body: signedAs(repo.code.actor, action.input.body),
+        body: action.input.body,
         draft: pr.draft,
       });
       const opened = await repo.code.getChange(ref);

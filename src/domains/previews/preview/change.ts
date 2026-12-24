@@ -1,7 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { activeRepo } from '@platform/agents/repo-context.js';
 import type { ExternalChange } from '@platform/integrations/contract/code.js';
-import { signedAs } from '@platform/integrations/contract/signature.js';
 import { codeOf } from '@platform/integrations/registry/code-of.js';
 
 // The pull request a preview shows, read and answered through the active
@@ -42,5 +41,5 @@ export async function openChangeHeads(prNumbers: number[]): Promise<Map<number, 
 export async function commentOnPreviewChange(prNumber: number, body: string): Promise<void> {
   const repo = await codeOf(activeRepo().productRepo);
 
-  await repo.code.comment(repo.change(prNumber), signedAs(repo.code.actor, body), `preview:${randomUUID()}`, undefined, { firstTry: true });
+  await repo.code.comment(repo.change(prNumber), body, `preview:${randomUUID()}`, undefined, { firstTry: true });
 }

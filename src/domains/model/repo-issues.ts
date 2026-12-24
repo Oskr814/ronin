@@ -4,7 +4,6 @@ import type { ExternalRef } from '@platform/integrations/contract/common.js';
 import type { ExternalWork, IssuesIntegration, WorkComment } from '@platform/integrations/contract/issues.js';
 import { issueByNumber, numberedIssues } from '@platform/integrations/registry/numbered-issues.js';
 import { getDb } from '@platform/db/db.js';
-import { signedFor } from './repo-code.js';
 import { createTrackerWork, otherTracker } from './tracker-work.js';
 
 // An issue of the active repo, by its number, through the issues contract
@@ -55,7 +54,7 @@ export async function commentOnRepoIssue(number: number, body: string, what = 'c
   const { issues, ref } = await repoIssue(number);
   const key = `${what}:${ref.id}:${createHash('sha256').update(body).digest('hex').slice(0, 16)}`;
 
-  await issues.comment(ref, signedFor(issues, body), key);
+  await issues.comment(ref, body, key);
 }
 
 // An issue ronin opens for the repo, in its workspace's tracker, once per
@@ -64,13 +63,13 @@ export async function openRepoIssue(input: { title: string; body: string }, key:
   const repo = activeRepo().productRepo;
   const tracker = await otherTracker(repo);
   if (tracker) {
-    const { work } = await createTrackerWork(tracker.db, repo, { title: input.title, body: signedFor(tracker.issues, input.body) }, key, { by: null });
+    const { work } = await createTrackerWork(tracker.db, repo, { title: input.title, body: input.body }, key, { by: null });
 
     return { url: work.url };
   }
 
   const { issues, project } = await numberedIssues(repo);
-  const work = await issues.create({ title: input.title, body: signedFor(issues, input.body), project }, key);
+  const work = await issues.create({ title: input.title, body: input.body, project }, key);
 
   return { url: work.url };
 }

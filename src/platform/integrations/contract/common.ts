@@ -52,8 +52,7 @@ export interface Page<T> {
 
 // With which account the integration writes (§5). distinctActor says
 // whether that account tells ronin apart from a person: false with
-// `personal`, where ronin writes as the dev, and then the core signs what it
-// writes. `identity` is that account, when the integration knows it.
+// `personal`, where ronin writes as the dev. `identity` is that account, when the integration knows it.
 export interface Actor {
   profile: ActorProfile;
   distinctActor: boolean;

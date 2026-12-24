@@ -73,13 +73,13 @@ describe('the exploration PR', () => {
     expect(now.draft).toBe(false);
   });
 
-  it("signs its body when ronin writes with the dev's own account", async () => {
+  it("leaves its body as it is with the dev's own account (#1394)", async () => {
     repo = fakeRepoCode(REPO, { actor: { profile: 'personal', identity: RONIN } });
     world.repo = repo;
 
     const number = await openPr();
 
-    expect((await repo.code.getChange(repo.change(number))).body).toBe('el resumen\n\n---\n🤖 ronin, a pedido de @ronin-agent');
+    expect((await repo.code.getChange(repo.change(number))).body).toBe('el resumen');
   });
 });
 

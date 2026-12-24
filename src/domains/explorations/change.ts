@@ -1,7 +1,6 @@
 import { activeRepo } from '@platform/agents/repo-context.js';
 import type { ExternalChange } from '@platform/integrations/contract/code.js';
 import type { ChangeComment } from '@platform/integrations/contract/code-review.js';
-import { signedAs } from '@platform/integrations/contract/signature.js';
 import { codeOf, personIdentity, type RepoCode } from '@platform/integrations/registry/code-of.js';
 import type { ChangeFilter } from '@platform/integrations/contract/code-content.js';
 import { isBot } from './comments.js';
@@ -44,16 +43,10 @@ export async function openExplorationChanges(filter: Pick<ChangeFilter, 'branch'
   return changes.map(explorationChangeOf);
 }
 
-// What ronin writes in a PR body, signed as it always was when its account
-// is the dev's own (personal mode).
-function signedBody(repo: RepoCode, body: string): string {
-  return signedAs(repo.code.actor, body);
-}
-
 // Opened with the connection's account, ready for review; returns its number.
 export async function openExplorationChange(input: { branch: string; base: string; title: string; body: string }): Promise<number> {
   const repo = await productCode();
-  const ref = await repo.code.openChange({ project: repo.project, ...input, body: signedBody(repo, input.body), draft: false });
+  const ref = await repo.code.openChange({ project: repo.project, ...input, draft: false });
 
   return (await repo.code.getChange(ref)).number;
 }
@@ -61,10 +54,9 @@ export async function openExplorationChange(input: { branch: string; base: strin
 // Its body, refreshed: nothing when it already says that.
 export async function setExplorationBody(change: ExplorationChange, body: string): Promise<void> {
   const repo = await productCode();
-  const signed = signedBody(repo, body);
-  if (change.body === signed) return;
+  if (change.body === body) return;
 
-  await repo.code.updateChange(repo.change(change.number), { body: signed });
+  await repo.code.updateChange(repo.change(change.number), { body });
 }
 
 export async function markExplorationReady(number: number): Promise<void> {

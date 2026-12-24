@@ -6,7 +6,7 @@ import type { Db } from '@platform/db/db.js';
 import type { ActorProfile, Database, OutboxTable } from '@platform/db/schema.js';
 import type { Actor, ExternalRef, IdempotencyKey, IdentityRef, WriteAttempt } from '@platform/integrations/contract/common.js';
 import { IntegrationError, isIntegrationError } from '@platform/integrations/contract/errors.js';
-import { OPERATIONS, isOperation, signature } from './operations.js';
+import { OPERATIONS, isOperation } from './operations.js';
 import { keepAssignment, placedOn } from './assignment.js';
 import type { AssignOutcome, OperationName, OperationPayloads, Roles, WriteRole, UnblockAction, MadeChildren } from './types.js';
 
@@ -298,7 +298,6 @@ interface Sent {
 async function send(db: Db, row: OutboxRow, operation: OperationName, registry: IntegrationRegistry): Promise<Sent> {
   const op = OPERATIONS[operation] as unknown as {
     role: WriteRole;
-    sign?: (payload: unknown, footer: string) => unknown;
     run: (
       integration: unknown,
       payload: unknown,
@@ -307,7 +306,7 @@ async function send(db: Db, row: OutboxRow, operation: OperationName, registry: 
     ) => Promise<ExternalRef | MadeChildren | { assigned: AssignOutcome } | void>;
   };
   const integration = await registry.resolve(row.connection_id, op.role);
-  let payload = op.sign && !integration.actor.distinctActor ? op.sign(row.payload, signature(await requester(db, row))) : row.payload;
+  let payload = row.payload;
   if (RESPONSIBLE.has(operation) && !row.payload.part) payload = { ...row.payload, ours: await placedOn(db, row.entity_id) };
 
   // Each claim counts as an attempt (claimDue): the first one is the only
@@ -317,29 +316,6 @@ async function send(db: Db, row: OutboxRow, operation: OperationName, registry: 
   if (made && 'assigned' in made) return { ref: null, children: [], assigned: made.assigned, actor: integration.actor };
 
   return { ref: made ?? null, children: [], actor: integration.actor };
-}
-
-// On whose behalf a write goes, as that person's account in the
-// connection's integration (identity_accounts, by its site), or their name.
-async function requester(db: Db, row: OutboxRow): Promise<{ login: string | null; name: string } | null> {
-  if (!row.on_behalf_of_user_id) return null;
-
-  const conn = await db.selectFrom('connections').select(['integration', 'config']).where('id', '=', row.connection_id).executeTakeFirstOrThrow();
-  const site = typeof conn.config.site === 'string' ? conn.config.site : '';
-  const person = await db
-    .selectFrom('users')
-    .leftJoin('identity_accounts', (join) =>
-      join
-        .onRef('identity_accounts.user_id', '=', 'users.id')
-        .on('identity_accounts.integration', '=', conn.integration)
-        .on('identity_accounts.site', '=', site),
-    )
-    .select(['users.name', 'identity_accounts.login'])
-    .where('users.id', '=', row.on_behalf_of_user_id)
-    .executeTakeFirst();
-  if (!person) return null;
-
-  return { login: person.login, name: person.name };
 }
 
 async function succeed(db: Db, row: OutboxRow, now: Date, { ref, children, assigned, actor }: Sent): Promise<Outcome> {

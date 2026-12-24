@@ -1,4 +1,3 @@
-import { signedAs } from '@platform/integrations/contract/signature.js';
 import { log } from '@platform/logger.js';
 import { withActiveRepo, type RepoEntry } from '@platform/agents/repo-context.js';
 import { cancelComment } from './issue.js';
@@ -32,7 +31,7 @@ async function closeLegacyIssue(request: PortalRequest, text: string): Promise<v
   const { issues, ref } = await legacyIssue(request.repo, request.issue!.number);
   if ((await issues.get(ref)).status === 'closed') return;
 
-  await issues.comment(ref, signedAs(issues.actor, text), `portal:P-${request.number}:cancel`);
+  await issues.comment(ref, text, `portal:P-${request.number}:cancel`);
   await issues.close(ref, 'not_planned', null);
 }
 
