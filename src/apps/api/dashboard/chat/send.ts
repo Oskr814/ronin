@@ -20,6 +20,7 @@ import {
   openConversation,
   sentInWorkspace,
   startConversation,
+  withdrawMessage,
 } from '@domains/chat/store.js';
 import { skillPlace, skillsFor, type SkillPlace } from '@domains/chat/skills.js';
 import type { ChatRef, Conversation } from '@domains/chat/types.js';
@@ -27,7 +28,7 @@ import type { Form } from '../form.js';
 import { talkedAbout } from '@domains/review/findings/answers.js';
 import { findingRef, withFindings } from './finding-refs.js';
 import { offeredFor } from './offered.js';
-import type { ChatOptions } from './types.js';
+import type { ChatOptions, ChatSent } from './types.js';
 import { PART_CHANGE, type ThreadPlace } from './thread.js';
 import { changeOf } from './view.js';
 import { itemViewed, seen, viewed, type Viewer } from './viewed.js';
@@ -38,6 +39,8 @@ import { itemViewed, seen, viewed, type Viewer } from './viewed.js';
 export const MISSING = 'no existe esa conversación';
 
 const MAX_TEXT = 20_000;
+// How long a message can be taken back to edit it: ronin starts to read it after that.
+const HOLD_MS = 3_000;
 
 const lineRef = z
   .object({
@@ -115,6 +118,8 @@ const fieldsOf = z.object({
     .optional(),
   item: z.string().optional(),
   conversation: z.string().optional(),
+  // Written in the box: it waits a moment, to be edited (#1356).
+  hold: z.literal('1').optional(),
 });
 
 interface Sent extends z.infer<typeof fieldsOf> {
@@ -248,7 +253,7 @@ function checkSkill(sent: Sent, target: Target): void {
   if (skill.changes && sent.mode !== 'change') throw new DomainError(`/${skill.name} cambia la rama: elige Cambiar para usarla.`, { status: 409 });
 }
 
-export async function send(who: Viewer, slug: string | null, { fields, files }: Form): Promise<{ conversation: string; n: number }> {
+export async function send(who: Viewer, slug: string | null, { fields, files }: Form): Promise<ChatSent> {
   const db = getDb();
   const sent = sentOf(fields, files.length);
   const target = await targetOf(who, db, slug, sent);
@@ -285,6 +290,7 @@ export async function send(who: Viewer, slug: string | null, { fields, files }: 
       refs,
       ...(sent.pageUrl ? { pageUrl: sent.pageUrl } : {}),
       ...(offered ? { offered } : {}),
+      ...(sent.hold ? { holdMs: HOLD_MS } : {}),
     });
   } catch (error) {
     await dropAttachments(kept);
@@ -305,7 +311,15 @@ export async function send(who: Viewer, slug: string | null, { fields, files }: 
   if (await hasQueued(db, conversation.id, who.login)) await wake(db, conversation, who.login, target.branch);
   if (!written.repeated) log.info(`tablero: ${who.login} le escribió a ronin en el chat (${conversation.id})`);
 
-  return { conversation: conversation.id, n: written.n };
+  return { conversation: conversation.id, n: written.n, ...(sent.hold && !written.repeated ? { editMs: HOLD_MS } : {}) };
+}
+
+// Editar (#1356): their last message goes back to their box, before ronin reads it.
+export async function withdraw(who: Viewer, id: string, n: number): Promise<void> {
+  const got = await seen(who, id);
+  if (!got) throw new DomainError(MISSING, { status: 404 });
+  if (!(await withdrawMessage(got.db, got.conversation, who.login, n)))
+    throw new DomainError('El mensaje ya se está leyendo: no se puede editar.', { status: 409 });
 }
 
 const refusedFiles = (error: AttachmentRefused) => new DomainError(error.message, { status: error.why === 'type' ? 415 : 413 });

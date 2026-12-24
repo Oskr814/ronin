@@ -13004,6 +13004,16 @@ html.ws-change .bar-s {
   color: var(--ink-2);
   font-weight: 600;
 }
+.chat .msg .edit-sent {
+  margin-left: var(--s-1);
+}
+/* Easy to touch in its few seconds, without making its line taller. */
+@media (pointer: coarse) {
+  .chat .msg .edit-sent {
+    margin: calc(var(--s-3) * -1) 0;
+    padding: var(--s-3);
+  }
+}
 .chat .msg.team .who {
   margin: 0 0 var(--s-1);
 }

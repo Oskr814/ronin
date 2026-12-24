@@ -14,7 +14,7 @@ import { personFrom } from './actions/check.js';
 import { cancelChatAction, confirmChatAction, retryChatAction, type Answered } from './actions/confirm.js';
 import { askSession } from './commands.js';
 import { NOT_A_FAILURE, retryPreview } from './preview-failed.js';
-import { MISSING, send } from './send.js';
+import { MISSING, send, withdraw } from './send.js';
 import { chooseFor, sessionChoice } from './session.js';
 import type { ChatHistory } from './types.js';
 import { readMessageId, readPart } from './thread.js';
@@ -40,6 +40,7 @@ import { itemViewed, seen, viewed, type Viewer } from './viewed.js';
 //   POST /api/chat/actions/<id>/confirm a card of ronin's (#1081): done in the name of who asked for it;
 //        …/cancel, …/retry             left undone; a new card for one that failed or went stale.
 //                                       Only who asked for it; each answers the card as it is now
+//   POST /api/chat/<id>/messages/<n>/withdraw  Editar (#1356): their message out, before ronin reads it
 //   POST /api/chat/<id>/messages/<n>/retry  Volver a intentar a preview that failed (#1082), once
 // An item's is read by who sees its repo; a workspace's, by whose it is and
 // nobody else, admins included: to anyone else it isn't there. Writing takes
@@ -123,6 +124,13 @@ export function chatRoutes({ wake }: { wake?: Wake } = {}) {
       if (n === undefined) return c.json({ error: NOT_A_FAILURE }, 404);
 
       return c.json({ preview: await retryPreview(person(c), c.req.param('id'), n, wake) }, 200);
+    })
+    .post('/:id/messages/:n/withdraw', onlyJson, async (c) => {
+      const n = positive(c.req.param('n'));
+      if (n === undefined) return c.json(NOT_THERE, 404);
+      await withdraw(viewer(c), c.req.param('id'), n);
+
+      return c.json({ ok: true }, 200);
     })
     .post('/:id/compact', onlyJson, async (c) => {
       await askSession(viewer(c), c.req.param('id'), 'compact');

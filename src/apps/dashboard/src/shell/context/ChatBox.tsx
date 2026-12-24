@@ -4,9 +4,10 @@ import { askSession, attachRefusal, chatKey, chooseChat, pendingMessage, sendCha
 import { Composer } from '@ui/components/conversation/Composer.js';
 import { fileSize } from '@ui/components/conversation/types.js';
 import { queryClient, S } from '../state.js';
-import { chatStarted } from '../state/chat.js';
-import { chatRefs, setChatRefs } from '@apps/dashboard/src/lib/chat/refs.js';
-import { chatDraft, draftFills, keepDraft } from '@apps/dashboard/src/lib/chat/draft.js';
+import { chatStarted, focusText } from '../state/chat.js';
+import { chatRefs, refKey, setChatRefs } from '@apps/dashboard/src/lib/chat/refs.js';
+import { chatDraft, draftFills, keepDraft, returnToBox } from '@apps/dashboard/src/lib/chat/draft.js';
+import { canEdit, editSent, hold } from '@apps/dashboard/src/lib/chat/held.js';
 import { AgentOut } from './AgentOut.js';
 import { asksFirst, SwitchCard } from './SwitchCard.js';
 import { ChatMeta } from './ChatMeta.js';
@@ -20,7 +21,8 @@ const newId = () => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? c
 // answers the person and nothing is written, the round button stops it.
 // The message shows at once and is replaced when the conversation is read
 // again; if it doesn't go, the box gets it back with the API's reason, and
-// sent again it keeps its id, so the server doesn't take it twice. «/» at
+// sent again it keeps its id, so the server doesn't take it twice. For a
+// moment it can be taken back, with Esc (lib/chat/held.ts). «/» at
 // the start lists the skills (Slash.tsx). Under it, the line with where
 // ronin is and how it runs (ChatMeta).
 export function ChatBox({ item, view }: { item: string | null; view: ChatView }) {
@@ -93,8 +95,9 @@ export function ChatBox({ item, view }: { item: string | null; view: ChatView })
           }
         : c,
     );
+    const drop = () => queryClient.setQueryData<ChatView>(k, (c) => (c ? { ...c, messages: c.messages.filter((m) => m.id !== clientId) } : c));
     try {
-      const done = await sendChat({
+      const going = sendChat({
         clientId,
         text: slash ? slash.rest : sent.text,
         files: sent.files,
@@ -103,13 +106,30 @@ export function ChatBox({ item, view }: { item: string | null; view: ChatView })
         conversation: item ? null : S.chat.conversation,
         mode: view.session.mode,
         ...(slash ? { skill: slash.item.name } : {}),
+        hold: true,
       });
+      hold({
+        item,
+        clientId,
+        arrived: going,
+        restore: () => {
+          drop();
+          returnToBox(key, sent.text);
+          setChatRefs(item, [...sent.refs, ...chatRefs(item).filter((r) => !sent.refs.some((s) => refKey(s) === refKey(r)))]);
+          setFiles((now) => [...sent.files, ...now]);
+          void queryClient.invalidateQueries({ queryKey: chatKey(item) });
+          focusText();
+        },
+        // One that didn't go says so by itself, below.
+        failed: (e) => setError(e.message),
+      });
+      const done = await going;
       failed.current = null;
       if (!item) chatStarted(done.conversation);
       void queryClient.invalidateQueries({ queryKey: k });
     } catch (e) {
       failed.current = { id: clientId, text: sent.text };
-      queryClient.setQueryData<ChatView>(k, (c) => (c ? { ...c, messages: c.messages.filter((m) => m.id !== clientId) } : c));
+      drop();
       setText(sent.text);
       setFiles(sent.files);
       setChatRefs(item, sent.refs);
@@ -189,7 +209,12 @@ export function ChatBox({ item, view }: { item: string | null; view: ChatView })
           setSlashAt(0);
         }}
         onSend={() => void submit()}
-        onKeyDown={(e) => slashKey(e, listed, Math.min(slashAt, listed.length - 1), setSlashAt, pick)}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape' && canEdit(item)) {
+            e.preventDefault();
+            void editSent(item);
+          } else slashKey(e, listed, Math.min(slashAt, listed.length - 1), setSlashAt, pick);
+        }}
         sendKey="enter"
         placeholder={
           refs.length ? 'Pregunta o pide algo sobre esto…' : view.blocked?.cause === 'needs_info' ? 'Responde la pregunta' : 'Pregunta o pide un cambio'

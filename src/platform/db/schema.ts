@@ -573,6 +573,8 @@ export interface ConversationMessagesTable {
   ended_at: MaybeStamp;
   // What the page offered who wrote it (#1081): [{ action, item }].
   offered: ColumnType<unknown, string | null | undefined, string | null>;
+  // Until when it waits before ronin reads it (#1356).
+  held_until: MaybeStamp;
 }
 
 // What ronin asks for from the chat (#1081): done at once or a card.
