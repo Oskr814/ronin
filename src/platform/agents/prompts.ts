@@ -155,5 +155,9 @@ export function describeMention(m: Comment, treatAs: string, opts: { showKind?: 
 
 // What a run is told when the one before it was cut (#950): its work is
 // still in the checkout, and its session is this one.
+// For a run on a machine whose agent can't read GitHub (#1340).
+// tone: keep, part of the agent's prompt.
+export const NO_GITHUB_RULE = 'En esta máquina `gh` no tiene acceso a GitHub: no lo uses.';
+
 export const INTERRUPTED_RULE =
   'La corrida anterior de esta tarea se cortó antes de terminar (se acabó la cuota o pasó su tiempo). Lo que hizo sigue en el árbol de trabajo, aunque no lo haya subido: revisa `git status` y sigue desde donde quedó, sin empezar de nuevo.';

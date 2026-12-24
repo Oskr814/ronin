@@ -443,7 +443,7 @@ En curso en #1340. Reemplaza la proyección de #235, donde Claude corría solo e
 - **Si se pierde,** la corrida vuelve a empezar en el central: como solo lee, no puede dejar nada a medias. El runner se detiene cuando el central responde 410.
 
 **Hecho (etapa 3: implementar un issue),** con el mismo interruptor.
-- **Qué corridas:** `fix-issue` e `implement-slice`, desde el principio de su rama. Una que retoma una sesión, o lo que dejó una corrida cortada, sigue en el central, donde está su taller.
+- **Qué corridas:** `fix-issue` e `implement-slice`.
 - **Las acciones** (`apps/runner/actions.ts`): `ronin-act` habla con un servidor local en la máquina (`platform/actions/loopback.ts`, el mismo del central). `services.*` se hace ahí; el resto va al central por la tabla `runner_run_calls` (migración `0122`), con un id que hace de una llamada repetida la misma.
 - **El estado del clon** (`platform/runners/tree.ts`) viaja con cada acción, en un bundle de git: los commits, lo preparado y lo que está sin commitear. El central lo deja igual en el taller de la rama y ahí ejecuta la acción de siempre, con las mismas comprobaciones. Lo que queda al final también vuelve, para que una corrida cortada pueda seguir.
 - **Los servicios** (`domains/runtime/compose-services.ts`) corren en un Docker propio del runner, con sus puertos reenviados a `localhost`. Los agentes no llegan a su socket.
@@ -454,7 +454,13 @@ En curso en #1340. Reemplaza la proyección de #235, donde Claude corría solo e
 - `workspaces.central_runs` (migración `0123`) dice cuánto se usa el nodo central: `any`, `busy` (lo que viene) o `never`. Con `never`, el proceso de la corrida espera un runner libre.
 - Un runner que no pudo empezar una corrida no la vuelve a recibir. Uno que la dejó a medias, solo con `never`.
 
-**Lo que sigue:** la review interna y los arreglos en un runner, y los talleres, chats y previews, que se quedan en la máquina que tiene sus archivos.
+**Hecho (etapa 5: talleres).**
+- **El taller de una rama se queda en el central** y lo que viaja es su estado: cada corrida puede ir a una máquina distinta. Por eso los chats, las previews y la edición en vivo siguen en el central, con los archivos al día.
+- **Qué corridas se suman:** los arreglos de una review o del CI, la review interna, los spikes y las que retoman una sesión o lo que dejó una corrida cortada.
+- **El principio** (`RemoteWork.start`) es el clon entero, como en cada acción: con commits que GitHub todavía no tiene y con lo que está sin commitear. Si el runner se pierde, el taller vuelve a ese estado.
+- **La sesión del agente** (`platform/runners/session.ts`) va y vuelve comprimida, con la ruta del clon cambiada en cada lado. Lo que el agente pensó no se toca, porque va firmado. Una de más de 8 MB comprimida no viaja, y la corrida sigue en el central.
+
+**Queda en el central:** los chats, las previews y las corridas que trabajan sobre una aplicación levantada.
 
 **Lo que #235 respeta para no cerrarle la puerta:**
 - nada del dominio supone que el código, los procesos o los archivos están en la misma máquina: todo pasa por `Host`;

@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { asAgent, type AgentUser } from '@platform/agents/own-user.js';
 import { host } from '@platform/host/host.js';
 import { inside, type RemoteRun } from '@platform/runners/protocol.js';
+import { applyTree } from '@platform/runners/tree.js';
 
 // The repo a run reads (#1340). This machine keeps a bare copy of each one,
 // only root's, so a run brings just what's new; the run gets a clone of its
@@ -61,15 +62,15 @@ export async function checkout(dir: string, to: string, run: Repo, token: string
   // From here on, as its user: root never works on what the repo brings.
   const own = (file: string, args: string[]) => host().exec(file, args, user ? asAgent(user, { cwd: to }) : { cwd: to });
   await own('git', ['remote', 'set-url', 'origin', run.cloneUrl]);
-  if (run.work) await onBranch(run.work, (args) => own('git', args));
-  await own('git', ['checkout', '--quiet', ...(run.work ? ['-B', run.work.branch] : ['--detach']), run.sha]);
+  if (run.work) await withIdentity(run.work, (args) => own('git', args));
+  await own('git', ['checkout', '--quiet', '--detach', run.sha]);
+  if (run.work) await applyTree(to, run.work.start, user);
   if (run.strip.length) await own('rm', ['-rf', '--', ...run.strip]);
 }
 
-// What a run that writes code needs besides: whose commits they are, and
+// What a run with actions needs besides: whose commits they are, and
 // git reading GitHub as `gh` does.
-async function onBranch({ branch, author }: NonNullable<Repo['work']>, git: (args: string[]) => Promise<unknown>): Promise<void> {
-  await git(['check-ref-format', '--branch', branch]);
+async function withIdentity({ author }: NonNullable<Repo['work']>, git: (args: string[]) => Promise<unknown>): Promise<void> {
   if (author) {
     await git(['config', 'user.name', author.name]);
     await git(['config', 'user.email', author.email]);

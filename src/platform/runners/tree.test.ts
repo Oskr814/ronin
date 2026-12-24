@@ -3,7 +3,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { applyTree, packTree, restoreTree } from './tree.js';
+import { applyTree, packTree } from './tree.js';
 
 let root: string;
 let there: string;
@@ -61,16 +61,18 @@ describe("a run's checkout, in the central node", () => {
     expect(git(here, 'rev-parse', 'HEAD')).toBe(start);
   });
 
-  it('goes back to where the run started', async () => {
+  it('goes back to where the run started, with what was uncommitted', async () => {
+    await writeFile(join(there, 'antes.txt'), 'a');
+    const before = await packTree(there, start, null);
     await writeFile(join(there, 'nuevo.txt'), 'n');
     git(there, 'add', '.');
     git(there, 'commit', '-qm', 'dos');
     await applyTree(here, await packTree(there, start, null), null);
 
-    await restoreTree(here, start, 'main', null);
+    await applyTree(here, before, null);
 
     expect(git(here, 'rev-parse', 'HEAD')).toBe(start);
-    expect(git(here, 'status', '--porcelain')).toBe('');
+    expect(git(here, 'status', '--porcelain')).toBe('?? antes.txt');
   });
 
   it('takes neither a commit that is not the one it says nor a branch that is an option', async () => {

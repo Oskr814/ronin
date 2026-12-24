@@ -8,6 +8,7 @@ import type { Loopback } from '@platform/actions/loopback.js';
 import { withToolsPath, type AgentTools } from '@platform/agents/agent-setup/build.js';
 import { log } from '@platform/logger.js';
 import { filesIn, writeFiles } from '@platform/runners/files.js';
+import { packSession, unpackSession } from '@platform/runners/session.js';
 import { packTree } from '@platform/runners/tree.js';
 import { CHECKOUT_MARK, MAX_FILES_BYTES, OUTPUT_MARK, TOOLS_MARK, type RemoteEvent, type RemoteRun, type RunEnd } from '@platform/runners/protocol.js';
 import { startActions, type Ask } from './actions.js';
@@ -111,11 +112,19 @@ async function inPlace(
   if (run.subagents) await host().fs.writeFile(subagents, placed(run.subagents), { mode: 0o600 });
   if (user) await host().exec('chown', ['-R', `${user.uid}:${user.gid}`, base]);
 
+  const before = run.work?.session;
+  const resumed = before !== undefined && (await unpackSession(config, repo, before.id, before.data, user));
+  let sessionId: string | undefined;
+  const heard = (event: RemoteEvent) => {
+    if (event.type === 'stats' && event.stats.sessionId) sessionId = event.stats.sessionId;
+    onEvent(event);
+  };
+
   const services = run.work ? machineServices(home.dir, `${root}-services`, repo, run, user) : null;
   const actions = services ? await startActions(run, repo, user, services, ask) : null;
   let outcome: RunEnd['outcome'];
   try {
-    outcome = await agent(home, { repo, config, subagents }, user, { ...run, prompt: placed(run.prompt) }, onEvent, signal, tools, actions);
+    outcome = await agent(home, { repo, config, subagents }, user, { ...run, prompt: placed(run.prompt) }, resumed, heard, signal, tools, actions);
     // What it left running could still change what it wrote.
     if (user) await killAll(user.uid);
   } finally {
@@ -125,7 +134,14 @@ async function inPlace(
   if (outcome.kind === 'unable') return { outcome, files: [] };
 
   try {
-    return { outcome, files: await filesIn(out, MAX_FILES_BYTES), ...(run.work ? { tree: await packTree(repo, run.sha, user) } : {}) };
+    const session = run.work?.keepSession && sessionId ? await packSession(config, repo, sessionId, user) : null;
+
+    return {
+      outcome,
+      files: await filesIn(out, MAX_FILES_BYTES),
+      ...(run.work ? { tree: await packTree(repo, run.sha, user) } : {}),
+      ...(session ? { session: { id: sessionId!, data: session } } : {}),
+    };
   } catch (error) {
     return { outcome: { kind: 'failed', output: '', message: (error as Error).message }, files: [] };
   }
@@ -136,6 +152,7 @@ async function agent(
   at: { repo: string; config: string; subagents: string },
   user: AgentUser | null,
   run: RemoteRun,
+  resumed: boolean,
   onEvent: (event: RemoteEvent) => void,
   signal: AbortSignal,
   tools: AgentTools | null,
@@ -176,6 +193,7 @@ async function agent(
         ...(run.subagents ? { agentsFile: at.subagents } : {}),
         ...(run.plugins ? { pluginDir: resolve('plugin') } : {}),
         noTools: run.noTools,
+        ...(resumed ? { resume: run.work!.session!.id, fork: run.work!.session!.fork } : {}),
       }),
       env,
       claudeConfigDir: '',

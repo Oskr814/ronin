@@ -107,7 +107,8 @@ export interface AgentWorkspace {
 }
 
 // What the agent says of its run; the rest (the repo, its files) is whoever's sends it.
-export type AgentLaunch = Pick<RemoteLaunch, 'account' | 'prompt' | 'model' | 'effort' | 'subagents' | 'plugins' | 'noTools' | 'timeoutMs'>;
+export type AgentLaunch = Pick<RemoteLaunch, 'account' | 'prompt' | 'model' | 'effort' | 'subagents' | 'plugins' | 'noTools' | 'timeoutMs'> &
+  Pick<AgentTask, 'session'>;
 export type AgentRemote = (launch: AgentLaunch, onEvent: (event: RemoteEvent) => void | Promise<void>) => Promise<RunEnd['outcome'] | null>;
 
 export interface AgentResult {
