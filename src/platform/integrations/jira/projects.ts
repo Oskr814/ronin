@@ -5,7 +5,8 @@ import { childOf, type ExternalProject, type ProjectsRead } from '../contract/pr
 import { adfToMarkdown } from './adf.js';
 import type { JiraClient } from './client.js';
 import { quoted, searchIssues, searchWords } from './search.js';
-import { FIELDS, type JiraIssueNode } from './types.js';
+import { isMadeEpic } from './sub-works.js';
+import { FIELDS, PROPERTY, type JiraIssueNode } from './types.js';
 
 // JIRA's projects (#954): its epics, with their child issues. An epic is
 // an issue of the level above the standard ones (hierarchyLevel 1), as
@@ -72,7 +73,7 @@ export class JiraProjects implements ProjectsRead {
     const page = await searchIssues(
       this.opts.client,
       `project = ${quoted(this.opts.project)} AND issuetype in (${types.join(', ')}) AND summary ~ ${quoted(words)} ORDER BY updated DESC`,
-      { max: Math.min(opts.first ?? 5, 20) },
+      { max: Math.min(opts.first ?? 5, 20), withKey: true },
     );
 
     return Promise.all(page.issues.map((n) => this.project(n)));
@@ -113,11 +114,13 @@ export class JiraProjects implements ProjectsRead {
       open: node.fields.status.statusCategory.key !== 'done',
       url,
       children: page.issues.map((n) => childOf(this.opts.toWork(n))),
+      ...(page.isLast ? {} : { partial: true as const }),
+      ...(isMadeEpic(node) ? { madeByRonin: true as const } : {}),
     };
   }
 
   private node(idOrKey: string): Promise<EpicNode> {
-    const params = new URLSearchParams({ fields: PROJECT_FIELDS });
+    const params = new URLSearchParams({ fields: PROJECT_FIELDS, properties: PROPERTY });
 
     return this.opts.client.request<EpicNode>('GET', `/rest/api/3/issue/${encodeURIComponent(idOrKey)}?${params}`);
   }

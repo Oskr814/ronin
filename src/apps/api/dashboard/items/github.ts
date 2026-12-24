@@ -10,6 +10,7 @@ import { workNumber } from './issue-doc.js';
 import { trackerNumbered } from '@platform/integrations/registry/numbered-issues.js';
 import { approvedHere, getBlocks, getOwnApprovals } from '@platform/state/local-state.js';
 import { log } from '@platform/logger.js';
+import { webUrl } from '@ui/web-url.js';
 import { withActiveRepo, type RepoEntry } from '@platform/agents/repo-context.js';
 import { ReadCache } from '@platform/cache/read-cache.js';
 import { getDb } from '@platform/db/db.js';
@@ -95,7 +96,7 @@ function openPrOf(change: ListedChange): OpenPr {
     headRefName: change.branch,
     baseRefName: change.base,
     reviewDecision: change.reviewDecision ? DECISIONS[change.reviewDecision] : '',
-    checks: change.checks.map((c) => ({ name: c.name, outcome: OUTCOMES[c.state] })),
+    checks: change.checks.map((c) => ({ name: c.name, outcome: OUTCOMES[c.state], ...(webUrl(c.url) ? { url: c.url } : {}) })),
     mergeable: change.mergeable === null ? 'UNKNOWN' : change.mergeable ? 'MERGEABLE' : 'CONFLICTING',
     ...(change.headSha ? { headRefOid: change.headSha } : {}),
     ...(change.fromFork ? { fork: true as const } : {}),

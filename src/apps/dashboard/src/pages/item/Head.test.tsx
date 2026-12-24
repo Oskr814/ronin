@@ -120,6 +120,20 @@ describe("the chips of the head's state", () => {
     expect(rows[1]).toContain('lint');
   });
 
+  it('opens each check that has a web link in another tab, and shows the rest as text', () => {
+    const checks = [
+      { name: 'test', outcome: 'failed', url: 'https://ci.example.com/jobs/1' },
+      { name: 'lint', outcome: 'passed' },
+      { name: 'raro', outcome: 'failed', url: 'javascript:alert(1)' },
+    ];
+
+    show({ item: { kind: 'pr', number: 42, pr: { number: 42, author: 'ronin-bot', isDraft: false, reviewDecision: '', checks } } as ItemRead['item'] });
+    fireEvent.click(screen.getByTitle('Checks de #42'));
+    const links = [...screen.getByRole('dialog').querySelectorAll('a')].map((a) => [a.textContent, a.getAttribute('href'), a.getAttribute('target')]);
+
+    expect(links).toEqual([['test ↗', 'https://ci.example.com/jobs/1', '_blank']]);
+  });
+
   it('says whether the checks are running in place of when the last run was', () => {
     // Arrange
     const checks = [{ name: 'test', outcome: 'pending' }];
@@ -164,6 +178,22 @@ describe('the notices under the head', () => {
     expect(screen.queryByRole('button', { name: 'Destrabar' })).toBeNull();
   });
 
+  it('names the checks it blocked on, each with its link when it has a web one', () => {
+    const block = {
+      at: iso(60),
+      reason: 'La misma falla se repite',
+      excerpt: 'ronin intentó arreglarlo 2 veces.',
+      url: 'https://github.com/acme/tienda/issues/41',
+      checks: [{ name: 'test', url: 'https://ci.example.com/jobs/1' }, { name: 'lint' }, { name: 'raro', url: 'javascript:alert(1)' }],
+    };
+
+    const { container } = show({ item: { status: 'blocked', block } });
+
+    const links = [...container.querySelectorAll('.blockbar a')].map((a) => [a.textContent, a.getAttribute('href'), a.getAttribute('target')]);
+    expect(links).toEqual([['test ↗', 'https://ci.example.com/jobs/1', '_blank']]);
+    expect(container.querySelector('.failing')?.textContent).toBe('Fallan:test ↗lintraro');
+  });
+
   describe('a run that stopped (#1189)', () => {
     const url = 'https://github.com/acme/tienda/issues/41';
     const slices = [
@@ -183,9 +213,7 @@ describe('the notices under the head', () => {
         slice: { index: 1, title: 'Exportar a CSV' },
       });
 
-      expect(notices(container)).toEqual([
-        'Bloqueado hace 1h en la parte 2, Exportar a CSV. ronin necesita una respuesta para seguir.Falta el permiso del bucket.',
-      ]);
+      expect(notices(container)).toEqual(['Bloqueado hace 1h en la parte 2, Exportar a CSV. Falta una respuesta para seguir.Falta el permiso del bucket.']);
       expect(screen.getByRole('button', { name: 'Exportar a CSV' })).not.toBeNull();
     });
 
@@ -425,8 +453,8 @@ describe("an issue's slices", () => {
     const reviewing = states({ status: 'running', lastRun: run } as unknown as Partial<ItemRead['item']>);
 
     // Assert
-    expect(waiting.slice(0, 2)).toEqual(['ronin la implementa', 'ronin la implementa']);
-    expect(reviewing[0]).toBe('ronin la implementa');
+    expect(waiting.slice(0, 2)).toEqual(['en curso', 'en curso']);
+    expect(reviewing[0]).toBe('en curso');
   });
 
   it("aren't there when it's a single one, nor its checklist in the body", () => {

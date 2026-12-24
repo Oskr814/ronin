@@ -99,12 +99,12 @@ async function open() {
       <Shell />
     </QueryClientProvider>,
   );
-  await waitFor(() => expect(screen.queryByRole('textbox', { name: 'Mensaje para ronin' })).not.toBeNull());
+  await waitFor(() => expect(screen.queryByRole('textbox', { name: 'Mensaje' })).not.toBeNull());
 
   return refs;
 }
 
-const box = () => screen.getByRole('textbox', { name: 'Mensaje para ronin' }) as HTMLTextAreaElement;
+const box = () => screen.getByRole('textbox', { name: 'Mensaje' }) as HTMLTextAreaElement;
 const chips = () => [...document.querySelectorAll('.ctx-foot .ref')].map((c) => c.textContent);
 
 describe('what the page adds to the chat (#1080)', () => {

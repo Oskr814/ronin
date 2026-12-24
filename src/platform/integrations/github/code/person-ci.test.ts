@@ -202,18 +202,15 @@ describe('GithubCode: Actions y releases', () => {
   ];
   const ci = () => new GithubCiJobs(code, async () => ({ checks }));
 
-  it('da los checks fallidos con el log de su job, y el que no corrió por los minutos', async () => {
+  it('da los checks fallidos con el log de su job, y sin log el que no corrió', async () => {
     gh.on(`GET /repos/${REPO}/actions/jobs/7001/logs`, { text: '2026-12-01T10:00:00Z Error: falta el caso vacío' });
     gh.on(`GET /repos/${REPO}/actions/jobs/7002/logs`, { status: 404, body: { message: 'Not Found' } });
-    gh.on(`GET /repos/${REPO}/check-runs/7002/annotations`, {
-      body: [{ annotation_level: 'failure', message: 'The job was not started because your account has reached its spending limit.' }],
-    });
 
     const failed = await ci().failedChecks(ref, { skip: (name) => name.startsWith('ronin/') });
 
     expect(failed).toEqual([
-      { name: 'test', url: checks[0]!.url, log: '2026-12-01T10:00:00Z Error: falta el caso vacío', outOfMinutes: false },
-      { name: 'lint', url: checks[1]!.url, log: '', outOfMinutes: true },
+      { name: 'test', url: checks[0]!.url, log: '2026-12-01T10:00:00Z Error: falta el caso vacío' },
+      { name: 'lint', url: checks[1]!.url, log: '' },
     ]);
   });
 

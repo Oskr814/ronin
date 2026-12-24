@@ -27,11 +27,7 @@ export async function createLinearProject(deps: LinearProjectDeps, project: NewP
   const made = await madeProject(deps, key);
   if (made) return made;
 
-  const { projectStatuses } = await deps.client.request<{ projectStatuses: { nodes: Array<{ id: string; type: string; position: number }> } }>(
-    'RoninProjectStatuses',
-    Q.statuses,
-  );
-  const backlog = projectStatuses.nodes.filter((s) => s.type === 'backlog').sort((a, b) => a.position - b.position)[0];
+  const backlog = await firstStatus(deps.client, 'backlog');
   const summary = project.description.replace(/\s+/g, ' ').trim();
   const data = await deps.client.request<{ projectCreate: { success: boolean; project: { id: string; url: string } | null } }>(
     'RoninProjectCreate',
@@ -52,6 +48,25 @@ export async function createLinearProject(deps: LinearProjectDeps, project: NewP
   return data.projectCreate.project;
 }
 
+// In the workspace's first completed status (#1352).
+export async function completeLinearProject(client: LinearClient, id: string): Promise<void> {
+  const completed = await firstStatus(client, 'completed');
+  if (!completed) throw new IntegrationError('unsupported', 'Linear: el workspace no tiene un estado de proyecto completado');
+
+  const data = await client.request<{ projectUpdate: { success: boolean } }>('RoninProjectUpdate', Q.projectUpdate, { id, input: { statusId: completed.id } });
+  if (!data.projectUpdate.success) throw new IntegrationError('invalid', 'Linear no completó el proyecto');
+}
+
+// The workspace's first project status of a type.
+async function firstStatus(client: LinearClient, type: string): Promise<{ id: string } | undefined> {
+  const { projectStatuses } = await client.request<{ projectStatuses: { nodes: Array<{ id: string; type: string; position: number }> } }>(
+    'RoninProjectStatuses',
+    Q.statuses,
+  );
+
+  return projectStatuses.nodes.filter((s) => s.type === type).sort((a, b) => a.position - b.position)[0];
+}
+
 // The spec's project, made once by its key, with each of its files as a
 // document, and the work's issue in it: its sub-issues, the spec's parts,
 // go in its project too (sub-works.ts). An issue already in a project of
@@ -61,7 +76,7 @@ export async function placeLinearSpec(deps: LinearProjectDeps, ref: ExternalRef,
   const current = await deps.projectOf(ref);
   if (current && current.id !== made?.id) return null;
 
-  const content = [`[El spec, aprobado en ronin](${spec.link})`, spec.summary].filter(Boolean).join('\n\n');
+  const content = [`[El spec aprobado](${spec.link})`, spec.summary].filter(Boolean).join('\n\n');
   const project = made ?? (await createLinearProject(deps, { name: spec.title, description: spec.summary, content }, key));
   const { project: found } = await deps.client.request<{ project: { documents: { nodes: Array<{ title: string }> } } | null }>('RoninDocuments', DOCUMENTS, {
     id: project.id,

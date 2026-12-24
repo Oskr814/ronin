@@ -4,6 +4,16 @@ import { randomUUID } from 'node:crypto';
 // spec's files, as documentCreate leaves them and a project's documents
 // read them, as a status and a body. null: an operation of another kind.
 
+export interface SimProject {
+  id: string;
+  teamId: string;
+  name: string;
+  description: string;
+  content: string;
+  statusId: string | null;
+  leadId: string | null;
+}
+
 export interface SimDocument {
   id: string;
   title: string;

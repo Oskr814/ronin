@@ -50,7 +50,7 @@ export function LiveChat() {
   if (!layout.open || !view) {
     const working = (view?.session.working ?? null) !== null;
     const unsent = view?.live.unsent.count ?? 0;
-    const say = working ? 'ronin está respondiendo' : unsent ? `${unsent} sin enviar` : 'Chat con ronin';
+    const say = working ? 'Respondiendo…' : unsent ? `${unsent} sin enviar` : 'Chat';
 
     return <Pill say={say} working={working} count={unsent} onOpen={open} />;
   }
@@ -60,7 +60,7 @@ export function LiveChat() {
 
   return (
     <Panel
-      title={view.title ?? 'Chat con ronin'}
+      title={view.title ?? 'Chat'}
       sub={sub}
       onLayout={setLayout}
       link={

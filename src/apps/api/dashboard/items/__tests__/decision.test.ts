@@ -341,8 +341,8 @@ describe('the notes of Archivos (#796)', () => {
     const { threads } = await fake.discussion(REF);
     expect(threads.map((t) => [t.subject, t.line, t.comments[0]?.body])).toEqual([
       ['line', 2, '> const b = 3;\n\nBien.'],
-      ['line', 3, '> const c = 4;\n\n**Pregunta para ronin:** ¿Por qué 4?'],
-      ['file', null, '**Cambio para ronin:** Que tenga un test.'],
+      ['line', 3, '> const c = 4;\n\n**Pregunta:** ¿Por qué 4?'],
+      ['file', null, '**Cambio:** Que tenga un test.'],
     ]);
     expect((await reviewsSent()).map((r) => r.state)).toEqual(['commented']);
     const asked = askedText();

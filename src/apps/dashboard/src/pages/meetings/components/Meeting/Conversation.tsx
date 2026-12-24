@@ -47,7 +47,7 @@ export function Conversation({ d, onDone }: { d: Detail; onDone: () => Promise<u
       await ok(client.api.meetings[':n'].messages.$post({ param: { n: String(d.number) }, json: { text: said } }));
       setText('');
       drafts.delete(d.number);
-      shell.toast(`Listo: ronin ajusta lo propuesto de R-${d.number}.`);
+      shell.toast(`Listo: se ajusta lo propuesto de R-${d.number}.`);
     } catch (e) {
       shell.toast(`No se pudo: ${(e as Error).message}`);
     }
@@ -59,7 +59,7 @@ export function Conversation({ d, onDone }: { d: Detail; onDone: () => Promise<u
     <Chat
       className="reu-conv"
       label={`Conversación sobre lo propuesto de R-${d.number}`}
-      head={<h3>Ajustar con ronin</h3>}
+      head={<h3>Ajustar</h3>}
       composer={
         writes && (
           <Composer
@@ -72,11 +72,11 @@ export function Conversation({ d, onDone }: { d: Detail; onDone: () => Promise<u
             onSend={() => void send()}
             sendKey="ctrl-enter"
             placeholder="¿Qué le cambiarías a lo propuesto? Por ejemplo: junta los dos issues del reporte"
-            label="Pedir un ajuste a ronin"
+            label="Pedir un ajuste"
             disabled={sending}
             canSend={Boolean(text.trim())}
             maxLength={4000}
-            hint="ronin vuelve a proponer todo, con el ajuste"
+            hint="Se vuelve a proponer todo, con el ajuste"
           />
         )
       }

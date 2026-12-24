@@ -22,7 +22,7 @@ import {
 import { linearChildren, reflectLinearSubWorks } from './sub-works.js';
 import type { SubWorkRef } from '../contract/sub-works.js';
 import { uploadImage } from './upload.js';
-import { createLinearProject, placeLinearSpec, type LinearProjectDeps } from './spec.js';
+import { completeLinearProject, createLinearProject, placeLinearSpec, type LinearProjectDeps } from './spec.js';
 import { keptMarker, markerOf, withMarker } from '../github/shared.js';
 import type { ActivityRead, WorkActivity } from '../contract/activity.js';
 import { teamWorkActivity } from './activity.js';
@@ -387,6 +387,10 @@ export class LinearIssues implements IssuesIntegration {
   // A project of the spec's, with its documents and the issue in it (spec.ts, #1141).
   placeSpec(ref: ExternalRef, spec: PlacedSpec, key: IdempotencyKey): Promise<{ url: string } | null> {
     return placeLinearSpec(this.projectDeps(), ref, spec, key);
+  }
+
+  completeProject(ref: ExternalRef): Promise<void> {
+    return completeLinearProject(this.client, ref.id);
   }
 
   private projectDeps(): LinearProjectDeps {

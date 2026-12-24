@@ -197,7 +197,7 @@ export const CHAT_ACTIONS = {
   },
   'work.delegate': {
     summary:
-      'Pide delegarle a ronin un issue que ya existe, con un contexto opcional, como Delegar a ronin en su página. En el chat de un ítem, el de la página; en el del workspace, el que nombra `item`. Con `repo`, se trabaja en ese repositorio del workspace. Con `base`, parte de esa rama, como al elegirla en Delegar a ronin. Se hace en el momento y queda una tarjeta con lo que se hizo.',
+      'Pide delegarle a ronin un issue que ya existe, con un contexto opcional, como Delegar en su página. En el chat de un ítem, el de la página; en el del workspace, el que nombra `item`. Con `repo`, se trabaja en ese repositorio del workspace. Con `base`, parte de esa rama, como al elegirla en Delegar a ronin. Se hace en el momento y queda una tarjeta con lo que se hizo.',
     input: z
       .object({
         item: readRef

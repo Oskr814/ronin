@@ -25,6 +25,9 @@ export interface StoredProject {
   readAt: Date;
   // Something changed since.
   stale: boolean;
+  // ronin made it (#1352), and finished it in its model (complete.ts).
+  madeByRonin: boolean;
+  completed: boolean;
 }
 
 // Its id in the dashboard and in Siguiendo: `project:12`.
@@ -47,6 +50,8 @@ type Row = {
   children: unknown[];
   read_at: Date;
   stale: boolean;
+  made_by_ronin: boolean;
+  completed: boolean;
 };
 
 const stored = (r: Row): StoredProject => ({
@@ -65,6 +70,8 @@ const stored = (r: Row): StoredProject => ({
   children: r.children as ProjectChild[],
   readAt: new Date(r.read_at),
   stale: r.stale,
+  madeByRonin: r.made_by_ronin,
+  completed: r.completed,
 });
 
 // As the tracker gives it now, with the works and parts that are in it
@@ -79,6 +86,8 @@ export async function saveProject(db: Db, where: { workspaceId: string; repo: st
     state_name: project.stateName,
     open: project.open,
     children: JSON.stringify(project.children),
+    partial: project.partial ?? false,
+    made_by_ronin: project.madeByRonin ?? false,
     read_at: new Date().toISOString(),
     stale: false,
   };
@@ -136,32 +145,104 @@ const hasRoninWork = sql<boolean>`exists (
     and er.external_id in (select c->'ref'->>'id' from jsonb_array_elements(tracker_projects.children) c))`;
 const followedBy = (login: string) => sql<boolean>`exists (
   select 1 from follows f where f.login = ${login} and f.item = 'project:' || tracker_projects.id::text)`;
+// Open in its tracker, or completed by ronin: with something pending again,
+// it goes on in ronin's model though its tracker says it's completed.
+const goingOn = sql<boolean>`(tracker_projects.open or tracker_projects.completed_at is not null)`;
+// Something of it isn't finished (#1352): an open issue (or issues that
+// weren't read), an open pull request, or a run going. A run left without
+// its end, because its process died, doesn't hold it for more than a day.
+const pending = sql<boolean>`(
+  tracker_projects.partial
+  or exists (select 1 from jsonb_array_elements(tracker_projects.children) c
+    where c->>'open' = 'true' or exists (select 1 from jsonb_array_elements(c->'changes') ch where ch->>'state' in ('open', 'draft')))
+  or exists (select 1 from works w join changes ch on ch.work_id = w.id where w.tracker_project_id = tracker_projects.id and ch.state = 'open')
+  or exists (select 1 from tasks t join changes ch on ch.id = t.change_id where t.tracker_project_id = tracker_projects.id and ch.state = 'open')
+  or exists (select 1 from runs r
+    where r.work_id in (
+      select w.id from works w where w.tracker_project_id = tracker_projects.id
+      union select t.work_id from tasks t where t.tracker_project_id = tracker_projects.id)
+    and r.ended_at is null and r.started_at > now() - interval '1 day'))`;
+// One without issues hasn't started: it isn't finished.
+const empty = sql<boolean>`jsonb_array_length(tracker_projects.children) = 0`;
+const readLongAgo = sql<boolean>`tracker_projects.read_at < now() - interval '1 hour'`;
 const followedByAnyone = sql<boolean>`exists (select 1 from follows f where f.item = 'project:' || tracker_projects.id::text)`;
 
-// What the sidebar shows to `login` in `repos`: what they follow, and an
-// open one with an issue delegated to ronin. The oldest known first.
-export async function listedProjects(db: Db, repos: string[], login: string): Promise<Array<StoredProject & { followed: boolean }>> {
+// What the sidebar shows to `login` in `repos`: what they follow, and the
+// ones going on with an issue delegated to ronin. One finished (#1352) is
+// only among what they follow. The oldest known first.
+export async function listedProjects(db: Db, repos: string[], login: string): Promise<Array<StoredProject & { followed: boolean; finished: boolean }>> {
   if (!repos.length) return [];
   const rows = await db
     .selectFrom('tracker_projects')
     .selectAll()
-    .select(followedBy(login).as('followed'))
+    .select([followedBy(login).as('followed'), sql<boolean>`not (${goingOn} and (${pending} or ${empty}))`.as('finished')])
     .where('repo', 'in', repos)
-    .where((eb) => eb.or([followedBy(login), eb.and([eb('open', '=', true), hasRoninWork])]))
+    .where((eb) => eb.or([followedBy(login), eb.and([goingOn, hasRoninWork, pending])]))
     .orderBy('id')
     .execute();
 
-  return rows.map((r) => ({ ...stored(r), followed: Boolean(r.followed) }));
+  return rows.map((r) => ({ ...stored(r), followed: Boolean(r.followed), finished: Boolean(r.finished) }));
 }
 
-// What a tick reads again in `repo`: what anyone follows, an open one with
-// an issue of ronin's, and one whose page was opened in the last day.
+// The closed issues of the finished projects of `repos`, by their key and
+// workspace: they aren't rows of the sidebar, even while ronin's work of one
+// takes a while to end. The project's own issue too, once closed (an epic, a
+// parent issue): it can be the one of a spec.
+export async function finishedIssues(db: Db, repos: string[]): Promise<Array<{ key: string; workspace: string }>> {
+  if (!repos.length) return [];
+  const { rows } = await sql<{ key: string; workspace: string }>`
+    select closed.key, workspaces.slug as workspace
+    from tracker_projects
+    join workspaces on workspaces.id = tracker_projects.workspace_id
+    cross join lateral (
+      select c->>'key' as key from jsonb_array_elements(tracker_projects.children) c where c->>'open' = 'false'
+      union select tracker_projects.key where tracker_projects.key is not null and not tracker_projects.open) closed
+    where tracker_projects.repo = any(${repos}::text[]) and not ${empty} and not ${pending}`.execute(db);
+
+  return rows;
+}
+
+// The ones ronin made whose state in the model isn't what their issues say
+// now: finished and not completed yet, or completed and with something
+// pending again.
+export async function projectsToSettle(db: Db, repo: string): Promise<Array<StoredProject & { pending: boolean }>> {
+  const rows = await db
+    .selectFrom('tracker_projects')
+    .selectAll()
+    .select(pending.as('pending'))
+    .where('repo', '=', repo)
+    .where('made_by_ronin', '=', true)
+    .where(sql<boolean>`completed = ${pending}`)
+    .orderBy('id')
+    .execute();
+
+  return rows.map((r) => ({ ...stored(r), pending: Boolean(r.pending) }));
+}
+
+export async function setCompleted(db: Db, id: string, completed: boolean): Promise<void> {
+  await db
+    .updateTable('tracker_projects')
+    .set({ completed, ...(completed ? { completed_at: new Date().toISOString() } : {}) })
+    .where('id', '=', id)
+    .execute();
+}
+
+// What a tick reads again in `repo`: what anyone follows, one going on with
+// an issue of ronin's, and one whose page was opened in the last day. A
+// finished one goes on being read, for when it has something again: once
+// something changed in its tracker, or every hour.
 export async function projectsToRead(db: Db, repo: string): Promise<StoredProject[]> {
   const rows = await db
     .selectFrom('tracker_projects')
     .selectAll()
     .where('repo', '=', repo)
-    .where((eb) => eb.or([followedByAnyone, eb.and([eb('open', '=', true), hasRoninWork]), eb('opened_at', '>', sql<Date>`now() - interval '1 day'`)]))
+    .where((eb) =>
+      eb.or([
+        followedByAnyone,
+        eb.and([goingOn, hasRoninWork, eb.or([pending, eb('stale', '=', true), readLongAgo])]),
+        eb('opened_at', '>', sql<Date>`now() - interval '1 day'`),
+      ]),
+    )
     .orderBy('read_at')
     .execute();
 

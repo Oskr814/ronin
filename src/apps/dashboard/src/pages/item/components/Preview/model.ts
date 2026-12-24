@@ -68,5 +68,5 @@ export function crashText(c: Crash): string {
 
   return c.again
     ? `El servicio \`${c.service}\` se cayó ${why}, y se volvió a caer después de arrancarlo otra vez.`
-    : `El servicio \`${c.service}\` se cayó ${why}, y ronin lo volvió a arrancar.`;
+    : `El servicio \`${c.service}\` se cayó ${why}, y se volvió a arrancar.`;
 }

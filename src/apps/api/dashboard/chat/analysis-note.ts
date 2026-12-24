@@ -60,7 +60,7 @@ export function focusLine(d: Pick<ChatFindingsLeft, 'focus' | 'onFocus'>): strin
 // From the finished analysis and the PR's findings now.
 export function findingsLeftOf(row: PresentationRow, findings: StoredFinding[]): ChatFindingsLeft {
   const focus = row.focus ? { focus: row.focus } : {};
-  if (row.status === 'failed') return { count: 0, bugs: [], error: row.error ?? 'ronin no respondió', ...focus };
+  if (row.status === 'failed') return { count: 0, bugs: [], error: row.error ?? 'no hubo respuesta', ...focus };
 
   const byId = new Map(findings.map((f) => [f.id, f]));
   const left = (row.data?.left ?? []).flatMap((id) => byId.get(id) ?? []);

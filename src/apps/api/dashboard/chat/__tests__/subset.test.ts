@@ -100,7 +100,7 @@ describe('what the chat offers', () => {
     ]);
   });
 
-  it('offers in the workspace only what Hoy offers: Nuevo issue and Delegar a ronin on a card, and reading what needs someone (#1083)', () => {
+  it('offers in the workspace only what Hoy offers: Nuevo issue and Delegar on a card, and reading what needs someone (#1083)', () => {
     // Act
     const all = chatActionsFor([...WORKSPACE_ACTION_IDS]);
     const reads = chatActionsFor(['attention']);

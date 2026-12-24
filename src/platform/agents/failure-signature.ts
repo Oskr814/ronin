@@ -11,12 +11,9 @@ export interface FailedCheck {
   name: string;
   // The job's log (the Actions API's `jobs/<id>/logs`, not `gh run view
   // --log-failed`, which comes back empty for some repos); empty when
-  // there's none to read (a status from outside GitHub Actions, or the
-  // fetch failed).
+  // there's none to read (a status from outside GitHub Actions, a job that
+  // didn't run, or the fetch failed).
   log: string;
-  // A job GitHub failed without running it, its note on the repo's
-  // Actions minutes (#474): nothing in the code to fix.
-  outOfMinutes?: boolean;
 }
 
 export interface FailureSignature {
@@ -67,13 +64,10 @@ function isTestFailure(line: string): boolean {
 }
 
 export function failureSignature(checks: FailedCheck[]): FailureSignature {
-  const parts = checks
-    .map((c) => ({ name: c.name, lines: extractErrorLines(c.log) }))
-    .sort((a, b) => a.name.localeCompare(b.name));
+  const parts = checks.map((c) => ({ name: c.name, lines: extractErrorLines(c.log) })).sort((a, b) => a.name.localeCompare(b.name));
   const text = parts.map((p) => [p.name, ...p.lines].join('\n')).join('\n\n');
   // A failing test's name says more than a tool's exit line, so it wins.
-  const sample = parts.flatMap((p) => p.lines.map((l) => `${p.name}: ${l}`))
-    .sort((a, b) => Number(isTestFailure(b)) - Number(isTestFailure(a)))[0];
+  const sample = parts.flatMap((p) => p.lines.map((l) => `${p.name}: ${l}`)).sort((a, b) => Number(isTestFailure(b)) - Number(isTestFailure(a)))[0];
   return {
     hash: createHash('sha256').update(text).digest('hex').slice(0, 16),
     sample: sample ?? parts.map((p) => p.name).join(', '),

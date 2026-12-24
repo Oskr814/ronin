@@ -45,6 +45,36 @@ describe('PrState', () => {
     expect(shown).toEqual([['aprobado por beto-dev'], ['aprobado por beto-dev, faltan aprobaciones'], ['cambios pedidos por ana-dev']]);
   });
 
+  it('says where it goes and where it comes from, and stands out when it goes to another branch', () => {
+    // Arrange
+    const refs = (over: Parameters<typeof doc>[0]) => {
+      const d = doc({ number: 42, state: 'OPEN', headRefName: 'feat/405-cupones', baseRefName: 'main', mainBranch: 'main', decisions: [], ...over });
+      const { container, unmount } = render(<PrState doc={d} />);
+      const shown = [...container.querySelectorAll('.pr-refs code')].map((c) => [c.textContent, c.className]);
+      const said = container.querySelector('.pr-refs')?.getAttribute('title');
+      unmount();
+
+      return { shown, said };
+    };
+
+    // Act
+    const plain = refs({});
+    const stacked = refs({ baseRefName: 'ronin/41/slice-1' });
+    const ended = refs({ state: 'MERGED' });
+
+    // Assert
+    expect(plain).toEqual({
+      shown: [
+        ['main', ''],
+        ['feat/405-cupones', ''],
+      ],
+      said: 'De feat/405-cupones a main',
+    });
+    expect(stacked.shown[0]).toEqual(['ronin/41/slice-1', 'not-main']);
+    expect(stacked.said).toBe('De feat/405-cupones a ronin/41/slice-1, que no es la rama principal (main)');
+    expect(ended.shown).toHaveLength(2);
+  });
+
   it('says how it ended', () => {
     // Arrange
     const merged = doc({ state: 'MERGED' });

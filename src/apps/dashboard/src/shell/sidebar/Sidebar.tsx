@@ -13,7 +13,7 @@ import { Tree } from './Tree.js';
 export function Sidebar() {
   const w = useCommonWords();
   return (
-    <aside className="side" aria-label="Trabajo de ronin">
+    <aside className="side" aria-label="Trabajo">
       <WorkspaceMenu />
       <label className="search">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">

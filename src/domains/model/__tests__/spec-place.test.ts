@@ -6,7 +6,7 @@ import { appendSpecLinks } from '../writes-tracker.js';
 // A spec approved in ronin, left to the tracker to group its work by (#1141).
 
 const ref: ExternalRef = { connectionId: 'c1', kind: 'work', id: 'ENG-12' };
-const links = '- [El spec, aprobado en ronin](https://ronin.example.test/default/issues/ENG-12)';
+const links = '- [El spec aprobado](https://ronin.example.test/default/issues/ENG-12)';
 const place = { spec: { title: 'Descuentos', summary: '', link: 'https://ronin.example.test/default/issues/ENG-12', files: [] }, key: 'spec:s1' };
 
 function tracker(placeSpec?: IssuesIntegration['placeSpec']) {

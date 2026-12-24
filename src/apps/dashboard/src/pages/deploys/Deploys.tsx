@@ -41,9 +41,9 @@ export function Deploys() {
     <>
       <h1>Despliegues</h1>
       <p className="lead">
-        Un despliegue es un release de GitHub: ronin lo publica con el tag que se escriba y el workflow del repositorio hace el resto. Lleva todo lo mergeado o,
-        donde el repositorio lo permite, solo los {w.change.many} que se elijan. Cuando el workflow termina bien, los pedidos del portal que entraron le avisan
-        a su persona. Donde está prendido, los {w.change.many} de pedidos mergeados salen solos, en un lote por tick.
+        Un despliegue es un release de GitHub: se publica con el tag que se escriba y el workflow del repositorio hace el resto. Lleva todo lo mergeado o, donde
+        el repositorio lo permite, solo los {w.change.many} que se elijan. Cuando el workflow termina bien, los pedidos del portal que entraron le avisan a su
+        persona. Donde está prendido, los {w.change.many} de pedidos mergeados salen solos, en un lote por tick.
       </p>
     </>
   );
@@ -57,7 +57,7 @@ export function Deploys() {
       ) : repos.length ? (
         repos.map((r) => <Card key={r.repo} r={r} onNew={(pr) => setDialog({ repo: r.repo, pr })} />)
       ) : (
-        <p className="note">Ningún repositorio se despliega desde ronin: se prende en Ajustes, en la configuración del repositorio.</p>
+        <p className="note">Ningún repositorio se despliega desde aquí: se prende en Ajustes, en la configuración del repositorio.</p>
       )}
       {dialog && repos && <DeployDialog repos={repos} repo={dialog.repo} pr={dialog.pr} onClose={() => setDialog(null)} />}
     </div>

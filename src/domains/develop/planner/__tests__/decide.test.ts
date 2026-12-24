@@ -162,34 +162,21 @@ describe('decide, with failing checks', () => {
   it.each<[string, WorkSnapshot, Action]>([
     ['asks for why they fail first', failing(), { kind: 'read_failure', change: KEY }],
     ['waits for the quota without reading why', { ...failing(), quota: false }, { kind: 'wait', reason: 'quota', change: KEY }],
-    [
-      'waits for the Actions minutes, not the code',
-      failing({ outOfMinutes: true, signature: null, seen: 0 }),
-      { kind: 'wait', reason: 'actions_minutes', change: KEY },
-    ],
-    [
-      'runs fix-e2e with the failure it saw',
-      failing({ outOfMinutes: false, signature: 'abc', seen: 1 }, 1),
-      { kind: 'fix_checks', change: KEY, signature: 'abc' },
-    ],
+    ['runs fix-e2e with the failure it saw', failing({ signature: 'abc', seen: 1 }, 1), { kind: 'fix_checks', change: KEY, signature: 'abc' }],
     [
       'blocks when the same failure comes back',
-      failing({ outOfMinutes: false, signature: 'abc', seen: 2 }, 2),
+      failing({ signature: 'abc', seen: 2 }, 2),
       { kind: 'block', reason: 'same_failure', change: KEY, count: 'attempts', signature: 'abc' },
     ],
     [
       'blocks when every attempt fails differently past the hard limit',
-      failing({ outOfMinutes: false, signature: 'xyz', seen: 0 }, 5),
+      failing({ signature: 'xyz', seen: 0 }, 5),
       { kind: 'block', reason: 'not_converging', change: KEY, count: 'attempts', signature: 'xyz' },
     ],
-    [
-      'counts attempts alone when the checks cannot say why',
-      failing({ outOfMinutes: false, signature: null, seen: 0 }, 1),
-      { kind: 'fix_checks', change: KEY, signature: null },
-    ],
+    ['counts attempts alone when the checks cannot say why', failing({ signature: null, seen: 0 }, 1), { kind: 'fix_checks', change: KEY, signature: null }],
     [
       'blocks on attempts alone when the checks cannot say why',
-      failing({ outOfMinutes: false, signature: null, seen: 0 }, 2),
+      failing({ signature: null, seen: 0 }, 2),
       { kind: 'block', reason: 'checks_failing', change: KEY, count: 'attempts' },
     ],
   ])('%s', (_, snapshot, expected) => {

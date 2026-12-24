@@ -128,7 +128,6 @@ function failingChecks(work: WorkSnapshot, change: ChangeView, limits: Limits): 
   const key = change.key;
   if (!work.quota) return { kind: 'wait', reason: 'quota', change: key };
   if (!change.failure) return { kind: 'read_failure', change: key };
-  if (change.failure.outOfMinutes) return { kind: 'wait', reason: 'actions_minutes', change: key };
 
   const attempts = change.attempts + 1;
   const { signature } = change.failure;

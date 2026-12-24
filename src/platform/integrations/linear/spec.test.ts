@@ -57,7 +57,7 @@ describe('LinearIssues: a spec approved in ronin (#1141)', () => {
     const [project] = [...sim.projects.values()];
     expect(sim.projects.size).toBe(1);
     expect(project).toMatchObject({ name: 'Descuentos por volumen', description: 'Un descuento por cliente.' });
-    expect(project!.content).toContain('[El spec, aprobado en ronin](https://ronin.example.test/default/issues/ENG-1)');
+    expect(project!.content).toContain('[El spec aprobado](https://ronin.example.test/default/issues/ENG-1)');
     expect(placed).toEqual({ url: `https://linear.app/northwind/project/${project!.id}` });
     expect(again).toEqual(placed);
     expect(sim.documents.get(project!.id)).toEqual([
@@ -82,5 +82,25 @@ describe('LinearIssues: a spec approved in ronin (#1141)', () => {
     expect(placed).toBeNull();
     expect(sim.projects.size).toBe(1);
     expect(work.projectId).toBe(theirs.id);
+  });
+
+  it('says it made that project, and not one of a meeting, and completes it (#1352)', async () => {
+    // Arrange
+    const { sim, team, issues, ref } = setup();
+    const work = sim.createIssue(team, { title: 'Descuentos' });
+    await issues.placeSpec(ref(work.id), spec, 'spec:s1');
+    const [made] = [...sim.projects.keys()];
+    const theirs = await issues.createProject({ name: 'Q1', description: '', content: '' }, 'meeting:1');
+    const projectRef = (id: string): ExternalRef => ({ connectionId: 'conn-linear', kind: 'project', id });
+
+    // Act
+    const before = await issues.projects.get(projectRef(made!));
+    await issues.completeProject(projectRef(made!));
+    const after = await issues.projects.get(projectRef(made!));
+
+    // Assert
+    expect(before).toMatchObject({ madeByRonin: true, open: true });
+    expect(after).toMatchObject({ madeByRonin: true, open: false, stateName: 'Completed' });
+    expect((await issues.projects.get(projectRef(theirs.id))).madeByRonin).toBeUndefined();
   });
 });

@@ -47,6 +47,7 @@ import { spikeJobs, explorationPrJobs, updateJobs } from './steps/issue-commands
 import { JOB_CAPS, guarded } from './jobs.js';
 import { issueJobs, ingestOutside, inProgressIssues, finishClosedIssues, finishMergedWorks, cycleFirst } from './steps/issues.js';
 import { followLinkedPrs, linkImportedPrs } from './steps/linked.js';
+import { completeProjects } from '@domains/model/projects/complete.js';
 import { followProjects } from '@domains/model/projects/sync.js';
 import { connectionRegistry } from '@platform/integrations/registry/registry.js';
 import { type Flow, type Scope, repoStep, numbersOf } from './scope.js';
@@ -203,10 +204,12 @@ async function tickRepo(scope: Scope | undefined, measurement: Measurement): Pro
       await sweepParts(db).catch((error) => log.error('chat: no se pudieron cerrar las conversaciones de las partes mergeadas', error));
       if (!scope) await sweepChatDirs(db).catch((error) => log.error('chat: no se pudo borrar lo que dejaron las conversaciones sin uso', error));
       // The trackers' projects (#954): read again on each pass, not on each event.
-      if (!scope)
-        await followProjects(db, (id) => connectionRegistry().resolve(id, 'issues'), activeRepo().productRepo).catch((error) =>
-          log.error('proyectos: no se pudieron leer de sus trackers', error),
-        );
+      if (!scope) {
+        const issuesOf = (id: string) => connectionRegistry().resolve(id, 'issues');
+        await followProjects(db, issuesOf, activeRepo().productRepo).catch((error) => log.error('proyectos: no se pudieron leer de sus trackers', error));
+        // The ones ronin made, once all of their issues are finished (#1352).
+        await completeProjects(db, issuesOf, activeRepo().productRepo).catch((error) => log.error('proyectos: no se pudieron completar', error));
+      }
       try {
         if (!open) return;
         await sweepOrphanedWorktrees(open);

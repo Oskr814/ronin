@@ -40,7 +40,7 @@ describe('decideActions', () => {
     const [clean] = decideActions(pr(), TEAM);
     const [conflicting] = decideActions(pr({ mergeable: 'CONFLICTING' }), TEAM);
 
-    expect(clean.help).toContain('ronin lo mergea cuando pasen los checks');
+    expect(clean.help).toContain('Se mergea cuando pasen los checks');
     expect(conflicting.help).not.toContain('lo mergea');
   });
 

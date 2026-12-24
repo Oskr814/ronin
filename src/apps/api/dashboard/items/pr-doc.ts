@@ -5,6 +5,7 @@ import { codeOf } from '@platform/integrations/registry/code-of.js';
 import type { RepoEntry } from '@platform/agents/repo-context.js';
 import { prFiles } from './files.js';
 import type { Discussion } from './types.js';
+import { rootBranchOf } from './actions/branches.js';
 
 // A PR's half of an item's page (#85), read by the code contract (#970):
 // the change, its conversation and its files, at once. The page keeps the
@@ -108,5 +109,5 @@ export async function readPrDoc(entry: RepoEntry, number: number): Promise<Discu
     ),
   ]);
 
-  return prDocOf(change, talk, files);
+  return { ...prDocOf(change, talk, files), mainBranch: rootBranchOf(entry) };
 }

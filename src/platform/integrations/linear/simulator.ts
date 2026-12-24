@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { LinearReply, LinearTransport, LinearUpload } from './client.js';
 import type { LinearStateType } from './queries.js';
 import { cycleOp } from './simulator-cycles.js';
-import { documentOp, projectWorks, type SimDocument } from './simulator-documents.js';
+import { documentOp, projectWorks, type SimDocument, type SimProject } from './simulator-documents.js';
 
 // A Linear in memory, for the issues contract battery and the adapter's own
 // tests (#501, §10): one organization with its teams, states, labels,
@@ -28,16 +28,6 @@ interface SimIssue {
   creatorId?: string | null;
   createdAt: string;
   updatedAt: string;
-}
-
-interface SimProject {
-  id: string;
-  teamId: string;
-  name: string;
-  description: string;
-  content: string;
-  statusId: string | null;
-  leadId: string | null;
 }
 
 const STATES: Array<{ name: string; type: LinearStateType }> = [
@@ -67,6 +57,7 @@ export class LinearSimulator {
   readonly projectStatuses = [
     { id: 'ps-planned', name: 'Planned', type: 'planned', position: 1 },
     { id: 'ps-backlog', name: 'Backlog', type: 'backlog', position: 0 },
+    { id: 'ps-completed', name: 'Completed', type: 'completed', position: 2 },
   ];
   readonly users = new Map<string, { id: string; name: string }>();
   // The person whose API key the adapter uses: Linear's isMe.
@@ -430,6 +421,13 @@ export class LinearSimulator {
         return reply(200, {
           data: { projectCreate: { success: true, project: { id: project.id, url: `https://linear.app/northwind/project/${project.id}` } } },
         });
+      }
+      case 'RoninProjectUpdate': {
+        const project = this.projects.get(id);
+        if (!project) return notFound('Project');
+        project.statusId = (vars.input as { statusId: string }).statusId;
+        this.tick();
+        return reply(200, { data: { projectUpdate: { success: true } } });
       }
       case 'RoninAttach': {
         const issueId = vars.issueId as string;

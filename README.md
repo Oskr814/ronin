@@ -11,7 +11,7 @@ Orquestación de agentes autónomos (Claude Code) para desarrollo dirigido por s
 Todo se pide desde el tablero, con el menú *Acciones* de cada ficha y las decisiones de sus pull requests: ajustar un pull request, atender sus comentarios, levantar una preview, activar el auto-merge, resolver conflictos, investigar un issue (spike), prototiparlo, explorarlo o pedir su spec. ronin no lee menciones ni comandos en los comentarios de GitHub.
 
 **Asignarle trabajo:**
-- **Issue:** *Delegar a ronin* en el tablero, o asignárselo a `ronin-agent` con el picker de Assignees.
+- **Issue:** *Delegar* en el tablero, o asignárselo a `ronin-agent` con el picker de Assignees.
 - **Spec:** *Pedir un spec* en el tablero, o un PR draft con el `.md` en `docs/ronin/specs/`, asignado a `ronin-agent`. Cuando se marca *ready for review*, arranca.
 
 Detalle de cada pedido: [Acciones del tablero](https://oskr814.github.io/ronin/referencia/acciones/).

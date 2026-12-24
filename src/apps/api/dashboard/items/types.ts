@@ -158,6 +158,8 @@ export interface Discussion {
   mergeable?: 'MERGEABLE' | 'CONFLICTING' | 'UNKNOWN';
   baseRefName?: string;
   headRefName?: string;
+  // The repository's main branch, to tell a PR that goes to another one.
+  mainBranch?: string;
   // Only the ones that say something: a body, or a decision.
   reviews?: Array<{ author: string; body: string; state: string; submittedAt: string; id?: string }>;
   threads?: Array<{
@@ -189,7 +191,8 @@ export interface OpenPr {
   headRefName: string;
   baseRefName: string;
   reviewDecision: 'APPROVED' | 'CHANGES_REQUESTED' | 'REVIEW_REQUIRED' | '';
-  checks: Array<{ name: string; outcome: 'passed' | 'pending' | 'failed' }>;
+  // `url`: only a web address (webUrl), when whoever publishes the check gives one.
+  checks: Array<{ name: string; outcome: 'passed' | 'pending' | 'failed'; url?: string }>;
   mergeable?: 'MERGEABLE' | 'CONFLICTING' | 'UNKNOWN';
   // Its head commit: what the internal review ran on, or failed on (#491).
   headRefOid?: string;

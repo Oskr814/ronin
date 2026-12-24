@@ -37,7 +37,7 @@ export function Choices({
       >
         No hacerlo
       </button>
-      {!talking && <span className="m">El pedido sigue cuando se mergea su spec: ronin lo implementa en partes en el mismo issue.</span>}
+      {!talking && <span className="m">El pedido sigue cuando se mergea su spec: se implementa en partes en el mismo issue.</span>}
     </div>
   ) : (
     <div className="acts">
@@ -72,7 +72,7 @@ export function Choices({
       </button>
       {opens}
       {asks.length ? (
-        <span className="m">Lo que respondas en «Antes de aprobar» va en el issue y ronin lo sigue; sin respuesta, lo hace como propuso.</span>
+        <span className="m">Lo que respondas en «Antes de aprobar» va en el issue y se sigue al hacerlo; sin respuesta, se hace como se propuso.</span>
       ) : null}
     </div>
   );

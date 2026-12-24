@@ -74,7 +74,7 @@ export function shownEvent(d: Detail, e: RequestEvent, w: Words): Shown {
           'wait',
           `${e.by} decidió hacerlo de otra forma`,
           <>
-            <span className="m">ronin rehace la propuesta desde este enfoque y {who} la ve antes de seguir</span>
+            <span className="m">La propuesta se rehace desde este enfoque y {who} la ve antes de seguir</span>
             {e.approach ? <div className="bx">{e.approach}</div> : null}
           </>,
         ];
@@ -167,9 +167,9 @@ export function shownEvent(d: Detail, e: RequestEvent, w: Words): Shown {
             e.ok,
           ];
     case 'issue':
-      return ['ok', 'ok', e.team ? `Abrió el issue del equipo #${e.number}` : `Abrió el issue #${e.number} para ronin`, null];
+      return ['ok', 'ok', e.team ? `Abrió el issue del equipo #${e.number}` : `Abrió el issue #${e.number}`, null];
     case 'work':
-      return ['ok', 'ok', e.team ? `Abrió el issue del equipo ${e.key}` : `Abrió el issue ${e.key} y se lo delegó a ronin`, null];
+      return ['ok', 'ok', e.team ? `Abrió el issue del equipo ${e.key}` : `Abrió el issue ${e.key} y lo delegó`, null];
     case 'pr':
       return ['ok', 'ok', `ronin abrió ${pr(e.number)}, con el auto-merge activado`, null];
     case 'pr-closed':

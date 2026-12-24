@@ -35,6 +35,6 @@ describe('nextSteps', () => {
   it('says it is ready when nothing is missing', () => {
     const steps = nextSteps({ workspace: true, missing: [], personal: true });
 
-    expect(steps).toEqual([expect.stringContaining('Delegar a ronin')]);
+    expect(steps).toEqual([expect.stringContaining('elige Delegar')]);
   });
 });

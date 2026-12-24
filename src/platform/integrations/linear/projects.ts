@@ -2,6 +2,7 @@ import type { ExternalRef } from '../contract/common.js';
 import { IntegrationError } from '../contract/errors.js';
 import type { ExternalWork } from '../contract/issues.js';
 import { childOf, pullNumberOf, type ExternalProject, type ProjectChange, type ProjectsRead } from '../contract/projects.js';
+import { madeForSpec } from '../github/shared.js';
 import type { LinearClient } from './client.js';
 import type { LinearIssueNode } from './queries.js';
 
@@ -13,7 +14,7 @@ import type { LinearIssueNode } from './queries.js';
 
 const ISSUE_FIELDS = 'id identifier title description url updatedAt state { id name type } assignee { id name } labels { nodes { id name } }';
 const PROJECT_FIELDS = `id name description content url status { name type }
-  issues(first: 250, includeArchived: false) { nodes { ${ISSUE_FIELDS} attachments { nodes { url metadata } } } }`;
+  issues(first: 250, includeArchived: false) { nodes { ${ISSUE_FIELDS} attachments { nodes { url metadata } } } pageInfo { hasNextPage } }`;
 const LINK = /linear\.app\/[^/]+\/project\/[^/?#]*?([0-9a-f]{8,})(?:[/?#]|$)/i;
 
 export const PROJECTS_Q = {
@@ -37,7 +38,7 @@ interface ProjectNode {
   content: string | null;
   url: string;
   status: { name: string; type: string } | null;
-  issues: { nodes: Array<LinearIssueNode & { attachments?: { nodes: Attachment[] } }> };
+  issues: { nodes: Array<LinearIssueNode & { attachments?: { nodes: Attachment[] } }>; pageInfo?: { hasNextPage: boolean } };
 }
 
 export interface LinearProjectsOptions {
@@ -119,6 +120,8 @@ export class LinearProjects implements ProjectsRead {
       open: type !== 'completed' && type !== 'canceled',
       url: p.url,
       children: p.issues.nodes.map((n) => childOf(this.opts.toWork({ ...n, labels: n.labels ?? { nodes: [] } }), changesOf(n.attachments?.nodes ?? []))),
+      ...(p.issues.pageInfo?.hasNextPage ? { partial: true as const } : {}),
+      ...(madeForSpec(p.content) ? { madeByRonin: true as const } : {}),
     };
   }
 }

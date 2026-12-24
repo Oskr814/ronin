@@ -383,7 +383,7 @@ describe.skipIf(!TEST_DATABASE_URL)('reading another item or repository from the
       // Assert
       expect(hidden).toMatchObject({ status: 'refused', error: 'Ese repositorio no está en ronin, o quien te escribió no lo ve.' });
       expect(fresh.status).toBe('refused');
-      expect(fresh.error).toContain('todavía lo está preparando');
+      expect(fresh.error).toContain('todavía se está preparando');
     });
   });
 });

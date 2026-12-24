@@ -57,7 +57,6 @@ ronin lleva un registro de cada cuota que gasta, con su estado (disponible, agot
 
 - **Cada cuenta de Claude**, con lo que dice cada corrida. Si se agota, vuelve cuando se reinicia la ventana que se llenó: la de 5 horas o la semanal. Solo cuenta lo que dice Claude Code: si el agente escribe sobre un «usage limit» y la corrida falla por otra cosa, no es falta de cuota. Si nada dice cuándo vuelve, ronin prueba de nuevo en una hora.
 - **La API de GitHub**, con la cuenta de ronin: lo que queda y cuándo se reinicia, según cada respuesta. Si un paso de un issue choca con el límite, no gasta un intento. Sin llamadas, el tick no recorre el repositorio hasta que se reinicia.
-- **Los minutos de Actions** de cada repositorio: cuando GitHub no corre un job por falta de minutos, el repositorio queda sin minutos hasta el 1 del mes siguiente. No frenan a los agentes: un job que no corrió por eso no cuenta como falla.
 
 No hay respaldo automático: ronin no termina una corrida cortada con una API key ni con otro agente. Cambiar de agente lo decide el responsable del trabajo.
 

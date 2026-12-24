@@ -4,7 +4,7 @@ export const RONIN = 'ronin';
 
 export function status(session: SpecSession, messages: SpecMessage[]): string {
   if (session.status === 'closed') return session.outcome === 'merged' ? 'mergeado' : session.outcome === 'failed' ? 'no se pudo' : 'detenido';
-  if (answering(messages)) return 'ronin responde';
+  if (answering(messages)) return 'respondiendo';
 
   return 'borrador';
 }

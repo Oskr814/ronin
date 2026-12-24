@@ -49,10 +49,10 @@ export function previewText(action: Action, typed: string, app: string): string 
 // Where an approved spec goes in its tracker (#1141): what groups its parts, with the spec in it.
 function approvedIn(tracker: string): string {
   if (/linear/i.test(tracker))
-    return 'ronin crea un proyecto en Linear con el spec en sus documentos, pasa el issue al proyecto y arma ahí sus partes, una por sub-issue';
-  if (/jira/i.test(tracker)) return 'ronin crea en JIRA el épico de sus partes, con el spec en su descripción, y arma sus partes en él';
+    return 'Se crea un proyecto en Linear con el spec en sus documentos, el issue pasa al proyecto y ahí se arman sus partes, una por sub-issue';
+  if (/jira/i.test(tracker)) return 'Se crea en JIRA el épico de sus partes, con el spec en su descripción, y sus partes se arman en él';
 
-  return `ronin deja el spec al final del issue y arma sus partes en ${tracker}, una por sub-issue`;
+  return `El spec queda al final del issue y sus partes se arman en ${tracker}, una por sub-issue`;
 }
 
 // What the dialog says is done, and as whom.
@@ -60,33 +60,33 @@ export function saidText(action: Action, { me, tracker, repo, typed }: { me: str
   if (cancelling(action)) return `Como ${me}, cortas al agente ahora y el trabajo queda pausado hasta que alguien lo reanude. No se escribe nada en ${tracker}`;
   if (PAUSES.has(action.id))
     return pausing(action)
-      ? `Como ${me}, lo pausas: ronin no empieza nada más de este trabajo hasta que alguien lo reanude. No se escribe nada en ${tracker}`
-      : `Como ${me}, lo reanudas: ronin lo retoma en el siguiente tick`;
-  const done = (action.id === 'finish-work' ? 'lo marcas como hecho' : 'lo descartas') + ': ronin deja de trabajarlo';
+      ? `Como ${me}, lo pausas: no empieza nada más de este trabajo hasta que alguien lo reanude. No se escribe nada en ${tracker}`
+      : `Como ${me}, lo reanudas: sigue en el siguiente tick`;
+  const done = (action.id === 'finish-work' ? 'lo marcas como hecho' : 'lo descartas') + ': se deja de trabajar';
   // Delegating and closing comment only when there's something to say; on a
   // work of another tracker (no number), only delegating, as ronin.
   return action.opens === 'spec'
-    ? `Conversas con ronin en el chat del issue, como ${me}, y el borrador crece en la pestaña Spec: no se escribe nada en ${tracker}`
+    ? `Conversas en el chat del issue, como ${me}, y el borrador crece en la pestaña Spec: no se escribe nada en ${tracker}`
     : action.opens === 'spec-approve'
       ? `Como ${me}, lo apruebas: queda fijo. ${approvedIn(tracker)}`
       : action.target === undefined
         ? action.id === 'link-pr'
-          ? `Como ${me}, lo vinculas a este issue y ${tracker} muestra su enlace. ronin no lo trabaja`
+          ? `Como ${me}, lo vinculas a este issue y ${tracker} muestra su enlace. No se trabaja en él`
           : action.id === 'replace-pr'
             ? `Como ${me}, cierras el anterior en GitHub con un comentario que apunta al nuevo, y vinculas el nuevo a este issue y a ${tracker}`
             : action.id === 'unlink-pr'
               ? `Como ${me}, lo desvinculas y su enlace sale de ${tracker}`
               : action.id === 'unblock'
-                ? `Se lo pides a ronin como ${me}: retoma el trabajo, sin escribir nada en ${tracker}`
+                ? `Lo pides como ${me}: el trabajo sigue, sin escribir nada en ${tracker}`
                 : action.id === 'assign'
-                  ? `Se lo delegas a ronin como ${me}${action.repos ? `, en ${repoShort(repo)}` : ''}: ${tracker} lo muestra delegado${typed ? ', con el contexto como comentario, a pedido tuyo' : ', sin comentario'}`
+                  ? `Lo delegas como ${me}${action.repos ? `, en ${repoShort(repo)}` : ''}: ${tracker} lo muestra delegado${typed ? ', con el contexto como comentario, a pedido tuyo' : ', sin comentario'}`
                   : FROM_TRACKER.has(action.id)
-                    ? `Se lo pides a ronin como ${me}: no se escribe nada en ${tracker}, la respuesta queda en el ítem`
+                    ? `Lo pides como ${me}: no se escribe nada en ${tracker}, la respuesta queda en el ítem`
                     : `Como ${me}, ${done} y ${tracker} lo muestra cerrado`
         : action.id === 'assign'
           ? typed
-            ? `Comentas en #${action.target} y se lo delegas a ronin, como ${me}`
-            : `Se lo delegas a ronin como ${me}, sin comentario`
+            ? `Comentas en #${action.target} y lo delegas, como ${me}`
+            : `Lo delegas como ${me}, sin comentario`
           : action.id === 'close-issue'
             ? typed
               ? `Comentas en #${action.target} y lo cierras como no planeado, como ${me}`
@@ -98,11 +98,11 @@ export function saidText(action: Action, { me, tracker, repo, typed }: { me: str
               : action.id === 'rerun-checks'
                 ? `GitHub los vuelve a correr, como ${me}: no se comenta nada`
                 : action.id === 'retry-writes'
-                  ? `Se lo pides a ronin como ${me}: las vuelve a mandar a GitHub ya, y después las que esperaban`
+                  ? `Lo pides como ${me}: se vuelven a mandar a GitHub ya, y después las que esperaban`
                   : action.id === 'discard-writes'
-                    ? `Se lo pides a ronin como ${me}: no se mandan, GitHub queda como está y salen las que esperaban`
+                    ? `Lo pides como ${me}: no se mandan, GitHub queda como está y salen las que esperaban`
                     : action.direct
-                      ? `Se lo pides a ronin como ${me}: no se escribe nada en GitHub, la respuesta queda en el ítem`
+                      ? `Lo pides como ${me}: no se escribe nada en GitHub, la respuesta queda en el ítem`
                       : `Comentas en #${action.target} como ${me}`;
 }
 
@@ -111,7 +111,7 @@ export function baseText(base: { name: string; root: string; valid: boolean }, p
   if (!base.valid) return '. Elige una rama que exista';
   if (!base.root || base.name === base.root) return '';
 
-  return `. ronin parte de ${base.name} y abre su ${pr} contra ella. Cuando ${base.name} llegue a ${base.root}, ronin lo pasa a ${base.root} y lo rebasa`;
+  return `. Parte de ${base.name} y abre su ${pr} contra ella. Cuando ${base.name} llegue a ${base.root}, pasa a ${base.root} y se rebasa`;
 }
 
 // What Ctrl Enter does, on the dialog's foot.
@@ -140,7 +140,7 @@ export function confirmLabel(action: Action): string {
   if (cancelling(action)) return 'Cancelar la corrida';
   if (PAUSES.has(action.id)) return pausing(action) ? 'Pausar' : 'Reanudar';
   return action.id === 'assign'
-    ? 'Delegar a ronin'
+    ? 'Delegar'
     : action.id === 'link-pr'
       ? 'Vincular'
       : action.id === 'replace-pr'
@@ -194,9 +194,7 @@ export function modelDoneText(
   const several = (action.linked?.length ?? 0) > 0;
   if (cancelling(action)) return 'Listo: la corrida se corta en unos segundos, y el trabajo queda pausado hasta Reanudar.';
   if (PAUSES.has(action.id))
-    return pausing(action)
-      ? 'Listo: lo pausaste. ronin no lanza nada más de este trabajo hasta Reanudar.'
-      : 'Listo: lo reanudaste. ronin lo retoma en el siguiente tick.';
+    return pausing(action) ? 'Listo: lo pausaste. No se lanza nada más de este trabajo hasta Reanudar.' : 'Listo: lo reanudaste. Sigue en el siguiente tick.';
 
   return action.id === 'link-pr'
     ? `Listo: vinculaste ${ref(pr!)}. ${several ? `El issue pasa a la siguiente transición de ${tracker} cuando se mergee el último que quede abierto.` : `Cuando se mergee, el issue pasa a la siguiente transición de ${tracker}.`}`
@@ -205,16 +203,16 @@ export function modelDoneText(
       : action.id === 'unlink-pr'
         ? `Listo: desvinculaste ${ref(old!)}.`
         : action.id === 'unblock'
-          ? 'Listo: ronin retoma el trabajo.'
+          ? 'Listo: el trabajo sigue.'
           : action.id === 'finish-work'
             ? 'Listo: lo marcaste como hecho.'
             : action.id === 'discard-work'
               ? 'Listo: lo descartaste.'
               : action.id === 'assign'
-                ? 'Listo: se lo delegaste a ronin. Lo toma enseguida.'
+                ? 'Listo: lo delegaste. Empieza enseguida.'
                 : existing
-                  ? 'Ya estaba pedido: ronin está en eso.'
+                  ? 'Ya estaba pedido: está en curso.'
                   : action.id === 'spec'
-                    ? `Listo: ronin escribe el spec y abre un ${change} con él. Lo implementa cuando apruebas el ${change}.`
-                    : `Listo: ronin explora ${app} con foco en lo que pide el issue. Las fichas quedan en el ${change} de exploración.`;
+                    ? `Listo: el spec llega en un ${change}. Se implementa cuando apruebas el ${change}.`
+                    : `Listo: se explora ${app} con foco en lo que pide el issue. Las fichas quedan en el ${change} de exploración.`;
 }

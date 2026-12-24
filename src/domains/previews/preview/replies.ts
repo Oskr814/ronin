@@ -79,7 +79,7 @@ export function renderCheck(check: PreviewCheck): string[] {
     '',
     ...check.problems.map((line) => `- ${line}`),
     ...(check.diagnosis ? ['', `No es por cómo se levanta: ${check.diagnosis}`] : []),
-    ...(check.tried?.length ? ['', 'ronin intentó ajustar cómo levantarla, sin éxito:', ...check.tried.map((t) => `- ${t.slice(0, 400)}`)] : []),
+    ...(check.tried?.length ? ['', 'Intenté ajustar cómo levantarla, sin éxito:', ...check.tried.map((t) => `- ${t.slice(0, 400)}`)] : []),
   ];
 }
 
@@ -95,7 +95,7 @@ export function renderPreviewReady(result: PreviewResult, login: string, ttlMinu
   return [
     `🚀 Preview de \`${result.appName}\` lista: **${result.url}** (commit \`${result.sha.slice(0, 7)}\`, ${where}; ${lifetime}).${stop}`,
     '',
-    ...(result.learned ? [`🔧 ronin ajustó cómo levantar la aplicación: ${result.learned}`, ''] : []),
+    ...(result.learned ? [`🔧 Ajusté cómo levantar la aplicación: ${result.learned}`, ''] : []),
     ...(result.check ? [...renderCheck(result.check), ''] : []),
     ...(result.note ? [`⚠️ ${result.note}`, ''] : []),
     ...renderData(result.data),
@@ -160,7 +160,7 @@ export function renderPreviewFailed(error: Error): string {
       ? ['', `${MISSING} ${missing.map((name) => `\`${String(name)}\``).join(', ')}. Se definen en el tablero, al levantar la preview; nunca en un comentario.`]
       : []),
     ...(Array.isArray(tried) && tried.length
-      ? ['', 'ronin intentó ajustar cómo levantarla, sin éxito:', ...tried.map((t: unknown) => `- ${String(t).slice(0, 400)}`)]
+      ? ['', 'Intenté ajustar cómo levantarla, sin éxito:', ...tried.map((t: unknown) => `- ${String(t).slice(0, 400)}`)]
       : []),
     ...(detail ? ['', '<details><summary>Últimas líneas del log</summary>', '', '```', detail.slice(-3000), '```', '</details>'] : []),
   ].join('\n');

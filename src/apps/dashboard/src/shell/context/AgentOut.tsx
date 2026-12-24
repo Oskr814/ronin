@@ -20,7 +20,7 @@ export function AgentOut({ view, onPick }: { view: ChatView; onPick: (agent: str
         </button>
       ))}
     >
-      <p>{runs.why}. Esta conversación espera. Se puede seguir con otra conexión: ronin le pasa lo que se dijo.</p>
+      <p>{runs.why}. Esta conversación espera. Se puede seguir con otra conexión, que recibe lo que se dijo.</p>
     </Card>
   );
 }

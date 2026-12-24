@@ -157,7 +157,7 @@ async function open(path = '/') {
   await waitFor(() => expect(document.querySelector('#shell:not([hidden])')).not.toBeNull());
 }
 const shell = () => document.getElementById('shell')!;
-const box = () => screen.queryByRole('textbox', { name: 'Mensaje para ronin' });
+const box = () => screen.queryByRole('textbox', { name: 'Mensaje' });
 
 describe('the chat in the right column (#1078)', () => {
   it('starts empty with a title that says where it is, and the box', async () => {
@@ -419,14 +419,53 @@ describe('the chat in the right column (#1078)', () => {
     const before = [...patches];
 
     // Act
+    const covered = screen.queryByRole('menu');
     fireEvent.click(screen.getByRole('button', { name: 'Cambiar' }));
 
     // Assert
-    expect(said).toContain('Codex · equipo no puede seguir la sesión de Claude · acme: ronin le pasa lo que se dijo en esta conversación y empieza sin caché.');
+    expect(covered).toBeNull();
+    expect(said).toContain('Codex · equipo no puede seguir la sesión de Claude · acme: recibe lo que se dijo en esta conversación y empieza sin caché.');
     expect(said).toContain('Unos 38 mil tokens.');
     expect(before).toEqual([]);
     await waitFor(() => expect(patches).toEqual([{ item: 'northwind/shoppingcart#14', agent: '9' }]));
     expect(document.querySelector('[data-switchcard]')).toBeNull();
+    expect(await screen.findByRole('menu', { name: 'Agente, modelo y esfuerzo' })).toBeTruthy();
+  });
+
+  it('keeps the menu open on the models of the agent just chosen, until one is picked (#1354)', async () => {
+    // Arrange
+    const agents = [
+      { id: '7', name: 'Claude · acme', agent: 'claude', how: 'subscription', default: true, why: null, keeps: true },
+      { id: '12', name: 'Claude · gateway', agent: 'claude', how: 'gateway', default: false, why: null, keeps: true },
+    ];
+    const on = (agent: string, model: string, models: unknown[]) =>
+      chatView({
+        session: { ...chatView().session, agent, model, effort: 'high' },
+        options: { ...chatView().options, models, agents },
+      });
+    const model = (id: string) => ({ id, label: id, efforts: [] });
+    chat = on('7', 'opus', MODELS);
+    await open('/northwind/shoppingcart/issues/14');
+    fireEvent.click(await screen.findByRole('button', { name: /^Agente: Claude · acme/ }));
+    chat = on('12', 'team-large', [model('team-large'), model('team-small')]);
+
+    // Act
+    fireEvent.click(screen.getByRole('menuitemradio', { name: /Claude · gateway/ }));
+    const meanwhile = [screen.queryByRole('status')?.textContent, screen.queryByRole('menuitemradio', { name: 'Sonnet 9' })];
+    const other = await screen.findByRole('menuitemradio', { name: 'team-small' });
+    const chosen = screen.getByRole('menuitemradio', { name: /Claude · gateway/ }).getAttribute('aria-checked');
+    fireEvent.click(other);
+
+    // Assert
+    expect(meanwhile).toEqual(['Leyendo sus modelos…', null]);
+    expect(chosen).toBe('true');
+    expect(screen.queryByRole('menu')).toBeNull();
+    await waitFor(() =>
+      expect(patches).toEqual([
+        { item: 'northwind/shoppingcart#14', agent: '12' },
+        { item: 'northwind/shoppingcart#14', model: 'team-small' },
+      ]),
+    );
   });
 
   it('offers Cambiar only when it can, says why not, and goes back to Preguntar with its ×', async () => {
@@ -919,8 +958,8 @@ describe("issues that start in the workspace's chat (#1083)", () => {
     await inWorkspace(
       card('k1', {
         action: 'assign',
-        title: 'Delegarle a ronin el issue #12',
-        button: 'Delegar a ronin',
+        title: 'Delegar el issue #12',
+        button: 'Delegar',
         notes: ['Lo toma enseguida.'],
         item: { id: 'northwind/shoppingcart#12', title: 'El cupón no suma' },
       }),
@@ -936,7 +975,7 @@ describe("issues that start in the workspace's chat (#1083)", () => {
 
     // Assert
     expect([link.textContent, link.getAttribute('href')]).toEqual(['El cupón no suma', '/northwind/shoppingcart/issues/12']);
-    expect([...cardOf('k1')!.querySelectorAll('.cv-acts button')].map((b) => b.textContent)).toEqual(['Cancelar', 'Delegar a ronin']);
+    expect([...cardOf('k1')!.querySelectorAll('.cv-acts button')].map((b) => b.textContent)).toEqual(['Cancelar', 'Delegar']);
     await waitFor(() => expect(location.pathname).toBe('/northwind/shoppingcart/issues/12'));
   });
 

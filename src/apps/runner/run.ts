@@ -1,12 +1,19 @@
-import { join, resolve } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 import { asAgent, killAll, makeUser, wipeHere, type AgentUser } from '@platform/agents/own-user.js';
 import { limitResetOf, type LimitHint } from '@platform/claude/claude-usage.js';
 import { host } from '@platform/host/host.js';
 import { gatewayEnv } from '@platform/integrations/claude/gateway.js';
 import { claudeArgs, claudeEnv, spawnClaude, type ClaudeOutcome } from '@platform/integrations/claude/process.js';
+import type { Loopback } from '@platform/actions/loopback.js';
+import { withToolsPath, type AgentTools } from '@platform/agents/agent-setup/build.js';
+import { log } from '@platform/logger.js';
 import { filesIn, writeFiles } from '@platform/runners/files.js';
-import { CHECKOUT_MARK, MAX_FILES_BYTES, OUTPUT_MARK, type RemoteEvent, type RemoteRun, type RunEnd } from '@platform/runners/protocol.js';
+import { packTree } from '@platform/runners/tree.js';
+import { CHECKOUT_MARK, MAX_FILES_BYTES, OUTPUT_MARK, TOOLS_MARK, type RemoteEvent, type RemoteRun, type RunEnd } from '@platform/runners/protocol.js';
+import { startActions, type Ask } from './actions.js';
 import { checkout } from './checkout.js';
+import { machineServices } from './services.js';
+import { prepareTools } from './tools.js';
 
 // One agent's run on this machine (#1340): a user of its own, a clone, its
 // output directory and `claude -p`. Everything of it goes when it ends.
@@ -46,7 +53,14 @@ const unable = (error: unknown): RunEnd => ({
   files: [],
 });
 
-export async function runHere(home: RunnerHome, slot: number, run: RemoteRun, onEvent: (event: RemoteEvent) => void, signal: AbortSignal): Promise<RunEnd> {
+export async function runHere(
+  home: RunnerHome,
+  slot: number,
+  run: RemoteRun,
+  onEvent: (event: RemoteEvent) => void,
+  ask: Ask,
+  signal: AbortSignal,
+): Promise<RunEnd> {
   const user = userOf(home, slot);
   const base = user?.home ?? join(home.dir, 'runs', String(slot));
   const clean = async () => {
@@ -58,7 +72,7 @@ export async function runHere(home: RunnerHome, slot: number, run: RemoteRun, on
 
   try {
     await clean();
-    return await inPlace(home, base, user, run, onEvent, signal);
+    return await inPlace(home, base, user, run, onEvent, ask, signal);
   } catch (error) {
     return unable(error);
   } finally {
@@ -72,6 +86,7 @@ async function inPlace(
   user: AgentUser | null,
   run: RemoteRun,
   onEvent: (event: RemoteEvent) => void,
+  ask: Ask,
   signal: AbortSignal,
 ): Promise<RunEnd> {
   const [repo, out, config, subagents] = ['repo', 'out', 'claude', 'subagents.json'].map((name) => join(base, name));
@@ -80,21 +95,37 @@ async function inPlace(
   // Its own from the start: its git works in there, and nothing of its runs yet.
   if (user) await host().exec('chown', [`${user.uid}:${user.gid}`, base]);
   await checkout(home.dir, repo, run, run.credentials.git, user);
+  // What root works on for the run, out of its user's reach.
+  const root = join(home.dir, 'work', basename(base));
+
+  const tools = await prepareTools(home.dir, `${root}-setup`, run, user, (text) => onEvent({ type: 'step', step: { kind: 'text', text } }));
 
   await host().fs.mkdir(out, { recursive: true });
   await host().fs.mkdir(config, { recursive: true });
   await writeFiles(out, run.files);
-  const placed = (text: string) => text.replaceAll(OUTPUT_MARK, out).replaceAll(CHECKOUT_MARK, repo);
+  const placed = (text: string) =>
+    text
+      .replaceAll(OUTPUT_MARK, out)
+      .replaceAll(CHECKOUT_MARK, repo)
+      .replaceAll(TOOLS_MARK, tools?.dir ?? '');
   if (run.subagents) await host().fs.writeFile(subagents, placed(run.subagents), { mode: 0o600 });
   if (user) await host().exec('chown', ['-R', `${user.uid}:${user.gid}`, base]);
 
-  const outcome = await agent(home, { repo, config, subagents }, user, { ...run, prompt: placed(run.prompt) }, onEvent, signal);
-  // What it left running could still change what it wrote.
-  if (user) await killAll(user.uid);
+  const services = run.work ? machineServices(home.dir, `${root}-services`, repo, run, user) : null;
+  const actions = services ? await startActions(run, repo, user, services, ask) : null;
+  let outcome: RunEnd['outcome'];
+  try {
+    outcome = await agent(home, { repo, config, subagents }, user, { ...run, prompt: placed(run.prompt) }, onEvent, signal, tools, actions);
+    // What it left running could still change what it wrote.
+    if (user) await killAll(user.uid);
+  } finally {
+    await actions?.close();
+    await services?.close().catch((error) => log.error(`[${run.label}] no se pudieron bajar los servicios`, error));
+  }
   if (outcome.kind === 'unable') return { outcome, files: [] };
 
   try {
-    return { outcome, files: await filesIn(out, MAX_FILES_BYTES) };
+    return { outcome, files: await filesIn(out, MAX_FILES_BYTES), ...(run.work ? { tree: await packTree(repo, run.sha, user) } : {}) };
   } catch (error) {
     return { outcome: { kind: 'failed', output: '', message: (error as Error).message }, files: [] };
   }
@@ -107,11 +138,20 @@ async function agent(
   run: RemoteRun,
   onEvent: (event: RemoteEvent) => void,
   signal: AbortSignal,
+  tools: AgentTools | null,
+  actions: Loopback | null,
 ): Promise<RunEnd['outcome']> {
   const { claude, agentGithub } = run.credentials;
   const base = claudeEnv(
     process.env,
-    { ...(user ? { HOME: asAgent(user).env!.HOME! } : {}), ...(agentGithub ? { GH_TOKEN: agentGithub } : {}), CLAUDE_CONFIG_DIR: at.config },
+    {
+      ...(user ? { HOME: asAgent(user).env!.HOME! } : {}),
+      ...(agentGithub ? { GH_TOKEN: agentGithub } : {}),
+      ...tools?.env,
+      PATH: withToolsPath(tools, `${resolve('bin')}:${process.env.PATH ?? ''}`),
+      ...(actions ? { RONIN_ACTIONS_URL: actions.url, RONIN_ACTIONS_TOKEN: actions.token } : {}),
+      CLAUDE_CONFIG_DIR: at.config,
+    },
     true,
   );
   const env = 'gateway' in claude ? gatewayEnv(base, claude.gateway, at.config) : { ...base, CLAUDE_CODE_OAUTH_TOKEN: claude.token };
@@ -142,6 +182,7 @@ async function agent(
       label: run.label,
       timeoutMs: run.timeoutMs,
       ...(user ? { runAs: user } : {}),
+      ...(actions ? { onSpawn: actions.bind } : {}),
       signal,
       usage,
       sink: { step: (step) => onEvent({ type: 'step', step }), result: (stats) => onEvent({ type: 'stats', stats }) },

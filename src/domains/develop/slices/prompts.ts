@@ -139,6 +139,9 @@ function implementTask(task: {
     },
     ...(task.propose ? { propose: proposeFor(task.issue) } : {}),
     services: (checkoutDir, owner) => runServices({ checkoutDir, owner }),
+    remote: true,
+    // tone: keep, part of the agent's prompt.
+    withoutGithub: async () => `En esta máquina \`gh\` no tiene acceso a GitHub: no lo uses.\n\n${await conversationOf(task.issue)}`,
     // Its push and its PR stay in ronin until ronin publishes them (#1220,
     // apps/api/tick/steps/publish.ts), with the branch as the repository
     // calls it, if the agent renamed it (#991).
