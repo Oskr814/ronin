@@ -808,7 +808,7 @@ describe('Ajustes, in React', () => {
       fireEvent.click(await screen.findByText('Crear una GitHub App'));
 
       expect(screen.getByLabelText('Token de GitHub')).toBeTruthy();
-      expect(screen.getByText('Nombre de la App')).toBeTruthy();
+      expect((screen.getByLabelText(/Nombre de la App/) as HTMLInputElement).value).toMatch(/^ronin-.+/);
       expect(screen.queryByText('Dirección pública de ronin')).toBeNull();
       expect((screen.getByText('Crear la App en GitHub') as HTMLButtonElement).disabled).toBe(false);
     });

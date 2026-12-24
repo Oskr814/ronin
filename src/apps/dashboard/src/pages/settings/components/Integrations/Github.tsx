@@ -1,4 +1,5 @@
 import { when } from '@apps/dashboard/src/lib/format.js';
+import { useSnapshot } from '@apps/dashboard/src/shell/hooks.js';
 import type { Integrations as IntegrationsData } from '@apps/dashboard/src/pages/settings/model.js';
 import { Row } from '@apps/dashboard/src/pages/settings/parts.js';
 import type { Data } from '@apps/dashboard/src/pages/settings/Settings.js';
@@ -26,6 +27,10 @@ export function Github({ x, data, slug }: { x: IntegrationsData; data: Data; slu
   ) : (
     <span className="bad">○ Sin credencial</span>
   );
+
+  const me = useSnapshot()?.me ?? '';
+  // GitHub refuses an App named as an account, and «ronin» is one (#1393).
+  const appName = x.personal && me ? `ronin-${me}`.slice(0, 34) : 'ronin';
 
   return (
     <>
@@ -167,7 +172,7 @@ export function Github({ x, data, slug }: { x: IntegrationsData; data: Data; slu
                     className="btn-s"
                     data-intappstart
                     disabled={!x.key}
-                    onClick={() => setAppForm({ owner: '', name: 'ronin', hooks: x.publicUrl ?? '' })}
+                    onClick={() => setAppForm({ owner: '', name: appName, hooks: x.publicUrl ?? '' })}
                   >
                     Crear una GitHub App
                   </button>
