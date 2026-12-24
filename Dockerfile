@@ -31,7 +31,8 @@ COPY src ./src
 COPY scripts/dist-aliases.ts ./scripts/
 RUN pnpm build
 
-# Only the production dependencies, for the final image.
+# Only the production dependencies, for the final image: what the pages use
+# (React, mermaid, shiki) is already in their bundle, so it's a devDependency.
 FROM base AS deps
 COPY package.json pnpm-lock.yaml ./
 RUN pnpm install --frozen-lockfile --prod
