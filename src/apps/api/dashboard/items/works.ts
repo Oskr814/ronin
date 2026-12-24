@@ -87,6 +87,7 @@ export async function modelWorks(db: Db, repo: string): Promise<IssueView[]> {
         'tasks.state',
         'tasks.body',
         'tasks.depends_on',
+        'tasks.covers',
         'ref.external_id',
         'changes.state as change_state',
         'changes.draft as change_draft',
@@ -150,6 +151,7 @@ export async function modelWorks(db: Db, repo: string): Promise<IssueView[]> {
         prNumber: prNumberIn(repo, t.external_id),
         ...(t.change_state !== null ? { change: { state: t.change_state as 'open' | 'merged' | 'closed', draft: t.change_draft === true } } : {}),
         ...(t.body !== null ? { dependsOn: t.depends_on.map((n) => n - 1) } : {}),
+        ...(t.covers.length ? { covers: t.covers } : {}),
         // A commit for its published pull request (#1256) isn't the part being implemented.
         ...(t.staged_sha !== null && t.staged_pr === null
           ? {

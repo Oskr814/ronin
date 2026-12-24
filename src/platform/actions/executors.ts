@@ -112,6 +112,8 @@ export interface PlannedSlice {
   title: string;
   body: string | null;
   dependsOn: number[];
+  // The spec's requirements it covers (#1355): only ronin's, never in its issue.
+  covers?: string[];
 }
 
 // Where a plan's tasks go (tasks.set): the work's, in the model (B3, #501).

@@ -123,6 +123,7 @@ import * as m0121 from './0121_message_hold.js';
 import * as m0122 from './0122_runner_run_calls.js';
 import * as m0123 from './0123_central_runs.js';
 import * as m0124 from './0124_finished_projects.js';
+import * as m0125 from './0125_task_covers.js';
 
 // Every migration, in order, by name. Listed here rather than read from the
 // folder: they're compiled into dist like the rest, and a missing one is a
@@ -253,4 +254,5 @@ export const migrations: Record<string, Migration> = {
   '0122_runner_run_calls': m0122,
   '0123_central_runs': m0123,
   '0124_finished_projects': m0124,
+  '0125_task_covers': m0125,
 };

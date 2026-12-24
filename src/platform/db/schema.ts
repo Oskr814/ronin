@@ -1061,6 +1061,8 @@ export interface TasksTable {
   // Its detail and the positions of the slices it needs (0083, #1002).
   body: ColumnType<string | null, string | null | undefined, string | null>;
   depends_on: ColumnType<number[], string | undefined, string>;
+  // The spec's requirements it covers (0125, #1355): never written in its issue.
+  covers: ColumnType<string[], string | undefined, string>;
   state: TaskState;
   change_id: string | null;
   // The tracker's project its issue is in (0112, #1293).

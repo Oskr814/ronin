@@ -67,7 +67,7 @@ export async function readPlan(row: ChatAction, person: Person): Promise<{ resul
   return {
     result: {
       ...(closed ? { closed } : {}),
-      parts: parts.map((p) => ({ part: p.position, title: p.title, body: p.body, dependsOn: p.dependsOn, canChange: !closed && !p.started })),
+      parts: parts.map((p) => ({ part: p.position, title: p.title, body: p.body, dependsOn: p.dependsOn, covers: p.covers, canChange: !closed && !p.started })),
     },
   };
 }
@@ -78,8 +78,13 @@ const changeOf = (row: ChatAction) => ({ ...row.input, kind: KINDS[row.action] }
 const needsText = (dependsOn: number[]) =>
   dependsOn.length ? `Depende de ${dependsOn.length === 1 ? 'la parte' : 'las partes'} ${dependsOn.join(', ')}.` : 'No depende de otra parte.';
 
-const asItWouldBe = (part: { title: string; body: string | null; dependsOn: number[] }) =>
-  [part.title, ...(part.body ? [part.body] : []), needsText(part.dependsOn)].join('\n\n');
+const asItWouldBe = (part: { title: string; body: string | null; dependsOn: number[]; covers?: string[] }) =>
+  [
+    part.title,
+    ...(part.body ? [part.body] : []),
+    needsText(part.dependsOn),
+    ...(part.covers?.length ? [`Cubre ${part.covers.join(', ')} del spec.`] : []),
+  ].join('\n\n');
 
 const renumbered = (moved: number, [one, many]: [string, string]) =>
   moved === 0 ? [] : [moved === 1 ? `La parte que sigue ${one} un número.` : `Las ${moved} partes que siguen ${many} un número.`];

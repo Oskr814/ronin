@@ -397,7 +397,7 @@ describe("the head's buttons (#1081)", () => {
 describe("an issue's slices", () => {
   const slices = [
     { index: 0, title: 'Columnas', prNumber: 5, status: 'merged', dependsOn: [] },
-    { index: 1, title: 'Endpoint', prNumber: 6, status: 'open', dependsOn: [0] },
+    { index: 1, title: 'Endpoint', prNumber: 6, status: 'open', dependsOn: [0], covers: ['R1', 'R2'] },
     { index: 2, title: 'Pestaña', prNumber: null, status: 'pending', dependsOn: [1] },
   ];
   // tone: keep, the slices' checklist as ronin writes it on GitHub (checklist.ts).
@@ -424,6 +424,7 @@ describe("an issue's slices", () => {
     const rows = [...container.querySelectorAll('.sl-list li')].map((li) => [li.querySelector('.slt')?.textContent, li.querySelector('small')?.textContent]);
 
     expect(rows.map(([title]) => title)).toEqual(['1Columnas', '2Endpoint', '3Pestaña']);
+    expect(rows[1][1]).toContain('cubre R1, R2');
     expect(rows[2][1]).toBe('espera la parte 2');
     expect(container.querySelector('.sl-list a')?.getAttribute('href')).toBe('https://github.com/acme/tienda/pull/5');
     expect(container.querySelector('.orch .ring-c')?.textContent).toBe('1 / 3');

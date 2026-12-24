@@ -1,3 +1,4 @@
+import { askedOf } from './work-text.js';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { runAgentTask } from '@platform/agents/agent-task.js';
@@ -106,7 +107,7 @@ export async function reviewPr(candidate: ReviewCandidate): Promise<ReviewRun> {
         threadHistory: candidate.threadHistory,
         mentions: candidate.mentions,
         canExecute: candidate.canExecute,
-        ...(candidate.spec?.length ? { spec: candidate.spec } : {}),
+        ...askedOf(candidate),
         ...(candidate.focus ? { focus: candidate.focus } : {}),
         ...(candidate.byRonin ? { byRonin: true } : {}),
         ...(candidate.previousSha && candidate.known?.length ? { known: candidate.known } : {}),

@@ -37,6 +37,8 @@ export interface SliceView {
   // Planned with its detail (#1002): the slices it needs, counted from 0,
   // and its issue in the tracker, the page it opens.
   dependsOn?: number[];
+  // The spec's requirements it covers (#1355).
+  covers?: string[];
   issue?: { id: string; key: string; url: string };
   // Done, and kept by ronin to review it and publish it (#1220): 'review'
   // while it's still to be reviewed, 'publish' once it's ready to go out.
@@ -225,6 +227,7 @@ export function buildItems(repos: string[], runs: RunSummary[], github: Array<Re
           ...(open ? { checks: checksOf(open), reviewDecision: open.reviewDecision } : {}),
           ...(draft ? { draft: true } : {}),
           ...(slice.dependsOn ? { dependsOn: slice.dependsOn } : {}),
+          ...(slice.covers ? { covers: slice.covers } : {}),
           ...(slice.issue ? { issue: { id: slice.issue.id, key: slice.issue.key, url: slice.issue.url } } : {}),
           ...(slice.staged ? { staged: slice.staged } : {}),
         };

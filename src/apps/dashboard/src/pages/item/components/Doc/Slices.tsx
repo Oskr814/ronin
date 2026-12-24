@@ -76,6 +76,7 @@ export function Slices({ item }: { item: SnapshotItem }) {
                 <small>
                   {slice.issue ? `${shortKey(slice.issue.key)} · ` : ''}
                   {state(slice)}
+                  {slice.covers ? <span title="Los requisitos del spec que cubre esta parte"> · cubre {slice.covers.join(', ')}</span> : null}
                   <SlicePreview item={item} slice={slice} />
                 </small>
               </div>

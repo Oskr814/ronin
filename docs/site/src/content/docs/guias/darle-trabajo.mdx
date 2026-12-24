@@ -151,6 +151,10 @@ Los specs que se estaban conversando cuando se instaló esta versión pasan a ro
 
 Al planear las partes, ronin deja también la propuesta técnica del trabajo entero, y el diff de cada parte se compara con ella al mergearse.
 
-Con un spec en carpeta, las partes son los pull requests de `design.md`, en su orden, cada una con los requisitos que cubre. Su pull request dice «Cubre: R1, R2», y la review interna comprueba que cada uno se cumpla y tenga una prueba.
+Con un spec en carpeta, las partes son los pull requests de `design.md`, en su orden.
+
+Cada parte se entiende sin el spec: su título y su detalle dicen el objetivo, el comportamiento esperado y los criterios de aceptación completos, sin citar requisitos («R1»), decisiones ni secciones. Si depende de otra, dice qué usa de ella. Lo mismo vale para una parte que se cambia o se agrega desde el chat: ronin rechaza una que cite el spec. Tampoco lo citan los tests, los comentarios, los commits ni la descripción del pull request, y la review interna comprueba que cada criterio de la parte se cumpla y tenga una prueba.
+
+Qué requisitos cubre cada parte se ve en el tablero, en **Partes** («cubre R1, R2»). Es un dato de ronin: no se escribe en el issue ni en el repositorio. Los planes hechos antes de este cambio quedan como estaban.
 
 Por defecto va de a una parte: la siguiente arranca cuando se mergea la anterior. Un trabajo que tenía `ronin:stack-prs` antes de [#970](https://github.com/Oskr814/ronin/issues/970) las apila sin esperar ([En secuencia o apiladas](/ronin/como-funciona/partes/#en-secuencia-o-apiladas)). Los pull requests de las partes salen con [auto-merge](/ronin/referencia/acciones/#auto-merge).
