@@ -1,8 +1,11 @@
 import { log } from '@platform/logger.js';
 import { BEAT_MS, type RunnerOrders } from '@platform/runners/protocol.js';
 import { beat, CentralError, join, pause } from './central.js';
-import { centralUrl, readCredential, saveCredential } from './credential.js';
+import { centralUrl, readCredential, saveCredential, type Credential } from './credential.js';
 import { machineState } from './machine.js';
+import { runnerHome } from './run.js';
+import { wait } from './wait.js';
+import { workLoop } from './work.js';
 
 // What `scripts/runner.sh` runs on the machine (#1340).
 
@@ -50,7 +53,7 @@ export async function statusCommand(dir: string): Promise<string> {
 
 // The loop of the service. It reads the credential on every beat, so a join
 // while it runs takes effect without a restart, and says only what changes.
-export async function runCommand(dir: string, signal: AbortSignal, every = BEAT_MS): Promise<void> {
+export async function runCommand(dir: string, signal: AbortSignal, { every = BEAT_MS, claimMs, eventsMs }: Pace = {}): Promise<void> {
   let said = '';
   const say = (text: string, bad = false) => {
     if (text === said) return;
@@ -60,31 +63,30 @@ export async function runCommand(dir: string, signal: AbortSignal, every = BEAT_
     else log.info(text);
   };
 
+  let here: { credential: Credential; orders: RunnerOrders } | null = null;
+  const working = workLoop({ home: runnerHome(dir), now: () => here, claimMs, eventsMs }, signal);
   while (!signal.aborted) {
     try {
       const credential = await readCredential(dir);
-      if (!credential?.secret) say(NOT_JOINED);
-      else {
+      if (!credential?.secret) {
+        here = null;
+        say(NOT_JOINED);
+      } else {
         const orders = await beat(credential, await machineState(dir));
+        here = { credential, orders };
         say(`${orders.name}, runner de ${orders.workspace}: conectado, ${sayPause(orders.paused)}.`);
       }
     } catch (error) {
+      here = null;
       say(error instanceof CentralError ? error.message : `No se pudo llegar al nodo central: ${(error as Error).message}. Se vuelve a intentar.`, true);
     }
     await wait(every, signal);
   }
+  await working;
 }
 
-function wait(ms: number, signal: AbortSignal): Promise<void> {
-  return new Promise((resolve) => {
-    if (signal.aborted) return resolve();
-
-    const done = () => {
-      clearTimeout(timer);
-      signal.removeEventListener('abort', done);
-      resolve();
-    };
-    const timer = setTimeout(done, ms);
-    signal.addEventListener('abort', done);
-  });
+interface Pace {
+  every?: number;
+  claimMs?: number;
+  eventsMs?: number;
 }

@@ -16,7 +16,7 @@ export function useRunners(slug: string) {
     queryFn: () => load(slug),
     refetchInterval: (q) => (q.state.data?.runners.some((r) => r.state === 'waiting' && r.codeUntil) ? 3_000 : 15_000),
   });
-  const put = ({ url, runners }: RunnersData) => queryClient.setQueryData(key(slug), { url, runners });
+  const put = ({ url, takesRuns, runners }: RunnersData) => queryClient.setQueryData(key(slug), { url, takesRuns, runners });
 
   return { ...query, put };
 }

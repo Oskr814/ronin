@@ -2,11 +2,14 @@ import { randomBytes } from 'node:crypto';
 import { link, mkdir, readdir, readFile, rename, rm, unlink, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { config } from '../config/config.js';
-import { host, type ExecOptions } from '../host/host.js';
+import { host } from '../host/host.js';
 import { activeRepo, type RepoEntry } from './repo-context.js';
 import { loadRepos } from '../config/repos.js';
+import { asAgent, killAll, makeUser, wipeHere, type AgentUser } from './own-user.js';
 import { pidAlive } from '../workers/process.js';
 import { log } from '../logger.js';
+
+export { asAgent, TEMP_DIRS, type AgentUser } from './own-user.js';
 
 // The users agents run as (#257): not root, so an agent can't read ronin's
 // environment (/proc of its processes), its data (/data), the Docker
@@ -57,13 +60,6 @@ import { log } from '../logger.js';
 // The image says where the users go (RONIN_AGENT_UID_BASE). Without it (a
 // runner installed by hand) agents run as ronin's own user, as before.
 
-export interface AgentUser {
-  name: string;
-  uid: number;
-  gid: number;
-  home: string;
-}
-
 export interface AgentLease extends AgentUser {
   id: string;
   slot: number;
@@ -90,9 +86,6 @@ const APART_OFFSET = 20_000;
 // A checkout's lease is taken before its clone exists: for this long its
 // holder alone keeps it.
 const CLONE_GRACE_MS = 10 * 60_000;
-// Where any user can write.
-export const TEMP_DIRS = ['/tmp', '/var/tmp', '/dev/shm', '/run/lock', '/dev/mqueue'];
-
 export function agentUsersOn(): boolean {
   return config.agentUidBase != null && Number.isFinite(config.agentUidBase);
 }
@@ -111,17 +104,6 @@ export function repoGroup(productRepo: string): number {
 function slotUser(slot: number, gid: number): AgentUser {
   const name = `agent-${slot}`;
   return { name, uid: config.agentUidBase! + LEGACY_SPAN + slot, gid, home: `${config.agentHomeBase}/${name}` };
-}
-
-// How to run a command as that user: its ids and an environment of its own,
-// nothing of ronin's.
-export function asAgent(user: AgentUser, opts: ExecOptions = {}): ExecOptions {
-  return {
-    ...opts,
-    uid: user.uid,
-    gid: user.gid,
-    env: { PATH: process.env.PATH, HOME: user.home, LANG: process.env.LANG ?? 'C.UTF-8', ...opts.env },
-  };
 }
 
 // The same user in a group apart, for a process whose environment its agents
@@ -232,68 +214,6 @@ async function dropIfStale(slot: number): Promise<boolean> {
   }
   await unlink(aside).catch(() => {});
   return true;
-}
-
-// Every process of the uid, in both containers (they share the PID
-// namespace). pgrep says when none is left.
-async function killAll(uid: number): Promise<void> {
-  for (let attempt = 0; attempt < 25; attempt++) {
-    await host()
-      .exec('pkill', ['-KILL', '-U', String(uid)])
-      .catch(() => {});
-    const left = await host()
-      .exec('pgrep', ['-U', String(uid)])
-      .then(
-        () => true,
-        (error: { code?: number }) => (error.code === 1 ? false : Promise.reject(error)),
-      );
-    if (!left) return;
-    await new Promise((resolve) => setTimeout(resolve, 200));
-  }
-  throw new Error(`quedan procesos del uid ${uid}`);
-}
-
-// What the uid has in this container: its HOME, and what it left where
-// anyone writes.
-async function wipeHere(user: AgentUser): Promise<void> {
-  await rm(user.home, { recursive: true, force: true });
-  for (const dir of TEMP_DIRS) {
-    if (!(await host().fs.exists(dir))) continue;
-    await host().exec('find', [dir, '-xdev', '-mindepth', '1', '-uid', String(user.uid), '-prune', '-exec', 'rm', '-rf', '--', '{}', '+']);
-  }
-}
-
-const made = new Map<number, Promise<void>>();
-
-// The slot's user in this container's passwd: git and the tools an agent
-// runs look it up. The same name and uid every time; only the lease is new.
-function makeUser(user: AgentUser): Promise<void> {
-  let making = made.get(user.uid);
-  if (!making) {
-    making = (async () => {
-      const existing = (
-        await host()
-          .exec('getent', ['passwd', String(user.uid)])
-          .catch(() => ({ stdout: '' }))
-      ).stdout.split(':')[0];
-      if (existing && existing !== user.name) throw new Error(`el uid ${user.uid} de ${user.name} ya es de ${existing}`);
-      if (!existing)
-        await host().exec('useradd', [
-          '--uid',
-          String(user.uid),
-          '--user-group',
-          '--no-create-home',
-          '--home-dir',
-          user.home,
-          '--shell',
-          '/bin/bash',
-          user.name,
-        ]);
-    })();
-    made.set(user.uid, making);
-    making.catch(() => made.delete(user.uid));
-  }
-  return making;
 }
 
 // The lease, ready in this container: the first time it's used here, what

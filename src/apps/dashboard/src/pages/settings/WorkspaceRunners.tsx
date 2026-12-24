@@ -8,8 +8,8 @@ import { RunnerRow } from './components/Runners/RunnerRow.js';
 import { Sec, useChange } from './parts.js';
 
 // Ajustes → Workspaces → <workspace> → Runners (#1340): the machines that
-// will run its work, each of this workspace only. For now they join, say
-// how they are and can be paused or taken out; the work comes later.
+// will run its work, each of this workspace only. For now, at most the runs
+// that only read (RONIN_REMOTE_RUNS).
 export function WorkspaceRunners({ slug }: { slug: string }) {
   const shell = useShell();
   const change = useChange();
@@ -54,7 +54,10 @@ export function WorkspaceRunners({ slug }: { slug: string }) {
   return (
     <>
       <p className="lead">
-        Máquinas para correr los trabajos de este workspace. Por ahora se conectan y muestran su estado: ronin todavía corre todo en el nodo central.
+        Máquinas para correr los trabajos de este workspace.{' '}
+        {data.takesRuns
+          ? 'Por ahora reciben solo corridas que leen el código: el inventario de una exploración y la review de un fork. Con cada una viajan sus credenciales, que quien controla la máquina puede ver.'
+          : 'Por ahora se conectan y muestran su estado: ronin todavía corre todo en el nodo central.'}
       </p>
       <Sec title="Runners">
         {data.runners.map((r) => (

@@ -9,7 +9,7 @@ import { getDb } from '@platform/db/db.js';
 import { log } from '@platform/logger.js';
 import { recordQuota } from '@platform/quotas/quotas.js';
 import { claudeArgs, claudeEnv, spawnClaude, type ClaudeOutcome } from './process.js';
-import { gatewayEnv } from './claude-config.js';
+import { gatewayEnv } from './gateway.js';
 import { claudeQuotaKey } from './quota.js';
 
 // A Claude account's quota asked again (#906): its quota only moves with

@@ -13,11 +13,15 @@ export interface RunnerView {
   lastSeenAt: string | null;
   machine: MachineState | null;
   paused: Array<'dashboard' | 'machine'>;
+  // The runs it has now, by their name.
+  running: string[];
 }
 
 export interface RunnersView {
   // The dashboard's address, which the machine connects to; null with one person, whose ronin only this machine reaches.
   url: string | null;
+  // Whether they take runs (RONIN_REMOTE_RUNS).
+  takesRuns: boolean;
   runners: RunnerView[];
 }
 

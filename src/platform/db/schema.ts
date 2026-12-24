@@ -1,5 +1,5 @@
 import type { ColumnType, Generated, GeneratedAlways } from 'kysely';
-import type { MachineState } from '../runners/protocol.js';
+import type { MachineState, RemoteEvent, RemoteLaunch, RunEnd } from '../runners/protocol.js';
 
 // The tables, as Kysely sees them (#235, stage 2): one interface per table,
 // named as in Postgres. Created by the migrations in ./migrations.
@@ -1297,6 +1297,26 @@ export interface RunnersTable {
   created_by: string;
   created_at: Created;
 }
+
+export interface RunnerRunsTable {
+  id: GeneratedAlways<string>;
+  runner_id: string;
+  run_id: string;
+  launch: ColumnType<RemoteLaunch, string, never>;
+  created_at: Created;
+  claimed_at: MaybeStamp;
+  seen_at: MaybeStamp;
+  waited_at: Stamp;
+  cancelled_at: MaybeStamp;
+  ended: ColumnType<RunEnd | null, string | null | undefined, string | null>;
+}
+
+export interface RunnerRunEventsTable {
+  id: GeneratedAlways<string>;
+  runner_run_id: string;
+  event: ColumnType<RemoteEvent, string, never>;
+}
+
 export interface BranchNamesTable {
   repo: string;
   ronin_branch: string;
@@ -1414,4 +1434,6 @@ export interface Database {
   finding_issues: FindingIssuesTable;
   // The machines that run a workspace's work (0119, #1340).
   runners: RunnersTable;
+  runner_runs: RunnerRunsTable;
+  runner_run_events: RunnerRunEventsTable;
 }

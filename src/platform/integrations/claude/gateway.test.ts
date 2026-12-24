@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { GATEWAY_LIMIT_PATTERN, GatewayError, gatewayBaseUrl, gatewayBudget, gatewayModels } from './gateway.js';
-import { gatewayEnv } from './claude-config.js';
+import { gatewayEnv } from './gateway.js';
 
 // A gateway in front of the models (#1302), asked by HTTP. Invented data:
 // a gateway at gateway.example.com with a key «sk-prueba».

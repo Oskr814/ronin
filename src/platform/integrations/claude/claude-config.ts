@@ -5,22 +5,8 @@ import { log } from '@platform/logger.js';
 import type { AgentUser } from '@platform/agents/agent-user.js';
 import { keptConfigDir, makeRunConfigDir, removeRunConfigDir } from '@platform/claude/run-config.js';
 import { claudeAccountToken, claudeGatewayOf } from '@platform/claude/claude-tokens.js';
-import type { Gateway } from './gateway.js';
+import { gatewayEnv, type Gateway } from './gateway.js';
 import { ClaudeTokenMissingError } from './process.js';
-
-// A run through a gateway: claude talks to its URL with its key, in a config
-// of the run's own (or the conversation's, kept), never an account's login.
-export function gatewayEnv(env: NodeJS.ProcessEnv, gateway: Gateway, dir: string): NodeJS.ProcessEnv {
-  const out: NodeJS.ProcessEnv = { ...env, CLAUDE_CONFIG_DIR: dir, ANTHROPIC_BASE_URL: gateway.baseUrl, ANTHROPIC_AUTH_TOKEN: gateway.key };
-  const { opus, sonnet, haiku } = gateway.aliases ?? {};
-  if (opus) out.ANTHROPIC_DEFAULT_OPUS_MODEL = opus;
-  if (sonnet) out.ANTHROPIC_DEFAULT_SONNET_MODEL = sonnet;
-  if (haiku) out.ANTHROPIC_DEFAULT_HAIKU_MODEL = haiku;
-  delete out.CLAUDE_CODE_OAUTH_TOKEN;
-  delete out.ANTHROPIC_API_KEY;
-
-  return out;
-}
 
 async function withGatewayConfig<T>(
   gateway: Gateway,

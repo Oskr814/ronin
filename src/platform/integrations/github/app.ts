@@ -97,12 +97,13 @@ export interface AppFetch {
   (url: string, init: { method: string; headers: Record<string, string>; body?: string }): Promise<{ status: number; text(): Promise<string> }>;
 }
 
-async function ask<T>(fetchFn: AppFetch, url: string, jwt: string, method = 'GET'): Promise<T> {
+async function ask<T>(fetchFn: AppFetch, url: string, jwt: string, method = 'GET', body?: object): Promise<T> {
   let res: Awaited<ReturnType<AppFetch>>;
   try {
     res = await fetchFn(url, {
       method,
       headers: { Authorization: `Bearer ${jwt}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' },
+      ...(body ? { body: JSON.stringify(body) } : {}),
     });
   } catch (error) {
     throw new IntegrationError('transient', `GitHub no respondió: ${(error as Error).message}`, { cause: error });
@@ -116,11 +117,11 @@ async function ask<T>(fetchFn: AppFetch, url: string, jwt: string, method = 'GET
 }
 
 // An installation's token, for every repo the installation covers and
-// every permission the App has.
+// every permission the App has; with `only`, less.
 export async function mintInstallationToken(
   app: Pick<AppConfig, 'appId' | 'installationId'>,
   privateKey: string,
-  opts: { baseUrl?: string; fetch?: AppFetch; now?: () => number } = {},
+  opts: { baseUrl?: string; fetch?: AppFetch; now?: () => number; only?: { repositories: string[]; permissions: Record<string, 'read' | 'write'> } } = {},
 ): Promise<InstallationToken> {
   const now = opts.now ?? Date.now;
   const fetchFn = opts.fetch ?? (fetch as unknown as AppFetch);
@@ -130,6 +131,7 @@ export async function mintInstallationToken(
     `${base}/app/installations/${app.installationId}/access_tokens`,
     appJwt(app.appId, privateKey, now()),
     'POST',
+    opts.only,
   );
   return { token: minted.token, expiresAt: new Date(minted.expires_at) };
 }

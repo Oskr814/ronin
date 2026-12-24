@@ -11,10 +11,10 @@ import { spawnShell, type UserIds } from './as-user.js';
 // Where ronin runs what it does on the code (#235, stage 4): git and the
 // worktrees, `docker compose`, the product's dev servers, tests and builds.
 // Every domain asks host() instead of starting processes itself, so the
-// day a job runs on another machine (a runner over SSH, see ARCHITECTURE.md's
-// «Proyección») only a new Host is written. Today there is one: this
-// machine's. ronin's own processes (its workers, `claude -p`) are not the
-// host's: they always run on the central node.
+// day a job works on another machine only a new Host is written. Today there
+// is one: this machine's. ronin's own processes (its workers, `claude -p`)
+// are not the host's; a run that only reads may go to a runner (#1340,
+// platform/runners/remote.ts), which uses this same Host there.
 
 export interface ExecOptions {
   cwd?: string;

@@ -36,6 +36,7 @@ function State({ r, now }: { r: Runner; now: number }) {
   return (
     <>
       <span className="ok-t">● Conectado</span>
+      {r.running.length ? ` · ${r.running.length} de ${r.slots} turnos en uso` : ''}
       {load}
     </>
   );
@@ -59,6 +60,12 @@ export function RunnerRow({ r, actions }: { r: Runner; actions: RunnerActions })
       <dl>
         <dt>Turnos</dt>
         <dd>{r.slots} a la vez</dd>
+        {r.running.length ? (
+          <>
+            <dt>En curso</dt>
+            <dd>{r.running.join(', ')}</dd>
+          </>
+        ) : null}
         {r.machine ? (
           <>
             <dt>Máquina</dt>

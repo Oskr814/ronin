@@ -28,17 +28,20 @@ const RUNNER = {
   lastSeenAt: new Date().toISOString(),
   machine: { cores: 8, cpu: 0.58, memUsedBytes: 9 * GB, memTotalBytes: 32 * GB, diskFreeBytes: 120 * GB },
   paused: [] as string[],
+  running: [] as string[],
 };
 const WAITING = { ...RUNNER, state: 'waiting', codeUntil: '2099-01-01T00:00:00Z', lastSeenAt: null, machine: null };
 
 let runners: object[] = [];
 let url: string | null = URL_;
+let takesRuns = false;
 const calls: Array<{ path: string; body: unknown }> = [];
 
 beforeEach(() => {
   calls.length = 0;
   runners = [];
   url = URL_;
+  takesRuns = false;
   vi.stubGlobal(
     'fetch',
     vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -48,10 +51,10 @@ beforeEach(() => {
         calls.push({ path, body: init.body ? JSON.parse(String(init.body)) : undefined });
         if (path.endsWith('/runners')) {
           runners = [WAITING];
-          return json({ url, runners, added: { id: '3', code: 'RNR-ABCDE-FGHJK' } });
+          return json({ url, takesRuns, runners, added: { id: '3', code: 'RNR-ABCDE-FGHJK' } });
         }
       }
-      if (path.includes('/runners')) return json({ url, runners });
+      if (path.includes('/runners')) return json({ url, takesRuns, runners });
       if (path === '/api/settings') return json(PAGE);
       return json({
         db: true,
@@ -93,6 +96,18 @@ describe('the runners of a workspace', () => {
 
     expect(document.body.textContent).toContain('Conectado · CPU 58% · memoria 9 de 32 GB');
     await waitFor(() => expect(calls[0]).toEqual({ path: '/api/settings/workspaces/default/runners/3/pause', body: { paused: true } }));
+  });
+
+  it('says what one is running, and what goes with it', async () => {
+    takesRuns = true;
+    runners = [{ ...RUNNER, running: ['review-pr #7'] }];
+    show();
+
+    fireEvent.click(await screen.findByLabelText('Detalles de taller'));
+
+    expect(document.body.textContent).toContain('Conectado · 1 de 2 turnos en uso');
+    expect(screen.getByText('review-pr #7')).toBeTruthy();
+    expect(document.body.textContent).toContain('viajan sus credenciales');
   });
 
   it('asks again before taking one out', async () => {
