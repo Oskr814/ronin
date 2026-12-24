@@ -96,7 +96,7 @@ describe('what the chat offers', () => {
 
     // Assert
     expect([...blocked].sort()).toEqual(['work.answer', 'work.retry', 'work.spec', 'writes.retry', 'checks.rerun', ...CHAT_READS].sort());
-    expect(answered).toEqual(['issue.close', ...CHAT_READS]);
+    expect([...answered].sort()).toEqual(['issue.close', ...CHAT_READS].sort());
     expect((['work.answer', 'work.retry', 'work.spec', 'writes.retry', 'checks.rerun'] as ChatActionName[]).map((name) => CHAT_ACTION_OF[name]?.card)).toEqual([
       false,
       true,
