@@ -72,6 +72,22 @@ export function describeIssuesPersonContract(name: string, makeHarness: () => Pr
       expect(await h.world.commentCount(ref)).toBe(1);
     });
 
+    it('cambia el título o la descripción, y lo que no se dice queda igual', async (ctx) => {
+      if (!issues.editAs) return ctx.skip();
+
+      const { ref } = await issues.create({ title: 'Uno', body: 'Antes.', project: h.project }, 'k-edit');
+
+      await issues.editAs(ref, { title: 'Dos' }, h.person);
+      const titled = await issues.get(ref);
+      await issues.editAs(ref, { body: 'Después.' }, h.person);
+      const again = await issues.create({ title: 'Uno', body: 'Antes.', project: h.project }, 'k-edit');
+
+      expect(titled).toMatchObject({ title: 'Dos' });
+      expect(titled.body).toContain('Antes.');
+      expect((await issues.get(ref)).body).toContain('Después.');
+      expect(again.ref.id).toBe(ref.id);
+    });
+
     it('cierra como completado; otra vez, no hace nada y dice false', async () => {
       const ref = await h.world.createWork({ title: 'Uno' });
 

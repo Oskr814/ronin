@@ -4,6 +4,7 @@ import type { Term } from '@platform/integrations/registry/vocabulary.js';
 import type { ChatAction, ChatActionCard } from '@domains/chat/actions/store.js';
 import { refIssue } from '@apps/api/dashboard/items/detail.js';
 import type { ActionView, ItemRef } from '@apps/api/dashboard/items/types.js';
+import { unreachedBy } from './mentions.js';
 
 // What a card says (#1081, 3.4): what will be done, in the words of the
 // item's integration, the page's own button, and whole what goes out on the
@@ -15,6 +16,8 @@ const VERBS: Record<string, string> = {
   'request-changes': 'Pedir cambios en',
   merge: 'Mergear',
   'close-pr': 'Cerrar',
+  'to-draft': 'Volver a borrador',
+  'to-ready': 'Pasar a listo para review',
   assign: 'Delegarle a ronin',
   'reply-comment': 'Responder en',
   comment: 'Comentar en',
@@ -51,6 +54,7 @@ const ON_ISSUE = new Set([
   'spike',
   'prototype',
   'explore',
+  'edit-issue',
 ]);
 
 // The ones whose label already says all: it names what they act on.
@@ -76,14 +80,30 @@ const TEXTS: Record<string, { field: string; label: string }> = {
 // The PR's, without « en #27»: the title already names it.
 const BUTTONS: Record<string, string> = {
   comment: 'Publicar',
+  'edit-pr': 'Guardar',
+  'edit-issue': 'Guardar',
   'resolve-conflicts': 'Resolver conflictos',
   'auto-merge-on': 'Activar el auto-merge',
   'auto-merge-off': 'Desactivar el auto-merge',
   'internal-review': 'Pedir la review interna',
 };
 
+// Its new title, its new description, or both (#1198).
+const EDITS = new Set(['edit-pr', 'edit-issue']);
+const editedOf = ({ title, body }: Record<string, unknown>) => (title && body ? 'el título y la descripción' : title ? 'el título' : 'la descripción');
+
+function editText({ title, body }: Record<string, unknown>): { label: string; value: string } {
+  const label = title && body ? 'Título y descripción nuevos' : title ? 'Título nuevo' : 'Descripción nueva';
+
+  return { label, value: [title, body].filter(Boolean).join('\n\n') };
+}
+
 // Convertir en spec a blocked issue (#1075), or Pedir un spec of one nobody took.
-const verbOf = (action: string, label: string) => (action === 'spec' ? `${label} de` : (VERBS[action] ?? label));
+function verbOf(action: string, label: string, input: Record<string, unknown>): string {
+  if (action === 'spec') return `${label} de`;
+
+  return EDITS.has(action) ? `Cambiar ${editedOf(input)} de` : (VERBS[action] ?? label);
+}
 
 // «el pull request #27», «la incidencia ENG-12»: a tracker's key goes as it is.
 const named = (term: Term, n: number | string | undefined) =>
@@ -131,6 +151,9 @@ export async function cardOf(db: Db, row: Pick<ChatAction, 'action' | 'input'>, 
   const linked = row.action === 'link-pr' ? listed.prs?.find((p) => p.number === row.input.pr) : undefined;
   if (linked) notes.unshift(linked.title);
 
+  const said = text ?? (EDITS.has(row.action) ? editText(row.input) : asked && typeof value === 'string' && value ? { label: asked.label, value } : undefined);
+  const warnings = said ? await unreachedBy(repo, said.value) : [];
+
   return {
     title: linked
       ? sentence(`Vincular ${named(words.change, linked.number)} a ${named(words.issue, issue)}`)
@@ -139,9 +162,10 @@ export async function cardOf(db: Db, row: Pick<ChatAction, 'action' | 'input'>, 
         : // «Convertir el issue #9 en spec», not «Convertir en spec el issue #9».
           row.action === 'spec' && listed.label === 'Convertir en spec'
           ? sentence(`Convertir ${object} en spec`)
-          : sentence(`${verbOf(row.action, listed.label)} ${object}`),
+          : sentence(`${verbOf(row.action, listed.label, row.input)} ${object}`),
     button: BUTTONS[row.action] ?? listed.label,
-    ...(text ? { text } : asked && typeof value === 'string' && value ? { text: { label: asked.label, value } } : {}),
+    ...(said ? { text: said } : {}),
+    ...(warnings.length ? { warnings } : {}),
     notes: notes.filter(Boolean),
     ...(item ? { item } : {}),
   };

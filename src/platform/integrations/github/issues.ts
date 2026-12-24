@@ -11,6 +11,7 @@ import type {
   NewWork,
   TaskView,
   WorkComment,
+  WorkEdit,
   WorkReflection,
 } from '../contract/issues.js';
 import type { ActivityRead, WorkActivity } from '../contract/activity.js';
@@ -19,7 +20,7 @@ import { GithubProjects } from './projects.js';
 import { repoWorkActivity } from './activity.js';
 import { withChecklist } from './checklist.js';
 import type { GithubClient } from './client.js';
-import { close, commentAs, createAs, type GithubIssuesCore } from './issues/person.js';
+import { close, commentAs, createAs, editAs, type GithubIssuesCore } from './issues/person.js';
 import { searchIssues } from './issues/search.js';
 import { reflectSubIssues } from './issues/sub-works.js';
 import { hasSubWorks, type SubWorkRef } from '../contract/sub-works.js';
@@ -297,6 +298,10 @@ export class GithubIssues implements IssuesIntegration, GithubIssuesCore {
 
   commentAs(ref: ExternalRef, body: string, as: IdentityRef | null): Promise<ExternalRef> {
     return commentAs(this, ref, body, as);
+  }
+
+  editAs(ref: ExternalRef, edit: WorkEdit, as: IdentityRef | null): Promise<void> {
+    return editAs(this, ref, edit, as);
   }
 
   close(ref: ExternalRef, reason: ClosedReason, as: IdentityRef | null): Promise<boolean> {

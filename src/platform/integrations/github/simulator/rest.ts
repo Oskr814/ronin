@@ -110,6 +110,15 @@ route('GET', '/users/([^/]+)', (ctx) => {
   return { body: userJson(user) };
 });
 
+// Whoever the simulator doesn't know has no access, as in a private repo.
+route('GET', `${REPO}/collaborators/([^/]+)/permission`, (ctx) => {
+  ctx.sim.repo(repoOf(ctx));
+  const user = ctx.sim.findUser(ctx.params[2]!);
+  if (!user) throw new SimHttpError(404, 'Not Found');
+
+  return { body: { permission: user.permission, user: userJson(user) } };
+});
+
 route('GET', REPO, (ctx) => ({ body: repoJson(ctx.sim.repo(repoOf(ctx)), ctx.api, ctx.viewer) }));
 
 route('GET', `${REPO}/branches/(.+)`, (ctx) => {

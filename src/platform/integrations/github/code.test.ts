@@ -109,6 +109,7 @@ function harness(opts: SetupOptions = {}): () => Promise<CodeHarness> {
 
           return pull.comments.length + pull.pull.reviewComments.length;
         },
+        outsider: async (login) => void sim.addUser(login, { permission: 'none' }),
         changeCount: async (branch) => sim.pullsOf(REPO, branch).length,
         rateLimitNext: async () => sim.rateLimitNext(),
       },

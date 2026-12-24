@@ -1,11 +1,11 @@
 import type { ExternalRef, IdentityRef } from '@platform/integrations/contract/common.js';
-import type { ClosedReason, ExternalWork, NewWork } from '@platform/integrations/contract/issues.js';
+import type { ClosedReason, ExternalWork, NewWork, WorkEdit } from '@platform/integrations/contract/issues.js';
 import { IntegrationError } from '@platform/integrations/contract/errors.js';
 import type { GithubClient } from '../client.js';
-import { commentRef, type Repo, type RestComment, type RestIssue } from '../shared.js';
+import { commentRef, keptMarker, type Repo, type RestComment, type RestIssue } from '../shared.js';
 
 // What a person writes on GitHub Issues from the dashboard (#970): an issue,
-// a comment, closing one, with their own token (`as`), or the connection's
+// a comment, its text, closing one, with their own token (`as`), or the connection's
 // with null. Where GithubIssues has no way to a person's token, with the
 // connection's whoever `as` is (capabilities.personWrites).
 
@@ -39,6 +39,22 @@ export async function commentAs(core: GithubIssuesCore, ref: ExternalRef, body: 
   const { data } = await client.rest<RestComment>('POST', `/repos/${repo.fullName}/issues/${number}/comments`, { body });
 
   return commentRef(core.connectionId, { id: String(data.id), url: data.html_url });
+}
+
+export async function editAs(core: GithubIssuesCore, ref: ExternalRef, edit: WorkEdit, as: IdentityRef | null): Promise<void> {
+  const { repo, number } = core.parseRef(ref);
+  const client = await core.clientOf(as);
+  const path = `/repos/${repo.fullName}/issues/${number}`;
+  const { data: issue } = await client.rest<RestIssue>('GET', path);
+  if (issue.pull_request) throw new IntegrationError('not_found', `GitHub: ${repo.fullName}#${number} es un pull request, no un issue`);
+
+  const current = issue.body ?? '';
+  const body = edit.body === undefined ? current : keptMarker(current, edit.body);
+  const fields = {
+    ...(edit.title !== undefined && edit.title !== issue.title ? { title: edit.title } : {}),
+    ...(body !== current ? { body } : {}),
+  };
+  if (Object.keys(fields).length > 0) await client.rest('PATCH', path, fields);
 }
 
 // What GitHub's "Close as completed" and "Close as not planned" send.

@@ -15,6 +15,7 @@ import {
   type Proposal,
   type TaskView,
   type WorkComment,
+  type WorkEdit,
   type WorkReflection,
 } from '../contract/issues.js';
 import { ChangeLog, Failures, FakeClock, fakeActor, notFound, type Clock, type FakeOptions } from './common.js';
@@ -198,6 +199,14 @@ export class FakeIssues implements IssuesIntegration {
     this.failures.check('commentAs');
 
     return this.world.addComment(this.find(ref), body, null, this.writer(as));
+  }
+
+  async editAs(ref: ExternalRef, edit: WorkEdit, _as: IdentityRef | null): Promise<void> {
+    this.failures.check('editAs');
+
+    const work = this.find(ref);
+    const next = { title: edit.title ?? work.title, body: edit.body ?? work.body };
+    if (next.title !== work.title || next.body !== work.body) this.touch(work, () => Object.assign(work, next));
   }
 
   // To the state done or discarded is mapped to; its block stays.

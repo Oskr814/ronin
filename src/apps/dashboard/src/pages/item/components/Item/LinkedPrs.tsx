@@ -10,7 +10,7 @@ import { capital, type Words } from '@apps/dashboard/src/lib/words.js';
 type Linked = NonNullable<ItemDetail['linked']>[number];
 
 const stateOf = (p: Linked) => (p.state === 'open' && p.draft ? 'draft' : p.state);
-const STATE: Record<string, string> = { open: 'abierto', draft: 'draft', merged: 'mergeado', closed: 'cerrado' };
+const STATE: Record<string, string> = { open: 'abierto', draft: 'borrador', merged: 'mergeado', closed: 'cerrado' };
 
 // What's said of it next to its number: its state, and who replaced it.
 export function linkedState(p: Linked, w: Words): string {

@@ -10,6 +10,7 @@ import {
   cancelActions,
   closeWorkActions,
   closingNote,
+  editIssueAction,
   linkActions,
   pauseActions,
   pausedUnblock,
@@ -73,7 +74,11 @@ const PLACE: Partial<Record<ActionId, ActionView['place']>> = {
   approve: 'head',
   'approve-spec': 'head',
   'request-changes': 'head',
-  'close-pr': 'head',
+  'close-pr': 'state',
+  'to-draft': 'state',
+  'to-ready': 'state',
+  'edit-pr': 'chat',
+  'edit-issue': 'chat',
   'resolve-thread': 'thread',
   'reply-comment': 'thread',
   comment: 'composer',
@@ -88,6 +93,10 @@ const CONFIRM: Record<ActionId, boolean> = {
   'request-changes': true,
   merge: true,
   'close-pr': true,
+  'to-draft': true,
+  'to-ready': true,
+  'edit-pr': true,
+  'edit-issue': true,
   'resolve-thread': false,
   // Into the person's pending review at once; without one, a card (chat/actions/take.ts).
   'reply-comment': true,
@@ -139,6 +148,7 @@ export function listActions(ctx: ListContext): ActionView[] {
     ...withSpec(baseActions(ctx), ctx.ref, ctx.gh),
     ...decideActions(ctx.detail?.pr, ctx.person, ctx.exploration, ctx.merge),
     ...commentAction(ctx.detail),
+    ...editIssueAction(ctx.detail),
   ];
 
   const actions = listed.map((a): ActionView => ({ ...a, place: PLACE[a.id] ?? 'menu', confirm: CONFIRM[a.id] }));

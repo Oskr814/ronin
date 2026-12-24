@@ -7,7 +7,10 @@ import type { Discussion, ListedAction } from '../types.js';
 // like the rest, so the page, what runs it and the chat go by the same rules.
 // Running them is decision.ts and files-actions.ts.
 
-export type DecideId = 'approve' | 'request-changes' | 'merge' | 'close-pr' | 'resolve-thread' | 'reply-comment';
+export type DecideId = 'approve' | 'request-changes' | 'merge' | 'close-pr' | 'to-draft' | 'to-ready' | 'edit-pr' | 'resolve-thread' | 'reply-comment';
+
+// What a draft takes too (#1198): its state and its text. Not an exploration's, which ronin writes.
+const ANY_OPEN = new Set<DecideId>(['to-draft', 'to-ready', 'edit-pr']);
 
 export interface ActionPerson {
   // With the repo's `acciones` permission.
@@ -43,7 +46,10 @@ export function refusalOf(id: DecideId, pr: Discussion, person: ActionPerson, ex
   // Answering a comment (#1080): from the chat, whoever may act on an open PR.
   if (id === 'reply-comment')
     return pr.comments.length || pr.reviews?.some((r) => r.body) || pr.threads?.length ? null : 'El pull request no tiene comentarios que responder.';
-  if (exploration) return 'Una exploración se aprueba desde sus fichas.';
+  if (exploration) return ANY_OPEN.has(id) ? 'El pull request de una exploración lo escribe ronin.' : 'Una exploración se aprueba desde sus fichas.';
+  if (id === 'to-draft') return pr.isDraft ? 'El pull request ya es un borrador.' : null;
+  if (id === 'to-ready') return pr.isDraft ? null : 'El pull request ya está listo para review.';
+  if (id === 'edit-pr') return null;
 
   if (pr.isDraft) return 'El pull request todavía es un borrador.';
   if (id === 'approve' && !canApprove(pr, person)) return 'No puedes aprobar tu propio pull request.';
@@ -71,11 +77,22 @@ const WRITTEN: Record<DecideId, Written> = {
     help: 'Se cierra sin mergear, y se descarta tu revisión pendiente si la hay.',
     text: { required: false, label: 'Por qué (opcional): queda como comentario tuyo', placeholder: 'Por ejemplo: se resuelve con otro enfoque' },
   },
+  'to-draft': {
+    label: 'Volver a borrador',
+    command: 'volver a borrador',
+    help: 'Deja de estar listo para review: no se aprueba ni se mergea hasta que lo esté.',
+  },
+  'to-ready': {
+    label: 'Pasar a listo para review',
+    command: 'pasar a listo para review',
+    help: 'Deja de ser un borrador: se puede revisar, aprobar y mergear.',
+  },
+  'edit-pr': { label: 'Cambiar el título o la descripción', command: 'editar', help: 'El cambio queda a tu nombre.' },
   'resolve-thread': { label: 'Resolver conversación', command: 'resolver', help: 'La conversación queda resuelta, a tu nombre.' },
   'reply-comment': { label: 'Publicar', command: 'responder', help: 'Las respuestas salen a tu nombre.' },
 };
 
-const ORDER: DecideId[] = ['approve', 'request-changes', 'merge', 'close-pr', 'resolve-thread', 'reply-comment'];
+const ORDER: DecideId[] = ['approve', 'request-changes', 'merge', 'close-pr', 'to-draft', 'to-ready', 'edit-pr', 'resolve-thread', 'reply-comment'];
 
 // Approving asks ronin for the merge too, but for one that can't be merged.
 function helpOf(id: DecideId, pr: Discussion): string {

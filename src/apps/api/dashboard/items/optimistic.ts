@@ -14,7 +14,7 @@ import type { Discussion } from './types.js';
 // why): they're the person's, with their identity, right then.
 
 export interface Shown {
-  pr?: { number: number; as: 'merged' | 'closed' | 'approved' | 'changes-requested' };
+  pr?: { number: number; as: 'merged' | 'closed' | 'approved' | 'changes-requested' | 'draft' | 'ready' };
   issue?: { number: number; as: 'completed' | 'not_planned' };
   by: string;
 }
@@ -23,6 +23,8 @@ const REVIEWED = { approved: 'APPROVED', 'changes-requested': 'CHANGES_REQUESTED
 const ENDED = { merged: 'MERGED', closed: 'CLOSED' } as const;
 
 function shownPr(pr: Discussion, as: NonNullable<Shown['pr']>['as'], by: string): Discussion {
+  if (as === 'draft' || as === 'ready') return { ...pr, isDraft: as === 'draft' };
+
   return as === 'merged' || as === 'closed' ? { ...pr, state: ENDED[as] } : addReviewDecision(pr, by, REVIEWED[as]);
 }
 
@@ -33,6 +35,10 @@ function show(repo: string, { pr, issue, by }: Shown): () => void {
     undo.push(patchDetails(repo, pr.number, (d) => (d.pr?.number === pr.number ? { ...d, pr: shownPr(d.pr, pr.as, by) } : d)));
     undo.push(
       patchGithub(repo, (gh) => {
+        if (pr.as === 'draft' || pr.as === 'ready') {
+          const isDraft = pr.as === 'draft';
+          return { ...gh, prs: gh.prs.map((p) => (p.number === pr.number ? { ...p, isDraft } : p)) };
+        }
         if (pr.as !== 'merged' && pr.as !== 'closed') {
           const reviewDecision = REVIEWED[pr.as];
           return { ...gh, prs: gh.prs.map((p) => (p.number === pr.number ? { ...p, reviewDecision } : p)) };

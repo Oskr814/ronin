@@ -48,7 +48,7 @@ export const Chips = ({ chips }: { chips: Array<[string, string]> }) => (
 
 // An item's state: from the sidebar's read, else from its page (an old
 // closed one opened with "Abrir #N").
-function ghStateOf(item: SnapshotItem, d: ItemDetail | null | undefined): string | undefined {
+export function ghStateOf(item: SnapshotItem, d: ItemDetail | null | undefined): string | undefined {
   if (item.github) return item.github;
   const doc = item.kind === 'pr' ? d?.pr : item.kind === 'issue' ? d?.issue : undefined;
   if (!doc?.state) return undefined;
@@ -66,18 +66,21 @@ const pills = (w: Words): Record<string, Record<string, [string, string, string]
   },
   pr: {
     open: ['open', 'Abierto', `${capital(w.change.one)} abierto`],
-    draft: ['neutral', 'Draft', `${capital(w.change.one)} en draft`],
+    draft: ['neutral', 'Borrador', `${capital(w.change.one)} en borrador`],
     merged: ['done', 'Mergeado', `${capital(w.change.one)} mergeado`],
     closed: ['closed', 'Cerrado', `${capital(w.change.one)} cerrado sin mergear`],
   },
 });
+
+// How one says its state: [class, label, in words].
+export const pillOf = (kind: string, state: string, w: Words): [string, string, string] | undefined => pills(w)[kind]?.[state];
 
 // The item's state as GitHub's pill at the head of its page: "Abierto",
 // "Cerrado", "Mergeado"…
 export function GhPill({ item, d }: { item: SnapshotItem; d: ItemDetail | null | undefined }) {
   const w = useWords()(item.repo);
   const state = ghStateOf(item, d);
-  const info = state ? pills(w)[item.kind]?.[state] : undefined;
+  const info = state ? pillOf(item.kind, state, w) : undefined;
   return info ? (
     <span className={`ghs ${info[0]}`} title={info[2]}>
       <GhIcon kind={item.kind} state={state} />

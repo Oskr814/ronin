@@ -30,6 +30,8 @@ export interface ChatActionCard {
   // What it publishes on the person's behalf, whole.
   text?: { label: string; value: string };
   notes: string[];
+  // Shown also once it's done, unlike the notes: a mention that reaches nobody (#1198).
+  warnings?: string[];
   // The item it's done on, when it isn't the conversation's: its title, linking to its page.
   item?: { id: string; title: string };
   // What it asks the person for, by name (#1162): what they write there goes to the preview, never here.

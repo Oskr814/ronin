@@ -11,6 +11,7 @@ import { commentOn, type Person } from '@apps/api/dashboard/items/service/acts.j
 import type { ActionView } from '@apps/api/dashboard/items/types.js';
 import { checkBase } from '@apps/api/dashboard/items/actions/branches.js';
 import { ActionError, READ_ONLY_ISSUE } from '@apps/api/dashboard/items/actions/view.js';
+import { refusedEdit, type TextEdit } from '@apps/api/dashboard/items/edit-text.js';
 import { inItsRepo } from './delegate.js';
 import { repliesOf, type Replies } from './replies.js';
 
@@ -95,6 +96,10 @@ export async function checkChatAction(row: ChatAction, person: Person): Promise<
 
   const replies = row.action === 'reply-comment' ? await repliesOf(person, row) : undefined;
   if (replies && 'why' in replies) return { ok: false, why: replies.why };
+
+  const edited = row.action === 'edit-pr' ? ctx.detail.pr : row.action === 'edit-issue' ? ctx.detail.issue : undefined;
+  const unedited = edited && refusedEdit(edited.body, row.input as TextEdit);
+  if (unedited) return { ok: false, why: unedited };
 
   const comment = row.action === 'comment' ? commentTarget(row.input.on, ctx) : undefined;
   if (comment && 'why' in comment) return { ok: false, why: comment.why };

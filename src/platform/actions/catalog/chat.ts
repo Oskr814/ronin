@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { hasMention } from '../mention.js';
-import { agreed, app, gapLine, repoName, text } from './chat/fields.js';
+import { EDIT_CHAT_ACTION_OF, EDIT_CHAT_ACTIONS } from './chat/edit.js';
+import { agreed, app, gapLine, published, repoName, text } from './chat/fields.js';
 import { ISSUE_READ_ACTIONS } from './chat/issues.js';
 import { PAGE_CHAT_ACTION_OF, PAGE_CHAT_ACTIONS } from './chat/page.js';
 import { PLAN_CHAT_ACTION_OF, PLAN_CHAT_ACTIONS } from './chat/plan.js';
@@ -50,7 +51,7 @@ export const CHAT_ACTIONS = {
   },
   'pr.request-changes': {
     summary: 'Pide mandar una revisión que pide cambios, con el texto que redactas. Se hace en el momento y queda una tarjeta con lo que se hizo.',
-    input: z.object({ body: text.describe('Qué hay que cambiar, en Markdown: sale a nombre de la persona') }).strict(),
+    input: z.object({ body: published.describe('Qué hay que cambiar, en Markdown: sale a nombre de la persona') }).strict(),
   },
   'pr.merge': {
     summary: 'Pide mergear el pull request, si la página ofrece Mergear (está listo). Se hace en el momento y queda una tarjeta con lo que se hizo.',
@@ -75,7 +76,7 @@ export const CHAT_ACTIONS = {
             z
               .object({
                 comment: z.string().trim().min(1).max(200).describe('El id del comentario, como lo da el mensaje'),
-                text: text.describe('La respuesta, en Markdown: sale a nombre de la persona'),
+                text: published.describe('La respuesta, en Markdown: sale a nombre de la persona'),
                 change: z
                   .literal(true)
                   .optional()
@@ -103,7 +104,7 @@ export const CHAT_ACTIONS = {
       'Pide dejar un comentario general en el issue o el pull request de la página, con el texto que redactas, a nombre de la persona, como el cuadro Comentar. Se publica en el momento y queda una tarjeta con el texto entero.',
     input: z
       .object({
-        body: text.describe('El comentario, en Markdown: sale a nombre de la persona'),
+        body: published.describe('El comentario, en Markdown: sale a nombre de la persona'),
         on: z.enum(['issue', 'pr']).describe('Dónde: "issue" o "pr". Si la persona dice «en este issue» o está en la página del issue, "issue"'),
       })
       .strict(),
@@ -256,6 +257,7 @@ export const CHAT_ACTIONS = {
   },
   // The rest of the page's buttons (#1146, 1).
   ...PAGE_CHAT_ACTIONS,
+  ...EDIT_CHAT_ACTIONS,
   'page.actions': {
     summary: 'Dice qué ofrece ahora la página a la persona que escribió: lo único que puedes pedir.',
     input: z.object({}).strict(),
@@ -433,6 +435,7 @@ export const CHAT_ACTION_OF = {
   'writes.retry': { action: 'retry-writes', card: true },
   'checks.rerun': { action: 'rerun-checks', card: true },
   ...PAGE_CHAT_ACTION_OF,
+  ...EDIT_CHAT_ACTION_OF,
   'page.actions': null,
   // The workspace's list (chat/workspace.ts); work.delegate is there too, with its item (chat/actions/delegate.ts).
   'issues.create': { action: 'new-issue', card: true },

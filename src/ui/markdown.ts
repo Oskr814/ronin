@@ -31,3 +31,33 @@ export function cleanMarkdown(text: string, { images = true }: { images?: boolea
 
   return DOMPurify.sanitize(html, images ? PURIFY : { ...PURIFY, FORBID_TAGS: [...PURIFY.FORBID_TAGS, 'img'] });
 }
+
+// Each @account of what goes out in someone's name (#1198), set apart from
+// the text: `html`, already clean. Not in code nor in a link, and neither an
+// email nor a package's scope, as platform/actions/mention.ts tells them.
+export function markMentions(html: string): string {
+  const tpl = document.createElement('template');
+  tpl.innerHTML = html;
+  const walker = document.createTreeWalker(tpl.content, NodeFilter.SHOW_TEXT);
+  const nodes: Text[] = [];
+  while (walker.nextNode()) if (!walker.currentNode.parentElement?.closest('a, code, pre')) nodes.push(walker.currentNode as Text);
+
+  for (const node of nodes) {
+    // Even pieces are text, and odd ones, a mention.
+    const pieces = node.data.split(/(?<![\w.+-])(@[A-Za-z0-9][A-Za-z0-9-]{0,38})(?![A-Za-z0-9/-])/);
+    if (pieces.length === 1) continue;
+
+    node.replaceWith(
+      ...pieces.map((piece, i) => {
+        if (i % 2 === 0) return piece;
+        const mark = document.createElement('span');
+        mark.className = 'at';
+        mark.textContent = piece;
+
+        return mark;
+      }),
+    );
+  }
+
+  return tpl.innerHTML;
+}

@@ -16,6 +16,8 @@ export interface ChatActionView {
   // What it publishes on the person's behalf, whole.
   text?: { label: string; value: string };
   notes: string[];
+  // What whoever asked should know also once it's done (#1198).
+  warnings?: string[];
   // The item it's done on, when it isn't the conversation's: its title, linking to its page.
   item?: { id: string; title: string };
   // The variables it asks for (#1162), each with a masked field.
@@ -100,6 +102,7 @@ export function chatActionView(row: ChatAction, login: string): ChatActionView {
     button: card.button,
     ...(card.text ? { text: card.text } : {}),
     notes: card.notes,
+    ...(card.warnings?.length ? { warnings: card.warnings } : {}),
     ...(card.item ? { item: card.item } : {}),
     ...(card.fields ? { fields: card.fields } : {}),
     ...(outcome ? { outcome } : {}),

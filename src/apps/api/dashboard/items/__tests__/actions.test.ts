@@ -100,7 +100,7 @@ beforeEach(() => {
 describe('listActions', () => {
   it("offers a PR's commands, resolving conflicts first when it has them", () => {
     const actions = listActions(PR_REF, gh(), { fetchedAt: '', pr: discussion(849, { mergeable: 'CONFLICTING' }) }, 'Oskr814');
-    expect(ids(actions)).toEqual(['resolve-conflicts', 'preview', 'auto-merge-on', 'approve', 'request-changes', 'close-pr', 'comment']);
+    expect(ids(actions)).toEqual(['resolve-conflicts', 'preview', 'auto-merge-on', 'approve', 'request-changes', 'close-pr', 'to-draft', 'edit-pr', 'comment']);
     expect(actions[0]).toMatchObject({ primary: true, target: 849 });
   });
 
@@ -148,6 +148,8 @@ describe('listActions', () => {
       'approve',
       'request-changes',
       'close-pr',
+      'to-draft',
+      'edit-pr',
       'comment',
     ]);
     expect(actions[0].primary).toBe(false);
@@ -159,8 +161,18 @@ describe('listActions', () => {
     const unread = listActions({ kind: 'issue', number: 844 }, gh(), undefined, 'Oskr814');
 
     // Assert
-    expect(withIssue.at(-1)).toMatchObject({ id: 'comment', label: 'Comentar', place: 'composer', confirm: true });
+    expect(withIssue.find((a) => a.id === 'comment')).toMatchObject({ label: 'Comentar', place: 'composer', confirm: true });
     expect(ids(unread)).not.toContain('comment');
+  });
+
+  it("offers changing an issue's text to the chat only, and not on one that's only read here (#1198)", () => {
+    // Act
+    const own = listActions({ kind: 'issue', number: 844 }, gh(), { fetchedAt: '', issue: discussion(844) }, 'Oskr814');
+    const readOnly = listActions({ kind: 'issue', number: 844 }, gh(), { fetchedAt: '', issue: { ...discussion(844), readOnly: true } }, 'Oskr814');
+
+    // Assert
+    expect(own.find((a) => a.id === 'edit-issue')).toMatchObject({ place: 'chat', target: 844 });
+    expect(ids(readOnly)).not.toContain('edit-issue');
   });
 
   it("gives a blocked issue the way to unblock it, and its PR's commands aimed at the PR", () => {

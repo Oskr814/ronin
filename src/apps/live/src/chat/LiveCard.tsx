@@ -63,7 +63,7 @@ export function LiveCard({ card, here, dashboard, onAnswered }: { card: ChatActi
       {card.text && (
         <div className="cv-said">
           <b>{card.text.label}</b>
-          <Text text={card.text.value} />
+          <Text text={card.text.value} mentions />
         </div>
       )}
       {card.status === 'pending' && card.notes.length > 0 && (
@@ -73,6 +73,11 @@ export function LiveCard({ card, here, dashboard, onAnswered }: { card: ChatActi
           ))}
         </ul>
       )}
+      {card.warnings?.map((warning) => (
+        <p key={warning} className="cv-warn">
+          {warning}
+        </p>
+      ))}
       {error && (
         <p className="tot crit" role="alert">
           {error}

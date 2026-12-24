@@ -1,4 +1,4 @@
-import type { ActionDraft, ItemDetail, RepoGithub } from '../types.js';
+import type { ActionDraft, ItemDetail, ListedAction, RepoGithub } from '../types.js';
 
 // The actions that several kinds of item share: the writes that didn't go
 // out, Destrabar, closing a work, and an issue nobody delegated yet.
@@ -281,4 +281,22 @@ export function linkActions(
     });
 
   return actions;
+}
+
+// The issue's title and description (#1198): only the chat asks for it, and
+// not on one that's only read from here.
+export function editIssueAction(detail: ItemDetail | undefined): ListedAction[] {
+  const issue = detail?.issue;
+  if (!issue || issue.readOnly) return [];
+
+  return [
+    {
+      id: 'edit-issue',
+      label: 'Cambiar el título o la descripción',
+      command: 'editar',
+      target: issue.number,
+      help: 'El cambio queda a tu nombre.',
+      preview: '',
+    },
+  ];
 }

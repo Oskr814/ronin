@@ -13,7 +13,8 @@ export interface SimUser {
   login: string;
   type: 'User' | 'Bot';
   // read: can see, not write (a 403 on writes).
-  permission: 'read' | 'write';
+  // none: has an account and no access to the repos; only its permission says so.
+  permission: 'none' | 'read' | 'write';
   // May merge past the base's rules (an admin, an account in a ruleset's
   // bypass list): GitHub's REST merge lets it without asking.
   bypassRules: boolean;

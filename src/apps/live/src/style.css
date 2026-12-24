@@ -529,6 +529,16 @@ textarea::placeholder {
   padding-left: 1.2em;
   color: var(--ink-2);
 }
+.lc .cv-warn {
+  margin: 0;
+  color: var(--warn, #9a6700);
+}
+.lc .cv-said .at {
+  padding: 0 3px;
+  border-radius: 4px;
+  background: color-mix(in srgb, currentColor 14%, transparent);
+  font-weight: 600;
+}
 .lc .cv-acts {
   display: flex;
   flex-wrap: wrap;

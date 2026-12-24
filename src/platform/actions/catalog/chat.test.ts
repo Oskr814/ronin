@@ -31,7 +31,7 @@ describe("the chat's actions", () => {
     expect(refused.every((r) => r !== 'aceptada')).toBe(true);
   });
 
-  it('check their text: asking for changes needs one, and none mentions anybody', async () => {
+  it('check their text: asking for changes needs one, and a reason mentions nobody', async () => {
     // Act
     const empty = await refusal(validateAction(chat, 'pr.request-changes', {}));
     const mention = await refusal(validateAction(chat, 'pr.close', { reason: 'Lo pidió @persona' }));
@@ -43,6 +43,22 @@ describe("the chat's actions", () => {
     expect(mention).toContain('@');
     expect(long).toContain('reason');
     expect(ok).toEqual({ name: 'pr.request-changes', input: { body: 'Falta el caso de un cliente sin pedidos.' } });
+  });
+
+  it('mention whom the person said to where it is published, and change a title, a description or both (#1198)', async () => {
+    // Act
+    const comment = await validateAction(chat, 'comment.post', { on: 'pr', body: '@ana-qa, ¿lo revisas?' });
+    const changes = await validateAction(chat, 'pr.request-changes', { body: 'Falta lo que dijo @ana-qa' });
+    const edited = await validateAction(chat, 'pr.edit', { body: 'Con @ana-qa' });
+    const nothing = await refusal(validateAction(chat, 'issue.edit', {}));
+    const lines = await refusal(validateAction(chat, 'issue.edit', { title: 'Uno\nDos' }));
+
+    // Assert
+    expect(comment.input).toEqual({ on: 'pr', body: '@ana-qa, ¿lo revisas?' });
+    expect(changes.input).toEqual({ body: 'Falta lo que dijo @ana-qa' });
+    expect(edited.input).toEqual({ body: 'Con @ana-qa' });
+    expect(nothing).toContain('falta qué cambiar');
+    expect(lines).toContain('una sola línea');
   });
 
   it('analyze a PR with what to look at, in the person’s words and nothing else (#1149)', async () => {

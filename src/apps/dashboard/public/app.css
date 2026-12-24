@@ -2265,6 +2265,14 @@ details.ev-box .tc {
   color: var(--muted);
   font-size: 12px;
 }
+/* From a chip of the head's state (#1198): opens to the right. */
+.menu.start {
+  left: 0;
+  right: auto;
+}
+.menu button.danger b {
+  color: var(--crit);
+}
 /* A dropdown that only tells something: a chip's detail, the runner in the status bar. */
 .menu.info {
   max-height: min(70vh, 480px);
@@ -2274,10 +2282,6 @@ details.ev-box .tc {
   font-weight: 400;
   color: var(--ink);
   white-space: normal;
-}
-.menu.info.start {
-  left: 0;
-  right: auto;
 }
 .menu.info section + section {
   margin-top: var(--s-4);
@@ -3423,6 +3427,17 @@ body.resizing {
 }
 .ghs.neutral {
   background: var(--gh-neutral-bg);
+}
+/* With what changes it (#1198). */
+button.ghs {
+  margin-right: 0;
+  line-height: inherit;
+}
+button.ghs:hover:not(:disabled) {
+  filter: brightness(1.1);
+}
+button.ghs:disabled {
+  opacity: 0.7;
 }
 .kid .ghi,
 .sl .ghi {
@@ -6496,7 +6511,8 @@ table.fdiff td.asked {
   .head .state .chip-m {
     position: static;
   }
-  .head .state .menu.info {
+  .head .state .menu.info,
+  .head .state .menu.start {
     left: 0;
     right: 0;
     width: auto;
@@ -10635,7 +10651,7 @@ select.aj-in {
     flex-wrap: wrap;
   }
   /* On a phone, the head's buttons share each row in equal parts (#1237):
-     the decision in one (Cerrar · Pedir cambios · Aprobar), Acciones below
+     the decision in one (Pedir cambios · Aprobar), Acciones below
      at the whole width. The wrappers don't count, only their buttons; a
      dialog they open is fixed (.drop, below), so it doesn't take a place. */
   /* .head: the general .hbtns rule (flex: none) comes after this block
@@ -10653,13 +10669,10 @@ select.aj-in {
     justify-content: center;
     white-space: nowrap;
   }
-  .hbtns .dbtn.danger {
-    order: 1;
-  }
   .hbtns .rwrap > button {
     order: 2;
   }
-  .hbtns .dbtn:not(.danger) {
+  .hbtns .dbtn {
     order: 3;
   }
   .hbtns #act {
@@ -13163,6 +13176,19 @@ html.ws-change .bar-s {
   color: var(--ink-2);
   font-size: 12.5px;
 }
+/* Also once it's done (#1198): whom a mention doesn't reach. */
+.cv-card .cv-warn {
+  margin: 0;
+  color: var(--warn);
+  font-size: 12.5px;
+}
+/* Whom a text that goes out in someone's name mentions. */
+.cv-said .at {
+  padding: 0 var(--s-1);
+  border-radius: 4px;
+  background: color-mix(in srgb, currentColor 14%, transparent);
+  font-weight: 600;
+}
 .cv-card.done {
   background: transparent;
 }
@@ -15051,6 +15077,7 @@ table.fdiff tr.inctx.flash td {
   .head .state .chip > a,
   .head .state a.chip:not(.decide),
   .head .state button.chip:not(.decide),
+  .head .state button.ghs,
   .head .crumb .follow-icon,
   .grp-add,
   .proj-fold,
@@ -15065,6 +15092,7 @@ table.fdiff tr.inctx.flash td {
   .head .state .chip > a::before,
   .head .state a.chip:not(.decide)::before,
   .head .state button.chip:not(.decide)::before,
+  .head .state button.ghs::before,
   .head .crumb .follow-icon::before,
   .follow-row .unfollow::before,
   .grp-add::before,
