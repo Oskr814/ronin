@@ -21,7 +21,7 @@ import { runFilesAction } from '../files-actions.js';
 import { expireItem } from '../freshness.js';
 import { expireGithub, mergedOnGithub } from '../github.js';
 import { optimistically, type Shown } from '../optimistic.js';
-import { runPendingAction } from '../tracker.js';
+import { pendingRepo, runPendingAction } from '../tracker.js';
 import { NO_ITEM, NO_PR } from '../routes/shared.js';
 import type { ItemRef, Wake, WorkItemRef } from '../types.js';
 import { filesContext, itemContext } from './context.js';
@@ -221,10 +221,12 @@ type Ctx = NonNullable<Awaited<ReturnType<typeof itemContext>>>;
 // What's done to an issue of another tracker that ronin doesn't have yet
 // (#699), from its page: in the repo picked among its workspace's (the
 // item's, otherwise), then started now. Only what its Acciones offer.
+// Delegated with several and nothing saying which, it's refused: never the first one.
 async function askPending(person: Person, ctx: Ctx, asked: AskedAction, wake: Wake | undefined) {
   const ref = ctx.ref as WorkItemRef & { pending: NonNullable<WorkItemRef['pending']> };
-  const repo = asked.repo ?? ctx.entry.productRepo;
-  const entry = ref.pending.repos.includes(repo) ? (await visibleRepos(person.access)).find((r) => r.productRepo === repo) : undefined;
+  const { repos } = ref.pending;
+  const repo = pendingRepo(ref, asked, ctx.entry.productRepo);
+  const entry = repos.includes(repo) ? (await visibleRepos(person.access)).find((r) => r.productRepo === repo) : undefined;
   if (!entry) throw new ActionError(`${repo} no es un repositorio de ese workspace.`);
   mayAct(person, repo);
   const action = (await actionsOf({ ...ctx, entry, ref }, viewerOf(person))).find((a) => a.id === asked.action);

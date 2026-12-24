@@ -14,9 +14,12 @@ vi.mock('@platform/integrations/registry/registry.js', () => ({
 }));
 
 const { workContext } = await import('@domains/model/work-context.js');
-const { delegateTrackerIssue, exploreTrackerIssue, forgetOpen, pendingTrackerIssue, runPendingAction, trackerQueues } = await import('../tracker.js');
+const { delegateTrackerIssue, exploreTrackerIssue, forgetOpen, pageRepo, pendingRepo, pendingTrackerIssue, runPendingAction, trackerQueues } =
+  await import('../tracker.js');
 const { findWorkExplores } = await import('@domains/develop/spike.js');
 const { adoptTrackerWork } = await import('@domains/model/tracker-work.js');
+const { saveProject } = await import('@domains/model/projects/store.js');
+const { placeWork } = await import('@domains/model/projects/links.js');
 
 // Delegating an issue of a Linear team from the dashboard (#501, B6d),
 // against a real Postgres and the simulated Linear: the team's open issues
@@ -39,7 +42,19 @@ describe.skipIf(!TEST_DATABASE_URL)("a Linear team's issues in the dashboard", (
   beforeEach(async () => {
     setDb(db);
     forgetOpen();
-    for (const table of ['commands', 'outbox', 'events', 'blocks', 'external_refs', 'tasks', 'works', 'projects', 'workspaces', 'connections'] as const)
+    for (const table of [
+      'commands',
+      'outbox',
+      'events',
+      'blocks',
+      'external_refs',
+      'tasks',
+      'works',
+      'tracker_projects',
+      'projects',
+      'workspaces',
+      'connections',
+    ] as const)
       await db.deleteFrom(table).execute();
     sim = new LinearSimulator();
     team = sim.addTeam('ENG');
@@ -102,11 +117,116 @@ describe.skipIf(!TEST_DATABASE_URL)("a Linear team's issues in the dashboard", (
     const delegated = await runPendingAction(entry, ref, 'ana', { id: 'assign' }, {});
     const after = await pendingTrackerIssue([entry], 'default', 'ENG-1');
 
-    expect(found).toEqual({ tracker: { connectionId: conn, kind: 'work', id: total.id }, key: 'ENG-1', repos: [REPO], closed: false });
+    expect(found).toEqual({ tracker: { connectionId: conn, kind: 'work', id: total.id }, key: 'ENG-1', repos: [REPO], repo: REPO, closed: false });
     expect(elsewhere).toBeNull();
     expect(delegated.key).toBe('ENG-1');
     expect(await db.selectFrom('works').select(['key', 'state']).executeTakeFirstOrThrow()).toEqual({ key: 'ENG-1', state: 'ready' });
     expect(after).toBeNull();
+  });
+
+  describe('with several repositories', () => {
+    const API = 'northwind/api';
+    const entries = [entry, { productRepo: API, productRepoPath: '/repos/api' }];
+    const repoOf = async (key: string) => (await pendingTrackerIssue(entries, 'default', key))?.repo;
+    let project: string;
+
+    // ENG-1 to ENG-3 are of a project found by the sidebar's search, which
+    // keeps it in the workspace's first repo; ENG-4 is of none.
+    beforeEach(async () => {
+      const { id: workspace } = await db.selectFrom('workspaces').select('id').executeTakeFirstOrThrow();
+      await db.insertInto('projects').values({ workspace_id: workspace, repo: API, config: '{}' }).execute();
+      const children = ['El total', 'El recibo', 'El correo'].map((title) => {
+        const issue = sim.createIssue(team, { title });
+        const ref = { connectionId: conn, kind: 'work' as const, id: issue.id, url: '' };
+
+        return { ref, key: issue.identifier, title, url: '', stateName: 'Todo', open: true, done: false, changes: [] };
+      });
+      sim.createIssue(team, { title: 'El inventario' });
+      const saved = await saveProject(
+        db,
+        { workspaceId: workspace, repo: API },
+        {
+          ref: { connectionId: conn, kind: 'project', id: 'p1', url: '' },
+          kind: 'project',
+          key: null,
+          title: 'El carrito',
+          body: '',
+          url: '',
+          stateName: 'Started',
+          open: true,
+          children,
+        },
+      );
+      project = saved.id;
+    });
+
+    async function workedIn(repo: string, key: string) {
+      const found = await pendingTrackerIssue(entries, 'default', key);
+      const ext = await linear.issues!.get(found!.tracker);
+      const { id } = await adoptTrackerWork(db, repo, ext, null);
+      await placeWork(db, id, project);
+
+      return id;
+    }
+
+    it("doesn't take for the project's the repo its search kept it in", async () => {
+      const found = await pendingTrackerIssue(entries, 'default', 'ENG-1');
+
+      expect(found).toMatchObject({ repos: [API, REPO] });
+      expect(found).not.toHaveProperty('repo');
+    });
+
+    it("says the repo where ronin works on others of its project, and none for one that's in none", async () => {
+      await workedIn(REPO, 'ENG-2');
+
+      const known = await repoOf('ENG-1');
+      const unknown = await repoOf('ENG-4');
+
+      expect(known).toBe(REPO);
+      expect(unknown).toBeUndefined();
+    });
+
+    it('says none when its project is worked on in several, without counting what was discarded', async () => {
+      const wrong = await workedIn(API, 'ENG-2');
+      await workedIn(REPO, 'ENG-3');
+
+      const several = await repoOf('ENG-1');
+      await db.updateTable('works').set({ state: 'discarded' }).where('id', '=', wrong).execute();
+      const one = await repoOf('ENG-1');
+
+      expect(several).toBeUndefined();
+      expect(one).toBe(REPO);
+    });
+  });
+
+  it('has its page in a repo where the person can act, and starts Delegar on its project’s only if they can there', () => {
+    const repos = ['northwind/api', 'northwind/backoffice', REPO];
+    const only =
+      (...of: string[]) =>
+      (repo: string) =>
+        of.includes(repo);
+
+    const its = pageRepo({ repos, repo: REPO }, only('northwind/api', REPO));
+    const another = pageRepo({ repos, repo: REPO }, only('northwind/backoffice'));
+    const unknown = pageRepo({ repos }, only('northwind/backoffice', REPO));
+    const none = pageRepo({ repos, repo: REPO }, only());
+
+    expect(its).toEqual({ own: REPO, repo: REPO });
+    expect(another).toEqual({ own: 'northwind/backoffice' });
+    expect(unknown).toEqual({ own: 'northwind/backoffice' });
+    expect(none).toEqual({ own: REPO });
+  });
+
+  it('refuses to delegate without a repo when there are several and none is known', () => {
+    const repos = ['northwind/api', REPO];
+    const ref = (repo?: string) => ({ key: 'ENG-1', pending: { workspace: 'default', repos, ...(repo ? { repo } : {}) } });
+
+    const unknown = () => pendingRepo(ref(), { action: 'assign' }, repos[0]);
+    const picked = pendingRepo(ref(), { action: 'assign', repo: REPO }, repos[0]);
+    const known = pendingRepo(ref(REPO), { action: 'assign' }, REPO);
+
+    expect(unknown).toThrow('Falta en qué repositorio se trabaja ENG-1. Puede ser northwind/api, northwind/shoppingcart.');
+    expect([picked, known]).toEqual([REPO, REPO]);
   });
 
   it("finds by its key a closed issue, which can only be imported (#1292), and none of another team's", async () => {

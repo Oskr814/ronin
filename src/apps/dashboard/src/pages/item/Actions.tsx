@@ -6,7 +6,7 @@ import { type ItemView, reread, showDoc, useMarkdown, useSession, useShell, useW
 import { itemParam } from './model.js';
 import { clickTimer } from '@apps/dashboard/src/lib/click-timing.js';
 import { addPending, dropPending, sentPending } from '@apps/dashboard/src/shell/pending.js';
-import { commandsKey, loadRuns, queryClient, repoShort, TRACKER_KEY } from '@apps/dashboard/src/shell/state.js';
+import { commandsKey, loadRuns, queryClient, TRACKER_KEY } from '@apps/dashboard/src/shell/state.js';
 import { commandName } from './Commands.js';
 import {
   ACTION_TIMEOUT_MS,
@@ -27,6 +27,7 @@ import {
 } from './components/Actions/model.js';
 import { PrPick } from './components/Actions/PrPick.js';
 import { LinkedPick } from './components/Actions/LinkedPick.js';
+import { RepoPick } from './components/Actions/RepoPick.js';
 import { DelegatePick, type PickedBase, type PickedRun } from './components/Actions/DelegatePick.js';
 import { PreviewVarsField, useVarsDraft } from './components/Actions/PreviewVarsField.js';
 export { ActionsMenu, menuKey } from './components/Actions/ActionsMenu.js';
@@ -62,7 +63,8 @@ export function ActionDialog({
   const [text, setText] = useState(asked.retry?.text ?? '');
   const [app, setApp] = useState(asked.retry?.app ?? action.app ?? action.apps?.[0] ?? '');
   // Where, among its workspace's repos: an issue of another tracker (#699).
-  const [repo, setRepo] = useState(action.repos?.[0] ?? '');
+  // Its project's to start with; none known, it's picked: never the first one.
+  const [repo, setRepo] = useState(asked.retry?.repo ?? action.repo ?? '');
   const [error, setError] = useState<string | null>(asked.retry?.error ?? null);
   const vars = useVarsDraft(asked.item);
   const first = useRef<HTMLTextAreaElement & HTMLButtonElement>(null);
@@ -84,7 +86,11 @@ export function ActionDialog({
   const me = session.me;
   const tracker = v.detail?.data?.work?.tracker ?? 'GitHub';
   const said = saidText(action, { me, tracker, pr, repo, typed }) + (assigning && base ? baseText(base, pr) : '');
-  const disabled = Boolean(action.text?.required && !text.trim()) || (LINKS.has(action.id) && !linkReady(action, linked, old)) || (assigning && !base?.valid);
+  const disabled =
+    Boolean(action.text?.required && !text.trim()) ||
+    (LINKS.has(action.id) && !linkReady(action, linked, old)) ||
+    (Boolean(action.repos) && !repo) ||
+    (assigning && !base?.valid);
 
   // Optimistic (#368): the dialog closes at once, and what it writes is in
   // the conversation of what it's on, as being sent — the comment as
@@ -177,7 +183,7 @@ export function ActionDialog({
       shell.toast(
         `No se pudo ${action.id === 'assign' ? 'delegar' : CLOSES.has(action.id) ? 'cerrar' : action.id === 'rerun-checks' ? 'relanzar los checks' : 'comentar'} #${action.target}: ${lost ? 'no llegó la respuesta del servidor' : err.message}`,
       );
-      reopen({ ...asked, retry: { text, app, error } });
+      reopen({ ...asked, retry: { text, app, repo, error } });
     }
   };
   // A spec's conversation (#772): asked for, it shows in the issue's chat at
@@ -202,7 +208,7 @@ export function ActionDialog({
       if (e instanceof ApiError && e.status === 401) return shell.unauthorized(e.message);
       const err = e as Error;
       shell.toast(`No se pudo: ${err.message}`);
-      reopen({ ...asked, retry: { text, app, error: `No se pudo: ${err.message}` } });
+      reopen({ ...asked, retry: { text, app, repo, error: `No se pudo: ${err.message}` } });
     }
   };
   // On a work of another tracker (B5c): straight to the model, with nothing
@@ -226,7 +232,7 @@ export function ActionDialog({
       shell.toast(`No se pudo: ${lost ? 'no llegó la respuesta del servidor' : err.message}`);
       reopen({
         ...asked,
-        retry: { text, app, error: lost ? 'No llegó la respuesta del servidor: mira el ítem antes de volver a intentar.' : `No se pudo: ${err.message}` },
+        retry: { text, app, repo, error: lost ? 'No llegó la respuesta del servidor: mira el ítem antes de volver a intentar.' : `No se pudo: ${err.message}` },
       });
     }
   };
@@ -276,7 +282,7 @@ export function ActionDialog({
         ? 'No llegó la respuesta del servidor. Puede haberse pedido igual: mira los pedidos del ítem antes de volver a intentar.'
         : `No se pudo: ${err.message}`;
       shell.toast(`No se pudo pedir: ${lost ? 'no llegó la respuesta del servidor' : err.message}`);
-      reopen({ ...asked, retry: { text, app, error } });
+      reopen({ ...asked, retry: { text, app, repo, error } });
     }
   };
   const cancel = () => {
@@ -319,18 +325,7 @@ export function ActionDialog({
               </select>
             </label>
           )}
-          {action.repos && (
-            <label className="field">
-              <span>Repositorio</span>
-              <select id="dlg-repo" value={repo} onChange={(e) => setRepo(e.target.value)}>
-                {action.repos.map((r) => (
-                  <option key={r} value={r}>
-                    {repoShort(r)}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
+          {action.repos && <RepoPick repos={action.repos} value={repo} onPick={setRepo} />}
           {action.linked && (
             <LinkedPick
               linked={action.linked}
@@ -340,7 +335,7 @@ export function ActionDialog({
               refOf={change.ref}
             />
           )}
-          {assigning && <DelegatePick item={asked.item} repo={action.repos ? repo : v.item.repo} onBase={setBase} onRun={setRun} />}
+          {assigning && (!action.repos || repo) && <DelegatePick item={asked.item} repo={action.repos ? repo : v.item.repo} onBase={setBase} onRun={setRun} />}
           {action.prs && <PrPick prs={action.prs} repo={v.item.repo} words={change} value={linked} onPick={setLinked} inputRef={pick} />}
           {action.text && (
             <label className="field">

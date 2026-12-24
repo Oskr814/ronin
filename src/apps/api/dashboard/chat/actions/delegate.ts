@@ -147,8 +147,22 @@ async function aimAt(
 
 type ItemContext = NonNullable<Awaited<ReturnType<typeof itemContext>>>;
 
-// The issue in the repo it's delegated in: its page's is the first of its
-// workspace's while ronin doesn't have it. Null when it's not one of its.
+// The row in its page's repo. An issue of another tracker that ronin doesn't
+// have yet has its page in one of its workspace's, which changes when its
+// project gets known, and its conversation keeps the one it was opened with.
+// Delegar says its own (aimDelegate). Null when it isn't there to take any more.
+export async function aimPage(db: Db, row: ChatAction, person: Person): Promise<ChatAction | null> {
+  if (row.action === 'assign' || isWorkspaceItem(row.item) || GITHUB_REF.test(row.item)) return row;
+
+  const ctx = await itemRef(person.access, row.item);
+  const own = ctx?.entry.productRepo;
+  if (!own || own === row.repo || ctx.ref.kind !== 'work' || !ctx.ref.pending?.repos.includes(row.repo)) return row;
+
+  return moveChatAction(db, row.id, ['asking'], 'asking', { repo: own });
+}
+
+// The issue in the repo it's delegated in, which may not be its page's
+// while ronin doesn't have it. Null when it's not one of its.
 export async function inItsRepo(ctx: ItemContext, row: ChatAction, person: Person): Promise<ItemContext | null> {
   if (ctx.entry.productRepo === row.repo) return ctx;
   if (row.action !== 'assign' || ctx.ref.kind !== 'work' || !ctx.ref.pending?.repos.includes(row.repo)) return null;

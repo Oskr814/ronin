@@ -780,6 +780,7 @@ describe('an item’s page', () => {
 
     const page = screen.getByText('ENG-12 en Linear ↗');
     fireEvent.click(screen.getByRole('button', { name: 'Delegar' }));
+    const unpicked = [(document.getElementById('dlg-repo') as HTMLSelectElement).value, (document.getElementById('dlg-yes') as HTMLButtonElement).disabled];
     fireEvent.change(document.getElementById('dlg-repo')!, { target: { value: 'acme/web' } });
     await waitFor(() => expect(document.getElementById('dlg-base-line')!.textContent).toBe('La rama principal'));
     const said = document.getElementById('dlg-said')!.textContent;
@@ -787,9 +788,45 @@ describe('an item’s page', () => {
 
     await waitFor(() => expect(posted).toHaveLength(1));
     expect(page).toBeTruthy();
+    expect(unpicked).toEqual(['', true]);
     expect(said).toContain('en web: Linear lo muestra delegado, sin comentario');
     expect(posted[0]).toEqual(['/api/items/tienda%2FENG-12/actions', { action: 'assign', repo: 'acme/web' }]);
     await waitFor(() => expect(shell.toast).toHaveBeenCalledWith('Listo: lo delegaste. Empieza enseguida.'));
+  });
+
+  it("starts Delegar in the repo of the issue's project, not in the workspace's first one", async () => {
+    // Arrange
+    const assign = inMenu({
+      id: 'assign' as const,
+      label: 'Delegar',
+      command: 'delegar',
+      help: 'Lo toma enseguida.',
+      primary: true,
+      repos: ['acme/tienda', 'acme/web'],
+      repo: 'acme/web',
+      preview: '',
+    });
+    const pending = detail({
+      ref: { kind: 'work', id: 'tienda/ENG-12', key: 'ENG-12', tracker: { connectionId: 'c', kind: 'work', id: 'x' } },
+      issue: undefined,
+      pr: undefined,
+      work: { tracker: 'Linear', key: 'ENG-12', title: 'El PDF', body: '', url: '', status: 'open', stateName: 'Todo', comments: [] },
+      actions: [assign],
+    } as Partial<ItemDetail>);
+    show({
+      item: { id: 'tienda/ENG-12', number: undefined, key: 'ENG-12', title: 'El PDF', status: 'open', listed: false, pr: undefined },
+      detail: pending,
+      doc: 'issue',
+    });
+
+    // Act
+    fireEvent.click(screen.getByRole('button', { name: 'Delegar' }));
+    await waitFor(() => expect(document.getElementById('dlg-base-line')!.textContent).toBe('La rama principal'));
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Enter', ctrlKey: true });
+
+    // Assert
+    await waitFor(() => expect(posted).toHaveLength(1));
+    expect(posted[0]).toEqual(['/api/items/tienda%2FENG-12/actions', { action: 'assign', repo: 'acme/web' }]);
   });
 
   it('delegates it on the branch picked as its base, and only on one the repository has (#1040)', async () => {

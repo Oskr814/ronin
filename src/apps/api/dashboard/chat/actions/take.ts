@@ -7,7 +7,7 @@ import { filesContext, itemContext, offeredTo } from '@apps/api/dashboard/items/
 import type { Person } from '@apps/api/dashboard/items/service/acts.js';
 import type { Wake } from '@apps/api/dashboard/items/types.js';
 import { cardOf } from './card.js';
-import { aimDelegate, delegatedItem } from './delegate.js';
+import { aimDelegate, aimPage, delegatedItem } from './delegate.js';
 import { unsentChatChanges } from '@domains/review/companion/chat-changes.js';
 import { checkChatAction, failureOf, GONE, NO_PERMISSION, personOf, type Checked } from './check.js';
 import { isAnalyze, runAnalyze } from './analyze.js';
@@ -65,8 +65,12 @@ async function pageActions(person: Person, row: ChatAction): Promise<{ result: R
 }
 
 async function take(db: Db, asked: ChatAction, wake?: Wake, again = false): Promise<ChatAction | null> {
-  let row = asked;
-  const person = await personOf(row.askedBy);
+  const person = await personOf(asked.askedBy);
+  // What it reads elsewhere stays in the conversation's repo.
+  const onPage = isReadAction(asked.name) ? asked : await aimPage(db, asked, person);
+  if (!onPage) return null;
+  let row = onPage;
+
   if (row.name === 'page.actions') {
     const read = await pageActions(person, row);
 

@@ -91,8 +91,10 @@ export interface ActionView {
   // The app it runs on, one of the repo's ronin.app.json: `{app}` in the preview stands for it.
   apps?: string[];
   // The repo it's done in, when there's a choice: an issue of another
-  // tracker whose workspace has several (#699). The first, the item's.
+  // tracker whose workspace has several (#699). `repo`, its project's, to
+  // start with; without it, the person picks.
   repos?: string[];
+  repo?: string;
   // The one picked to start with, and why, next to it in the list: for a
   // preview, the one up now or the only app the PR changes.
   app?: string;
@@ -229,8 +231,9 @@ export interface WorkItemRef {
   tracker: ExternalRef;
   pr?: number;
   // One the model doesn't have yet (#699): an open issue of the workspace's
-  // tracker, its page offering to delegate it, in one of `repos`.
-  pending?: { workspace: string; repos: string[]; closed?: boolean };
+  // tracker, its page offering to delegate it, in one of `repos`; `repo`,
+  // the one it's known to be of, if any.
+  pending?: { workspace: string; repos: string[]; repo?: string; closed?: boolean };
 }
 
 // A work of another tracker as its page shows it (#501, B5b): read by the
