@@ -112,7 +112,7 @@ describe.skipIf(!TEST_DATABASE_URL)('the planner', () => {
     limits: { e2eRetries: 2, e2eHard: 5, checksPending: 30, retarget: 3 },
     failure: async (pr) => {
       failures.push(pr);
-      return { outOfMinutes: false, signature: 'abc', seen: 0 };
+      return { signature: 'abc', seen: 0 };
     },
     ...over,
   });

@@ -6,7 +6,7 @@ import type { Person } from '@apps/api/dashboard/items/service/acts.js';
 
 const REPO = 'northwind/shoppingcart';
 
-const ci = vi.hoisted(() => ({ on: true, failed: [] as Array<{ name: string; log: string; url?: string; outOfMinutes: boolean }> }));
+const ci = vi.hoisted(() => ({ on: true, failed: [] as Array<{ name: string; log: string; url?: string }> }));
 
 vi.mock('@apps/api/dashboard/items/service.js', () => ({
   prOfItem: async (_access: unknown, id: string) => (id === `${REPO}#27` || id === `${REPO}#12` ? { entry: { productRepo: REPO }, prNumber: 27 } : null),
@@ -41,7 +41,7 @@ describe('read.checks', () => {
 
   it('gives the checks of the head and the end of the log of the failed ones, from the PR or its issue', async () => {
     // Arrange
-    ci.failed = [{ name: 'test', log: `${'x'.repeat(9_000)}\nFAIL cart.test.ts`, url: 'https://example.test/actions/runs/1/job/2', outOfMinutes: false }];
+    ci.failed = [{ name: 'test', log: `${'x'.repeat(9_000)}\nFAIL cart.test.ts`, url: 'https://example.test/actions/runs/1/job/2' }];
 
     // Act
     const fromPr = await readChecks(person, `${REPO}#27`);

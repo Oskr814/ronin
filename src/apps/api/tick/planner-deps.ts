@@ -51,11 +51,8 @@ export function plannerDeps(hasSpec: () => Promise<boolean>, opts: { requests?: 
 async function failureOfPr(prNumber: number): Promise<Failure> {
   const seen = (await readLocalState()).failureSignatures[prNumber];
   try {
-    const failed = await failedChecksOf(prNumber);
-    if (failed.length > 0 && failed.every((c) => c.outOfMinutes)) return failureOf(failed, null, seen);
-
-    return failureOf(failed, failureSignature(failed).hash, seen);
+    return failureOf(failureSignature(await failedChecksOf(prNumber)).hash, seen);
   } catch {
-    return failureOf([], null, seen);
+    return failureOf(null, seen);
   }
 }

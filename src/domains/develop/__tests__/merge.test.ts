@@ -21,7 +21,6 @@ vi.mock('@platform/agents/repo-context.js', () => ({ activeRepo: () => state.act
 vi.mock('@platform/config/config.js', () => ({ config: { githubLogin: 'ronin' } }));
 vi.mock('@platform/logger.js', () => ({ log: { info: vi.fn(), error: vi.fn() } }));
 vi.mock('@platform/db/db.js', () => ({ getDb: () => null }));
-vi.mock('@platform/integrations/github/quota.js', () => ({ recordActionsExhausted: vi.fn() }));
 vi.mock('@platform/state/local-state.js', () => ({
   getInternalReviews: async () => ({ reviewed: state.reviewed, failed: {}, seeded: true }),
   getOwnApprovals: async () => state.own,

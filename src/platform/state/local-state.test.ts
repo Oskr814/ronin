@@ -260,6 +260,7 @@ describe('toEntries / fromEntries', () => {
       internalReviewFailed: { 33: 'fed' },
       internalReviewSeeded: true,
       failureSignatures: { 30: { h1: 2 } },
+      fixReports: { 30: ['Cambié el puerto del test.'] },
       nightlyExploration: { web: '2026-10-20' },
       processedComments: { 'issue-1': '2026-10-20T00:00:00Z' },
       blocks: { 4: { reason: 'r', url: 'u', at: '2026-10-20T00:00:00Z' } },

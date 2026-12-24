@@ -136,7 +136,7 @@ export function describeCodeExtras({ h, open }: CodeContext): void {
     const failed = await ci.failedChecks(ref, { skip: (name) => name.startsWith('ronin/') });
     const again = await ci.rerunFailedChecks(ref, h().person);
 
-    expect(failed.map((c) => [c.name, c.outOfMinutes])).toEqual([['test', false]]);
+    expect(failed.map((c) => c.name)).toEqual(['test']);
     expect(failed[0]!.log).toContain('falta el caso vacío');
     expect(again).toBeGreaterThanOrEqual(1);
     expect((await code().getChange(ref)).checks.find((c) => c.name === 'test')?.state).toBe('pending');

@@ -1,4 +1,5 @@
 import type { AnswerMark } from '@domains/review/findings/answers.js';
+import type { BlockCheck } from '@platform/state/local-state-types.js';
 import type { Message } from '@ui/components/conversation/types.js';
 import type { PrototypeRefShown } from '@ui/components/conversation/ref-label.js';
 import type { PartState } from '@domains/chat/parts.js';
@@ -86,6 +87,8 @@ export interface ChatBlockView {
   cause: string | null;
   // The question, or the part of the log, that goes with it.
   excerpt: string | null;
+  // The checks that fail, when it blocked on them.
+  checks?: BlockCheck[];
 }
 
 // What a message points at: what a person adds to theirs, or the spec's prototype they asked it on (#931).
