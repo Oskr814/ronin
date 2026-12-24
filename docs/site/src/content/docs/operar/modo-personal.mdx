@@ -29,15 +29,15 @@ El modo personal es nuevo y se está probando. Lo que no hace todavía está en 
 
    Saca tu usuario y tu token de `gh`, arma la imagen y levanta todo. Al final imprime el enlace para entrar al tablero y lo que le falta para tomar trabajo, en pasos: la primera vez, crear tu workspace.
 
-2. Abre el enlace. Vale 10 minutos y una sola vez. Para otro: `scripts/local.sh open`. Con el enlace abierto, la sesión dura 7 días (la duración de la sesión, en Ajustes → General). Si se termina, el tablero no pide correo ni contraseña: te dice que pidas otro enlace. Entrar con un enlace cierra la sesión que tenías antes, también la de otro navegador.
+2. Abre el enlace. Vale 10 minutos y una sola vez. Para otro: `scripts/local.sh open`; solo vale el último que se pidió. Con el enlace abierto, la sesión dura 7 días (la duración de la sesión, en Ajustes → General). Si se termina, el tablero no pide correo ni contraseña: te dice que pidas otro enlace. Entrar con un enlace cierra la sesión que tenías antes, también la de otro navegador.
 
-3. La primera vez, crea tu workspace en **Ajustes → Workspaces** (*Nuevo workspace*) y suma ahí tus repositorios (`owner/nombre`): ronin los clona al sumarlos. El primer workspace usa tu token de `gh` para el código.
+3. La primera vez, crea tu workspace en **Ajustes → Workspaces** (*Nuevo workspace*) y suma tus repositorios (`owner/nombre`) en su página de **GitHub**, en *Repositorio nuevo*: ronin los clona al sumarlos. El primer workspace usa tu token de `gh` para el código.
 
 4. Suma tu cuenta de Claude: corre `claude setup-token` y pega el token en el tablero, en **Ajustes → Workspaces**, en tu workspace → **Claude**, en la cuenta `default`. Con Codex en vez de Claude: en tu workspace → **Codex**, *Iniciar sesión*, o `scripts/local.sh codex-login`.
 
 5. Elige GitHub Issues como la integración de issues: en el tablero, **Ajustes → Workspaces**, en tu workspace → **GitHub → Usar GitHub Issues**, o `scripts/local.sh connections use-github-issues`. ronin no la elige solo, y hasta entonces no toma trabajo ([Las integraciones](/ronin/referencia/entorno/#las-integraciones)). `scripts/local.sh connections` dice qué falta, y `scripts/local.sh connections next`, solo los pasos. Con más de un workspace, `--workspace <slug>` elige cuál, y `next` dice los de cada uno.
 
-6. Para darle trabajo, abre un issue en el tablero y elige **Delegar** ([Acciones en modo personal](/ronin/referencia/acciones/#en-modo-personal)). Para uno que todavía no existe, el **+** de cada repositorio en la barra lateral lo crea y, si eliges **Delegar**, se lo pasa en el mismo paso.
+6. Para darle trabajo, abre un issue en el tablero y elige **Delegar**. Si ya existía en GitHub, primero elige **Importar**, que lo trae a ronin sin empezar nada ([Acciones en modo personal](/ronin/referencia/acciones/#en-modo-personal)). Para uno que todavía no existe, el **+** de cada repositorio en la barra lateral lo crea y, si eliges **Delegar**, se lo pasa en el mismo paso.
 
 </Steps>
 
@@ -71,7 +71,7 @@ Lo que guarda:
 
 Las variables que pueden cambiar al levantarlo: `RONIN_PORT` (el puerto del tablero, `3940`), `RONIN_PREVIEW_PORTS` (los puertos de las previews, `20000-20009`) y `RONIN_IMAGE_TAG` (la imagen, `ronin:personal`). `RONIN_PORT` y `RONIN_PREVIEW_PORTS` se dan una vez (`RONIN_PORT=3941 RONIN_PREVIEW_PORTS=21000-21009 scripts/local.sh`) y quedan en `.env.personal`.
 
-Para correr una segunda instalación personal en la misma máquina (otra cuenta, o una versión de prueba), ponle en su `.env.personal` su propio `COMPOSE_PROJECT_NAME` y `RONIN_IMAGE_TAG`, además de otros puertos: si no, comparte el proyecto, los volúmenes y la imagen con la primera.
+Para correr una segunda instalación personal en la misma máquina (otra cuenta, o una versión de prueba), ponle en su `.env.personal` su propio `COMPOSE_PROJECT_NAME` y `RONIN_IMAGE_TAG`, además de otros puertos: si no, comparte el proyecto, los volúmenes y la imagen con la primera. Abre cada una en su propio perfil del navegador, o una en una ventana privada: las cookies no distinguen puertos, y entrar en una cierra la sesión de la otra.
 
 ## Desde otra máquina
 

@@ -46,7 +46,8 @@ export function ChatBox({ item, view }: { item: string | null; view: ChatView })
   useEffect(() => {
     setText(chatDraft(key));
   }, [key, fills]);
-  if (!view.canWrite) return <p className="ctx-ro">No tienes permiso para escribir aquí.</p>;
+  // Before the first workspace there's nowhere to write, whoever it is.
+  if (!view.canWrite) return <p className="ctx-ro">{S.snap?.integrations?.none ? 'Falta crear un workspace.' : 'No tienes permiso para escribir aquí.'}</p>;
 
   const working = view.session.working !== null;
   const refs = chatRefs(item);
