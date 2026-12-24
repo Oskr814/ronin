@@ -5,7 +5,9 @@ import { useCommonWords, useSession, useShell } from '@apps/dashboard/src/shell/
 import { Sparkline } from '@apps/dashboard/src/lib/format.js';
 import { useViewState } from '@apps/dashboard/src/lib/view-state.js';
 import { ago, useNow } from '@ui/time.js';
+import { hours } from '@apps/dashboard/src/lib/csv.js';
 import { Delta } from './components/Delta.js';
+import { Download } from './components/Download.js';
 import { Fact } from './components/Fact.js';
 import { Movement } from './components/Requests/Movement.js';
 import { Times } from './components/Requests/Times.js';
@@ -257,6 +259,31 @@ export function RequestMetrics() {
           «Decisiones»: las que tomó un dev antes de que ronin hiciera el cambio; «Tarda en decidir», desde que el pedido lo espera. Un pedido grande es de
           quien está asignado a su issue en GitHub. «Mensajes»: los que le escribió a quien pidió.
         </p>
+        <Download
+          name={`ronin-pedidos-personas-${slug}-${m.days}-dias`}
+          head={[
+            'Persona',
+            'Decisiones',
+            'Tarda en decidir (h)',
+            'Grandes abiertos',
+            'El más viejo (h)',
+            'Grandes cerrados',
+            'Mediana (h)',
+            'Mensajes',
+            'Prioridad quitada',
+          ]}
+          rows={m.team.map((x) => [
+            x.login,
+            x.decisions,
+            hours(x.decideMedian),
+            x.bigOpen,
+            hours(x.bigOldest),
+            x.bigClosed,
+            hours(x.bigMedian),
+            x.messages,
+            x.unprioritized,
+          ])}
+        />
       </section>
 
       <h2 className="mt-sect">Por cuenta del portal</h2>
@@ -274,6 +301,11 @@ export function RequestMetrics() {
           empty="Nadie pidió nada en este período."
         />
         <p className="mt-sub">Una cuenta a la que el equipo le quita la prioridad seguido marca de más: se le puede bajar el tope en Ajustes.</p>
+        <Download
+          name={`ronin-pedidos-cuentas-${slug}-${m.days}-dias`}
+          head={['Cuenta', 'Pedidos', 'Entregados', 'Prioritarios', 'Prioridad quitada', 'Cancelados o vencidos']}
+          rows={m.accounts.map((x) => [x.name, x.opened, x.delivered, x.prioritized, x.unprioritized, x.dropped])}
+        />
       </section>
 
       <h2 className="mt-sect">Resultados</h2>
