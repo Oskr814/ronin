@@ -15,6 +15,7 @@ export const AGENT_ENV_KEYS = [
   'IS_SANDBOX',
   'DISABLE_AUTOUPDATER',
   'PLAYWRIGHT_BROWSERS_PATH',
+  'RONIN_CHROMIUM',
 ];
 
 export function sealedAgentEnv(base: NodeJS.ProcessEnv, vars: Record<string, string>): NodeJS.ProcessEnv {

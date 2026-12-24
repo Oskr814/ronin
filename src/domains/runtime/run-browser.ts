@@ -1,6 +1,7 @@
 import { join } from 'node:path';
 import { checkoutGit } from '@domains/runtime/app.js';
 import type { AppDefinition } from '@domains/runtime/types.js';
+import { config } from '@platform/config/config.js';
 import { log } from '@platform/logger.js';
 import { host } from '@platform/host/host.js';
 
@@ -10,11 +11,11 @@ import { host } from '@platform/host/host.js';
 export function mcpServer(app: AppDefinition, viewport: 'desktop' | 'mobile', storageState: string, outputDir: string, origins: string[]) {
   const vp = app.viewports[viewport];
   return host().browserMcp([
-    // Playwright's own Chromium (installed with `npx playwright install
-    // chromium`); the server's default is the Google Chrome channel, which
-    // a runner host usually doesn't have.
+    // The server's default is the Google Chrome channel, which a runner
+    // host usually doesn't have: the same Chromium as browser.ts.
     '--browser',
     'chromium',
+    ...(config.chromiumPath ? ['--executable-path', config.chromiumPath] : []),
     '--headless',
     '--isolated',
     '--storage-state',
