@@ -93,6 +93,10 @@ export async function remoteFor(prepared: PreparedTask, ctx: RemoteContext): Pro
         say: (step) => ctx.record.step(step),
         ...(writes
           ? {
+              restart: async () => {
+                if (brought) await restoreTree(ctx.dir, sha, prepared.branch, ctx.as);
+                brought = false;
+              },
               call: async ({ name, input, tree }) => {
                 brought = true;
                 await applyTree(ctx.dir, tree, ctx.as);
@@ -104,11 +108,8 @@ export async function remoteFor(prepared: PreparedTask, ctx: RemoteContext): Pro
       },
       ctx.signal,
     );
-    if (!end) {
-      if (brought) await restoreTree(ctx.dir, sha, prepared.branch, ctx.as);
+    if (!end) return null;
 
-      return null;
-    }
     if (sealed) await writeFiles(sealed.outputDir, end.files);
     // What it left unpushed, for whoever goes on with it.
     if (writes && end.tree) await applyTree(ctx.dir, end.tree, ctx.as);

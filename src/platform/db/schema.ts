@@ -945,8 +945,12 @@ export interface WorkspacesTable {
   agent: ColumnType<AgentLevels & { codex?: AgentLevels }, string | undefined, string>;
   // The level its tasks run with (#1137), save the exceptions (task_levels).
   default_level: ColumnType<string, string | undefined, string>;
+  // How much it uses the central node when it has runners (#1340).
+  central_runs: ColumnType<CentralRuns, CentralRuns | undefined, CentralRuns>;
   created_at: Created;
 }
+
+export type CentralRuns = 'any' | 'busy' | 'never';
 
 export interface WorkspaceMembersTable {
   workspace_id: string;

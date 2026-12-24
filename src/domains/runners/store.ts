@@ -1,7 +1,7 @@
 import { createHash, randomBytes, randomInt } from 'node:crypto';
 import { sql, type Selectable } from 'kysely';
 import type { Db } from '@platform/db/db.js';
-import type { RunnersTable } from '@platform/db/schema.js';
+import type { CentralRuns, RunnersTable } from '@platform/db/schema.js';
 import { DomainError } from '@platform/errors.js';
 import { LOST_MS, type Joined, type MachineState, type RunnerOrders } from '@platform/runners/protocol.js';
 import type { RunnerView } from './types.js';
@@ -105,6 +105,24 @@ export async function addRunner(
   if (!row) throw new RunnerError(`Ya hay un runner ${name} en este workspace.`, { status: 409 });
 
   return { id: String(row.id), name, code };
+}
+
+const CENTRAL: readonly unknown[] = ['any', 'busy', 'never'] satisfies CentralRuns[];
+
+export async function centralRuns(db: Db, workspaceId: string): Promise<CentralRuns> {
+  const row = await db.selectFrom('workspaces').select('central_runs').where('id', '=', workspaceId).executeTakeFirstOrThrow();
+
+  return row.central_runs;
+}
+
+export async function setCentralRuns(db: Db, workspaceId: string, use: unknown): Promise<{ from: CentralRuns; to: CentralRuns }> {
+  if (!CENTRAL.includes(use)) throw new RunnerError('Ese uso del nodo central no existe.');
+
+  const from = await centralRuns(db, workspaceId);
+  const to = use as CentralRuns;
+  await db.updateTable('workspaces').set({ central_runs: to }).where('id', '=', workspaceId).execute();
+
+  return { from, to };
 }
 
 const missing = () => new RunnerError('Ese runner ya no existe.', { status: 404 });

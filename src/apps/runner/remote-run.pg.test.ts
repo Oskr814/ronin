@@ -261,6 +261,37 @@ describe.skipIf(!TEST_DATABASE_URL)('a run on another machine', () => {
     expect(said.filter((text) => text.endsWith('Sigue en el nodo central.'))).toHaveLength(3);
   });
 
+  it('waits for a runner when the workspace does not use the central node', async () => {
+    await db.updateTable('workspaces').set({ central_runs: 'never' }).execute();
+    const pause = (on: boolean) =>
+      db
+        .updateTable('runners')
+        .set({ paused_at: on ? new Date().toISOString() : null })
+        .execute();
+    await pause(true);
+
+    const running = runOnRunner(launch, sink, undefined, { ...fast, waitMs: 20 });
+    await vi.waitFor(() => expect(said).toEqual(['Espera un runner libre.']));
+    await pause(false);
+    const end = await running;
+    const broken = await runOnRunner({ ...launch, sha: 'a'.repeat(40) }, sink, undefined, { ...fast, waitMs: 20 });
+
+    expect(end?.outcome).toEqual({ kind: 'succeeded', output: 'listo' });
+    expect(broken?.outcome).toMatchObject({ kind: 'failed', message: expect.stringContaining('Ningún runner del workspace pudo correrla') });
+  });
+
+  it('stops waiting when a person cancels it', async () => {
+    await db.updateTable('workspaces').set({ central_runs: 'never' }).execute();
+    await db.updateTable('runners').set({ paused_at: new Date().toISOString() }).execute();
+    const cancel = new AbortController();
+
+    const running = runOnRunner(launch, sink, cancel.signal, { ...fast, waitMs: 20 });
+    await vi.waitFor(() => expect(said).toHaveLength(1));
+    cancel.abort();
+
+    expect((await running)?.outcome).toMatchObject({ kind: 'failed', message: 'la corrida se canceló' });
+  });
+
   it('takes no run without a free runner of its workspace', async () => {
     const other = await runOnRunner({ ...launch, repo: 'contoso/contoso' }, sink, undefined, fast);
     await db.updateTable('runners').set({ paused_at: new Date().toISOString() }).execute();

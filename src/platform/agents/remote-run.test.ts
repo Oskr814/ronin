@@ -136,6 +136,7 @@ describe('a run that writes code', () => {
   it('starts over here, from its commit, when its runner is lost halfway', async () => {
     runOnRunner.mockImplementation(async (_launch, sink) => {
       await sink.call({ id: 'x', name: 'git.push', input: {}, tree });
+      await sink.restart();
       return null;
     });
 

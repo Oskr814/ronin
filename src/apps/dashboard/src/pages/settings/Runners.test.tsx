@@ -35,6 +35,7 @@ const WAITING = { ...RUNNER, state: 'waiting', codeUntil: '2099-01-01T00:00:00Z'
 let runners: object[] = [];
 let url: string | null = URL_;
 let takesRuns = false;
+let central = 'busy';
 const calls: Array<{ path: string; body: unknown }> = [];
 
 beforeEach(() => {
@@ -42,6 +43,7 @@ beforeEach(() => {
   runners = [];
   url = URL_;
   takesRuns = false;
+  central = 'busy';
   vi.stubGlobal(
     'fetch',
     vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -51,10 +53,10 @@ beforeEach(() => {
         calls.push({ path, body: init.body ? JSON.parse(String(init.body)) : undefined });
         if (path.endsWith('/runners')) {
           runners = [WAITING];
-          return json({ url, takesRuns, runners, added: { id: '3', code: 'RNR-ABCDE-FGHJK' } });
+          return json({ url, takesRuns, central, runners, added: { id: '3', code: 'RNR-ABCDE-FGHJK' } });
         }
       }
-      if (path.includes('/runners')) return json({ url, takesRuns, runners });
+      if (path.includes('/runners')) return json({ url, takesRuns, central, runners });
       if (path === '/api/settings') return json(PAGE);
       return json({
         db: true,
@@ -121,6 +123,30 @@ describe('the runners of a workspace', () => {
 
     expect(before).toBe(0);
     await waitFor(() => expect(calls[0].path).toBe('/api/settings/workspaces/default/runners/3/remove'));
+  });
+
+  it('runs it all in the central node while there is no other machine', async () => {
+    takesRuns = true;
+    runners = [WAITING];
+
+    show();
+    const select = (await screen.findByLabelText('Uso del nodo central')) as HTMLSelectElement;
+
+    expect([select.disabled, select.value]).toEqual([true, 'any']);
+    expect(screen.getByText('Sin otros runners, corre todo aquí.')).toBeTruthy();
+  });
+
+  it('changes how much the central node is used', async () => {
+    takesRuns = true;
+    runners = [RUNNER];
+
+    show();
+    const select = (await screen.findByLabelText('Uso del nodo central')) as HTMLSelectElement;
+    const shown = [select.disabled, select.value];
+    fireEvent.change(select, { target: { value: 'never' } });
+
+    expect(shown).toEqual([false, 'busy']);
+    await waitFor(() => expect(calls[0]).toEqual({ path: '/api/settings/workspaces/default/runners/central', body: { use: 'never' } }));
   });
 
   it('has none with one person, whose ronin no other machine reaches', async () => {

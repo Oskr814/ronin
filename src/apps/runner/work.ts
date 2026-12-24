@@ -102,7 +102,7 @@ async function oneRun(home: RunnerHome, slot: number, credential: Credential, ru
   }
   if (dropped) return log.info(`[${run.label}] se detuvo: el nodo central ya no la espera`);
 
-  if (stopping.aborted && end.outcome.kind !== 'succeeded') end = { outcome: { kind: 'unable', message: 'se apagó.' }, files: [] };
+  if (stopping.aborted && end.outcome.kind !== 'succeeded') end = { outcome: { kind: 'unable', message: 'se apagó.', stopped: true }, files: [] };
   await handBack(async () => {
     while (pending.length) await send();
     await endRun(credential, run.id, end);
