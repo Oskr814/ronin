@@ -1,4 +1,5 @@
 import { type SnapshotItem, useWords } from '@apps/dashboard/src/shell/hooks.js';
+import { CheckName } from '@apps/dashboard/src/lib/CheckName.js';
 import { Dot } from '@apps/dashboard/src/lib/runs.js';
 import { checksChip } from '@apps/dashboard/src/pages/item/model.js';
 import { ChipMenu } from './ChipMenu.js';
@@ -17,7 +18,7 @@ export function ChecksChip({ item, prefix = '' }: { item: SnapshotItem; prefix?:
         {item.pr!.checks.map((check, i) => (
           <li key={i}>
             <Dot cls={CHECK_STATE[check.outcome][0]} />
-            <span>{check.name}</span>
+            <CheckName check={check} />
             <span className="m">{CHECK_STATE[check.outcome][1]}</span>
           </li>
         ))}

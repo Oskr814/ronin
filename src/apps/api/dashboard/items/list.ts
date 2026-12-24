@@ -22,6 +22,7 @@ export type ItemStatus = 'running' | 'blocked' | 'waiting' | 'open' | RunState;
 export interface CheckView {
   name: string;
   outcome: 'passed' | 'pending' | 'failed';
+  url?: string;
 }
 
 export interface SliceView {

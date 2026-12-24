@@ -3718,6 +3718,28 @@ button.ghs:disabled {
 .checks .dot {
   margin-top: 0;
 }
+.checks a,
+.failing a {
+  color: var(--run);
+  overflow-wrap: anywhere;
+}
+.checks a {
+  display: flex;
+  align-items: center;
+  min-height: 36px;
+}
+/* The checks a work blocked on, under its reason. */
+.failing {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--s-3);
+}
+.failing a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+}
 .checks .m {
   margin-left: auto;
   color: var(--muted);

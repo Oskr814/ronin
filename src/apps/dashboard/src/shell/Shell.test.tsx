@@ -462,8 +462,8 @@ describe('the shell, in React', () => {
     expect(meter.textContent).toContain('sin cuota hasta');
     expect(meter.getAttribute('title')).toContain('se agotó la semanal');
     expect(bar.textContent).toContain('API de GitHub sin cuota hasta');
-    expect(bar.textContent).toContain('Actions de web sin minutos hasta');
-    expect(bar.querySelector('[title*="minutos de GitHub Actions"]')).not.toBeNull();
+    // One kept from when ronin followed the Actions minutes.
+    expect(bar.textContent).not.toContain('Actions');
   });
 
   // #508: an item of a repo whose account is out says until when, and that it costs no attempt.

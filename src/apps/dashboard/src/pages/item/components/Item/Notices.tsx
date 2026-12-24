@@ -3,6 +3,7 @@ import { type SnapshotItem, useShell, useSnapshot, useWords } from '@apps/dashbo
 import { shortKey } from '@apps/dashboard/src/lib/projects.js';
 import { groupSlices, sliceOfPage } from '@apps/dashboard/src/shell/sidebar/SliceMark.js';
 import { openSliceOf } from '@apps/dashboard/src/shell/state.js';
+import { FailingChecks } from '@apps/dashboard/src/lib/CheckName.js';
 import { hhmm, when } from '@apps/dashboard/src/lib/format.js';
 import type { Action } from '@apps/dashboard/src/pages/item/model.js';
 import { short } from '@ui/time.js';
@@ -97,6 +98,7 @@ function Blocked({ item, unblock, pick }: { item: SnapshotItem; unblock?: Action
         {where}.
       </b>{' '}
       {why}
+      {block?.checks?.length ? <FailingChecks checks={block.checks} /> : null}
       {excerpt ? <span className="ask">{excerpt}</span> : null}
     </Bar>
   );

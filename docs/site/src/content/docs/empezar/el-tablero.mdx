@@ -34,7 +34,7 @@ El marcador junto al repositorio, arriba del título de un issue o un pull reque
 
 Arriba, una pestaña por ficha abierta. Lo que se abre (desde la barra lateral, *Hoy* o un pedido) reemplaza a la pestaña actual; desde *Hoy* u otra página abre una nueva. Para que una pestaña no se reemplace, se fija con su chinche o con doble clic. El pull request de un issue se abre en la ficha de ese issue, en la pestaña del pull request.
 
-- **Su estado,** en una fila de chips debajo del título: conflictos, checks y review del pull request. El de los checks («checks corriendo», «1 check falla», «checks 2/2») abre la lista, con el resultado de cada uno. En un spec con partes son los del pull request de la parte que está abierta: «parte 2: checks corriendo». Si espera algo, dice qué: «espera tu review» cuando su pull request espera una review; si lo dice el aviso de abajo (un bloqueo, la cuota), no lleva un chip más. La pestaña del pull request no repite lo que dice esa fila: solo cómo terminó, o quién lo aprobó o pidió cambios.
+- **Su estado,** en una fila de chips debajo del título: conflictos, checks y review del pull request. El de los checks («checks corriendo», «1 check falla», «checks 2/2») abre la lista, con el resultado de cada uno y su enlace, si el check lo trae, que se abre en otra pestaña. En un spec con partes son los del pull request de la parte que está abierta: «parte 2: checks corriendo». Si espera algo, dice qué: «espera tu review» cuando su pull request espera una review; si lo dice el aviso de abajo (un bloqueo, la cuota), no lleva un chip más. La pestaña del pull request no repite lo que dice esa fila: solo cómo terminó, o quién lo aprobó o pidió cambios.
 - **Sus enlaces:** el del tracker, en la misma fila (**Linear ENG-12 ↗**, **JIRA APP-30 ↗**). El de GitHub va en la pestaña del issue o del pull request, junto a su autor (**Issue #41 ↗**). El ▾ del tracker dice cómo está allá: su estado y, en Linear, a quién está asignado. El proyecto y el ciclo de Linear tienen su propio chip.
 - **Lo que lo frena,** en un aviso bajo la cabecera y en cualquier pestaña: por qué está bloqueado, con **Destrabar**; quién lo pausó y por qué, con **Reanudar**; o hasta cuándo espera la cuota de la cuenta del repositorio.
 - **Lo que hacen los agentes:** un chip en la fila del estado. Mientras uno trabaja, «corriendo» con su nombre y su reloj, y un clic abre su transcript en vivo; si la última corrida falló, va en rojo y dice cuál; si no, hace cuánto terminó la última, salvo que el pull request tenga checks: en ese caso queda solo el chip de los checks.
@@ -109,7 +109,7 @@ El uso de cada cuenta de Claude (ventana de 5 horas y semanal), los agentes corr
 
 - **Las previews** abren cuáles están arriba, con su enlace.
 - **El tick** abre el *Runner*: los agentes ocupados por repositorio, cuánto duró el último tick, el último evento y cuándo se leyeron GitHub y Linear de cada repositorio, o por qué no se pudo.
-- **La cuota:** una cuenta sin cuota dice hasta cuándo («sin cuota hasta 14:30», o el día si es la semanal), y al pasar el mouse, qué ventana se agotó. Si se agota el límite de la API de GitHub de ronin o los minutos de Actions de un repositorio, aparece un aviso con su hora de vuelta.
+- **La cuota:** una cuenta sin cuota dice hasta cuándo («sin cuota hasta 14:30», o el día si es la semanal), y al pasar el mouse, qué ventana se agotó. Si se agota el límite de la API de GitHub de ronin, aparece un aviso con su hora de vuelta.
 
 ## Quién ve qué
 
