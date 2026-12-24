@@ -2904,8 +2904,8 @@ details.ev-box .tc {
   position: static;
   box-shadow: 0 var(--s-2) var(--s-5) rgb(0 0 0 / 0.25);
 }
-/* A message's text with a change's commit in it (shell/context/CommitLinks.tsx): no box of its own. */
-.commit-links {
+/* A message's text with links to Archivos in it (shell/context/AnswerText.tsx): no box of its own. */
+.answer-text {
   display: contents;
 }
 /* The changes not sent yet, over the box (ui/components/conversation/Unsent.tsx),
