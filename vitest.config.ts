@@ -10,6 +10,9 @@ export default defineConfig({
   },
   test: {
     environment: 'node',
+    // Node 25 and later bring a localStorage of their own, undefined without a
+    // file to keep it in, and it hides jsdom's.
+    execArgv: ['--no-experimental-webstorage'],
     include: ['src/**/*.test.ts', 'src/**/*.test.tsx', 'test/**/*.test.ts'],
     globalSetup: ['./test/global-tmp.ts', './test/global-db.ts'],
     setupFiles: ['./test/setup-env.ts'],

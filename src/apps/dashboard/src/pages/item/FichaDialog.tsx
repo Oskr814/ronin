@@ -15,7 +15,7 @@ import {
   waitingCount,
   type FichaAsked,
   type FindingCard,
-} from './fichas.js';
+} from './findingCards.js';
 
 // A finding's dialog (#93: rechazar, pedir cambios, un issue aparte, una
 // pregunta), and the two on the whole exploration PR the page's head opens

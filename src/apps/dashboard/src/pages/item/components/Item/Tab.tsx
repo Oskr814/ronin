@@ -5,7 +5,7 @@ import { Skeleton } from '@apps/dashboard/src/lib/runs.js';
 import { lazyNamed } from '@apps/dashboard/src/shell/lazy.js';
 import { DocPage } from '@apps/dashboard/src/pages/item/Doc.js';
 import type { FichaKeys } from '@apps/dashboard/src/pages/item/Fichas.js';
-import type { FichaAsked } from '@apps/dashboard/src/pages/item/fichas.js';
+import type { FichaAsked } from '@apps/dashboard/src/pages/item/findingCards.js';
 import type { FilesKeys } from '@apps/dashboard/src/pages/item/files/Files.js';
 import { LiveFiles } from '@apps/dashboard/src/pages/item/files/LiveFiles.js';
 import { RunFiles } from '@apps/dashboard/src/pages/item/files/RunFiles.js';

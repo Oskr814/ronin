@@ -15,7 +15,7 @@
 #                   socket (the dashboard and the previews' public ports)
 #   Chromium        Playwright's, for the browser MCP and the screenshots
 
-ARG NODE_IMAGE=node:24-bookworm-slim
+ARG NODE_IMAGE=node:26-bookworm-slim
 ARG PNPM_VERSION=10.33.0
 
 FROM ${NODE_IMAGE} AS base
@@ -46,9 +46,9 @@ FROM base
 ARG CLAUDE_CODE_VERSION=2.1.304
 ARG CODEX_VERSION=0.175.0
 
-# libatomic1: Node 25 and later need it, and the slim image doesn't bring
-# it. Without it, an agent on a product that asks for a newer Node downloads
-# the library by hand on every run.
+# libatomic1: Node 25 and later need it. Node's image brings it since then;
+# it's asked for here too, for an agent on a product that downloads another
+# Node, whatever NODE_IMAGE is.
 # git talks to GitHub over HTTPS with gh's credentials: no ssh. The key of
 # gh's repository comes already binary: no gnupg.
 RUN apt-get update \

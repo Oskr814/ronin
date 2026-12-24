@@ -3,7 +3,7 @@ import { useSession, useWords, type SnapshotItem } from '@apps/dashboard/src/she
 import { isMobile } from '@apps/dashboard/src/lib/format.js';
 import { Dot } from '@apps/dashboard/src/lib/runs.js';
 import { useLiveFiles } from '@apps/dashboard/src/lib/live.js';
-import { diffRows, DiffTable, type FilesCtx } from './Diff.js';
+import { diffRows, DiffTable, type FilesCtx } from './DiffTable.js';
 import { isMarkdown, MdToggle, MdView, type MdSelection } from './MdView.js';
 import { CommentCard, CommentMenu, CommentsBar, type MenuAt } from './DraftComments.js';
 import { startComment, useDraftComments, whereInView, type DraftComment } from '@apps/dashboard/src/lib/draft-comments.js';

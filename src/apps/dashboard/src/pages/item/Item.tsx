@@ -6,7 +6,7 @@ import { decideAction, decideKey, useDecide, type DecideKind } from './Decide.js
 import type { FilesKeys } from './files/Files.js';
 import { useFiles } from './files/model.js';
 import type { FichaKeys } from './Fichas.js';
-import type { FichaAsked } from './fichas.js';
+import type { FichaAsked } from './findingCards.js';
 import { Head } from './Head.js';
 import { KEY_SEQ_MS, markUnit, moveUnit } from './Keys.js';
 import { useItem, type Action, type ItemPage } from './model.js';

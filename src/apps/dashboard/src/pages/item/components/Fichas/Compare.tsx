@@ -1,4 +1,4 @@
-import type { FindingCard } from '@apps/dashboard/src/pages/item/fichas.js';
+import type { FindingCard } from '@apps/dashboard/src/pages/item/findingCards.js';
 import { Shot } from './Shot.js';
 import { Thumb } from './Thumb.js';
 
