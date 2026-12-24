@@ -2,13 +2,10 @@ import { useState } from 'react';
 import { Row, Sec } from '@apps/dashboard/src/pages/settings/parts.js';
 import { AccountLevels } from '../Models/AccountLevels.js';
 import { useAgentModels } from '../Models/useAgentModels.js';
-import { providerName } from '../Models/ModelSelect.js';
+import { NewGatewayModels } from './NewGatewayModels.js';
 
-// Paso 2 de 2 of a new gateway (#1302): its models, and which one each
-// level is. The agent's own provider's (Anthropic's with Claude, OpenAI's
-// with Codex) as they are, the others marked.
-
-const OWN: Record<string, string> = { claude: 'anthropic', codex: 'openai' };
+// Pasos 2 y 3 de 3 of a new gateway (#1302): which of its models are used
+// (#1353), then which one each level is.
 
 // The gateway whose levels are being chosen: kept out of the page, which
 // re-reads its data (and is drawn again) each time a level is saved.
@@ -25,6 +22,8 @@ export function usePendingGateway(slug: string, integration: string): [string | 
 }
 
 export function NewGatewayLevels({
+  slug,
+  id,
   integration,
   account,
   name,
@@ -32,6 +31,8 @@ export function NewGatewayLevels({
   onSaved,
   onDone,
 }: {
+  slug: string;
+  id: string;
   integration: string;
   account: string;
   name: string;
@@ -39,28 +40,29 @@ export function NewGatewayLevels({
   onSaved: () => Promise<unknown>;
   onDone: () => void;
 }) {
-  const models = useAgentModels(integration, account)?.models ?? [];
+  const list = useAgentModels(integration, account);
+  const [back, setBack] = useState(false);
   const missing = (['fast', 'balanced', 'advanced'] as const).filter((l) => !levels[l]);
+  if (!list) return null;
+  if (back || !list.chosen) return <NewGatewayModels slug={slug} id={id} name={name} list={list} levels={levels} onDone={() => setBack(false)} />;
+
+  const n = list.chosen.length;
 
   return (
     <>
-      <Sec title={`Paso 2 de 2 · Niveles de ${name}`}>
+      <Sec title={`Paso 3 de 3 · Niveles de ${name}`}>
         <Row
-          label={`El gateway tiene ${models.length} modelo${models.length === 1 ? '' : 's'}`}
+          label={n === 1 ? 'Se ofrece el modelo elegido' : `Se ofrecen los ${n} modelos elegidos`}
           desc="Elige cuál es cada nivel de ronin. Rápido, Equilibrado y Avanzado son obligatorios; Ultra, si queda vacío, es Avanzado."
-          wide={
-            <span className="conn-models">
-              {models.map((m) => (
-                <span key={m.value} className={m.provider && m.provider !== OWN[integration] ? 'other' : ''} title={providerName(m.provider ?? 'other')}>
-                  {m.value}
-                </span>
-              ))}
-            </span>
-          }
           ctl={
-            <button className="btn-s primary" disabled={missing.length > 0} onClick={onDone} data-gwlevelsdone>
-              Listo
-            </button>
+            <span className="aj-ctl-row">
+              <button className="btn-s" onClick={() => setBack(true)} data-gwback>
+                Volver a los modelos
+              </button>
+              <button className="btn-s primary" disabled={missing.length > 0} onClick={onDone} data-gwlevelsdone>
+                Listo
+              </button>
+            </span>
           }
         />
       </Sec>

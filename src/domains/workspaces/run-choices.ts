@@ -1,5 +1,5 @@
 import { getDb } from '@platform/db/db.js';
-import { agentModelsOf } from '@platform/agents/agent-models.js';
+import { agentModelsOf, offeredModels } from '@platform/agents/agent-models.js';
 import { agentAccountOf } from '@platform/config/repos-store.js';
 import { DEFAULT_LEVEL, isLevel, type Level, type LevelModel } from '@platform/config/levels.js';
 import { levelsOf } from './model-levels.js';
@@ -17,7 +17,7 @@ export interface RunAgentChoice {
   default: boolean;
   // What each level runs with in its account (Ultra unmapped, Avanzado's); null when it isn't mapped.
   levels: Record<Level, LevelModel | null>;
-  // Its models outside the levels, with their names.
+  // Its models outside the levels that are used (#1353), with their names.
   others: Array<{ value: string; name: string }>;
 }
 
@@ -55,9 +55,10 @@ export async function runChoicesOf(repo: string): Promise<RunChoices> {
     connections.map(async (c): Promise<RunAgentChoice> => {
       const account = agentAccountOf(c.integration, c.config);
       const [levels, list] = await Promise.all([levelsOf(c.integration, account), agentModelsOf(c.integration, account)]);
+      const offered = offeredModels(list);
       const mapped = new Set(Object.values(levels).map((l) => l?.model));
-      const models = list?.models.length
-        ? list.models.map((m) => ({ value: m.value, name: m.name }))
+      const models = offered.length
+        ? offered.map((m) => ({ value: m.value, name: m.name }))
         : c.integration === 'claude'
           ? CLAUDE_NAMES.map((value) => ({ value, name: value }))
           : [];

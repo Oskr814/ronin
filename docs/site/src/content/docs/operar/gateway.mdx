@@ -12,7 +12,7 @@ Un workspace puede correr Claude o Codex a través de un **gateway**: un proxy q
 Un gateway sirve si responde, con la clave en `Authorization: Bearer` o en `x-api-key`:
 
 - **`POST /v1/messages`**, la API de Anthropic, que es la que usa `claude`.
-- **`GET /v1/models`**, la lista de sus modelos. ronin los muestra todos para elegir los niveles.
+- **`GET /v1/models`**, la lista de sus modelos, para elegir cuáles se usan.
 
 Y, si los tiene, ronin aprovecha dos más, que son los de LiteLLM:
 
@@ -26,9 +26,18 @@ No hace falta decir qué gateway es: ronin lo prueba al conectarlo.
 En **Ajustes → Workspaces → *el workspace* → Claude**, *Agregar una conexión* y *Gateway*:
 
 1. **La conexión:** un nombre (el que se ve en el chat y al delegar, por ejemplo *Claude · gateway del equipo*), la URL del gateway (`https://gateway.example.com`, sin `/v1`) y su clave. Con *Conectar*, ronin le pide sus modelos: si la clave no sirve, lo dice («El gateway respondió 401: la clave no es válida») y no guarda nada. La clave se guarda cifrada con `RONIN_CONNECTIONS_KEY` y no se vuelve a mostrar.
-2. **Los niveles:** qué modelo del gateway es Rápido, Equilibrado y Avanzado (los tres son obligatorios) y, si se quiere, Ultra. Los modelos se ven agrupados por proveedor. Elegir uno que no es de Anthropic se puede, con un aviso: `claude` está hecho para los modelos de Anthropic, y con otros las herramientas pueden fallar.
+2. **Los modelos:** cuáles de los que tiene el gateway se usan. Ver [Elegir sus modelos](#elegir-sus-modelos).
+3. **Los niveles:** qué modelo de los elegidos es Rápido, Equilibrado y Avanzado (los tres son obligatorios) y, si se quiere, Ultra. Los modelos se ven agrupados por proveedor. Elegir uno que no es de Anthropic se puede, con un aviso: `claude` está hecho para los modelos de Anthropic, y con otros las herramientas pueden fallar.
 
 Conectado, aparece en *Conexiones* con su estado. **Agente por defecto** puede ser él, y en el chat y al delegar se puede elegir como cualquier otra conexión. Una conversación que pasa de la suscripción al gateway (o al revés) sigue la misma sesión mientras el modelo sea de Anthropic; con uno de otro proveedor, ronin le pasa lo que se dijo.
+
+## Elegir sus modelos
+
+Un gateway puede tener decenas de modelos. *Modelos*, en la fila de la conexión, abre la lista: el chat, *Delegar a ronin* y los niveles ofrecen solo los marcados. Están agrupados por proveedor, con un buscador y una casilla por grupo que lo marca o lo desmarca entero; con una búsqueda, solo los que se ven. La fila dice cuántos se usan: *6 de 45 modelos*. Mientras nadie elige, se usan todos.
+
+- **Uno en uso no se quita:** el modelo de un nivel queda marcado y la lista dice dónde se usa, con las excepciones que corren con ese nivel. *Cambiarlo* lleva al nivel, y lo que se estaba marcando no se pierde.
+- **Una conversación que ya corre con un modelo quitado sigue con él.** Su menú lo muestra aparte hasta que se elige otro; después ya no se ofrece. Un trabajo que se delegó con ese modelo también termina con él.
+- **Los modelos nuevos no se activan solos.** *Actualizar*, en *Modelos de la cuenta*, vuelve a pedir la lista y conserva la selección. La fila dice cuántos hay sin activar, y *Verlos* muestra solo esos. Si ninguno de los elegidos sigue en el gateway, se vuelven a usar todos.
 
 ## Cómo corre
 

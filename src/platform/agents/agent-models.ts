@@ -16,7 +16,13 @@ import { smallCodexModel } from '../integrations/codex/models.js';
 export interface AgentModelsView {
   integration: string;
   account: string;
+  // Every one it has, picked or not.
   models: AgentModel[];
+  // The ones used (#1353), picked in a gateway's page; null while nobody
+  // has: all of them.
+  chosen: string[] | null;
+  // The ones that came after the last pick, not used.
+  fresh: string[];
   // When that list was read; null if it never was.
   measuredAt: string | null;
   // The last time it was asked, and why it failed, if it did: the list stays as it was.
@@ -27,14 +33,38 @@ export interface AgentModelsView {
   small: string | null;
 }
 
-type Row = { integration: string; account: string; models: unknown; measured_at: Date | null; tried_at: Date; error: string | null };
+type Row = {
+  integration: string;
+  account: string;
+  models: unknown;
+  chosen: unknown;
+  seen: unknown;
+  measured_at: Date | null;
+  tried_at: Date;
+  error: string | null;
+};
 
 const modelsOf = (row: Row): AgentModel[] => (Array.isArray(row.models) ? (row.models as AgentModel[]) : []);
+
+// The ones used and the new ones. A pick whose models are all gone from the
+// list says nothing any more: all of them again.
+function pickOf(row: Row): Pick<AgentModelsView, 'chosen' | 'fresh'> {
+  if (!Array.isArray(row.chosen)) return { chosen: null, fresh: [] };
+
+  const values = modelsOf(row).map((m) => m.value);
+  const picked = new Set(row.chosen);
+  const seen = new Set(Array.isArray(row.seen) ? row.seen : []);
+  const chosen = values.filter((v) => picked.has(v));
+  if (!chosen.length) return { chosen: null, fresh: [] };
+
+  return { chosen, fresh: values.filter((v) => !picked.has(v) && !seen.has(v)) };
+}
 
 const viewOf = (row: Row): AgentModelsView => ({
   integration: row.integration,
   account: row.account,
   models: modelsOf(row),
+  ...pickOf(row),
   small: row.integration === 'codex' ? smallCodexModel(modelsOf(row)) : null,
   measuredAt: row.measured_at ? new Date(row.measured_at).toISOString() : null,
   triedAt: new Date(row.tried_at).toISOString(),
@@ -51,6 +81,22 @@ export async function agentModelsOf(integration: string, account: string): Promi
   const row = await getDb().selectFrom('agent_models').selectAll().where('integration', '=', integration).where('account', '=', account).executeTakeFirst();
 
   return row ? viewOf(row) : null;
+}
+
+// The models offered to choose from (#1353): the ones used.
+export function offeredModels(list: Pick<AgentModelsView, 'models' | 'chosen'> | null | undefined): AgentModel[] {
+  const chosen = list?.chosen;
+
+  return chosen ? list.models.filter((m) => chosen.includes(m.value)) : (list?.models ?? []);
+}
+
+export async function chooseAgentModels(integration: string, account: string, pick: { chosen: string[]; seen: string[] }): Promise<void> {
+  await getDb()
+    .updateTable('agent_models')
+    .set({ chosen: JSON.stringify(pick.chosen), seen: JSON.stringify(pick.seen) })
+    .where('integration', '=', integration)
+    .where('account', '=', account)
+    .execute();
 }
 
 // What came back: the list, or why there's none. A failure keeps the last list.

@@ -193,7 +193,7 @@ export async function setAgentLevel(login: string, integration: string, account:
   const level = levelIn(body.level);
   const choices = await accountModelChoices(integration, account);
   const model = typeof body.model === 'string' ? body.model : '';
-  if (!choices.models.includes(model)) throw new SettingsError('Ese modelo no está en la cuenta.');
+  if (!choices.models.includes(model)) throw new SettingsError('Ese modelo no está entre los que se usan de la cuenta.');
   const effort = body.effort === null || body.effort === undefined || body.effort === '' ? null : String(body.effort);
   if (effort && !choices.efforts.includes(effort)) throw new SettingsError('Ese esfuerzo no existe.');
 

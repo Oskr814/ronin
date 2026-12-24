@@ -256,6 +256,9 @@ export interface AgentModelsTable {
   measured_at: ColumnType<Date | null, string | null | undefined, string | null>;
   tried_at: ColumnType<Date, string, string>;
   error: ColumnType<string | null, string | null | undefined, string | null>;
+  // The ones picked of a gateway's (#1353), null for all; and the ones it had then.
+  chosen: ColumnType<unknown, string | null | undefined, string | null>;
+  seen: ColumnType<unknown, string | null | undefined, string | null>;
 }
 
 // The quota registry (#508): the last state of each quota that isn't a

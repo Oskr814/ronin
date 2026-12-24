@@ -46,7 +46,7 @@ describe('the levels of an agent account', () => {
     const [entry] = await loadRepos();
 
     // Assert
-    expect(gone).toBe('Ese modelo no está en la cuenta.');
+    expect(gone).toBe('Ese modelo no está entre los que se usan de la cuenta.');
     expect(effort).toBe('Ese esfuerzo no existe.');
     expect(view.agents[0]).toMatchObject({
       integration: 'claude',
@@ -134,7 +134,7 @@ describe("a workspace's level and exceptions", () => {
     const [entry] = await loadRepos();
 
     // Assert
-    expect(claude).toBe('Ese modelo no está en la cuenta.');
+    expect(claude).toBe('Ese modelo no está entre los que se usan de la cuenta.');
     expect(entry!.codex).toEqual({ account: 'equipo', home: '/codex/equipo' });
     expect(entry!.agent).toMatchObject({ levels: { balanced: { model: 'gpt-9-luna', effort: 'low' } }, tasks: { plan: 'fast' } });
   });

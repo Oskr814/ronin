@@ -2,7 +2,7 @@ import { client, ok } from '@apps/dashboard/src/api.js';
 import { useShell } from '@apps/dashboard/src/shell/hooks.js';
 import { Row, Sec, useChange } from '@apps/dashboard/src/pages/settings/parts.js';
 import { AGENT_NAME, LEVEL_HELP, LEVEL_NAME, LEVELS, type Level, type LevelMap } from '@apps/dashboard/src/lib/levels.js';
-import { EffortSelect, ModelSelect, providerName, staleModels } from './ModelSelect.js';
+import { EffortSelect, ModelSelect, offeredModels, providerName, staleModels } from './ModelSelect.js';
 import { ModelsRow } from './ModelsRow.js';
 import { useAgentModels } from './useAgentModels.js';
 
@@ -37,6 +37,7 @@ export function AccountLevels({
   const change = useChange();
   const list = useAgentModels(integration, account);
   const models = list?.models;
+  const offered = offeredModels(list);
   const agent = AGENT_NAME[integration] ?? integration;
   // What its selectors say they are of: the connection's own name, when it has one.
   const label = name ?? agent;
@@ -100,13 +101,14 @@ export function AccountLevels({
             ctl={
               <span className="aj-ctl-pair">
                 <ModelSelect
-                  models={models}
+                  models={offered}
                   fallback={integration === 'codex' ? [] : undefined}
                   value={now?.model ?? ''}
                   empty={level === 'ultra' ? 'Como Avanzado' : 'Elegir un modelo'}
                   label={`Modelo ${name}`}
                   onChange={(model) => void save(level, { model })}
                   data-ajlevel={`${integration}.${level}.model`}
+                  data-ajlevelof={`${account}.${level}`}
                 />
                 <EffortSelect
                   models={models}
@@ -128,9 +130,10 @@ export function AccountLevels({
         account={account}
         agent={agent}
         list={list}
-        button={integration !== 'codex'}
+        // A gateway of Codex has no Uso ahora to read them with.
+        button={integration !== 'codex' || name !== undefined}
         none={
-          integration === 'codex'
+          integration === 'codex' && name === undefined
             ? 'Todavía no se leyeron: se leen al iniciar sesión y con Actualizar, en Uso ahora.'
             : 'Todavía no se leyeron: se ofrecen opus, sonnet y haiku.'
         }

@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { TEST_DATABASE_URL, testDb } from '@platform/db/testing.js';
 import type { Db } from '@platform/db/db.js';
-import { recordAgentModels } from '@platform/agents/agent-models.js';
+import { chooseAgentModels, recordAgentModels } from '@platform/agents/agent-models.js';
 import type { Access, WorkspaceScope } from '@domains/access/types.js';
 import { getSession, startConversation } from '@domains/chat/store.js';
 import type { Conversation } from '@domains/chat/types.js';
@@ -111,6 +111,36 @@ describe.skipIf(!TEST_DATABASE_URL)("the person's choice for their session of th
     expect(await errorOf(refused)).toEqual([400, 'Ese esfuerzo no está disponible para el modelo.']);
     expect(await errorOf(unknown)).toEqual([400, 'Ese modelo no está disponible.']);
     expect(await getSession(db!, own.id, 'ana-dev')).toMatchObject({ model: 'haiku', effort: 'medium' });
+  });
+
+  it('goes on with a model the connection no longer uses until another is chosen (#1353)', async () => {
+    // Arrange
+    const { repoAccount } = await import('@platform/agents/repo-agent.js');
+    const { account } = repoAccount(null);
+    const models = ['opus', 'haiku', 'sonnet'].map((value) => ({ value, name: value, efforts: ['low', 'medium'] }));
+    await recordAgentModels('claude', account, { models });
+    await choose({ conversation: own.id, model: 'opus' });
+    await chooseAgentModels('claude', account, { chosen: ['haiku', 'sonnet'], seen: ['opus', 'haiku', 'sonnet'] });
+    const view = async () => (await (await call(`/?conversation=${own.id}`)).json()) as ChatView;
+
+    // Act
+    const running = await view();
+    const effort = await choose({ conversation: own.id, effort: 'low' });
+    await choose({ conversation: own.id, model: 'haiku' });
+    const moved = await view();
+    const back = await choose({ conversation: own.id, model: 'opus' });
+    await db!.updateTable('agent_models').set({ chosen: null, seen: null }).execute();
+
+    // Assert
+    expect(running.session.model).toBe('opus');
+    expect(running.options.models.map((m) => [m.id, m.removed ?? false])).toEqual([
+      ['opus', true],
+      ['haiku', false],
+      ['sonnet', false],
+    ]);
+    expect(effort.status).toBe(200);
+    expect(moved.options.models.map((m) => m.id)).toEqual(['haiku', 'sonnet']);
+    expect(await errorOf(back)).toEqual([400, 'Ese modelo no está disponible.']);
   });
 
   it('lets Cambiar be chosen with an open branch, and refuses it without one, with the reason the page shows', async () => {

@@ -97,9 +97,11 @@ function ModelMenu({
       </span>
     );
 
+  // Its own, though the connection doesn't use it any more (#1353): until another is chosen.
+  const removed = models.find((m) => m.removed);
   const listed = (older: boolean, close: () => void) =>
     models
-      .filter((m) => Boolean(m.older) === older)
+      .filter((m) => m !== removed && Boolean(m.older) === older)
       .map((m) => (
         <button
           key={m.id}
@@ -114,7 +116,7 @@ function ModelMenu({
           <b>{m.label}</b>
         </button>
       ));
-  const older = models.some((m) => m.older);
+  const older = models.some((m) => m !== removed && m.older);
   const chosen = moving ?? agent;
   const what = agents.length > 1 ? 'Agente, modelo y esfuerzo' : 'Modelo y esfuerzo';
 
@@ -158,6 +160,15 @@ function ModelMenu({
               {moveError}
             </p>
           )}
+          {removed && !moving ? (
+            <>
+              <h5>En esta conversación</h5>
+              <button type="button" role="menuitemradio" aria-checked onClick={close}>
+                <b>{removed.label}</b>
+                <span className="d">Se quitó de la conexión. La conversación sigue con él hasta que elijas otro.</span>
+              </button>
+            </>
+          ) : null}
           {models.length || moving ? <h5>Modelo</h5> : null}
           {moving && (
             <p className="d reading" role="status">

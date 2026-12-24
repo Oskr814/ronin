@@ -12,7 +12,7 @@ import { NewGatewayLevels, usePendingGateway } from '../NewGatewayLevels.js';
 
 // The workspace's Codex through a gateway (#1302): codex with the
 // gateway's URL and key instead of a ChatGPT login. Added like Claude's: it's
-// tried first (paso 1), then its levels are chosen among its models (paso 2).
+// tried first (paso 1), then which of its models are used (paso 2) and its levels (paso 3).
 export function CodexGateways({ w }: { w: WorkspaceRow }) {
   const shell = useShell();
   const queryClient = useQueryClient();
@@ -33,7 +33,7 @@ export function CodexGateways({ w }: { w: WorkspaceRow }) {
     <>
       <Sec title="Gateways">
         {gateways.map((a) => (
-          <GatewayRow key={a.id} slug={w.slug} agent={a} after={after} />
+          <GatewayRow key={a.id} slug={w.slug} agent={a} after={after} adding={a.id === adding} />
         ))}
         {gateways.length ? null : (
           <Row label="Sin gateways" desc="Codex también puede correr con un gateway: otra conexión de Codex, con su propia clave." ctl={null} />
@@ -47,7 +47,7 @@ export function CodexGateways({ w }: { w: WorkspaceRow }) {
               error={error}
               head={
                 <>
-                  <span className="conn-step">Paso 1 de 2 · Conexión</span>
+                  <span className="conn-step">Paso 1 de 3 · Conexión</span>
                   <b>Nuevo gateway de Codex</b>
                 </>
               }
@@ -62,7 +62,7 @@ export function CodexGateways({ w }: { w: WorkspaceRow }) {
                   .then(async (next) => {
                     await after(next);
                     setOpen(false);
-                    shell.toast(`Conectado: ${draft.name.trim()}. Falta elegir sus niveles.`);
+                    shell.toast(`Conectado: ${draft.name.trim()}. Falta elegir sus modelos y sus niveles.`);
                     const connected = (next as Workspaces).connected;
                     if (connected) setAdding(connected);
                   })
@@ -81,6 +81,8 @@ export function CodexGateways({ w }: { w: WorkspaceRow }) {
       </Sec>
       {added?.account ? (
         <NewGatewayLevels
+          slug={w.slug}
+          id={added.id}
           integration="codex"
           account={added.account}
           name={added.name}
