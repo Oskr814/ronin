@@ -7,6 +7,7 @@ import { connectionRegistry } from '@platform/integrations/registry/registry.js'
 import { adoptTrackerWork } from '@domains/model/tracker-work.js';
 import { createCommand, type Command } from '@platform/commands/store.js';
 import { modelWrites } from '@domains/model/writes.js';
+import { repoOfIssue } from '@domains/model/projects/repo.js';
 import type { RunChoice } from '@domains/model/work-run.js';
 import { withActiveRepo } from '@platform/agents/repo-context.js';
 import { ActionError, type ActionView } from './actions.js';
@@ -50,18 +51,22 @@ export async function trackerQueues(repos: RepoEntry[]): Promise<TrackerQueue[]>
 // One of those issues by its key, for its page (#699): where it'd be
 // delegated, and its issue in the tracker. Null when the model has it
 // already, or it isn't the person's to see. A closed one can only be imported (#1292).
+// `repo`: the only one there is, or its project's; none when nothing says which.
 export async function pendingTrackerIssue(
   repos: RepoEntry[],
   workspace: string,
   key: string,
-): Promise<{ tracker: ExternalRef; key: string; repos: string[]; closed: boolean } | null> {
+): Promise<{ tracker: ExternalRef; key: string; repos: string[]; repo?: string; closed: boolean } | null> {
   const queue = (await readQueues(repos)).find((q) => q.workspace === workspace);
   if (!queue) return null;
   const listed = queue.issues.find((i) => i.key === key);
   const found = listed ? { ...listed, closed: false } : await searchByKey(queue.connectionId, key);
   if (!found) return null;
 
-  return { tracker: { connectionId: queue.connectionId, kind: 'work', id: found.id }, key: found.key, repos: queue.repos, closed: found.closed };
+  const tracker: ExternalRef = { connectionId: queue.connectionId, kind: 'work', id: found.id };
+  const repo = queue.repos.length === 1 ? queue.repos[0] : await repoOfIssue(getDb(), tracker, queue.repos);
+
+  return { tracker, key: found.key, repos: queue.repos, ...(repo ? { repo } : {}), closed: found.closed };
 }
 
 // One not in the sidebar (not assigned, or past the first ones): by its key,
@@ -79,6 +84,20 @@ async function searchByKey(connectionId: string, key: string): Promise<(TrackerI
     .executeTakeFirst();
 
   return had ? null : { ...issueOf(found), closed: found.status === 'closed' };
+}
+
+// The repo it's done in: the one picked, or its page's. Delegated with
+// several and nothing saying which, it's refused: never the first one.
+export function pendingRepo(
+  ref: Pick<WorkItemRef, 'key'> & { pending: NonNullable<WorkItemRef['pending']> },
+  asked: { action: string; repo?: string },
+  own: string,
+) {
+  const { repos, repo } = ref.pending;
+  if (asked.action === 'assign' && !asked.repo && !repo && repos.length > 1)
+    throw new ActionError(`Falta en qué repositorio se trabaja ${ref.key}. Puede ser ${repos.join(', ')}.`);
+
+  return asked.repo ?? own;
 }
 
 // What's done with one of them from its page (#699): delegated, a spec or

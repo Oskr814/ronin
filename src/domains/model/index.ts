@@ -28,6 +28,7 @@ export { dispatchOutbox, hasDueWrites } from './outbox/outbox.js';
 export { autoMergeOf, autoMergePrs, importAutoMerge, setAutoMergeFlag } from './pr-flags.js';
 export { finishedIssues, listedProjects, projectById, projectItemId, staleProjects, touchOpened } from './projects/store.js';
 export type { StoredProject } from './projects/store.js';
+export { repoOfIssue } from './projects/repo.js';
 export { completeProjects } from './projects/complete.js';
 export { followProjects, readProject, searchProjects } from './projects/sync.js';
 export type { ResolveIssues } from './projects/sync.js';

@@ -103,16 +103,22 @@ async function closedWorkRef(access: Access, id: string) {
 const PENDING_ID = /^([\w-]+)\/([A-Za-z][A-Za-z0-9_]*-\d+)$/;
 
 // An open issue of a workspace's tracker the model doesn't have yet (#699):
-// its page, with the id it'll keep once delegated, in its workspace's first
-// repo the person sees.
+// its page, with the id it'll keep once delegated, in its project's repo or,
+// with none known, its workspace's first the person sees.
 async function pendingWorkRef(access: Access, id: string) {
   const match = PENDING_ID.exec(id);
   if (!match) return null;
   const repos = await visibleRepos(access);
   const found = await pendingTrackerIssue(repos, match[1], match[2]);
-  const entry = found && repos.find((r) => r.productRepo === found.repos[0]);
+  const entry = found && repos.find((r) => r.productRepo === (found.repo ?? found.repos[0]));
   if (!found || !entry) return null;
-  const ref: ItemRef = { kind: 'work', id, key: found.key, tracker: found.tracker, pending: { workspace: match[1], repos: found.repos, closed: found.closed } };
+  const ref: ItemRef = {
+    kind: 'work',
+    id,
+    key: found.key,
+    tracker: found.tracker,
+    pending: { workspace: match[1], repos: found.repos, ...(found.repo ? { repo: found.repo } : {}), closed: found.closed },
+  };
   return { entry, ref, gh: await repoGithub(entry), changedSince: 0 };
 }
 

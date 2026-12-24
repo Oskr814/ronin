@@ -14,7 +14,8 @@ vi.mock('@platform/integrations/registry/registry.js', () => ({
 }));
 
 const { workContext } = await import('@domains/model/work-context.js');
-const { delegateTrackerIssue, exploreTrackerIssue, forgetOpen, pendingTrackerIssue, runPendingAction, trackerQueues } = await import('../tracker.js');
+const { delegateTrackerIssue, exploreTrackerIssue, forgetOpen, pendingRepo, pendingTrackerIssue, runPendingAction, trackerQueues } =
+  await import('../tracker.js');
 const { findWorkExplores } = await import('@domains/develop/spike.js');
 const { adoptTrackerWork } = await import('@domains/model/tracker-work.js');
 
@@ -39,7 +40,19 @@ describe.skipIf(!TEST_DATABASE_URL)("a Linear team's issues in the dashboard", (
   beforeEach(async () => {
     setDb(db);
     forgetOpen();
-    for (const table of ['commands', 'outbox', 'events', 'blocks', 'external_refs', 'tasks', 'works', 'projects', 'workspaces', 'connections'] as const)
+    for (const table of [
+      'commands',
+      'outbox',
+      'events',
+      'blocks',
+      'external_refs',
+      'tasks',
+      'works',
+      'tracker_projects',
+      'projects',
+      'workspaces',
+      'connections',
+    ] as const)
       await db.deleteFrom(table).execute();
     sim = new LinearSimulator();
     team = sim.addTeam('ENG');
@@ -102,11 +115,63 @@ describe.skipIf(!TEST_DATABASE_URL)("a Linear team's issues in the dashboard", (
     const delegated = await runPendingAction(entry, ref, 'ana', { id: 'assign' }, {});
     const after = await pendingTrackerIssue([entry], 'default', 'ENG-1');
 
-    expect(found).toEqual({ tracker: { connectionId: conn, kind: 'work', id: total.id }, key: 'ENG-1', repos: [REPO], closed: false });
+    expect(found).toEqual({ tracker: { connectionId: conn, kind: 'work', id: total.id }, key: 'ENG-1', repos: [REPO], repo: REPO, closed: false });
     expect(elsewhere).toBeNull();
     expect(delegated.key).toBe('ENG-1');
     expect(await db.selectFrom('works').select(['key', 'state']).executeTakeFirstOrThrow()).toEqual({ key: 'ENG-1', state: 'ready' });
     expect(after).toBeNull();
+  });
+
+  it("says the repo of an issue's project, never the workspace's first one, and none when no project says it", async () => {
+    // Arrange
+    const API = 'northwind/api';
+    const { id: workspace } = await db.selectFrom('workspaces').select('id').executeTakeFirstOrThrow();
+    await db.insertInto('projects').values({ workspace_id: workspace, repo: API, config: '{}' }).execute();
+    const inProject = sim.createIssue(team, { title: 'El total' });
+    sim.createIssue(team, { title: 'El recibo' });
+    const child = {
+      ref: { connectionId: conn, kind: 'work' as const, id: inProject.id, url: '' },
+      key: 'ENG-1',
+      title: 'El total',
+      url: '',
+      open: true,
+      done: false,
+    };
+    await db
+      .insertInto('tracker_projects')
+      .values({
+        workspace_id: workspace,
+        connection_id: conn,
+        external_id: 'p1',
+        kind: 'project',
+        title: 'El carrito',
+        url: '',
+        repo: REPO,
+        children: JSON.stringify([child]),
+      })
+      .execute();
+    const entries = [entry, { productRepo: API, productRepoPath: '/repos/api' }];
+
+    // Act
+    const known = await pendingTrackerIssue(entries, 'default', 'ENG-1');
+    const unknown = await pendingTrackerIssue(entries, 'default', 'ENG-2');
+
+    // Assert
+    expect(known).toMatchObject({ repos: [API, REPO], repo: REPO });
+    expect(unknown).toMatchObject({ repos: [API, REPO] });
+    expect(unknown).not.toHaveProperty('repo');
+  });
+
+  it('refuses to delegate without a repo when there are several and none is known', () => {
+    const repos = ['northwind/api', REPO];
+    const ref = (repo?: string) => ({ key: 'ENG-1', pending: { workspace: 'default', repos, ...(repo ? { repo } : {}) } });
+
+    const unknown = () => pendingRepo(ref(), { action: 'assign' }, repos[0]);
+    const picked = pendingRepo(ref(), { action: 'assign', repo: REPO }, repos[0]);
+    const known = pendingRepo(ref(REPO), { action: 'assign' }, REPO);
+
+    expect(unknown).toThrow('Falta en qué repositorio se trabaja ENG-1. Puede ser northwind/api, northwind/shoppingcart.');
+    expect([picked, known]).toEqual([REPO, REPO]);
   });
 
   it("finds by its key a closed issue, which can only be imported (#1292), and none of another team's", async () => {

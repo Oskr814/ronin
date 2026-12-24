@@ -178,15 +178,15 @@ export const appChoice = (apps: string[]): { apps?: string[] } => (apps.length ?
 // An issue of another tracker that ronin doesn't have yet (#699), as a
 // GitHub issue nobody took: delegated, or a spec or an exploration asked,
 // in the model and without a comment. `repos`: its workspace's, where it'd
-// be delegated (the first one, its page's); `apps`, that one's.
-export function pendingActions(repos: string[], tracker: string, apps: string[]): Array<ActionDraft> {
+// be delegated; `repo`, the one it's known to be of; `apps`, its page's.
+export function pendingActions(repos: string[], tracker: string, apps: string[], repo?: string): Array<ActionDraft> {
   const actions: Array<ActionDraft> = [
     {
       id: 'assign',
       label: 'Delegar',
       command: 'delegar',
       primary: true,
-      ...(repos.length > 1 ? { repos } : {}),
+      ...(repos.length > 1 ? { repos, ...(repo ? { repo } : {}) } : {}),
       help: `Lo toma enseguida: lee el issue con sus últimos comentarios de ${tracker} y, si no queda claro qué hacer, pregunta ahí antes de tocar código. Si queda claro, abre un pull request.`,
       text: {
         required: false,

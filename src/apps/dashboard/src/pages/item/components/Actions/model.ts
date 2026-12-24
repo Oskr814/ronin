@@ -25,7 +25,7 @@ export interface Asked {
   item: string;
   action: Action;
   // Asked again after it failed: what was written, and why it didn't go.
-  retry?: { text: string; app: string; error: string };
+  retry?: { text: string; app: string; repo?: string; error: string };
 }
 
 // `…` stands for the text: filled as it's typed, left out when the text is optional and empty.
@@ -79,7 +79,7 @@ export function saidText(action: Action, { me, tracker, repo, typed }: { me: str
               : action.id === 'unblock'
                 ? `Lo pides como ${me}: el trabajo sigue, sin escribir nada en ${tracker}`
                 : action.id === 'assign'
-                  ? `Lo delegas como ${me}${action.repos ? `, en ${repoShort(repo)}` : ''}: ${tracker} lo muestra delegado${typed ? ', con el contexto como comentario, a pedido tuyo' : ', sin comentario'}`
+                  ? `Lo delegas como ${me}${action.repos && repo ? `, en ${repoShort(repo)}` : ''}: ${tracker} lo muestra delegado${typed ? ', con el contexto como comentario, a pedido tuyo' : ', sin comentario'}`
                   : FROM_TRACKER.has(action.id)
                     ? `Lo pides como ${me}: no se escribe nada en ${tracker}, la respuesta queda en el ítem`
                     : `Como ${me}, ${done} y ${tracker} lo muestra cerrado`
