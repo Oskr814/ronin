@@ -8,6 +8,7 @@ import { isTrackerKey } from '@platform/actions/catalog/chat.js';
 import { filesIn } from './repo-files.js';
 import { readChecks } from './checks.js';
 import { readFindings } from './findings.js';
+import { readMeeting, readRuns } from './records.js';
 import { rootBranchOf } from '@apps/api/dashboard/items/actions/branches.js';
 import { filesContext, itemContext } from '@apps/api/dashboard/items/service.js';
 import type { Person } from '@apps/api/dashboard/items/service/acts.js';
@@ -20,7 +21,18 @@ import type { Discussion } from '@apps/api/dashboard/items/types.js';
 // the same reads as the page: an item or a repository they don't see in
 // ronin is one that isn't there. Nothing here writes.
 
-export const READ_ACTIONS = new Set(['read.item', 'read.diff', 'read.checks', 'read.findings', 'read.file', 'read.issues', 'read.repos', 'read.files']);
+export const READ_ACTIONS = new Set([
+  'read.item',
+  'read.diff',
+  'read.checks',
+  'read.findings',
+  'read.file',
+  'read.issues',
+  'read.repos',
+  'read.files',
+  'read.runs',
+  'read.meeting',
+]);
 
 export const isReadAction = (name: string) => READ_ACTIONS.has(name);
 
@@ -208,7 +220,7 @@ async function readFile(person: Person, input: Record<string, unknown>) {
 // What it read, or why not.
 export async function readFor(
   person: Person,
-  row: Pick<ChatAction, 'name' | 'repo' | 'input'>,
+  row: Pick<ChatAction, 'name' | 'repo' | 'item' | 'input'>,
 ): Promise<{ result: Record<string, unknown> } | { why: string }> {
   switch (row.name) {
     case 'read.item':
@@ -221,6 +233,10 @@ export async function readFor(
       return readFindings(person, itemId(row.input.item, row.repo));
     case 'read.issues':
       return searchIssues(person, row.input, row.repo);
+    case 'read.runs':
+      return readRuns(person, row.input.item === undefined ? row.item : itemId(row.input.item, row.repo), row.input.run as string | undefined);
+    case 'read.meeting':
+      return readMeeting(person, row.input.meeting as string | undefined);
     case 'read.repos':
       return readRepos(person, row.repo);
     case 'read.files':

@@ -5,6 +5,7 @@ import { agreed, app, gapLine, published, repoName, text } from './chat/fields.j
 import { ISSUE_READ_ACTIONS } from './chat/issues.js';
 import { PAGE_CHAT_ACTION_OF, PAGE_CHAT_ACTIONS } from './chat/page.js';
 import { PLAN_CHAT_ACTION_OF, PLAN_CHAT_ACTIONS } from './chat/plan.js';
+import { RECORD_READ_ACTION_OF, RECORD_READ_ACTIONS } from './chat/records.js';
 import { PREVIEW_READ_ACTION_OF, PREVIEW_READ_ACTIONS } from './chat/preview.js';
 
 // What ronin may ask for from the chat (#1081): the same as the buttons of
@@ -352,6 +353,7 @@ export const CHAT_ACTIONS = {
       .strict(),
   },
   ...ISSUE_READ_ACTIONS,
+  ...RECORD_READ_ACTIONS,
   // Which repositories there are, and what is in one (#1161).
   'read.repos': {
     summary:
@@ -446,6 +448,7 @@ export const CHAT_ACTION_OF = {
   'read.findings': null,
   'read.file': null,
   'read.issues': null,
+  ...RECORD_READ_ACTION_OF,
   'read.repos': null,
   'read.files': null,
   'today.attention': { action: 'attention', card: false },

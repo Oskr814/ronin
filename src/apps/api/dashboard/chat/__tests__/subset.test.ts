@@ -47,6 +47,8 @@ describe('what the chat offers', () => {
       'read.findings',
       'read.file',
       'read.issues',
+      'read.runs',
+      'read.meeting',
       'read.repos',
       'read.files',
       'gap.note',
@@ -59,6 +61,8 @@ describe('what the chat offers', () => {
       'read.findings',
       'read.file',
       'read.issues',
+      'read.runs',
+      'read.meeting',
       'read.repos',
       'read.files',
     ]);
