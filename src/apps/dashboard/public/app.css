@@ -10816,6 +10816,9 @@ select.aj-in {
   color: var(--ink);
   font-weight: 600;
 }
+.mt-dl {
+  margin-top: var(--s-3);
+}
 .mt-filters select,
 .mt-card select {
   font: inherit;

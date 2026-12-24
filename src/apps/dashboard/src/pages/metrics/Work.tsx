@@ -6,7 +6,9 @@ import { Sparkline } from '@apps/dashboard/src/lib/format.js';
 import { useViewState } from '@apps/dashboard/src/lib/view-state.js';
 import { capital } from '@apps/dashboard/src/lib/words.js';
 import { ago, useNow } from '@ui/time.js';
+import { hours } from '@apps/dashboard/src/lib/csv.js';
 import { Delta } from './components/Delta.js';
+import { Download } from './components/Download.js';
 import { Health } from './components/Work/Health.js';
 import { Histogram } from './components/Work/Histogram.js';
 import { Movement } from './components/Work/Movement.js';
@@ -212,6 +214,31 @@ export function Work() {
           antes de mergearlo. «Tarda en revisar»: desde que le piden la review hasta que deja la primera. Toca una fila para ver su semana a semana y lo que
           tiene abierto.
         </p>
+        <Download
+          name={`ronin-trabajo-${slug}-${m.days}-dias`}
+          head={[
+            'Persona',
+            'Asignados abiertos',
+            'Resueltos',
+            'Mediana resolución (h)',
+            capital(`${words.change.many} mergeados`),
+            'Rondas de review',
+            'Reviews hechas',
+            'Tarda en revisar (h)',
+            'Esperan su review',
+          ]}
+          rows={m.people.map((x) => [
+            x.login,
+            x.open,
+            x.resolved,
+            hours(x.resolutionMedian),
+            x.merged,
+            x.reviewRounds,
+            x.reviews,
+            hours(x.reviewWaitMedian),
+            x.waitingOnThem,
+          ])}
+        />
       </section>
       <h2 className="mt-sect">Salud del flujo</h2>
       <Health m={m} words={words} />

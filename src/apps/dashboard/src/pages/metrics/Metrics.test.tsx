@@ -236,6 +236,32 @@ describe('Métricas → Pedidos, in React (#428)', () => {
     expect(asked[0]).toMatch(/^\/api\/metrics\/requests\?workspace=tienda&days=\d+$/);
   });
 
+  it('downloads the whole table of the team and of the accounts as CSV, its times in hours (#1146)', async () => {
+    // Arrange
+    const made: Array<{ name: string; blob: Blob }> = [];
+    let blob = new Blob();
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: (b: Blob) => ((blob = b), 'blob:csv'), revokeObjectURL: () => {} }));
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      made.push({ name: this.download, blob });
+    });
+    show(<RequestMetrics />);
+    const buttons = await screen.findAllByRole('button', { name: 'Descargar CSV' });
+
+    // Act
+    buttons.forEach((b) => fireEvent.click(b));
+    click.mockRestore();
+
+    // Assert
+    const [team, accounts] = await Promise.all(made.map(async ({ blob }) => (await blob.text()).replace('\uFEFF', '').split('\r\n')));
+    expect(made.map((f) => f.name)).toEqual([
+      expect.stringMatching(/^ronin-pedidos-personas-tienda-\d+-dias\.csv$/),
+      expect.stringMatching(/^ronin-pedidos-cuentas-tienda-\d+-dias\.csv$/),
+    ]);
+    expect(team![0]).toBe('Persona,Decisiones,Tarda en decidir (h),Grandes abiertos,El más viejo (h),Grandes cerrados,Mediana (h),Mensajes,Prioridad quitada');
+    expect(team).toHaveLength(REQUESTS['30'].team.length + 1);
+    expect(accounts).toHaveLength(REQUESTS['30'].accounts.length + 1);
+  });
+
   it('draws the period, the team, the accounts and where they wait; a request opens in Pedidos', async () => {
     const { container } = show(<RequestMetrics />);
     await waitFor(() => expect(container.querySelector('.mt-tiles')).not.toBeNull());
