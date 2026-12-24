@@ -395,7 +395,9 @@ function baseActions({ ref, gh, detail, apps: paths = {}, running = [] }: ListCo
   const open = ref.kind === 'issue' ? gh?.openIssues.find((i) => i.number === ref.number) : undefined;
   // A slice's sub-issue (#1002) is its work's: nothing to delegate.
   const slice = ref.kind === 'issue' && gh ? sliceOfIssue(gh, `${gh.repo}#${ref.number}`) : null;
-  if (open && !issue && !slice) {
+  // Imported and not delegated yet (#1292): what one ronin doesn't have is offered.
+  const waiting = issue ? issue.undelegated && prNumber === undefined : open;
+  if (waiting && !slice) {
     const before: Array<ActionDraft> = [
       {
         id: 'assign',

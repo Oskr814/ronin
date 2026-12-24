@@ -304,6 +304,21 @@ describe('listActions', () => {
     expect(ids(listActions({ kind: 'issue', number: 844 }, waiting, undefined, 'Oskr814'))).toEqual(['discard-work']);
   });
 
+  it('offers an imported issue that nobody delegated what one ronin does not have: delegating it, a spike, a spec, a prototype or an exploration', () => {
+    // Arrange
+    const imported = { ...gh().issues[0], status: 'other' as const, undelegated: true as const };
+    const ref = { kind: 'issue' as const, number: 844 };
+
+    // Act
+    const actions = listActions(ref, gh({ issues: [imported] }), undefined, 'Oskr814', APPS);
+    const delegated = listActions(ref, gh({ issues: [{ ...imported, undelegated: undefined }] }), undefined, 'Oskr814', APPS);
+
+    // Assert
+    expect(ids(actions)).toEqual(['assign', 'spike', 'spec', 'prototype', 'explore', 'discard-work']);
+    expect(actions[0]).toMatchObject({ primary: true, label: 'Delegar', target: 844 });
+    expect(ids(delegated)).toEqual(['discard-work']);
+  });
+
   it('offers a work of another tracker that nobody delegated what an issue nobody took has: delegating it, a spec or an exploration', () => {
     const linear = gh({
       issues: [{ id: 'tienda/ENG-12', key: 'ENG-12', title: '', url: '', status: 'other' as const, slices: [], undelegated: true as const }],
