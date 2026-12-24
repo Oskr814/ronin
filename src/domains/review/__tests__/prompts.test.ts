@@ -520,7 +520,7 @@ describe('runAgentTask — external-review with mentions', () => {
 
     // Assert
     expect(reviewTask(review)).toMatchObject({ issueNumber: 7, prNumber: undefined, workKey: 'northwind/shoppingcart#7', sliceIndex: 1 });
-    expect(staged.checkout).toEqual({ kind: 'untrusted-pr-head', prNumber: 0, sha: 'abc123', dir: '/tmp/worktrees/agent-staged-abc123' });
+    expect(staged.checkout).toEqual({ kind: 'untrusted-pr-head', prNumber: 0, sha: 'abc123', staged: true, dir: '/tmp/worktrees/agent-staged-abc123' });
     expect(staged.prompt).toContain('todavía no se publicó: no tiene PR');
     expect(staged.prompt).not.toContain('PR #0');
   });

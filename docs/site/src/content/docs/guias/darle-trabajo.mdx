@@ -69,6 +69,16 @@ El campo **Modelo** del diálogo de **Delegar**, y el de **Nuevo issue** (el **+
 
 Lo elegido vale para todo el trabajo: el plan, cada parte, sus reintentos y sus reviews. La cuota que se mira antes de cada corrida es la de esa cuenta. Delegarlo otra vez sin elegir vuelve al del workspace.
 
+### Ver lo que escribe una corrida
+
+Mientras una corrida escribe código, la pestaña **Archivos** muestra lo que lleva cambiado: los archivos agregados, modificados y borrados, con su diff. Se ve desde que empieza a escribir, antes de que haya un pull request, y también durante la review interna. Desde **Corridas**, el enlace con la cantidad de archivos lleva ahí.
+
+- **Es trabajo sin terminar.** Junta los commits sin subir y los cambios sin commit; estos llevan la etiqueta *sin commit*. Solo se lee: no se comenta ni se marca como visto.
+- **Se actualiza sola,** cada pocos segundos, y la línea que lees queda en su sitio. Los archivos que cambiaron la última vez van marcados.
+- **Con un pull request abierto,** la barra de *Archivos* permite elegir entre el pull request y la corrida en marcha. Si ya leías el pull request, sigues en él.
+- **Al terminar** quedan a la vista los últimos cambios, y pasan a ser los del pull request cuando ronin los publica. Si la corrida se cancela antes de abrirlo, la página dice qué quedó sin subir.
+- **Lo que git ignora no aparece,** como un `.env`, y los secretos que ronin reconoce van tachados, como en la transcripción.
+
 ### Darle forma antes de delegarlo
 
 En un issue que ronin todavía no tomó, puedes pedirle que investigue, que te muestre el cambio en capturas o que escriba un spec, sin que lo implemente:

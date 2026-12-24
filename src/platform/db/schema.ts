@@ -1,3 +1,4 @@
+import type { RunFile } from '../agents/run-changes-store.js';
 import type { ColumnType, Generated, GeneratedAlways } from 'kysely';
 import type { CallAnswer, MachineState, RemoteCall, RemoteEvent, RemoteLaunch, RunEnd } from '../runners/protocol.js';
 
@@ -1327,6 +1328,15 @@ export interface RunnerRunsTable {
   ended: ColumnType<RunEnd | null, string | null | undefined, string | null>;
 }
 
+// What a run going on has changed so far (#1345): its last look at its checkout.
+export interface RunChangesTable {
+  run_id: string;
+  version: string;
+  commits: number;
+  files: Json<RunFile[]>;
+  read_at: Stamp;
+}
+
 export interface RunnerRunEventsTable {
   id: GeneratedAlways<string>;
   runner_run_id: string;
@@ -1462,4 +1472,5 @@ export interface Database {
   runner_runs: RunnerRunsTable;
   runner_run_events: RunnerRunEventsTable;
   runner_run_calls: RunnerRunCallsTable;
+  run_changes: RunChangesTable;
 }

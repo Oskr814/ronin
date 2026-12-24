@@ -4,6 +4,7 @@ import { runsOf } from '@apps/dashboard/src/pages/item/model.js';
 import { runModelText } from '@apps/dashboard/src/lib/levels.js';
 import type { Action } from '@apps/dashboard/src/pages/item/model.js';
 import { CancelRun } from './CancelRun.js';
+import { RunFilesLink } from './RunFilesLink.js';
 import { totalsOf } from './model.js';
 
 // At the top of the Corridas tab: the run shown (the latest, unless another
@@ -49,7 +50,12 @@ export function RunSummary({ v, cancel, pick }: { v: ItemView; cancel?: Action; 
         <dt>Worktree</dt>
         <dd className="mono">{run.worktree}</dd>
       </dl>
-      {run.state === 'running' && <CancelRun runId={run.runId} cancel={cancel} pick={pick} />}
+      {run.state === 'running' && (
+        <div className="run-acts">
+          <RunFilesLink v={v} runId={run.runId} />
+          <CancelRun runId={run.runId} cancel={cancel} pick={pick} />
+        </div>
+      )}
       <h3>Últimos 14 días</h3>
       <p className="htot">{totalsOf(runs)}</p>
     </>

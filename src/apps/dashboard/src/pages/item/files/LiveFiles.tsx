@@ -1,4 +1,4 @@
-import { type ReactNode, useCallback, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { type ReactNode, useCallback, useMemo, useRef, useState } from 'react';
 import { useSession, useWords, type SnapshotItem } from '@apps/dashboard/src/shell/hooks.js';
 import { isMobile } from '@apps/dashboard/src/lib/format.js';
 import { Dot } from '@apps/dashboard/src/lib/runs.js';
@@ -11,55 +11,13 @@ import { FILE_STATUS, fileAnchor, type PrFile } from './diff.js';
 import type { PrFiles } from './model.js';
 import { scrollToStay } from './scrollToStay.js';
 import { measureToolbar } from './toolbarHeight.js';
+import { SourceSwitch } from './SourceSwitch.js';
 import { TreeButton, useTree } from './components/TreeButton.js';
 
 // Archivos while the PR's preview has a live edit session (#752): the same
 // tree and diffs, with a switch between the PR's files and what the session
 // changed on top of its head — not a commit yet, so there's nothing to
 // comment on or mark as viewed.
-
-type Source = 'pr' | 'live';
-
-// Which one each item shows: the session's, until the person picks.
-const chosen = new Map<string, Source>();
-const listeners = new Set<() => void>();
-const subscribe = (fn: () => void) => {
-  listeners.add(fn);
-  return () => listeners.delete(fn);
-};
-
-export function useFilesSource(item: SnapshotItem): Source | null {
-  const live = item.preview?.live;
-  const source = useSyncExternalStore(subscribe, () => chosen.get(item.id) ?? null);
-  // The chat over the preview on the companion (#898, part 6b) leaves no
-  // pending files of its own: its changes are commits, in the PR's Archivos.
-  if (!live || live.files === 0) return null;
-  return source ?? 'live';
-}
-
-function choose(item: string, source: Source): void {
-  chosen.set(item, source);
-  for (const fn of listeners) fn();
-}
-
-export function SourceSwitch({ item, prCount }: { item: SnapshotItem; prCount: number | null }) {
-  const source = useFilesSource(item);
-  const w = useWords()(item.repo);
-  const live = item.preview?.live;
-  if (!live || !source) return null;
-  return (
-    <span className="seg lv-src" role="group" aria-label="Qué cambios">
-      <button aria-pressed={source === 'pr'} onClick={() => choose(item.id, 'pr')}>
-        {w.change.one[0]!.toUpperCase() + w.change.one.slice(1)}
-        {prCount !== null ? ` · ${prCount}` : ''}
-      </button>
-      <button aria-pressed={source === 'live'} onClick={() => choose(item.id, 'live')}>
-        <Dot cls="warn" />
-        Sesión en vivo · {live.files}
-      </button>
-    </span>
-  );
-}
 
 const asPrFile = (f: DraftFile): PrFile => ({
   path: f.path,
@@ -123,6 +81,9 @@ export interface DraftFile {
   tagTitle?: string;
   // Changed by the last answer: marked.
   recent?: boolean;
+  // A run's (#1345): not in a commit yet; and one that has no changes any more, still on the page for who reads it.
+  loose?: boolean;
+  undone?: boolean;
   // The whole file, when it's Markdown: «Vista» renders it (#772).
   content?: string;
 }
@@ -138,6 +99,7 @@ export function DraftFiles({
   empty,
   tool,
   band,
+  none,
   annotate,
 }: {
   item: SnapshotItem;
@@ -148,6 +110,8 @@ export function DraftFiles({
   empty: string;
   tool?: ReactNode;
   band?: ReactNode;
+  // In the place of the diffs, without any file.
+  none?: ReactNode;
   // A spec's draft (#772): comments to ronin on its files, sent together to its conversation.
   annotate?: { session: string };
 }) {
@@ -205,10 +169,11 @@ export function DraftFiles({
         }
       : {}),
   };
+  const listed = files.filter((f) => !f.live.undone);
   const add = files.reduce((n, f) => n + f.live.additions, 0);
   const del = files.reduce((n, f) => n + f.live.deletions, 0);
   const byDir = new Map<string, typeof files>();
-  for (const f of files) {
+  for (const f of listed) {
     const dir = f.live.path.includes('/') ? f.live.path.slice(0, f.live.path.lastIndexOf('/')) : '';
     byDir.set(dir, [...(byDir.get(dir) ?? []), f]);
   }
@@ -253,7 +218,7 @@ export function DraftFiles({
               ))}
             </div>
           ))}
-          {!files.length && <p className="none">{loading ? 'Leyendo…' : empty}</p>}
+          {!listed.length && <p className="none">{loading ? 'Leyendo…' : empty}</p>}
         </div>
       </div>
       <div className="fdiffs" id="fdiffs">
@@ -269,13 +234,14 @@ export function DraftFiles({
             </button>
           </span>
           <span>
-            {files.length} {files.length === 1 ? 'archivo' : 'archivos'} ·{' '}
+            {listed.length} {listed.length === 1 ? 'archivo' : 'archivos'} ·{' '}
             <span className="addel">
               <span className="a">+{add}</span> <span className="d">−{del}</span>
             </span>
           </span>
         </div>
         {band}
+        {!files.length && none}
         <div className="fcards">
           {files.map(({ live: f, pr }) => {
             const parts = f.path.split('/');
@@ -305,7 +271,7 @@ export function DraftFiles({
                   </span>
                   {f.status === 'removed' && <span className="fgone">Eliminado</span>}
                   {f.tag && (
-                    <span className="lv-req" title={f.tagTitle}>
+                    <span className={`lv-req${f.loose ? ' loose' : ''}`} title={f.tagTitle}>
                       {f.tag}
                     </span>
                   )}
@@ -317,11 +283,15 @@ export function DraftFiles({
                   {f.content !== undefined && isMarkdown(f.path) && !fold && (
                     <MdToggle mode={modes.get(f.path) ?? 'code'} set={(mode) => setModes(new Map(modes).set(f.path, mode))} />
                   )}
-                  <span className="addel">
-                    <span className="a">+{f.additions}</span> <span className="d">−{f.deletions}</span>
-                  </span>
+                  {!f.undone && (
+                    <span className="addel">
+                      <span className="a">+{f.additions}</span> <span className="d">−{f.deletions}</span>
+                    </span>
+                  )}
                 </header>
-                {fold ? null : rendered ? (
+                {fold ? null : f.undone ? (
+                  <p className="nodiff">La corrida deshizo sus cambios: este archivo ya no tiene ninguno.</p>
+                ) : rendered ? (
                   <MdView
                     text={f.content!}
                     repo={item.repo}

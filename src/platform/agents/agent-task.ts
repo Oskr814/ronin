@@ -17,6 +17,7 @@ import { cancelledError, leftBehind, watchCancel } from './cancel.js';
 import { repoAccount, repoAgent } from './repo-agent.js';
 import type { AgentIntegration, AgentTask as ContractTask, AgentWorkspace } from '../integrations/contract/agent.js';
 import { isIntegrationError } from '../integrations/contract/errors.js';
+import { showsOf, watchChanges } from './run-changes.js';
 import { RunRecord, type RunContext, type RunOutcome } from './run-record.js';
 import { config } from '../config/config.js';
 import { activeRepo, withActiveRepo } from './repo-context.js';
@@ -245,8 +246,7 @@ async function runPrepared(task: AgentTask, preparedTask: PreparedTask, as: Agen
   const agentsFile = agents?.path;
   if (agents) await host().fs.writeFile(agents.path, JSON.stringify(agents.definitions));
 
-  const issueNumber = task.issueNumber;
-  const prNumber = task.prNumber;
+  const { issueNumber, prNumber } = task;
   const label =
     prepared.label ?? (issueNumber !== undefined ? `issue #${issueNumber}` : prNumber !== undefined ? `PR #${prNumber}` : (task.workKey ?? task.type));
   const tag = prepared.tag ?? issueNumber ?? prNumber ?? task.workKey;
@@ -287,6 +287,7 @@ async function runPrepared(task: AgentTask, preparedTask: PreparedTask, as: Agen
   const mark = agentRunMark(record.runId);
   // A person may cancel it from the dashboard (#1192).
   const cancel = watchCancel(record.runId, mark);
+  const changes = watchChanges(record.runId, { dir: worktreeDir, repoPath: activeRepo().productRepoPath, branch, user: as }, showsOf(preparedTask));
   let server: ActionsServer | null = null;
   let services: RunServices | null = null;
   let sessionId: string | undefined;
@@ -400,11 +401,10 @@ async function runPrepared(task: AgentTask, preparedTask: PreparedTask, as: Agen
   } finally {
     // Success or failure, this checkout has no reason to survive the run —
     // nothing retries against it (the next tick re-fetches the PR's head
-    // from scratch), so leaving it behind would just pile up one stale
-    // detached worktree per external PR ever reviewed. Best-effort and
-    // fully swallowed: a cleanup failure must never mask the real error nor
-    // turn a successful review into a failed task.
+    // from scratch): left behind, one stale worktree per external PR would
+    // pile up. Best-effort: a cleanup failure must never mask the real error.
     cancel.stop();
+    await changes.stop();
     await server?.close();
     // Answers held for a commit the run never made go out now (#1256).
     await stage?.finish?.().catch((error) => log.error(`${task.type} for ${label}: no se pudieron enviar sus respuestas`, error));

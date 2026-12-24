@@ -5,6 +5,7 @@ import { showDoc, useSession, useShell } from '@apps/dashboard/src/shell/hooks.j
 import { short } from '@ui/time.js';
 import { workDoc } from '@apps/dashboard/src/pages/item/Doc.js';
 import { useExploration } from '@apps/dashboard/src/pages/item/fichas.js';
+import { useRunSource } from '@apps/dashboard/src/pages/item/files/run-source.js';
 import { runEntries, runsOf, type ItemPage } from '@apps/dashboard/src/pages/item/model.js';
 import { keptCount, unsentCount, usePrChanges } from '@apps/dashboard/src/pages/item/files/changes.js';
 import { chooseCommit, UNSENT } from '@apps/dashboard/src/pages/item/files/commits.js';
@@ -27,7 +28,14 @@ export function DocBar({ v }: { v: ItemPage }) {
   };
   // The conversation's size, how many runs, findings or files (the PR says
   // how many before they're read).
+  const run = useRunSource(v);
   const counter = (k: string) => {
+    if (k === 'files' && run.phase === 'live')
+      return (
+        <span className="c lv-c" title="Archivos que cambió la corrida en marcha">
+          {v.runFiles!.files.length}
+        </span>
+      );
     if (k === 'corridas' && !v.exploration) {
       const runs = runEntries(runsOf(v)).length;
       return runs ? <span className="c">{runs}</span> : null;
@@ -61,7 +69,7 @@ export function DocBar({ v }: { v: ItemPage }) {
     );
   };
   const hint =
-    cur === 'fichas' ? (
+    cur === 'files' && run.shown ? null : cur === 'fichas' ? (
       <>
         <kbd>j</kbd> <kbd>k</kbd> otra ficha
       </>
@@ -117,7 +125,7 @@ export function DocBar({ v }: { v: ItemPage }) {
         </Fragment>
       ))}
       <span className="keys">
-        <kbd>1</kbd>–<kbd>{v.tabs.length}</kbd> pestaña · {hint}{' '}
+        <kbd>1</kbd>–<kbd>{v.tabs.length}</kbd> pestaña {hint && <>· {hint}</>}{' '}
         <button className="kh" title="Atajos (?)" aria-label="Atajos" onClick={() => shell.keysHelp()}>
           ?
         </button>

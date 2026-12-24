@@ -441,7 +441,7 @@ async function buildReviewTask(task: ReviewTask): Promise<PreparedTask> {
           kind: 'untrusted-pr-head',
           prNumber: task.prNumber,
           sha: task.headSha,
-          ...(task.staged ? { dir: join(activeRepo().worktreeBasePath, `agent-staged-${task.headSha.slice(0, 12)}`) } : {}),
+          ...(task.staged ? { staged: true, dir: join(activeRepo().worktreeBasePath, `agent-staged-${task.headSha.slice(0, 12)}`) } : {}),
         },
         // The agent only reads and writes one JSON file — the supervisor
         // validates it and publishes everything (domains/review/publish.ts).

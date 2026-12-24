@@ -42,6 +42,7 @@ import { MAX_BODY, NO_ITEM } from './routes/shared.js';
 //   GET  /api/items/<id>/detail              its issue and PR from GitHub, with its comments and what can be asked of it (#85)
 //   GET  /api/items/<id>/files               its PR's changed files and review threads, as "Files changed" (#111)
 //   GET  /api/items/<id>/files/content?path= one of those files at the PR's head, for the lines around its hunks
+//   GET  /api/items/<id>/run-files?seen=     what its run going on has changed so far, not in its PR yet (#1345)
 //   GET  /api/items/<id>/files/mine          the person's own: the files they marked as viewed, and their pending review
 //   GET  /api/items/<id>/exploration         an exploration PR's findings and their threads, to review them (#93)
 //   POST /api/items/<id>/actions             asks for one of those (items/actions.ts)

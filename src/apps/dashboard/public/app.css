@@ -2941,8 +2941,21 @@ details.ev-box .tc {
 /* The changes not sent yet, over the box (ui/components/conversation/Unsent.tsx),
    as the preview's chat has them. */
 /* Cancelar la corrida, under what the run says of itself (#1192). */
-.kv + .run-cancel {
+/* With what it has changed so far, in Archivos (#1345). */
+.run-acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-4);
   margin-top: var(--s-3);
+}
+.run-files {
+  flex: none;
+  color: var(--run);
+  font: inherit;
+}
+.run-files:hover {
+  text-decoration: underline;
 }
 .cv-unsent {
   position: relative;
@@ -11979,6 +11992,14 @@ select.aj-in {
 .lv-band .dot {
   margin-top: var(--s-1);
 }
+/* What was watched while a run wrote it, now on its pull request (#1345). */
+.lv-band.done {
+  background: var(--ok-bg);
+}
+.lv-band .ago {
+  color: var(--muted);
+  white-space: nowrap;
+}
 .fcard .lv-req {
   font-size: 11px;
   color: var(--muted);
@@ -11987,7 +12008,36 @@ select.aj-in {
   padding: 0 var(--s-2);
   white-space: nowrap;
 }
+.fcard .lv-req.loose {
+  color: var(--warn);
+  border-color: color-mix(in srgb, var(--warn) 45%, transparent);
+}
+/* A run's files change under who reads them, and useStay.ts keeps their place: no estimated heights, nor the browser's own anchoring. */
+.doc.files[data-key$=':files-run'] .fdiffs {
+  overflow-anchor: none;
+}
+.doc.files[data-key$=':files-run'] .fcard {
+  content-visibility: visible;
+}
 @media (max-width: 760px) {
+  html:has(.doc.files[data-key$=':files-run']) {
+    overflow-anchor: none;
+  }
+  .ftool .seg.lv-src {
+    display: inline-flex;
+    flex: 1 1 100%;
+    order: 2;
+  }
+  .ftool .lv-src button {
+    flex: 1;
+    min-height: 36px;
+  }
+  .foot .run-files,
+  .run-acts .run-files,
+  .run-acts .run-cancel,
+  .foot .run-cancel {
+    min-height: 36px;
+  }
   .lv-stat {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }

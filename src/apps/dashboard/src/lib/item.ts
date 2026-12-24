@@ -22,7 +22,17 @@ export const sameLogin = (a: string | null | undefined, b: string | null | undef
 // page (#155), with the app's runs and inventory; any other has its own
 // runs in Corridas (#1078). Its preview is a chip of the head (#1082), not
 // a tab. `w`: the words of the item's repo, for its change's tab (#611).
-export function docTabsOf(item: Item, d: ItemDetail | undefined, app: boolean, w: Words = wordsOf(undefined)): Array<[string, string]> {
+// `run`: a run going on has files to show (#1345), so there's Archivos too.
+export function docTabsOf(item: Item, d: ItemDetail | undefined, app: boolean, w: Words = wordsOf(undefined), run = false): Array<[string, string]> {
+  const tabs = ownTabs(item, d, app, w);
+  if (!run || tabs.some(([k]) => k === 'files')) return tabs;
+
+  const at = tabs.findIndex(([k]) => k === 'corridas');
+
+  return at < 0 ? tabs : [...tabs.slice(0, at), ['files', 'Archivos'], ...tabs.slice(at)];
+}
+
+function ownTabs(item: Item, d: ItemDetail | undefined, app: boolean, w: Words): Array<[string, string]> {
   const last: Array<[string, string]> = d?.exploration && app ? [] : [['corridas', 'Corridas']];
   // Archivos: the PR's "Files changed" (#111), an issue's moving PR's.
   // An issue with a PR opens on the PR, what it delivers.

@@ -5,6 +5,7 @@ import { duration, Ending, RUN_STATE, RunDot, Since, Skeleton, Steps, typeName }
 import { entryRun, runEntries, runsOf, runNames } from '@apps/dashboard/src/pages/item/model.js';
 import type { Action } from '@apps/dashboard/src/pages/item/model.js';
 import { CancelRun } from './CancelRun.js';
+import { RunFilesLink } from './RunFilesLink.js';
 import { SHOWN } from './model.js';
 import { runModelText } from '@apps/dashboard/src/lib/levels.js';
 
@@ -105,6 +106,7 @@ export function Transcript({ v, cancel, pick }: { v: ItemView; cancel?: Action; 
               <>
                 <span className="w">● Trabajando</span>
                 <Since at={loaded.summary.startedAt} />
+                <RunFilesLink v={v} runId={loaded.runId} />
                 <CancelRun runId={loaded.runId} cancel={cancel} pick={pick} />
               </>
             ) : (
