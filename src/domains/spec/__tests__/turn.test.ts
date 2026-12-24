@@ -194,6 +194,10 @@ describe('the text of a turn', () => {
     expect(fresh).toContain('En los turnos siguientes no vuelvas a mencionar la tarjeta');
     expect(fresh).not.toContain('`waiting`');
     expect(fresh).toContain('anótalo antes con `ronin-act gap.note`');
+    // The issues it names, the history and the web (#1146).
+    expect(fresh).toContain('`read.item`');
+    expect(fresh).toContain('`ronin-git log --oneline -5`');
+    expect(fresh).toContain('Busca en internet cuando te lo piden');
     expect(next).not.toContain('`ronin-act`');
     expect(next).toContain('Desde tu última respuesta:\n- La tarjeta «Aprobar el spec» se hizo desde la página, por ana.');
     expect(without).not.toContain('`ronin-act`');

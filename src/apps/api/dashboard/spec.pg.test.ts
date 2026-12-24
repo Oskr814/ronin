@@ -4,7 +4,7 @@ import type { Db } from '@platform/db/db.js';
 import type { Access } from '@domains/access/types.js';
 import { addMessage as addChatMessage, openConversation } from '@domains/chat/store.js';
 import { createPrototype, savePrototypeVersion } from '@domains/spec/prototypes.js';
-import { getSession } from '@domains/spec/store.js';
+import { getSession, listMessages } from '@domains/spec/store.js';
 
 const REPO = 'northwind/shoppingcart';
 let db: Db | null = null;
@@ -32,6 +32,9 @@ vi.mock('@apps/api/dashboard/items/service.js', () => ({
     return { entry: { productRepo: REPO }, ref: { kind: 'issue', number }, title: 'Descuentos por volumen', workId: null };
   },
 }));
+// What the issue's page offers: the API's own test says what a spec may ask for (chat/__tests__/spec-acts).
+const specOffered = vi.hoisted(() => vi.fn(async (): Promise<unknown> => null));
+vi.mock('@apps/api/dashboard/spec/offered.js', () => ({ specOffered }));
 
 const theDb = () => db!;
 
@@ -83,6 +86,22 @@ describe.skipIf(!TEST_DATABASE_URL)("a spec's routes", () => {
     expect(body.session).not.toHaveProperty('checkout');
     expect(body.messages).toEqual([expect.objectContaining({ author: 'ana-dev', text: 'Empieza por el carrito', status: 'queued' })]);
     expect(launched).toEqual([{ name: 'domains/spec/worker', request: { repo: REPO, session: body.session.id } }]);
+  });
+
+  it('keep with the first message what the page offers who asked, for the analysis to read what the issue names (#1146)', async () => {
+    // Arrange
+    const conversation = await openConversation(theDb(), REPO, { kind: 'issue', item: `${REPO}#51`, related: [] });
+    const offered = { conversation: conversation.id, actions: [{ action: 'read.item', item: `${REPO}#51` }] };
+    specOffered.mockResolvedValueOnce(offered);
+
+    // Act
+    const res = await call('/', json({ item: `${REPO}#51` }));
+
+    // Assert
+    const { session } = (await res.json()) as { session: { id: string } };
+    const [first] = await listMessages(theDb(), session.id);
+    expect(specOffered).toHaveBeenCalledWith(db, expect.objectContaining({ login: 'ana-dev' }), `${REPO}#51`);
+    expect(first?.offered).toEqual(offered);
   });
 
   it("name the folder of an issue just opened after its title in the model, which the page's list doesn't have yet", async () => {

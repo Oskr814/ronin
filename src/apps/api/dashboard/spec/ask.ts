@@ -19,6 +19,7 @@ import { addMessage } from '@domains/spec/store-messages.js';
 import { freeSpecDir, localSpecDir, specRepoOf } from '@domains/spec/local.js';
 import { issueOfItem } from '@apps/api/dashboard/items/service.js';
 import { forgetOpen, trackerIssue } from '@apps/api/dashboard/items/tracker.js';
+import { specOffered } from './offered.js';
 
 // Asking for an issue's spec (#772): from its page (POST /api/spec), and
 // from a card of the chat that a blocked issue becomes one (#1085), as the
@@ -92,7 +93,10 @@ export async function askSpec(db: Db, who: { login: string; access: Access }, as
     throw error;
   }
   try {
-    await addMessage(db, session, { author: login, text, status: 'queued', attachments: await keepAttachments(session.id, files) });
+    const attachments = await keepAttachments(session.id, files);
+    // The analysis too reads the issues and repositories this one names (#1146).
+    const offered = await specOffered(db, who, session.item);
+    await addMessage(db, session, { author: login, text, status: 'queued', attachments, offered });
   } catch (error) {
     if (error instanceof AttachmentRefused) throw new DomainError(error.message);
     throw error;

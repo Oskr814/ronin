@@ -19,7 +19,6 @@ import { PLUGIN_DIR, workspaceInstructions } from '@platform/agents/agent-task.j
 import { TurnAgent } from '@platform/agents/conversation/agent.js';
 import { serveTurns } from '@platform/agents/conversation/serve.js';
 import { stopEventHub } from '@platform/events/bus.js';
-import type { LiveCheckout } from '@platform/git/live-checkout.js';
 import { log } from '@platform/logger.js';
 import { quotaWait, answersWhen } from '@platform/quotas/gate.js';
 import { runWorker, withProductRepo, workerRequest } from '@platform/workers/run.js';
@@ -32,15 +31,14 @@ import { introOf } from './turn.js';
 import { homeDirFor } from './paths.js';
 import { cleanUp } from './cleanup.js';
 import { migrateLegacySpec } from './migrate.js';
-import { readyCheckout } from './checkout.js';
+import { readyCheckout, type ReadyCheckout } from './checkout.js';
 import { opsOf } from './ops.js';
-import type { LocalSpec } from './local.js';
 import { SpecPrototyper } from './prototyper.js';
 import { pendingPrototypes } from './prototypes.js';
 import { addMessage, RONIN } from './store.js';
 import { chatTalk, wholeTalk } from './talk.js';
 import { manifestIn, parseAppManifest } from '@domains/runtime/manifest.js';
-import { chatActionNews, startChatActions, type ChatActions } from '@domains/chat/actions/session.js';
+import { CHAT_COMMANDS, chatActionNews, startChatActions, type ChatActions } from '@domains/chat/actions/session.js';
 
 const request = workerRequest<SpecDaemonRequest>();
 
@@ -67,11 +65,9 @@ runWorker(`spec ${request.session}`, async () => {
 async function serve(db: Db, row: SpecSession): Promise<void> {
   // One of before #1141 that the script didn't move yet: moved now, and it goes on.
   if (!row.specRepo) row = await migrated(db, row);
-  let checkout: LiveCheckout;
-  let base: string;
-  let local: LocalSpec;
+  let ready: ReadyCheckout;
   try {
-    ({ checkout, base, local } = await readyCheckout(db, row));
+    ready = await readyCheckout(db, row);
   } catch (error) {
     const why = `no se pudo preparar el checkout: ${(error as Error).message.split('\n')[0]}`;
     log.error(`spec ${row.issueKey}: ${why}`);
@@ -83,20 +79,30 @@ async function serve(db: Db, row: SpecSession): Promise<void> {
   // Root's, and only crossed by the rest (711): its user reaches its own directories in it.
   await mkdir(home, { recursive: true, mode: 0o711 });
   // Aprobar el spec, asked with `ronin-act` as the chat does (#1086): the
-  // API checks it and leaves a card for who wrote.
+  // API checks it and leaves a card for who wrote. What it reads elsewhere
+  // (#1146) is a step of its answer.
+  const told: { current: SpecConversation | null } = { current: null };
   const acting = await startChatActions({
     repo: request.repo,
     label: `spec ${row.issueKey}`,
+    onDone: (step) => told.current?.step(step),
     by: { agent: repoAgent().kind, model: agentModelFor('write-spec') || null },
   });
   try {
-    await converse(db, row, checkout, base, home, acting, local);
+    await converse(db, row, ready, home, acting, told);
   } finally {
     await acting.server.close();
   }
 }
 
-async function converse(db: Db, row: SpecSession, checkout: LiveCheckout, base: string, home: string, acting: ChatActions, local: LocalSpec): Promise<void> {
+async function converse(
+  db: Db,
+  row: SpecSession,
+  { checkout, local }: ReadyCheckout,
+  home: string,
+  acting: ChatActions,
+  told: { current: SpecConversation | null },
+): Promise<void> {
   const agent = new TurnAgent(
     {
       cwd: checkout.dir,
@@ -106,7 +112,10 @@ async function converse(db: Db, row: SpecSession, checkout: LiveCheckout, base: 
       pluginDir: PLUGIN_DIR,
       label: `spec ${row.issueKey}`,
       access: 'edit',
-      commands: ['ronin-act'],
+      // git only to read, and the web, as the chat in Preguntar (#1146): it
+      // writes only the spec, which the team reads before anything is built.
+      commands: CHAT_COMMANDS,
+      web: true,
       env: acting.env,
       onSpawn: acting.server.bind,
       textSteps: true,
@@ -161,6 +170,7 @@ async function converse(db: Db, row: SpecSession, checkout: LiveCheckout, base: 
     talk: async (since) => chatTalk(db, (await getSession(db, row.id)) ?? row, since),
     actions: { asking: acting.asking, news: (conversation, since) => chatActionNews(db, conversation, since, { spec: row.id, heard: acting.heard }) },
   });
+  told.current = conversation;
   await conversation.recover();
   log.info(`spec ${row.issueKey}: responde${row.agentSession ? ', retoma la conversación' : ''}`);
 
