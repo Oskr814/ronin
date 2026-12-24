@@ -45,10 +45,10 @@ export const issueMarker = (n: number) => `<!-- ronin:portal P-${n} -->`;
 // few thousand at most.
 const MAX_PATCH = 40_000;
 
-// Who said it, in the conversation the issue carries: ronin, the person, or
+// Who said it, in the conversation the issue carries: the portal, the person, or
 // someone of the team writing to the person from the tablero (#353).
 const speaker = (m: PortalRequest['messages'][number], who: string) =>
-  m.from === 'ronin' ? 'ronin' : m.from === 'team' ? `Equipo → persona (${m.by})` : m.to === 'team' ? `${who} → equipo` : who;
+  m.from === 'ronin' ? 'Portal' : m.from === 'team' ? `Equipo → persona (${m.by})` : m.to === 'team' ? `${who} → equipo` : who;
 
 // What a person wrote, quoted and without pinging anyone.
 const quote = (text: string) =>
@@ -69,7 +69,7 @@ export type IssueShots = { prototype: IssueShot[]; attached: IssueShot[]; reprod
 // Why the team has it, in a line.
 function teamReason(request: PortalRequest): string {
   if (request.decision?.kind === 'rejected') return 'La persona vio el prototipo y no lo aprobó (lo que dijo está en la conversación).';
-  return request.verdict?.reason ?? 'ronin lo juzgó más grande que un ajuste del portal.';
+  return request.verdict?.reason ?? 'Es más grande que un ajuste del portal.';
 }
 
 // How the issue shows an image and a section folded away: GitHub's HTML,
@@ -106,14 +106,14 @@ export function interviewSection(request: PortalRequest, m: IssueMarkup = GITHUB
   const record = interviewRecord(request);
   if (!record) return '';
   if (record.ended === 'skipped' && !record.rounds.length)
-    return '## Lo que definió la persona\n\nronin le dejó preguntas, pero la persona prefirió enviarlo sin responderlas.';
+    return '## Lo que definió la persona\n\nEl portal le dejó preguntas, pero la persona prefirió enviarlo sin responderlas.';
   const rounds = record.rounds.length;
   const intro =
     record.ended === 'confirmed'
-      ? `ronin le hizo ${rounds === 1 ? 'una ronda' : `${rounds} rondas`} de preguntas y la persona confirmó este resumen antes de enviarlo.`
+      ? `El portal le hizo ${rounds === 1 ? 'una ronda' : `${rounds} rondas`} de preguntas y la persona confirmó este resumen antes de enviarlo.`
       : record.understood
-        ? `ronin le hizo ${rounds === 1 ? 'una ronda' : `${rounds} rondas`} de preguntas. La persona **no confirmó** este resumen: lo envió sin confirmarlo.`
-        : `ronin le hizo ${rounds === 1 ? 'una ronda' : `${rounds} rondas`} de preguntas; estas son sus respuestas.`;
+        ? `El portal le hizo ${rounds === 1 ? 'una ronda' : `${rounds} rondas`} de preguntas. La persona **no confirmó** este resumen: lo envió sin confirmarlo.`
+        : `El portal le hizo ${rounds === 1 ? 'una ronda' : `${rounds} rondas`} de preguntas; estas son sus respuestas.`;
   const u = record.understood;
   const table = u
     ? ['| Tema | Decisión |', '|---|---|', ...u.decisions.map((d) => `| ${cell(d.topic)} | ${cell(d.decision)} |`)].join('\n')
@@ -146,11 +146,11 @@ export function interviewSection(request: PortalRequest, m: IssueMarkup = GITHUB
 export function reproductionSection(request: PortalRequest, shots: IssueShot[], image: (s: IssueShot) => string, m: IssueMarkup = GITHUB_MARKUP): string {
   const bug = request.bug;
   const last = bug?.reproductions.at(-1);
-  if (!bug || !last) return bug?.steps ? `## Cómo reproducirlo (según lo entendió ronin)\n\n${bug.steps}` : '';
+  if (!bug || !last) return bug?.steps ? `## Cómo reproducirlo (según el reporte)\n\n${bug.steps}` : '';
   const tries = bug.reproductions.length;
   const t = last.test;
   const test = !t
-    ? 'ronin no escribió un test.'
+    ? 'No se escribió un test.'
     : [
         `${t.red ? '**El test que falla**' : '**El test que se intentó**'} (${t.kind === 'e2e' ? 'e2e' : 'directo en la capa del error'}): \`${t.name}\`${t.file ? ` en \`${t.file}\`` : ''}.`,
         t.red
@@ -167,9 +167,9 @@ export function reproductionSection(request: PortalRequest, shots: IssueShot[], 
     last.reproduced
       ? '**Reproducido** en una copia de la aplicación con datos de prueba.'
       : '**No se pudo reproducir** con datos de prueba: puede depender de datos reales.',
-    bug.steps ? `**Cómo lo entendió ronin al leerlo:**\n\n${bug.steps}` : '',
-    last.steps.length ? `**Lo que hizo ronin:**\n\n${last.steps.map((step, i) => `${i + 1}. ${step}`).join('\n')}` : '',
-    last.summary ? `**${last.reproduced ? 'Causa' : 'Lo que sospecha ronin'}:**\n\n${last.summary}` : '',
+    bug.steps ? `**Lo que se entendió del reporte:**\n\n${bug.steps}` : '',
+    last.steps.length ? `**Los pasos:**\n\n${last.steps.map((step, i) => `${i + 1}. ${step}`).join('\n')}` : '',
+    last.summary ? `**${last.reproduced ? 'Causa' : 'Lo que se sospecha'}:**\n\n${last.summary}` : '',
     last.fix === 'big' && last.reason ? `**Por qué el arreglo no es pequeño:** ${last.reason}` : '',
     test,
     shots.length ? shots.map((s) => `**${s.caption}**\n\n${image(s)}`).join('\n\n') : '',
@@ -186,7 +186,7 @@ function devAnswersSection(request: PortalRequest): string {
   return [
     '## Lo que decidió el equipo',
     d.answers?.length
-      ? `Al aprobarlo, ${d.by} respondió lo que ronin dejó para decidir. Hacerlo así: si algo no coincide con el borrador o su diff, manda esta respuesta.`
+      ? `Al aprobarlo, ${d.by} respondió lo que quedaba para decidir. Hacerlo así: si algo no coincide con el borrador o su diff, manda esta respuesta.`
       : '',
     d.answers?.length ? d.answers.map((a) => `- **${a.question}**\n  ${a.answer.replace(/\n+/g, ' ')}`).join('\n') : '',
     d.note
@@ -224,7 +224,7 @@ export function portalIssueBody(
     .join('\n\n');
   const image = m.image;
   const truncated = patch !== undefined && patch.length > MAX_PATCH;
-  const where = `Pedido **P-${request.number}** del portal de pedidos, de ${who}, en **${appName ?? request.app}** (\`${request.app}\` en ronin.app.json).`;
+  const where = `Pedido **P-${request.number}** del portal de pedidos, de ${who}, en **${appName ?? request.app}** (\`${request.app}\`).`;
   const bug = request.bug;
   const repro = bug?.reproductions.at(-1);
   const diffOf = bug
@@ -243,27 +243,27 @@ export function portalIssueBody(
       ? `${where} Aprobó ${worded ? 'la propuesta, sin prototipo' : 'el prototipo'}${adjusted > 0 ? ` (después de ${adjusted} ${adjusted === 1 ? 'ajuste' : 'ajustes'})` : ''}: este issue es para hacer ese cambio tal como ${worded ? 'se le describió' : 'lo vio'}.`
       : `${where} ${bug ? 'Es un **reporte de error**, para' : 'Es para'} el equipo de desarrollo: ${teamReason(request)}`,
     approved ? '## El cambio aprobado' : bug ? '## Lo que reporta' : '## Lo que pide',
-    approved ? (v?.proposal ?? request.title) : `${request.title}${v?.proposal ? `\n\nLo que ronin le propuso: ${v.proposal}` : ''}`,
+    approved ? (v?.proposal ?? request.title) : `${request.title}${v?.proposal ? `\n\nLo que se le propuso: ${v.proposal}` : ''}`,
     approved ? '' : interviewSection(request, m),
     devAnswersSection(request),
     shots.prototype.length
       ? `## ${approved ? 'El prototipo' : `El último prototipo que vio${rounds > 1 ? ` (de ${rounds})` : ''}`}\n\n${shots.prototype.map((s) => `**${s.caption}**\n\n${image(s)}`).join('\n\n')}`
       : '',
     bug ? reproductionSection(request, shots.reproduction ?? [], image, m) : '',
-    approved ? '## Para implementarlo' : '## Lo que vio ronin',
+    approved ? '## Para implementarlo' : '## Lo que se encontró',
     approved && worded
       ? 'No hubo prototipo: la persona aprobó la propuesta en palabras. Hacer el cambio que describe, guiándose por el análisis de abajo, con sus tests, sin ampliar el alcance: lo que no esté en la propuesta queda para otro issue.'
       : '',
     approved && !worded
       ? 'Partir del diff del prototipo: es el cambio que la persona vio y aprobó. Completar lo que un borrador deja fuera (tests, tipos, otros tamaños de pantalla que ya muestra el prototipo) sin ampliar el alcance: lo que no esté en el prototipo queda para otro issue.'
       : '',
-    v?.summary ? `**Análisis de ronin al leer el pedido:**\n\n${v.summary}` : '',
+    v?.summary ? `**Análisis del pedido:**\n\n${v.summary}` : '',
     last?.summary ? `**Lo que cambia el prototipo:**\n\n${last.summary}` : '',
     approved && !patch && !worded ? 'El prototipo no dejó diff: el después es una maqueta. Hacer el cambio que muestran las imágenes.' : diff,
     m.fold('La conversación en el portal', `${conversation}${shots.attached.length ? `\n\n${shots.attached.map(image).join('\n')}` : ''}`),
     approved
       ? ''
-      : '_Cuando se cierre este issue, ronin le avisa a la persona por correo: como completado, que quedó resuelto; como no planeado, que el equipo decidió no hacerlo por ahora._',
+      : '_Cuando se cierre este issue, le llega un aviso a la persona por correo: como completado, que quedó resuelto; como no planeado, que el equipo decidió no hacerlo por ahora._',
   ]
     .filter(Boolean)
     .join('\n\n');
@@ -289,17 +289,17 @@ function fixIssueBody(
     .join('\n\n');
   const image = m.image;
   const truncated = patch !== undefined && patch.length > MAX_FIX_PATCH;
-  const where = `Pedido **P-${request.number}** del portal de pedidos, de ${who}, en **${appName ?? request.app}** (\`${request.app}\` en ronin.app.json).`;
+  const where = `Pedido **P-${request.number}** del portal de pedidos, de ${who}, en **${appName ?? request.app}** (\`${request.app}\`).`;
   return [
     issueMarker(request.number),
-    `${where} Es un **reporte de error**: ronin lo reprodujo con un test que falla y el arreglo es pequeño. Este issue es para hacer ese arreglo.`,
+    `${where} Es un **reporte de error**: se reprodujo con un test que falla y el arreglo es pequeño. Este issue es para hacer ese arreglo.`,
     '## Lo que reporta',
     request.title,
     reproductionSection(request, shots.reproduction ?? [], image, m),
     devAnswersSection(request),
     '## Para implementarlo',
     'Partir del diff de la reproducción: el test ya está y el arreglo de prueba lo pasa a verde. Completar lo que un borrador deja fuera (el mismo error en otros lugares, los tests de alrededor) sin ampliar el alcance: lo que no sea este error queda para otro issue.',
-    request.verdict?.summary ? `**Análisis de ronin al leer el reporte:**\n\n${request.verdict.summary}` : '',
+    request.verdict?.summary ? `**Análisis del reporte:**\n\n${request.verdict.summary}` : '',
     patch
       ? `${m.fold('Diff de la reproducción (el test y el arreglo de prueba)', `\`\`\`diff\n${truncated ? `${patch.slice(0, MAX_FIX_PATCH)}\n… (recortado)` : patch}\n\`\`\``)}${truncated && patchFile ? `\n\nEl diff completo está en el runner: \`${patchFile}\`.` : ''}`
       : '',

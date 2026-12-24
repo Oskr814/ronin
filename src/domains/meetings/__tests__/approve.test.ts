@@ -112,7 +112,7 @@ describe('approveMeeting', () => {
     ]);
     expect(out).toEqual({ created: 2, failed: 0, status: 'done' });
     const footer = origin((await getMeeting(n))!, 'valeria');
-    expect(footer).toContain('De la reunión R-1, "Seguimiento" (16 de octubre de 2026): lo propuso ronin y lo aprobó valeria en el tablero.');
+    expect(footer).toContain('De la reunión R-1, "Seguimiento" (16 de octubre de 2026): lo aprobó valeria.');
     expect(await createdIssues()).toEqual([{ title: 'Exportar a Excel la lista de pedidos', body: `## Qué\nExportar pedidos\n\n${footer}`, by: VALERIA }]);
     expect(issues.world.comments(issue915)).toEqual([expect.objectContaining({ body: `Se acordó darle prioridad.\n\n${footer}`, author: VALERIA })]);
     const after = (await getMeeting(n))!;

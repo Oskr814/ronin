@@ -638,7 +638,7 @@ describe('issue.create (#458)', () => {
     await run(asked, { assignRonin: true });
 
     const works = await issues.openWorks({ project: { repo: REPO } });
-    const footer = 'Surgió en [#42](https://github.com/northwind/shoppingcart/pull/42), a pedido desde el tablero de ronin.';
+    const footer = 'Surgió en [#42](https://github.com/northwind/shoppingcart/pull/42).';
     expect(works.map((w) => w.body)).toEqual(Array(2).fill(`Contexto\n\n---\n${footer}`));
     expect(openIssue.mock.calls.map(([issue]) => issue.assignRonin)).toEqual([false, true]);
   });

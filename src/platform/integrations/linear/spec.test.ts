@@ -57,7 +57,7 @@ describe('LinearIssues: a spec approved in ronin (#1141)', () => {
     const [project] = [...sim.projects.values()];
     expect(sim.projects.size).toBe(1);
     expect(project).toMatchObject({ name: 'Descuentos por volumen', description: 'Un descuento por cliente.' });
-    expect(project!.content).toContain('[El spec, aprobado en ronin](https://ronin.example.test/default/issues/ENG-1)');
+    expect(project!.content).toContain('[El spec aprobado](https://ronin.example.test/default/issues/ENG-1)');
     expect(placed).toEqual({ url: `https://linear.app/northwind/project/${project!.id}` });
     expect(again).toEqual(placed);
     expect(sim.documents.get(project!.id)).toEqual([

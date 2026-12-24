@@ -91,12 +91,14 @@ const titleOf = (files: ApprovedFile[]) => /^#\s+(.+)$/m.exec(files.find((f) => 
 // description stays as the person wrote it, with the link to the spec.
 async function trackApproved(db: Db, session: SpecSession, files: ApprovedFile[], title: string): Promise<TaskIssue> {
   const link = conversationUrl(session) ?? '';
-  const links = link ? `- [El spec, aprobado en ronin](${link})` : '';
+  const links = link ? `- [El spec aprobado](${link})` : '';
   const spec: PlacedSpec = { title, summary: summaryOf(files), link, files };
   if (session.issueNumber !== null) {
     const body = (await readRepoIssue(session.issueNumber)).body.trimEnd();
     const text = specText(spec);
-    if (text && !body.includes(text.split('\n')[0]!)) await setRepoIssueBody(session.issueNumber, `${body ? `${body}\n\n` : ''}## Spec\n\n${text}\n`);
+    // By the link when there's one: its label has changed (#1347).
+    const placed = body.includes(link ? `(${link})` : text.split('\n')[0]!);
+    if (text && !placed) await setRepoIssueBody(session.issueNumber, `${body ? `${body}\n\n` : ''}## Spec\n\n${text}\n`);
     await adoptRepoIssue(db, activeRepo().productRepo, session.issueNumber, { origin: 'spec', by: session.approvedBy });
 
     return githubTaskIssue(session.issueNumber);

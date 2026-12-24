@@ -90,7 +90,7 @@ describe('the start of a spec approved in ronin (#1141)', () => {
     // Assert
     expect(h.setBody).toHaveBeenCalledWith(
       12,
-      'Lo que pidió la persona.\n\n## Spec\n\n[El spec, aprobado en ronin](https://ronin.example.test/northwind/shoppingcart/issues/12)\n\nIssue: #12.\n\n## Lo que se busca\n\nUn descuento por cliente.\n\n## Criterios\n\nR1. Por cliente.\n',
+      'Lo que pidió la persona.\n\n## Spec\n\n[El spec aprobado](https://ronin.example.test/northwind/shoppingcart/issues/12)\n\nIssue: #12.\n\n## Lo que se busca\n\nUn descuento por cliente.\n\n## Criterios\n\nR1. Por cliente.\n',
     );
     expect(h.done).toEqual(['adopt', 'awaitPlan', 'state in-progress', 'claim', 'unblock']);
     expect(h.states).toEqual([['s1', 'started']]);
@@ -111,7 +111,7 @@ describe('the start of a spec approved in ronin (#1141)', () => {
     expect(h.links).toEqual([
       [
         'w9',
-        '- [El spec, aprobado en ronin](https://ronin.example.test/northwind/shoppingcart/issues/12)',
+        '- [El spec aprobado](https://ronin.example.test/northwind/shoppingcart/issues/12)',
         {
           spec: {
             title: 'Descuentos por volumen',
