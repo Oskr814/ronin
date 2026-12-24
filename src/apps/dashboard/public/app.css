@@ -63,6 +63,13 @@
   --s-5: 24px;
   --s-6: 32px;
   --s-7: 48px;
+  /* A button's height, taller under a finger. */
+  --btn-h: 32px;
+}
+@media (max-width: 760px) {
+  :root {
+    --btn-h: 40px;
+  }
 }
 
 :root,
@@ -1446,21 +1453,6 @@ select,
   font-weight: 400;
   font-variant-numeric: tabular-nums;
 }
-.gh {
-  display: inline-flex;
-  padding: var(--s-1) var(--s-3);
-  border-radius: 6px;
-  border: 1px solid var(--rule);
-  font-size: 13px;
-  white-space: nowrap;
-  color: var(--ink-2);
-  background: var(--panel);
-  text-decoration: none;
-}
-.gh:hover {
-  background: var(--hover);
-  color: var(--ink);
-}
 .activity {
   flex: none;
   border-bottom: 1px solid var(--rule);
@@ -2236,23 +2228,6 @@ details.ev-box .tc {
   position: relative;
   flex: none;
 }
-.act-btn {
-  display: inline-flex;
-  padding: var(--s-1) var(--s-3);
-  border-radius: 6px;
-  background: var(--ink);
-  color: var(--bg);
-  font-size: 13px;
-  font-weight: 600;
-  white-space: nowrap;
-}
-.act-btn:hover {
-  opacity: 0.9;
-}
-.act-btn:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
 .menu {
   position: absolute;
   right: 0;
@@ -2280,9 +2255,6 @@ details.ev-box .tc {
 }
 .menu b {
   font-weight: 500;
-}
-.menu button.primary b {
-  color: var(--hanko);
 }
 .menu .k {
   font:
@@ -2324,16 +2296,21 @@ details.ev-box .tc {
   font-weight: 600;
   color: var(--muted);
 }
-#act {
-  align-items: center;
-  gap: var(--s-2);
+.menu button:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
-#act kbd {
-  font-size: 10.5px;
-  padding: 0 var(--s-1);
-  color: inherit;
-  background: transparent;
-  border-color: color-mix(in srgb, var(--bg) 40%, transparent);
+/* What ends or removes something: last, apart from the rest. */
+.menu button:not(.danger) + button.danger {
+  margin-top: calc(var(--s-2) * 2 + 1px);
+}
+.menu button:not(.danger) + button.danger::before {
+  content: '';
+  position: absolute;
+  left: var(--s-2);
+  right: var(--s-2);
+  margin-top: calc(var(--s-2) * -2 - 1px);
+  border-top: 1px solid var(--rule);
 }
 .menu b kbd {
   font-size: 10.5px;
@@ -2401,16 +2378,30 @@ details.ev-box .tc {
 }
 .foot-d {
   display: flex;
-  justify-content: flex-end;
+  flex-wrap: wrap;
+  align-items: center;
   gap: var(--s-2);
   margin-top: var(--s-5);
 }
+/* The one button (AGENTS.md, «Los botones»): the same height everywhere,
+   neutral, filled when it's the page's next step (.primary) or confirms
+   something that ends or removes (.danger-solid). */
 .btn-s {
-  padding: var(--s-2) var(--s-3);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s-2);
+  box-sizing: border-box;
+  min-height: var(--btn-h);
+  padding: var(--s-1) var(--s-3);
   border-radius: 6px;
   border: 1px solid var(--rule);
   background: var(--panel);
+  color: var(--ink);
   font-size: 13px;
+  line-height: 1.4;
+  white-space: nowrap;
+  text-decoration: none;
 }
 .btn-s:hover {
   background: var(--hover);
@@ -2421,7 +2412,17 @@ details.ev-box .tc {
   border-color: var(--ink);
   font-weight: 600;
 }
-.btn-s:disabled {
+.btn-s.primary:hover {
+  background: var(--ink);
+  opacity: 0.9;
+}
+.btn-s.primary kbd {
+  color: inherit;
+  background: transparent;
+  border-color: color-mix(in srgb, var(--bg) 40%, transparent);
+}
+.btn-s:disabled,
+.btn-s.primary:disabled {
   opacity: 0.5;
   cursor: default;
 }
@@ -2707,9 +2708,6 @@ details.ev-box .tc {
 .ctx-pins .cv-acts {
   flex: none;
   margin: 0;
-}
-.ctx-pins .btn-s {
-  min-height: 36px;
 }
 /* Its buttons, in a row of their own above what scrolls: a long answer
    goes under the row, never under the buttons. */
@@ -4087,7 +4085,7 @@ kbd {
 }
 .fnav .decide {
   display: flex;
-  flex-wrap: wrap;
+  flex: none;
   gap: var(--s-2);
   align-items: center;
   margin-right: auto;
@@ -4103,15 +4101,10 @@ kbd {
 .menu button.only-m {
   display: none;
 }
-.btn-s.ok {
-  color: var(--ok);
-}
 .btn-s.ok[aria-pressed='true'] {
+  color: var(--ok);
   background: var(--ok-bg);
   border-color: color-mix(in srgb, var(--ok) 40%, var(--rule));
-}
-.btn-s.danger {
-  color: var(--crit);
 }
 .btn-s.danger-solid {
   background: var(--crit);
@@ -4120,7 +4113,8 @@ kbd {
   font-weight: 600;
 }
 .btn-s kbd {
-  margin-left: 2px;
+  font-size: 10.5px;
+  padding: 0 var(--s-1);
 }
 .composer {
   margin-top: var(--s-3);
@@ -4196,9 +4190,6 @@ kbd {
     gap: 0;
   }
 }
-.head .row button.gh {
-  cursor: pointer;
-}
 .dlg .sum {
   margin: 0 0 var(--s-3);
 }
@@ -4251,8 +4242,11 @@ kbd {
 .dlg .sum .help {
   margin: var(--s-3) 0 0;
 }
+.foot-d > span {
+  order: 1;
+  margin-left: auto;
+}
 .foot-d .kbd-hint {
-  margin-right: auto;
   font-size: 12px;
   color: var(--muted);
   align-self: center;
@@ -4269,6 +4263,7 @@ kbd {
 }
 .fnav .m {
   font-size: 12px;
+  white-space: nowrap;
   color: var(--muted);
   margin-right: 2px;
 }
@@ -4922,10 +4917,9 @@ details.sec li {
   background: var(--raise);
   color: var(--ink);
 }
-.ftool .gh {
+.ftool > a.btn-s {
   margin-left: auto;
-  color: var(--run);
-  text-decoration: none;
+  white-space: nowrap;
 }
 /* How many files were viewed, before En GitHub (#960): small, with its ring. */
 .ftool .seen-c {
@@ -4941,16 +4935,12 @@ details.sec li {
 .ftool .seen-c.done {
   color: var(--ok);
 }
-.ftool .seen-c + .gh {
+.ftool .seen-c + a.btn-s {
   margin-left: 0;
 }
 /* Commits that arrived while Archivos is shown (#955): before En GitHub, its size, in amber. */
 .ftool .btn-s.reload {
   margin-left: auto;
-  display: inline-flex;
-  align-items: center;
-  gap: var(--s-2);
-  padding: var(--s-1) var(--s-3);
   color: var(--warn);
   border-color: color-mix(in srgb, var(--warn) 55%, transparent);
   background: color-mix(in srgb, var(--warn) 12%, transparent);
@@ -4960,7 +4950,7 @@ details.sec li {
   background: color-mix(in srgb, var(--warn) 22%, transparent);
 }
 .ftool .seen-c + .btn-s.reload,
-.ftool .btn-s.reload + .gh {
+.ftool .btn-s.reload + a.btn-s {
   margin-left: 0;
 }
 .ftool .bad,
@@ -5367,12 +5357,15 @@ table.fdiff td.asked {
 }
 .dthread .tfoot {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: var(--s-2);
   padding: var(--s-2) var(--s-3);
   border-top: 1px solid var(--rule);
 }
 .dthread .treply {
-  flex: 1;
+  flex: 1 1 120px;
+  min-height: var(--btn-h);
   text-align: left;
   padding: var(--s-1) var(--s-2);
   border: 1px solid var(--rule);
@@ -5380,10 +5373,6 @@ table.fdiff td.asked {
   background: var(--panel);
   color: var(--muted);
   font-size: 12.5px;
-}
-.dthread .tfoot .btn-s {
-  padding: var(--s-1) var(--s-3);
-  font-size: 12px;
 }
 /* The turns hidden in the middle of a long thread, as GitHub's hidden items. */
 .dthread .tmore {
@@ -5493,8 +5482,18 @@ table.fdiff td.asked {
 }
 .dfoot .btn-s {
   white-space: nowrap;
-  padding: var(--s-1) var(--s-3);
-  font-size: 12.5px;
+}
+/* The comment's box closes from its corner, apart from what sends it. */
+.dct .x {
+  flex: none;
+  min-width: 28px;
+  min-height: 28px;
+  color: var(--muted);
+  font-size: 16px;
+  text-align: center;
+}
+.dct .x:hover {
+  color: var(--ink);
 }
 /* the person's pending review and the panel that sends it (#111) */
 .ffile .pd {
@@ -5713,17 +5712,19 @@ table.fdiff td.asked {
 .rpanel footer {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
   gap: var(--s-2);
   padding: var(--s-3) var(--s-4) var(--s-4);
   border-top: 1px solid var(--rule);
 }
 .rpanel footer > span {
-  margin-right: auto;
+  order: 1;
+  margin-left: auto;
   font-size: 12px;
   color: var(--muted);
 }
-.rpanel footer .btn-s {
+.rpanel footer .btn-s,
+.foot-d .btn-s,
+.drop footer .btn-s {
   white-space: nowrap;
 }
 .rpanel footer .bad {
@@ -6126,11 +6127,6 @@ table.fdiff td.asked {
   margin-top: auto;
   justify-content: center;
 }
-.hz-seeds .btn-s {
-  padding: var(--s-1) var(--s-3);
-  color: var(--ink-2);
-  font-size: 12.5px;
-}
 
 /* In the tree: each file's still to resolve, in its gravest kind's color; on the tree's button, all of them. */
 .ffile .fxc {
@@ -6473,8 +6469,8 @@ table.fdiff td.asked {
     display: inline-flex;
   }
   .btn-s kbd,
-  .head .row button.gh {
-    cursor: pointer;
+  .menu .k {
+    display: none;
   }
   .dlg .sum {
     margin: 0 0 var(--s-3);
@@ -7406,9 +7402,6 @@ button.brow:hover {
 .dep-card > header .m {
   color: var(--muted);
   font-size: 12.5px;
-}
-.dep-card > header .act-btn {
-  margin-left: auto;
 }
 .dep-card > .bad {
   padding: 0 var(--s-3) var(--s-3);
@@ -8700,7 +8693,6 @@ button.brow:hover {
 }
 .pd-runbar .btn-s {
   margin-left: auto;
-  padding: var(--s-1) var(--s-3);
 }
 .pd-tx {
   max-height: 60vh;
@@ -9948,6 +9940,7 @@ select.aj-in {
   color: var(--muted);
 }
 .ts-bar .acts {
+  align-items: center;
   display: flex;
   gap: var(--s-2);
 }
@@ -10530,55 +10523,7 @@ select.aj-in {
   }
 }
 
-/* deciding a PR ronin opened (#195): the header's three decisions */
-.dwrap {
-  display: inline-flex;
-  gap: var(--s-2);
-  align-items: center;
-}
-.dbtn {
-  align-items: center;
-  gap: var(--s-2);
-}
-.dbtn kbd {
-  font-size: 10.5px;
-  padding: 0 var(--s-1);
-}
-.gh.dbtn.danger {
-  color: var(--crit);
-}
-.act-btn.dbtn.ok {
-  background: var(--ok);
-  color: #0d1a0c;
-}
-.act-btn.dbtn.ok kbd {
-  color: inherit;
-  background: transparent;
-  border-color: color-mix(in srgb, #0d1a0c 35%, transparent);
-}
-:root[data-theme='light'] .act-btn.dbtn.ok {
-  color: #fff;
-}
-:root[data-theme='light'] .act-btn.dbtn.ok kbd {
-  border-color: rgba(255, 255, 255, 0.45);
-}
-.dbtn[aria-expanded='true'] {
-  box-shadow: 0 0 0 2px color-mix(in srgb, currentColor 35%, transparent);
-}
-/* Held while a decision is on its way (#368). */
-.actions .dbtn:disabled {
-  opacity: 0.45;
-  cursor: default;
-}
-.btn-s.ok-solid {
-  background: var(--ok);
-  color: #0d1a0c;
-  border-color: var(--ok);
-  font-weight: 600;
-}
-:root[data-theme='light'] .btn-s.ok-solid {
-  color: #fff;
-}
+/* A decision's dialog, under the head's buttons (#195). */
 .drop {
   position: absolute;
   top: calc(100% + 8px);
@@ -10666,13 +10611,13 @@ select.aj-in {
 .drop footer {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
   gap: var(--s-2);
   padding: var(--s-2) var(--s-3) var(--s-3);
   border-top: 1px solid var(--rule);
 }
 .drop footer .m {
-  margin-right: auto;
+  order: 1;
+  margin-left: auto;
   font-size: 12px;
   color: var(--muted);
 }
@@ -10715,10 +10660,9 @@ select.aj-in {
   .head .row {
     flex-wrap: wrap;
   }
-  /* On a phone, the head's buttons share each row in equal parts (#1237):
-     the decision in one (Pedir cambios · Aprobar), Acciones below
-     at the whole width. The wrappers don't count, only their buttons; a
-     dialog they open is fixed (.drop, below), so it doesn't take a place. */
+  /* On a phone, the head's two buttons share the row in equal parts (#1237).
+     The wrappers don't count, only their buttons; a dialog they open is
+     fixed (.drop, below), so it doesn't take a place. */
   /* .head: the general .hbtns rule (flex: none) comes after this block
      and would leave the row as wide as its buttons, to the right. */
   .head .hbtns {
@@ -10728,24 +10672,13 @@ select.aj-in {
   .hbtns > .actions {
     display: contents;
   }
+  .hbtns > .btn-s,
   .hbtns > .actions > button {
     flex: 1 1 0;
     min-width: 0;
     justify-content: center;
     white-space: nowrap;
   }
-  .hbtns .rwrap > button {
-    order: 2;
-  }
-  .hbtns .dbtn {
-    order: 3;
-  }
-  .hbtns #act {
-    order: 4;
-    flex-basis: 100%;
-  }
-  .dbtn kbd,
-  #act kbd,
   .menu b kbd {
     display: none;
   }
@@ -10776,9 +10709,6 @@ select.aj-in {
 }
 .hbtns:empty {
   display: none;
-}
-.hbtns .dwrap {
-  position: static;
 }
 /* the keyboard (#195): the unit j/k is on, the help */
 .doctabs .keys .kh {
@@ -11728,13 +11658,6 @@ select.aj-in {
   gap: var(--s-2);
   margin-top: var(--s-3);
 }
-.pvpop .acts .sp {
-  flex: 1;
-}
-.pvpop a.btn-s {
-  text-decoration: none;
-  white-space: nowrap;
-}
 /* An item's preview (#518), in its head chip's panel (#1082) */
 .pvt {
   max-width: 92ch;
@@ -12033,9 +11956,7 @@ select.aj-in {
     min-height: 36px;
   }
   .foot .run-files,
-  .run-acts .run-files,
-  .run-acts .run-cancel,
-  .foot .run-cancel {
+  .run-acts .run-files {
     min-height: 36px;
   }
   .lv-stat {
@@ -13243,7 +13164,6 @@ html.ws-change .bar-s {
 .cv-acts {
   display: flex;
   flex-wrap: wrap;
-  justify-content: flex-end;
   gap: var(--s-2);
   margin-top: var(--s-1);
 }
@@ -13584,10 +13504,6 @@ select.cv-pill {
   background: var(--hover);
   color: var(--ink);
 }
-/* A big request's «No hacerlo», at the end (#772). */
-.pd-dc .acts .end {
-  margin-left: auto;
-}
 
 /* What ronin is doing while it answers (#772): one line, the step going on (#931). */
 .spec-working {
@@ -13652,6 +13568,7 @@ select.cv-pill {
   color: var(--muted);
 }
 .mmd .mmd-tools .btn-s {
+  min-height: 0;
   padding: 2px var(--s-2);
   font-size: 12px;
 }
@@ -14201,7 +14118,6 @@ select.cv-pill {
 }
 .ftool .cmt-acts > .btn-s,
 .ftool .cmt-end > .btn-s {
-  min-height: 36px;
   white-space: nowrap;
 }
 .ftool .cmt-acts .bad {
@@ -14228,9 +14144,6 @@ select.cv-pill {
   position: relative;
 }
 .cmt-pick > .btn-s {
-  display: inline-flex;
-  gap: var(--s-2);
-  align-items: center;
   white-space: nowrap;
 }
 /* A menu's chevron (ui/components/Chevron.tsx). */
@@ -14618,10 +14531,11 @@ select.cv-pill {
   display: inline-flex;
   gap: var(--s-1);
 }
-.slice-nav .gh {
+.slice-nav .btn-s {
+  min-height: 0;
   padding: 0 var(--s-2);
 }
-.slice-nav .gh:disabled {
+.slice-nav .btn-s:disabled {
   opacity: 0.4;
   cursor: default;
 }
@@ -15193,7 +15107,7 @@ table.fdiff tr.inctx.flash td {
   .head .crumb .follow-icon,
   .grp-add,
   .proj-fold,
-  .slice-nav .gh,
+  .slice-nav .btn-s,
   .bar-s button,
   .pd-filters button,
   .aj-sw,
@@ -15209,7 +15123,7 @@ table.fdiff tr.inctx.flash td {
   .follow-row .unfollow::before,
   .grp-add::before,
   .proj-fold::before,
-  .slice-nav .gh::before,
+  .slice-nav .btn-s::before,
   .bar-s button::before,
   .pd-filters button::before,
   .aj-sw::before,
@@ -15368,7 +15282,6 @@ table.fdiff tr.inctx.flash td {
 .conn-form .acts {
   display: flex;
   flex-wrap: wrap;
-  justify-content: flex-end;
   gap: var(--s-2);
 }
 .runner-cmd {
@@ -15585,11 +15498,6 @@ table.fdiff tr.inctx.flash td {
   text-underline-offset: 2px;
 }
 @media (max-width: 760px) {
-  .gwm .btn-s,
-  .aj-ctl-row .btn-s,
-  .conn-form .btn-s {
-    min-height: 36px;
-  }
   .gwm-foot {
     bottom: 36px;
   }
@@ -15706,5 +15614,95 @@ table.fdiff tr.inctx.flash td {
   }
   .dlg-imp .foot-d .kbd-hint {
     flex-basis: 100%;
+  }
+}
+
+/* A name in a button (a connection's) may not fit in one line. */
+.cv-acts .btn-s {
+  min-width: 0;
+  white-space: normal;
+}
+
+/* Acciones on a phone: its menu opens at the whole width of the row it's in. */
+@media (max-width: 760px) {
+  .aj-row,
+  .pd-now .acts,
+  .fnav {
+    position: relative;
+  }
+  .aj-row .actions,
+  .pd-now .acts .actions,
+  .fnav .actions {
+    position: static;
+  }
+  .hbtns .actions .menu,
+  .aj-row .actions .menu,
+  .pd-now .acts .actions .menu,
+  .fnav .menu.fmenu {
+    left: 0;
+    right: 0;
+    width: auto;
+  }
+  .pd-dc > .acts > .btn-s.primary,
+  .foot-d > .btn-s,
+  .drop footer > .btn-s {
+    flex: 1 1 0;
+  }
+  .reu-top {
+    flex-wrap: wrap;
+  }
+  .reu-top > div {
+    flex-basis: 100%;
+  }
+  .foot-d > span:not(.kbd-hint) {
+    order: -1;
+    flex-basis: 100%;
+    margin: 0;
+  }
+  .reu-top .btn-s {
+    margin: var(--s-2) 0 var(--s-3);
+  }
+  .ts-bar,
+  .gwm-foot,
+  .dc-card .row {
+    flex-wrap: wrap;
+  }
+  .quick-r .pill {
+    white-space: normal;
+  }
+  .gwm-foot .tot,
+  .dthread .treply {
+    flex-basis: 100%;
+  }
+  /* What the comment's box offers, whole: it goes to a second line. */
+  .dct {
+    position: relative;
+    flex-wrap: wrap;
+    padding-right: var(--s-7);
+  }
+  .dct > button {
+    white-space: nowrap;
+  }
+  .dct .where {
+    display: none;
+  }
+  .dct .x {
+    position: absolute;
+    top: 0;
+    right: 0;
+    min-width: 36px;
+    min-height: 36px;
+  }
+  .cmt-pick {
+    position: static;
+  }
+  .cmt-pick .menu,
+  .cmt-pick .menu.tl {
+    left: var(--s-3);
+    right: var(--s-3);
+    width: auto;
+  }
+  .aj-ctl-row {
+    justify-content: flex-start;
   }
 }

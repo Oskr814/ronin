@@ -98,8 +98,8 @@ export function Toolbar({ item, data, files, shown, tree, setTree, findings, see
         </button>
       )}
       {url && (
-        <a className="gh" href={`${url}/files`} target="_blank" rel="noopener">
-          En GitHub ↗
+        <a className="btn-s" href={`${url}/files`} target="_blank" rel="noopener">
+          En GitHub
         </a>
       )}
     </div>

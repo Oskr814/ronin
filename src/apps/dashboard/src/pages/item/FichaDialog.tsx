@@ -237,11 +237,11 @@ export function FichaDialog({ v, asked, close, busy }: { v: ItemView; asked: Fic
             <span className="kbd-hint">
               <kbd>Ctrl</kbd> <kbd>Enter</kbd> para enviar
             </span>
-            <button className="btn-s" id="fdlg-no" onClick={cancel}>
-              Cancelar
-            </button>
             <button className={`btn-s ${meta.cls === 'danger' ? 'danger-solid' : 'primary'}`} id="fdlg-yes" disabled={disabled} onClick={() => void send()}>
               {sending ? (asked.action === 'approve' ? 'Finalizando…' : 'Comentando…') : meta.btn}
+            </button>
+            <button className="btn-s" id="fdlg-no" onClick={cancel}>
+              Cancelar
             </button>
           </div>
         </div>

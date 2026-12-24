@@ -81,7 +81,7 @@ describe('the bar of the unsent changes', () => {
     expect(busy.className).toBe('busy');
     expect(busy.textContent).toBe('Enviando…');
     expect(busy.querySelector('.dot.live')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Enviar…' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Enviar' })).toBeNull();
   });
 
   it('says «Descartando…» from the click, before the action shows', async () => {
@@ -99,7 +99,7 @@ describe('the bar of the unsent changes', () => {
   it('says «Enviando…» in the box that sends them, in place of its buttons, until it is sent', async () => {
     // Arrange
     show([]);
-    fireEvent.click(screen.getByRole('button', { name: 'Enviar…' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Enviar' }));
 
     // Act
     fireEvent.click(screen.getByRole('button', { name: 'Enviar al pull request' }));

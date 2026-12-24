@@ -37,15 +37,26 @@ export function Deploys() {
     if (query.error instanceof ApiError && query.error.status === 401) shell.unauthorized(query.error.message);
   }, [query.error, shell]);
 
+  // The one with something to deploy, or the first: the dialog picks another.
+  const ready = (repos ?? []).filter((r) => 'pending' in r);
+  const first = ready.find((r) => r.pending.changes.length > 0) ?? ready[0];
+
   const head = (
-    <>
-      <h1>Despliegues</h1>
-      <p className="lead">
-        Un despliegue es un release de GitHub: se publica con el tag que se escriba y el workflow del repositorio hace el resto. Lleva todo lo mergeado o, donde
-        el repositorio lo permite, solo los {w.change.many} que se elijan. Cuando el workflow termina bien, los pedidos del portal que entraron le avisan a su
-        persona. Donde está prendido, los {w.change.many} de pedidos mergeados salen solos, en un lote por tick.
-      </p>
-    </>
+    <div className="reu-top">
+      <div>
+        <h1>Despliegues</h1>
+        <p className="lead">
+          Un despliegue es un release de GitHub: se publica con el tag que se escriba y el workflow del repositorio hace el resto. Lleva todo lo mergeado o,
+          donde el repositorio lo permite, solo los {w.change.many} que se elijan. Cuando el workflow termina bien, los pedidos del portal que entraron le
+          avisan a su persona. Donde está prendido, los {w.change.many} de pedidos mergeados salen solos, en un lote por tick.
+        </p>
+      </div>
+      {first && (
+        <button className="btn-s primary" onClick={() => setDialog({ repo: first.repo })}>
+          Nuevo despliegue
+        </button>
+      )}
+    </div>
   );
   const error = query.error && !(query.error instanceof ApiError && query.error.status === 401) ? <p className="bad">{query.error.message}</p> : null;
   return (
@@ -59,12 +70,21 @@ export function Deploys() {
       ) : (
         <p className="note">Ningún repositorio se despliega desde aquí: se prende en Ajustes, en la configuración del repositorio.</p>
       )}
-      {dialog && repos && <DeployDialog repos={repos} repo={dialog.repo} pr={dialog.pr} onClose={() => setDialog(null)} />}
+      {dialog && repos && (
+        <DeployDialog
+          key={dialog.repo}
+          repos={repos}
+          repo={dialog.repo}
+          pr={dialog.pr}
+          onRepo={(repo) => setDialog({ repo })}
+          onClose={() => setDialog(null)}
+        />
+      )}
     </div>
   );
 }
 
-function Card({ r, onNew }: { r: Repo; onNew: (pr?: number) => void }) {
+function Card({ r, onNew }: { r: Repo; onNew: (pr: number) => void }) {
   const shell = useShell();
   const repoColor = useRepoColor();
   const now = useNow();
@@ -93,9 +113,6 @@ function Card({ r, onNew }: { r: Repo; onNew: (pr?: number) => void }) {
           {r.selective ? ` · ${w.change.many} elegidos` : ''}
           {r.auto ? ` · pedidos automáticos (${r.auto.tag})` : ''}
         </span>
-        <button className="act-btn" onClick={() => onNew()}>
-          Nuevo despliegue
-        </button>
       </header>
       {r.auto?.problem && (
         <p className="dep-auto warnbox">

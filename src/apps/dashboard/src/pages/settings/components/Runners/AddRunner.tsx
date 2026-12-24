@@ -45,11 +45,11 @@ export function AddRunner({ onAdd, onCancel }: { onAdd: (name: string, slots: nu
         </label>
         {error ? <div className="conn-err">{error}</div> : null}
         <div className="acts">
-          <button type="button" className="btn-s" disabled={busy} onClick={onCancel}>
-            Cancelar
-          </button>
           <button className="btn-s primary" disabled={busy || !name.trim()}>
             Continuar
+          </button>
+          <button type="button" className="btn-s" disabled={busy} onClick={onCancel}>
+            Cancelar
           </button>
         </div>
       </form>

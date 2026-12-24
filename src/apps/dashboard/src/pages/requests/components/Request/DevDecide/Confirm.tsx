@@ -43,11 +43,11 @@ export function Confirm({ kind, d, f, dec }: { kind: Kind; d: Detail; f: Facts; 
           />
         </label>
         <div className="acts">
-          <button className="btn-s" disabled={sending} onClick={() => setOpen(null)}>
-            Volver
-          </button>
           <button className="btn-s primary" disabled={sending} onClick={() => void askSpec()}>
             {sending ? SENDING.spec : 'Pedir el spec'}
+          </button>
+          <button className="btn-s" disabled={sending} onClick={() => setOpen(null)}>
+            Volver
           </button>
         </div>
       </div>
@@ -71,11 +71,11 @@ export function Confirm({ kind, d, f, dec }: { kind: Kind; d: Detail; f: Facts; 
           />
         </label>
         <div className="acts">
-          <button className="btn-s" disabled={sending} onClick={() => setOpen(null)}>
-            Volver
-          </button>
           <button className="btn-s primary" disabled={sending || !approach.trim()} onClick={() => void send('redirect')}>
             {sending ? SENDING.redirect : 'Rehacer la propuesta'}
+          </button>
+          <button className="btn-s" disabled={sending} onClick={() => setOpen(null)}>
+            Volver
           </button>
         </div>
       </div>
@@ -99,11 +99,11 @@ export function Confirm({ kind, d, f, dec }: { kind: Kind; d: Detail; f: Facts; 
           />
         </label>
         <div className="acts">
-          <button className="btn-s" disabled={sending} onClick={() => setOpen(null)}>
-            Volver
-          </button>
           <button className="btn-s danger-solid" disabled={sending || !reason.trim()} onClick={() => void send('decline')}>
             {sending ? SENDING.decline : 'No hacerlo'}
+          </button>
+          <button className="btn-s" disabled={sending} onClick={() => setOpen(null)}>
+            Volver
           </button>
         </div>
       </div>
@@ -148,11 +148,11 @@ export function Confirm({ kind, d, f, dec }: { kind: Kind; d: Detail; f: Facts; 
         />
       </label>
       <div className="acts">
+        <button className="btn-s primary" disabled={sending} onClick={() => void send(kind)}>
+          {sending ? SENDING[kind] : kind === 'deploy' ? 'Aprobar y desplegar' : 'Aprobar con revisión'}
+        </button>
         <button className="btn-s" disabled={sending} onClick={() => setOpen(null)}>
           Volver
-        </button>
-        <button className="btn-s ok-solid" disabled={sending} onClick={() => void send(kind)}>
-          {sending ? SENDING[kind] : kind === 'deploy' ? 'Aprobar y desplegar' : 'Aprobar con revisión'}
         </button>
       </div>
     </div>

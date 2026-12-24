@@ -49,7 +49,7 @@ export function TeamClose({ d }: { d: Detail }) {
     return (
       <div className="pd-close">
         <button
-          className="btn-s danger"
+          className="btn-s"
           onClick={() => {
             setOpen(true);
             setReason('');
@@ -81,11 +81,11 @@ export function TeamClose({ d }: { d: Detail }) {
         />
       </label>
       <div className="acts">
-        <button className="btn-s" disabled={sending} onClick={() => setOpen(false)}>
-          Volver
-        </button>
         <button className="btn-s danger-solid" disabled={sending || !reason.trim()} onClick={() => void send()}>
           {sending ? 'Cerrando…' : 'Cerrar pedido'}
+        </button>
+        <button className="btn-s" disabled={sending} onClick={() => setOpen(false)}>
+          Volver
         </button>
       </div>
       {error && <p className="bad">{error}</p>}

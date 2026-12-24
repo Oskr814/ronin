@@ -176,7 +176,7 @@ export function Preview({ v, pick }: { v: ItemView; pick: (action: Action) => vo
         {again && !up && !state.live && (
           <div className="pvt-acts">
             <button className="btn-s primary" onClick={() => pick(again)}>
-              {paused ? 'Reanudar la preview…' : 'Levantar la preview…'}
+              {paused ? 'Reanudar la preview' : 'Levantar la preview'}
             </button>
           </div>
         )}

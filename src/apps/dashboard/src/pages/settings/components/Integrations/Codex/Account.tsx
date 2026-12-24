@@ -57,7 +57,7 @@ export function CodexAccountSec({ w, mine, accounts }: { w: WorkspaceRow; mine: 
   if (login) return <Sec title="Cuenta">{<LoginRow login={login} workspace={w.name} onEnd={() => setLogin(null)} />}</Sec>;
 
   const removeButton = (
-    <button className="btn-s danger" data-intcodexremove onClick={() => void remove()}>
+    <button className="btn-s" data-intcodexremove onClick={() => void remove()}>
       Quitar
     </button>
   );

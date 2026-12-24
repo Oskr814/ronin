@@ -12,13 +12,27 @@ const PLAN_MS = 450;
 // on the server as it's typed (the tag checked, the cherry-picks tried), and
 // publishing sends that plan's fingerprint, so what's published is what was
 // shown.
-export function DeployDialog({ repos, repo, pr, onClose }: { repos: Repos; repo: string; pr?: number; onClose: () => void }) {
+export function DeployDialog({
+  repos,
+  repo,
+  pr,
+  onRepo,
+  onClose,
+}: {
+  repos: Repos;
+  repo: string;
+  pr?: number;
+  onRepo: (repo: string) => void;
+  onClose: () => void;
+}) {
   const shell = useShell();
   const queryClient = useQueryClient();
   const now = useNow();
   const w = useWords()(repo);
   const r = repos.find((x) => x.repo === repo);
   const okRepo = r && 'pending' in r ? r : undefined;
+  // One change on its own is its repository's already.
+  const choices = repos.filter((x) => 'pending' in x);
   const [tag, setTag] = useState('');
   const [pre, setPre] = useState(false);
   const [mode, setMode] = useState<'all' | 'pick'>(pr ? 'pick' : 'all');
@@ -131,8 +145,20 @@ export function DeployDialog({ repos, repo, pr, onClose }: { repos: Repos; repo:
       }}
     >
       <div className="dlg dep-dlg" role="dialog" aria-modal="true" aria-labelledby="dp-t">
-        <h2 id="dp-t">Nuevo despliegue · {repo}</h2>
+        <h2 id="dp-t">Nuevo despliegue{pr || choices.length < 2 ? ` · ${repo}` : ''}</h2>
         <p className="help">Como “Draft a new release” en GitHub: se sube el tag y se publica el release; el workflow del repositorio hace el resto.</p>
+        {!pr && choices.length > 1 && (
+          <label className="field">
+            <span>Repositorio</span>
+            <select id="dp-repo" className="aj-in" value={repo} disabled={sending} onChange={(e) => onRepo(e.target.value)}>
+              {choices.map((c) => (
+                <option key={c.repo} value={c.repo}>
+                  {c.repo} · {c.pending.changes.length === 1 ? '1 cambio' : `${c.pending.changes.length} cambios`}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <label className="field">
           <span>Tag</span>
           <input
@@ -303,9 +329,6 @@ export function DeployDialog({ repos, repo, pr, onClose }: { repos: Repos; repo:
             {count === 1 ? 'Entra 1 cambio' : `Entran ${count} cambios`}
             {peds.length > 0 && ` · avisa a ${peds.map((n) => `P-${n}`).join(', ')}`}
           </span>
-          <button className="btn-s" onClick={close}>
-            Cancelar
-          </button>
           <button className="btn-s primary" disabled={!ready} onClick={() => void send()}>
             {sending
               ? 'Publicando…'
@@ -316,6 +339,9 @@ export function DeployDialog({ repos, repo, pr, onClose }: { repos: Repos; repo:
                     ? 'Publicar el pre-release'
                     : 'Publicar y desplegar a producción'
                   : 'Publicar y desplegar'}
+          </button>
+          <button className="btn-s" onClick={close}>
+            Cancelar
           </button>
         </div>
       </div>

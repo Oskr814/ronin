@@ -90,15 +90,15 @@ export function KeptChanges({ v, kept }: { v: ItemView; kept: Kept }) {
             )}
             {error && <p className="pvt-note bad">{error}</p>}
             <div className="lv-close-a">
-              <button className="btn-s" disabled={busy} onClick={() => setDeciding(null)}>
-                Volver
-              </button>
               <button
-                className={`btn-s ${deciding === 'apply' ? 'primary' : 'danger'}`}
+                className={`btn-s ${deciding === 'apply' ? 'primary' : 'danger-solid'}`}
                 disabled={busy}
                 onClick={() => void run(() => decideKept(kept.id, deciding, message))}
               >
                 {busy ? (deciding === 'apply' ? 'Subiendo…' : 'Descartando…') : deciding === 'apply' ? 'Aplicar' : 'Descartar los cambios'}
+              </button>
+              <button className="btn-s" disabled={busy} onClick={() => setDeciding(null)}>
+                Volver
               </button>
             </div>
           </div>
@@ -110,7 +110,7 @@ export function KeptChanges({ v, kept }: { v: ItemView; kept: Kept }) {
               </button>
             )}
             {(mine || admin) && (
-              <button className="btn-s danger" onClick={() => setDeciding('discard')}>
+              <button className="btn-s" onClick={() => setDeciding('discard')}>
                 Descartar
               </button>
             )}

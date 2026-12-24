@@ -312,11 +312,11 @@ describe('an item’s page', () => {
     const shown = () => [...document.querySelectorAll('[data-action]')].map((b) => b.getAttribute('data-action'));
     show({ detail: { ...person, actions: both }, doc: 'pr' });
     fireEvent.keyDown(document, { key: 'm' });
-    expect(shown()).toEqual(['preview']);
+    expect(shown()).toEqual(['preview', 'start-review']);
     cleanup();
     show({ detail: { ...person, actions: both }, doc: 'issue' });
     fireEvent.keyDown(document, { key: 'm' });
-    expect(shown()).toEqual(['close-issue']);
+    expect(shown()).toEqual(['start-review', 'close-issue']);
   });
 
   it('reads the item again from Actualizar, on any tab and without a dialog (#1293)', async () => {
@@ -334,7 +334,7 @@ describe('an item’s page', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
-  it('offers Destrabar on every tab of a blocked issue, in a bar under its head (#491)', () => {
+  it('offers Destrabar on every tab of a blocked issue, with the reason in a bar under its head (#491)', () => {
     const unblock = inMenu({
       id: 'unblock' as const,
       label: 'Destrabar',
@@ -364,10 +364,12 @@ describe('an item’s page', () => {
       detail: { ...person, stuckWrites, actions: [...actions, write('retry-writes', 'Reintentar'), write('discard-writes', 'Descartar')] },
       doc: 'pr',
     });
+    fireEvent.keyDown(document, { key: 'm' });
+    const offered = screen.getAllByRole('menuitem').map((b) => b.className);
     fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
 
     expect(container.querySelector('.blockbar')?.textContent).toContain('No salió a GitHub. el estado del issue: forbidden: sin permiso.');
-    expect(screen.getByRole('button', { name: 'Descartar' })).not.toBeNull();
+    expect(offered.at(-1)).toBe('danger');
     expect(document.getElementById('dlg-yes')?.textContent).toBe('Reintentar');
   });
 
@@ -472,7 +474,7 @@ describe('an item’s page', () => {
     openPreview(container);
 
     expect(container.querySelector('.pvt .chip')?.textContent).toBe('levantándose');
-    expect(screen.queryByRole('button', { name: 'Levantar la preview…' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Levantar la preview' })).toBeNull();
     expect(container.querySelector('.head .run-l')).toBeNull();
     expect(container.querySelector('.pvt-top')?.textContent).toContain('pedida ');
     expect(container.querySelector('.pvt-note')?.textContent).toContain('En cola');
@@ -777,8 +779,7 @@ describe('an item’s page', () => {
     });
 
     const page = screen.getByText('ENG-12 en Linear ↗');
-    fireEvent.keyDown(document, { key: 'm' });
-    fireEvent.click(screen.getByRole('menuitem', { name: /Delegar/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delegar' }));
     fireEvent.change(document.getElementById('dlg-repo')!, { target: { value: 'acme/web' } });
     await waitFor(() => expect(document.getElementById('dlg-base-line')!.textContent).toBe('La rama principal'));
     const said = document.getElementById('dlg-said')!.textContent;
@@ -805,8 +806,7 @@ describe('an item’s page', () => {
       detail: pending,
       doc: 'issue',
     });
-    fireEvent.keyDown(document, { key: 'm' });
-    fireEvent.click(screen.getByRole('menuitem', { name: /Delegar/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delegar' }));
     const field = await waitFor(() => screen.getByRole('combobox'));
     await waitFor(() => expect(document.getElementById('dlg-base-line')!.textContent).toBe('La rama principal'));
 
@@ -863,8 +863,7 @@ describe('an item’s page', () => {
       detail: pending,
       doc: 'issue',
     });
-    fireEvent.keyDown(document, { key: 'm' });
-    fireEvent.click(screen.getByRole('menuitem', { name: /Delegar/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delegar' }));
     await waitFor(() => expect(document.getElementById('dlg-base-line')!.textContent).toBe('La rama principal'));
     const select = (await screen.findByLabelText('Modelo')) as HTMLSelectElement;
     const line = () => document.getElementById('dlg-run-line')!.textContent;
@@ -896,7 +895,7 @@ describe('an item’s page', () => {
     it("decides a PR a person opened the same as one of ronin's, each button with the list's label", () => {
       show(listed(['approve', 'request-changes', 'merge', 'close-pr']));
 
-      expect(head()).toEqual(['Pedir cambios ▾', 'Aprobar A', 'Acciones M ▾']);
+      expect(head()).toEqual(['Aprobar A', 'Acciones M ▾']);
       expect(screen.queryByRole('button', { name: /Terminar revisión/ })).toBeNull();
     });
 
@@ -914,7 +913,7 @@ describe('an item’s page', () => {
 
       fireEvent.keyDown(document, { key: 'm' });
 
-      expect([...document.querySelectorAll('[data-action]')].map((b) => b.getAttribute('data-action'))).toEqual(['preview']);
+      expect([...document.querySelectorAll('[data-action]')].map((b) => b.getAttribute('data-action'))).toEqual(['approve', 'preview']);
       expect(head()).toContain('Aprobar A');
     });
 
@@ -948,7 +947,7 @@ describe('an item’s page', () => {
     it('opens the review on Pedir cambios, with that chosen', () => {
       show(listed(['request-changes', 'close-pr']), { data: { pr: 42, author: 'beto-dev', headSha: 'abc', files: [], threads: [] }, viewed: [], review: null });
 
-      fireEvent.click(screen.getByRole('button', { name: 'Pedir cambios ▾' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Pedir cambios' }));
 
       expect((screen.getByRole('radio', { name: /Pedir cambios/ }) as HTMLInputElement).checked).toBe(true);
     });
@@ -960,8 +959,7 @@ describe('an item’s page', () => {
         review: null,
       });
 
-      fireEvent.keyDown(document, { key: 'm' });
-      fireEvent.click(screen.getByRole('menuitem', { name: /Mergear/ }));
+      fireEvent.click(screen.getByRole('button', { name: 'Mergear' }));
       const dialog = screen.getByRole('dialog', { name: 'Mergear el pull request' });
       expect(posted).toHaveLength(0);
       fireEvent.click(within(dialog).getByRole('button', { name: 'Mergear' }));
@@ -982,8 +980,7 @@ describe('an item’s page', () => {
       failNext = why;
       failStatus = 409;
 
-      fireEvent.keyDown(document, { key: 'm' });
-      fireEvent.click(screen.getByRole('menuitem', { name: /Mergear/ }));
+      fireEvent.click(screen.getByRole('button', { name: 'Mergear' }));
       fireEvent.keyDown(document, { key: 'Enter' });
 
       await waitFor(() => expect(shell.toast).toHaveBeenCalledWith(`No se mergeó: ${why}`));
@@ -1216,7 +1213,7 @@ describe('an item’s page', () => {
       expect(within(panel as HTMLElement).getByRole('button', { name: 'Bajar' })).toBeTruthy();
       expect(
         within(panel as HTMLElement)
-          .getByRole('link', { name: 'Abrir ↗' })
+          .getByRole('link', { name: 'Abrir' })
           .getAttribute('href'),
       ).toBe(up.url);
       fireEvent.keyDown(document, { key: 'Escape' });
@@ -1312,7 +1309,7 @@ describe('an item’s page', () => {
       openPreview(container);
       expect(container.querySelector('.pvt .chip')?.textContent).toBe('no se pudo');
       expect(container.querySelector('.pvt-err')?.textContent).toContain('falló la migración');
-      expect(screen.getByRole('button', { name: 'Levantar la preview…' })).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'Levantar la preview' })).toBeTruthy();
       vi.useRealTimers();
     });
   });

@@ -1,9 +1,9 @@
-import type { Action } from '@apps/dashboard/src/pages/item/model.js';
+import type { HeadAction } from '../Head/next.js';
 
 // The item's actions (#85): each one a command that exists on GitHub,
 // commented as whoever is logged in (#93), the same comment they'd write
 // there. The menu opens with M; in it a digit picks one, j/k or the arrows
-// move, Enter asks for it.
+// move, Enter asks for it. With a single one left, its button instead.
 
 export function ActionsMenu({
   actions,
@@ -11,15 +11,31 @@ export function ActionsMenu({
   setOpen,
   pick,
 }: {
-  actions: Action[];
+  actions: HeadAction[];
   open: boolean;
   setOpen: (open: boolean) => void;
-  pick: (action: Action) => void;
+  pick: (action: HeadAction) => void;
 }) {
+  const ask = (action: HeadAction) => (e: React.MouseEvent) => {
+    e.stopPropagation();
+    pick(action);
+  };
+  if (!actions.length) return null;
+
+  if (actions.length === 1) {
+    const [only] = actions;
+
+    return (
+      <button className="btn-s" data-action={only!.id} title={only!.help} onClick={ask(only!)}>
+        {only!.label}
+      </button>
+    );
+  }
+
   return (
     <div className="actions">
       <button
-        className="act-btn"
+        className="btn-s"
         id="act"
         aria-haspopup="menu"
         aria-expanded={open}
@@ -34,16 +50,7 @@ export function ActionsMenu({
       {open && (
         <div className="menu" role="menu">
           {actions.map((a, i) => (
-            <button
-              key={a.id}
-              role="menuitem"
-              data-action={a.id}
-              className={a.primary ? 'primary' : ''}
-              onClick={(e) => {
-                e.stopPropagation();
-                pick(a);
-              }}
-            >
+            <button key={a.id} role="menuitem" data-action={a.id} className={a.danger ? 'danger' : ''} onClick={ask(a)}>
               <b>
                 {i < 9 && (
                   <>
@@ -52,7 +59,7 @@ export function ActionsMenu({
                 )}
                 {a.label}
               </b>
-              <span className="k">{a.command}</span>
+              {a.command && <span className="k">{a.command}</span>}
               <small>{a.help}</small>
             </button>
           ))}

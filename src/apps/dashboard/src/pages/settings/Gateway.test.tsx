@@ -114,7 +114,7 @@ const show = (view: Partial<SettingsView>) => {
 };
 
 const box = (model: string) => document.querySelector<HTMLInputElement>(`[data-gwmodel="${model}"]`)!;
-const row = (id: string) => document.querySelector(`[data-gwedit="${id}"]`)!.closest('.aj-row')!;
+const row = (id: string) => document.querySelector(`[data-gwpick="${id}"], [data-gwcheck="${id}"]`)!.closest('.aj-row')!;
 
 describe('Ajustes → a workspace → Claude → a gateway (#1302)', () => {
   it('lists it next to the subscription, with what its key spent', async () => {
@@ -209,7 +209,7 @@ describe('Ajustes → a workspace → Claude → a gateway (#1302)', () => {
     levels = { fast: { model: 'gpt-5' } };
     exceptions = [{ task: 'review-pr', integration: 'claude', level: 'fast', ronin: false }];
     show({ integration: 'claude' });
-    fireEvent.click(await screen.findByText('Modelos'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Modelos' }));
     // With every model used, its groups start folded.
     fireEvent.click(screen.getByText('OpenAI', { selector: 'b' }));
 
@@ -252,7 +252,7 @@ describe('Ajustes → a workspace → Claude → a gateway (#1302)', () => {
     // Arrange
     agents = [CLAUDE, GATEWAY];
     show({ integration: 'claude' });
-    fireEvent.click(await screen.findByText('Modelos'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Modelos' }));
 
     // Act
     fireEvent.change(screen.getByLabelText('Buscar un modelo'), { target: { value: 'openai' } });

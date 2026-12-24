@@ -119,7 +119,7 @@ export function Jira({ x }: { x: IntegrationsData }) {
               </>
             }
             ctl={
-              <button className="btn-s danger" data-intjiraremove disabled={disabled} onClick={() => void remove()}>
+              <button className="btn-s" data-intjiraremove disabled={disabled} onClick={() => void remove()}>
                 Quitar
               </button>
             }
@@ -230,7 +230,7 @@ export function Jira({ x }: { x: IntegrationsData }) {
           }
           ctl={
             inUse ? (
-              <button className="btn-s danger" data-intjirastop onClick={() => void stopJira()}>
+              <button className="btn-s" data-intjirastop onClick={() => void stopJira()}>
                 Dejar de usar
               </button>
             ) : (

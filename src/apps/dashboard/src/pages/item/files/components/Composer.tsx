@@ -5,6 +5,7 @@ import { isTouch } from '@apps/dashboard/src/lib/format.js';
 import type { PrFile } from '../diff.js';
 import type { FilesCtx } from '../types.js';
 import { filesCaps } from '../model.js';
+import { MoreActions, type MoreAction } from '@apps/dashboard/src/lib/MoreActions.js';
 
 // Writing a comment: on a line or a range, on the file, a reply, or editing a pending one.
 export function Composer({ ctx, file }: { ctx: FilesCtx; file: PrFile | null }) {
@@ -30,42 +31,32 @@ export function Composer({ ctx, file }: { ctx: FilesCtx; file: PrFile | null }) 
           ctx.setComp(null);
         }
       : null;
-  const send = (m: 'now' | 'review' | 'edit', label: string, primary: boolean) => (
-    <button className={`btn-s${primary ? ' primary' : ''}`} disabled={Boolean(c.sending)} onClick={() => void ctx.send(m)}>
-      {c.sending === m ? 'Enviando…' : label}
-    </button>
-  );
   // As in GitHub: once a review is started, what's written goes into it.
+  const [main, label]: ['now' | 'review' | 'edit', string] = c.edit
+    ? ['edit', 'Guardar']
+    : ctx.review
+      ? ['review', 'Sumar a la revisión']
+      : canReview
+        ? ['review', 'Empezar una revisión']
+        : ['now', c.reply ? 'Responder' : 'Comentar'];
+  const others: MoreAction[] = [];
   // A new comment can also be a change asked of ronin right there (#491).
-  const ask = !c.reply && !c.edit && ctx.askRonin && (
-    <button
-      className="btn-s"
-      title="Se cambia en estas líneas y la respuesta queda en Corridas. No se comenta nada en GitHub."
-      disabled={Boolean(c.sending)}
-      onClick={() => void ctx.askRonin!()}
-    >
-      {c.sending === 'ronin' ? 'Pidiendo…' : 'Pedir el cambio'}
-    </button>
-  );
-  const buttons = c.edit ? (
-    send('edit', 'Guardar', true)
-  ) : ctx.review ? (
-    <>
-      {ask}
-      {send('review', 'Sumar a la revisión', true)}
-    </>
-  ) : canReview ? (
-    <>
-      {ask}
-      {send('now', c.reply ? 'Responder ya' : 'Comentar ya', false)}
-      {send('review', 'Empezar una revisión', true)}
-    </>
-  ) : (
-    <>
-      {ask}
-      {send('now', c.reply ? 'Responder' : 'Comentar', true)}
-    </>
-  );
+  if (!c.reply && !c.edit && ctx.askRonin)
+    others.push({
+      id: 'ask',
+      label: c.sending === 'ronin' ? 'Pidiendo…' : 'Pedir el cambio',
+      help: 'Se cambia en estas líneas y la respuesta queda en Corridas. No se comenta nada en GitHub.',
+      disabled: Boolean(c.sending),
+      onPick: () => void ctx.askRonin!(),
+    });
+  if (!c.edit && !ctx.review && canReview)
+    others.push({
+      id: 'now',
+      label: c.reply ? 'Responder ya' : 'Comentar ya',
+      help: 'Sale enseguida, sin esperar a una revisión.',
+      disabled: Boolean(c.sending),
+      onPick: () => void ctx.send('now'),
+    });
   return (
     <div className="dcomp">
       <div className="dct">
@@ -84,15 +75,18 @@ export function Composer({ ctx, file }: { ctx: FilesCtx; file: PrFile | null }) 
         </button>
         {canSuggest && (
           <button className="dtool" title="Proponer el código que va en esas líneas" onClick={ctx.suggest}>
-            ± Sugerir cambio
+            Sugerir cambio
           </button>
         )}
         {toChat && (
           <button className="dtool" title="Sumar estas líneas a la conversación" onClick={toChat}>
-            + A la conversación <kbd>Ctrl L</kbd>
+            A la conversación <kbd>Ctrl L</kbd>
           </button>
         )}
         <span className="where">{where}</span>
+        <button className="x" aria-label="Cancelar" title="Cancelar (Esc)" onClick={() => ctx.setComp(null)}>
+          ×
+        </button>
       </div>
       {c.preview ? (
         <div
@@ -122,10 +116,10 @@ export function Composer({ ctx, file }: { ctx: FilesCtx; file: PrFile | null }) 
       )}
       <div className="dfoot">
         {c.error && <span className="bad">{c.error}</span>}
-        <button className="btn-s" onClick={() => ctx.setComp(null)}>
-          Cancelar
+        <button className="btn-s primary" disabled={Boolean(c.sending)} onClick={() => void ctx.send(main)}>
+          {c.sending && c.sending !== 'ronin' ? 'Enviando…' : label}
         </button>
-        {buttons}
+        <MoreActions items={others} />
       </div>
     </div>
   );

@@ -90,7 +90,7 @@ export function Github({ x, data, slug }: { x: IntegrationsData; data: Data; slu
                   <a className="btn-s" href={`${code.app.url}/installations/new`} target="_blank" rel="noopener">
                     Cambiar los repositorios
                   </a>
-                  <button className="btn-s danger" data-intcoderemove disabled={!x.key} onClick={removeCode}>
+                  <button className="btn-s" data-intcoderemove disabled={!x.key} onClick={removeCode}>
                     Quitar la App
                   </button>
                 </div>
@@ -106,7 +106,7 @@ export function Github({ x, data, slug }: { x: IntegrationsData; data: Data; slu
                   <a className="btn-s primary" href={code.pendingApp.install}>
                     Instalar la App
                   </a>
-                  <button className="btn-s danger" data-intcoderemove disabled={!x.key} onClick={removeCode}>
+                  <button className="btn-s" data-intcoderemove disabled={!x.key} onClick={removeCode}>
                     Descartar
                   </button>
                 </div>
@@ -183,7 +183,7 @@ export function Github({ x, data, slug }: { x: IntegrationsData; data: Data; slu
               label="Token"
               desc="Un PAT fine-grained de la cuenta de ronin. Para cambiarlo, o pasar a una GitHub App, quítalo y elige de nuevo."
               ctl={
-                <button className="btn-s danger" data-intcoderemove disabled={!x.key} onClick={removeCode}>
+                <button className="btn-s" data-intcoderemove disabled={!x.key} onClick={removeCode}>
                   Quitar el token
                 </button>
               }
@@ -211,7 +211,7 @@ export function Github({ x, data, slug }: { x: IntegrationsData; data: Data; slu
                 label="Dejar de usar"
                 desc="Sin integración de issues, ronin no toma trabajo hasta que se elija otra."
                 ctl={
-                  <button className="btn-s danger" data-intissuesremove onClick={() => void stopIssues()}>
+                  <button className="btn-s" data-intissuesremove onClick={() => void stopIssues()}>
                     Dejar de usar
                   </button>
                 }

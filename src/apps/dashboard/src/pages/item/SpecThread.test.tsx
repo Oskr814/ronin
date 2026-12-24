@@ -361,7 +361,7 @@ describe("a spec's conversation in the issue's chat (#1086)", () => {
     expect(page.querySelector('iframe')).toBeNull();
     expect(page.textContent).toContain('cambiando…');
     const opened = vi.spyOn(window, 'open').mockReturnValue(null);
-    fireEvent.click(within(page as HTMLElement).getByRole('button', { name: 'Editar en vivo ↗' }));
+    fireEvent.click(within(page as HTMLElement).getByRole('button', { name: 'Editar en vivo' }));
     expect(opened).toHaveBeenCalledWith('/api/spec/sp1/prototypes/3/live', '_blank');
   });
 
@@ -386,10 +386,10 @@ describe("a spec's conversation in the issue's chat (#1086)", () => {
 
     // Act
     show(answered, { status: 'closed', outcome: 'merged', endedAt: iso(2) }, 'issue', [prototype]);
-    fireEvent.click(screen.getByRole('button', { name: 'Ver en vivo ↗' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Ver en vivo' }));
 
     // Assert
-    expect(screen.queryByRole('button', { name: 'Editar en vivo ↗' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Editar en vivo' })).toBeNull();
     expect(opened).toHaveBeenCalledWith('/api/spec/sp1/prototypes/1/live', '_blank');
   });
 
@@ -504,8 +504,8 @@ describe("a spec's conversation in the issue's chat (#1086)", () => {
     const k1 = container.querySelector('.ctx [data-card="k1"]')!;
     expect(k1.querySelector('.who b')?.textContent).toBe('Aprobar el spec del pull request #42');
     expect([...k1.querySelectorAll('.cv-acts button')].map((b) => [b.textContent, b.className])).toEqual([
-      ['Cancelar', 'btn-s'],
       ['Aprobar el spec', 'btn-s primary'],
+      ['Cancelar', 'btn-s'],
     ]);
   });
 });
@@ -565,13 +565,13 @@ describe("a spec's draft and its pull request", () => {
 
   it('approves it from the head of the issue, as the list offers it (#1086, #1141)', async () => {
     // Arrange
-    const head = (id: string, label: string) => ({
-      id,
+    const head = (opens: string, label: string) => ({
+      id: 'approve-spec',
       label,
       command: label.toLowerCase(),
-      help: `Ayuda de ${id}.`,
+      help: `Ayuda de ${opens}.`,
       preview: '',
-      opens: id,
+      opens,
       place: 'head',
       confirm: true,
     });

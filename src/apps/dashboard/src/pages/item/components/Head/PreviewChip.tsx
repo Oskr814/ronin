@@ -54,16 +54,15 @@ export function PreviewChip({ v, pick }: { v: ItemView; pick: (action: Action) =
       <Preview v={v} pick={pick} />
       {(stop || href) && (
         <div className="acts">
+          {href && (
+            <a className="btn-s primary" href={href} target="_blank" rel="noopener">
+              Abrir
+            </a>
+          )}
           {stop && (
             <button type="button" className="btn-s" onClick={() => pick(stop)}>
               Bajar
             </button>
-          )}
-          <span className="sp" />
-          {href && (
-            <a className="btn-s primary" href={href} target="_blank" rel="noopener">
-              Abrir ↗
-            </a>
           )}
         </div>
       )}

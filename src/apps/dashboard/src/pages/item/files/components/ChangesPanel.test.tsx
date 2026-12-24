@@ -78,8 +78,9 @@ describe('the changes asked of ronin, under the files', () => {
     // Assert
     expect(container.querySelector('.chg-panel')?.textContent).toContain('El botón en naranja');
     expect(container.querySelector('.chg-panel textarea')).toBeNull();
-    expect(screen.getByRole('button', { name: 'Enviar…' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Deshacer el último' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Enviar' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Acciones ▾' }));
+    expect(screen.getAllByRole('menuitem').map((b) => b.textContent)).toEqual(['Deshacer el último', 'Descartar']);
   });
 
   it('sends them into the last commit of the PR by default, saying what it rewrites (#1028)', async () => {
@@ -87,7 +88,7 @@ describe('the changes asked of ronin, under the files', () => {
     show({ changes: [change({})], actions: [], owner: 'ana-dev', kept: null });
 
     // Act
-    fireEvent.click(screen.getByRole('button', { name: 'Enviar…' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Enviar' }));
     const into = screen.getByRole('radio', { name: 'Dentro de un commit del pull request' }) as HTMLInputElement;
     const said = document.querySelector('.chg-how .sub')?.textContent;
     fireEvent.change(screen.getByRole('combobox', { name: 'Commit' }), { target: { value: 'a1b2c3d4e5' } });
@@ -114,7 +115,7 @@ describe('the changes asked of ronin, under the files', () => {
     // Assert
     expect(panel).toContain('1 apartado en otra rama');
     expect(panel).toContain('El taller hizo falta para otra corrida: el cambio sin enviar quedó en la rama feature-vivo.');
-    expect(screen.queryByRole('button', { name: 'Enviar…' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Enviar' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Descartar' })).toBeTruthy();
     await waitFor(() => expect(posted()).toEqual([{ action: 'bring' }]));
   });

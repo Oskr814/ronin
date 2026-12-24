@@ -280,14 +280,14 @@ export function ReviewPanel({ v, review }: { v: ItemPage; review: Review }) {
       </div>
       <footer>
         {p.error ? <span className="bad">{p.error}</span> : <span className="m">{pend.length ? 'Hasta mandarla, nadie ve tus comentarios.' : ''}</span>}
-        {files.review && (
-          <button className="btn-s danger" disabled={p.sending} onClick={() => void review.discard()}>
-            Descartar
-          </button>
-        )}
         <button className="btn-s primary" disabled={!can} onClick={() => void review.send()}>
           {p.sending ? 'Enviando…' : 'Mandar revisión'}
         </button>
+        {files.review && (
+          <button className="btn-s" disabled={p.sending} onClick={() => void review.discard()}>
+            Descartar
+          </button>
+        )}
       </footer>
     </div>
   );

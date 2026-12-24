@@ -39,7 +39,7 @@ export function UnsureNotice({ item, prs, can }: { item: { id: string; repo: str
         {pr.title}: nombra a {pr.issues.map(shortKey).join(', ')}.
       </div>
       {can && (
-        <button className="btn-s primary" disabled={busy} onClick={() => void claim(pr)}>
+        <button className="btn-s" disabled={busy} onClick={() => void claim(pr)}>
           Es de este
         </button>
       )}

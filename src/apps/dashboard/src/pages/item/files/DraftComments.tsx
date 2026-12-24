@@ -110,7 +110,7 @@ export function CommentMenu({ at, close }: { at: MenuAt; close: () => void }) {
             close();
           }}
         >
-          + A la conversación <kbd>Ctrl L</kbd>
+          A la conversación <kbd>Ctrl L</kbd>
         </button>
       )}
       {(at.start ? kinds : []).map((k) => (
@@ -192,11 +192,11 @@ export function CommentCard({ item, c }: { item: string; c: DraftComment }) {
           />
           <div className="row">
             <span className="m">Queda pendiente hasta que lo envíes con los demás</span>
-            <button type="button" className="btn-s" onClick={() => (c.text ? updateComment(item, c.id, { editing: false }) : removeComment(item, c.id))}>
-              Cancelar
-            </button>
             <button type="button" className="btn-s primary" disabled={!text.trim()} onClick={save}>
               {c.text ? 'Guardar' : 'Agregar comentario'}
+            </button>
+            <button type="button" className="btn-s" onClick={() => (c.text ? updateComment(item, c.id, { editing: false }) : removeComment(item, c.id))}>
+              Cancelar
             </button>
           </div>
         </>
@@ -254,11 +254,11 @@ export function CommentsBar({ item, session }: { item: string; session: string }
         <span className="m kbd-hint">
           <kbd>Ctrl</kbd> <kbd>Enter</kbd>
         </span>
-        <button type="button" className="btn-s" disabled={sending} onClick={() => clearComments(item)}>
-          Descartar
-        </button>
         <button type="button" className="btn-s primary" disabled={sending} onClick={() => void send()}>
           {sending ? 'Enviando…' : 'Enviar'}
+        </button>
+        <button type="button" className="btn-s" disabled={sending} onClick={() => clearComments(item)}>
+          Descartar
         </button>
       </span>
     </div>
@@ -327,11 +327,11 @@ export function PrCommentsBar({ item }: { item: string }) {
         <span className="m kbd-hint">
           <kbd>Ctrl</kbd> <kbd>Enter</kbd>
         </span>
-        <button type="button" className="btn-s" disabled={sending} onClick={() => clearComments(item)}>
-          Descartar
-        </button>
         <button type="button" className="btn-s primary" disabled={sending} onClick={() => void send()}>
           {sending ? 'Enviando…' : 'Enviar'}
+        </button>
+        <button type="button" className="btn-s" disabled={sending} onClick={() => clearComments(item)}>
+          Descartar
         </button>
       </span>
     </div>

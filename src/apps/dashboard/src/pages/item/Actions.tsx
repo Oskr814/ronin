@@ -377,9 +377,6 @@ export function ActionDialog({
             <span className="kbd-hint">
               <kbd>Ctrl</kbd> <kbd>Enter</kbd> para {hintVerb(action)}
             </span>
-            <button className="btn-s" id="dlg-no" onClick={cancel}>
-              {action.id === 'cancel-run' ? 'Volver' : 'Cancelar'}
-            </button>
             <button
               className={`btn-s ${action.id === 'close-issue' || action.id === 'discard-work' ? 'danger-solid' : 'primary'}`}
               id="dlg-yes"
@@ -388,6 +385,9 @@ export function ActionDialog({
               onClick={() => void send()}
             >
               {confirmLabel(action)}
+            </button>
+            <button className="btn-s" id="dlg-no" onClick={cancel}>
+              {action.id === 'cancel-run' ? 'Volver' : 'Cancelar'}
             </button>
           </div>
         </div>

@@ -94,7 +94,7 @@ export function AccountRow({ login, account, me }: { login: string; account: Ron
             {account.hasPassword ? 'Enlace para cambiarla' : 'Invitar de nuevo'}
           </button>
           {me ? null : (
-            <button className="btn-s danger" disabled={busy} onClick={take}>
+            <button className="btn-s" disabled={busy} onClick={take}>
               Quitar
             </button>
           )}
