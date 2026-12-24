@@ -72,8 +72,8 @@ export function Composer({
       }}
       onSend={() => void submit()}
       sendKey="enter"
-      placeholder={answering ? 'Escríbele a ronin: lo lee mientras responde' : 'Escríbele a ronin sobre el spec'}
-      label="Mensaje para ronin sobre el spec"
+      placeholder={answering ? 'Se puede escribir: lo lee mientras responde' : 'Escribe sobre el spec'}
+      label="Mensaje sobre el spec"
       above={<AskPill questions={questions} />}
       canSend={!empty}
       onFiles={attach}

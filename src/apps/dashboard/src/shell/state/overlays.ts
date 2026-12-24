@@ -123,7 +123,7 @@ export async function sendNewIssue() {
     }
     const synced = (n.projectId || n.cycleId) && !created.key;
     toast(
-      `Listo: creaste ${wordsOfRepo(n.repo).issue.ref(created.key ?? created.number!)}${n.after === 'assign' ? ' y se lo delegaste a ronin' : n.after === 'spec' ? (specError ? `, pero no se pudo pedir el spec: ${specError}` : ' y pediste su spec: ronin te responde en el chat del issue') : command ? ` y pediste /${n.after}` : ''}.${synced ? ' El proyecto y el ciclo se le ponen en Linear apenas la sincronización lo cree allí.' : ''}`,
+      `Listo: creaste ${wordsOfRepo(n.repo).issue.ref(created.key ?? created.number!)}${n.after === 'assign' ? ' y lo delegaste' : n.after === 'spec' ? (specError ? `, pero no se pudo pedir el spec: ${specError}` : ' y pediste su spec: la respuesta llega en el chat del issue') : command ? ` y pediste /${n.after}` : ''}.${synced ? ' El proyecto y el ciclo se le ponen en Linear apenas la sincronización lo cree allí.' : ''}`,
       created.url,
     );
     await refresh();

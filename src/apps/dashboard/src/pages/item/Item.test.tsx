@@ -201,7 +201,7 @@ describe('an item’s page', () => {
     fireEvent.click(screen.getByRole('button', { name: /^Aprobar/ }));
     expect(container.querySelector('.drop .dt')?.textContent).toContain('Tiene 2 preguntas sin responder');
     fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Mandar 2 respuestas' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Enviar 2 respuestas' }));
     await waitFor(() => expect(posted).toHaveLength(1));
     expect(posted[0]).toEqual([
       '/api/items/acme%2Ftienda%2341/decision',
@@ -231,7 +231,7 @@ describe('an item’s page', () => {
     });
     const answer = async (container: HTMLElement) => {
       fireEvent.click(screen.getByRole('button', { name: 'No, solo el personal' }));
-      fireEvent.click(screen.getByRole('button', { name: 'Mandar la respuesta' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Enviar la respuesta' }));
       await waitFor(() => expect(posted).toHaveLength(1));
       return container.querySelector('.pqs h3 .m')?.textContent;
     };
@@ -242,7 +242,7 @@ describe('an item’s page', () => {
 
       const why = await answer(container);
 
-      expect(why).toBe('las lee ronin cuando trabaje en el issue');
+      expect(why).toBe('se leen al trabajar en el issue');
       expect(posted[0]).toEqual(['/api/items/acme%2Ftienda%2341/answers', { text: said }]);
     });
 
@@ -251,7 +251,7 @@ describe('an item’s page', () => {
 
       const why = await answer(container);
 
-      expect(why).toBe('ronin sigue cuando las respondas');
+      expect(why).toBe('el trabajo sigue cuando las respondas');
       expect(posted[0]).toEqual(['/api/items/acme%2Ftienda%2341/actions', { action: 'unblock', text: said }]);
     });
 
@@ -267,7 +267,7 @@ describe('an item’s page', () => {
 
       const why = await answer(container);
 
-      expect(why).toBe('ronin sigue cuando las respondas');
+      expect(why).toBe('el trabajo sigue cuando las respondas');
       expect(posted[0]).toEqual(['/api/items/acme%2Ftienda%2341/actions', { action: 'unblock', text: said }]);
     });
 
@@ -457,7 +457,7 @@ describe('an item’s page', () => {
     const { container, shell } = show({ detail: { ...person, actions: direct }, doc: 'pr' });
     fireEvent.keyDown(document, { key: 'm' });
     fireEvent.keyDown(document, { key: '1' });
-    expect(document.getElementById('dlg-said')!.textContent).toContain('Se lo pides a ronin');
+    expect(document.getElementById('dlg-said')!.textContent).toContain('Lo pides como');
     expect(document.getElementById('dlg-prev')!.hidden).toBe(true);
     expect(document.getElementById('dlg-yes')!.textContent).toBe('Pedir');
     fireEvent.click(document.getElementById('dlg-yes')!);
@@ -467,7 +467,7 @@ describe('an item’s page', () => {
     expect(container.querySelector('#pvchip .chip .dot.live')).not.toBeNull();
     expect(posted[0]).toEqual(['/api/items/acme%2Ftienda%2341/actions', { action: 'preview', app: 'tienda' }]);
     expect(container.querySelector('.ev.pending')).toBeNull();
-    expect(shell.toast).toHaveBeenCalledWith('Listo: le pediste a ronin preview de tienda en #42. La respuesta queda en Corridas.');
+    expect(shell.toast).toHaveBeenCalledWith('Listo: pediste preview de tienda en #42. La respuesta queda en Corridas.');
 
     openPreview(container);
 
@@ -747,7 +747,7 @@ describe('an item’s page', () => {
   it('opens an issue of another tracker that ronin does not have yet, and delegates it from Acciones in the repo chosen (#699)', async () => {
     const assign = inMenu({
       id: 'assign' as const,
-      label: 'Delegar a ronin',
+      label: 'Delegar',
       command: 'delegar',
       help: 'Lo toma enseguida.',
       primary: true,
@@ -778,7 +778,7 @@ describe('an item’s page', () => {
 
     const page = screen.getByText('ENG-12 en Linear ↗');
     fireEvent.keyDown(document, { key: 'm' });
-    fireEvent.click(screen.getByRole('menuitem', { name: /Delegar a ronin/ }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /Delegar/ }));
     fireEvent.change(document.getElementById('dlg-repo')!, { target: { value: 'acme/web' } });
     await waitFor(() => expect(document.getElementById('dlg-base-line')!.textContent).toBe('La rama principal'));
     const said = document.getElementById('dlg-said')!.textContent;
@@ -788,11 +788,11 @@ describe('an item’s page', () => {
     expect(page).toBeTruthy();
     expect(said).toContain('en web: Linear lo muestra delegado, sin comentario');
     expect(posted[0]).toEqual(['/api/items/tienda%2FENG-12/actions', { action: 'assign', repo: 'acme/web' }]);
-    await waitFor(() => expect(shell.toast).toHaveBeenCalledWith('Listo: se lo delegaste a ronin. Lo toma enseguida.'));
+    await waitFor(() => expect(shell.toast).toHaveBeenCalledWith('Listo: lo delegaste. Empieza enseguida.'));
   });
 
   it('delegates it on the branch picked as its base, and only on one the repository has (#1040)', async () => {
-    const assign = inMenu({ id: 'assign' as const, label: 'Delegar a ronin', command: 'delegar', help: 'Lo toma enseguida.', primary: true, preview: '' });
+    const assign = inMenu({ id: 'assign' as const, label: 'Delegar', command: 'delegar', help: 'Lo toma enseguida.', primary: true, preview: '' });
     const pending = detail({
       ref: { kind: 'work', id: 'tienda/ENG-12', key: 'ENG-12', tracker: { connectionId: 'c', kind: 'work', id: 'x' } },
       issue: undefined,
@@ -806,7 +806,7 @@ describe('an item’s page', () => {
       doc: 'issue',
     });
     fireEvent.keyDown(document, { key: 'm' });
-    fireEvent.click(screen.getByRole('menuitem', { name: /Delegar a ronin/ }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /Delegar/ }));
     const field = await waitFor(() => screen.getByRole('combobox'));
     await waitFor(() => expect(document.getElementById('dlg-base-line')!.textContent).toBe('La rama principal'));
 
@@ -822,7 +822,7 @@ describe('an item’s page', () => {
     expect(missing).toEqual(['No hay ninguna rama no-existe en tienda.', true]);
     expect(found).toEqual(['ronin/eng-11-totalENG-11 · #41 Suma el envío']);
     expect(line).toBe('ENG-11 · #41 Suma el envío');
-    expect(said).toContain('ronin parte de ronin/eng-11-total y abre su pull request contra ella. Cuando ronin/eng-11-total llegue a main');
+    expect(said).toContain('Parte de ronin/eng-11-total y abre su pull request contra ella. Cuando ronin/eng-11-total llegue a main');
     await waitFor(() => expect(posted).toHaveLength(1));
     expect(posted[0]).toEqual(['/api/items/tienda%2FENG-12/actions', { action: 'assign', base: 'ronin/eng-11-total' }]);
   });
@@ -850,7 +850,7 @@ describe('an item’s page', () => {
         },
       ],
     };
-    const assign = inMenu({ id: 'assign' as const, label: 'Delegar a ronin', command: 'delegar', help: 'Lo toma enseguida.', primary: true, preview: '' });
+    const assign = inMenu({ id: 'assign' as const, label: 'Delegar', command: 'delegar', help: 'Lo toma enseguida.', primary: true, preview: '' });
     const pending = detail({
       ref: { kind: 'work', id: 'tienda/ENG-12', key: 'ENG-12', tracker: { connectionId: 'c', kind: 'work', id: 'x' } },
       issue: undefined,
@@ -864,7 +864,7 @@ describe('an item’s page', () => {
       doc: 'issue',
     });
     fireEvent.keyDown(document, { key: 'm' });
-    fireEvent.click(screen.getByRole('menuitem', { name: /Delegar a ronin/ }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /Delegar/ }));
     await waitFor(() => expect(document.getElementById('dlg-base-line')!.textContent).toBe('La rama principal'));
     const select = (await screen.findByLabelText('Modelo')) as HTMLSelectElement;
     const line = () => document.getElementById('dlg-run-line')!.textContent;
@@ -1279,7 +1279,7 @@ describe('an item’s page', () => {
       openPreview(container);
 
       expect(container.querySelector('#pvchip .chip .dot.live')).not.toBeNull();
-      expect(container.querySelector('.pvt-note')?.textContent).toContain('ronin está levantando la aplicación');
+      expect(container.querySelector('.pvt-note')?.textContent).toContain('Levantando la aplicación');
       expect(screen.getByRole('button', { name: 'Ver en vivo →' })).toBeTruthy();
     });
 
@@ -1376,7 +1376,7 @@ describe('an item’s page', () => {
     const chip = container.querySelector('.head .chip.run')!;
     fireEvent.click(chip);
 
-    expect(chip.textContent).toBe('ronin implementa la parte 2');
+    expect(chip.textContent).toBe('En curso: parte 2');
     expect(shell.openItem).toHaveBeenCalledWith('acme/tienda#41');
   });
 

@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { namesIn, namesInFile } from './names.js';
@@ -34,6 +35,28 @@ const WRITERS = [
   'src/platform/integrations/contract/spec-text.ts',
   'src/platform/integrations/linear/spec.ts',
 ];
+
+// What's under way in the dashboard says what happens, not who does it: ronin
+// as the subject of a continuous or a waiting state. Ajustes is about ronin itself.
+const UNDER_WAY = /(?<![\w/.:@-])ronin (lo |la |los |las |te )?(está|trabaja|trabajando|responde|respondiendo)\b|(en cola|esperando|espera) (para|a) ronin\b/i;
+
+describe('what the dashboard says is under way', () => {
+  it('does not name ronin', () => {
+    const listed = execFileSync('git', ['ls-files', '--', 'src/apps/dashboard/src', 'src/apps/live/src', 'src/ui', 'src/apps/api/dashboard'], {
+      cwd: ROOT,
+      encoding: 'utf8',
+    });
+    const files = listed.split('\n').filter((f) => /\.tsx?$/.test(f) && !/\.test\.tsx?$/.test(f) && !f.includes('/pages/settings/'));
+
+    const named = files.flatMap((f) =>
+      namesInFile(resolve(ROOT, f))
+        .filter((text) => UNDER_WAY.test(text))
+        .map((text) => `${f}:${text}`),
+    );
+
+    expect(named, 'Un estado en curso dice qué pasa, sin nombrar a ronin (AGENTS.md, «El tono»).').toEqual([]);
+  });
+});
 
 describe('what ronin writes in the repositories', () => {
   it.each(WRITERS)('does not name it: %s', (file) => {

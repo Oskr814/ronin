@@ -104,7 +104,7 @@ export function useReview(v: ItemPage | null) {
         }),
       )) as { url?: string; fix?: unknown; autoMerge?: unknown };
       shell.toast(
-        `${sentSaid[s.event]}${sent.fix ? '; ronin ya tiene el pedido de atender los comentarios' : ''}${sent.autoMerge ? ' y le pediste el auto-merge' : ''}.`,
+        `${sentSaid[s.event]}${sent.fix ? '; ya está pedido atender los comentarios' : ''}${sent.autoMerge ? ' y pediste el auto-merge' : ''}.`,
         sent.url,
       );
       // It comes back as a review, not a comment: the note goes once the item is read again.
@@ -220,8 +220,8 @@ export function ReviewPanel({ v, review }: { v: ItemPage; review: Review }) {
           <label className="rfix">
             <input type="checkbox" id="rfix" checked={p.fix} onChange={(e) => review.setP({ ...p, fix: e.target.checked })} />
             <span>
-              <b>Que ronin los atienda ahora</b>
-              <small>Después de la revisión se le pide a ronin, y su respuesta queda aquí.</small>
+              <b>Atenderlos ahora</b>
+              <small>Se pide después de la revisión, y la respuesta queda aquí.</small>
             </span>
           </label>
         )}
@@ -238,8 +238,8 @@ export function ReviewPanel({ v, review }: { v: ItemPage; review: Review }) {
               <b>Mergear apenas pasen los checks</b>
               <small>
                 {merge === 'with-fix'
-                  ? 'No junto con los comentarios para ronin: se mergearía antes de que los atienda. El auto-merge se puede pedir cuando estén.'
-                  : 'Después de aprobar se le pide a ronin el auto-merge.'}
+                  ? 'No junto con atender los comentarios: se mergearía antes de atenderlos. El auto-merge se puede pedir cuando estén.'
+                  : 'El auto-merge se pide después de aprobar.'}
               </small>
             </span>
           </label>

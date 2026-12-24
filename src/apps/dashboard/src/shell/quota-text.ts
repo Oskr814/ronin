@@ -12,8 +12,8 @@ export const loginLost = (quota: Quota | null | undefined) => quota?.reason === 
 
 // Why a quota is out and until when, for a tooltip (#508).
 export function outTitle(quota: Quota): string {
-  if (loginLost(quota)) return `Perdió su sesión. ${typeof quota.hint === 'string' ? quota.hint : ''} ronin vuelve a probar a las ${hhmm(quota.resetAt!)}.`;
+  if (loginLost(quota)) return `Perdió su sesión. ${typeof quota.hint === 'string' ? quota.hint : ''} Se vuelve a probar a las ${hhmm(quota.resetAt!)}.`;
 
   const window = quota.window === 'seven_day' ? ': se agotó la semanal' : quota.window === 'five_hour' ? ': se agotó la ventana de 5 h' : '';
-  return `Sin cuota hasta ${when(quota.resetAt)}${window}.${quota.resetEstimated ? ' No dijo cuándo vuelve: es cuando ronin vuelve a probar.' : ''}`;
+  return `Sin cuota hasta ${when(quota.resetAt)}${window}.${quota.resetEstimated ? ' No dijo cuándo vuelve: es cuando se vuelve a probar.' : ''}`;
 }

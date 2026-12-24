@@ -89,7 +89,7 @@ export function Meeting({ n, run }: { n: number; run?: string | null }) {
     setRetrying(true);
     try {
       await ok(client.api.meetings[':n'].retry.$post({ param: { n: String(n) } }));
-      shell.toast(`Listo: ronin vuelve a leer R-${n}.`);
+      shell.toast(`Listo: se vuelve a leer R-${n}.`);
     } catch (e) {
       setRetrying(false);
       if (isUnauthorized(e)) return shell.unauthorized(e.message);

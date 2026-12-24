@@ -70,7 +70,7 @@ export function Compare({
           />
         )}
       </div>
-      {!after && <p className="nodesp">Sin captura del después: ronin consideró que la propuesta se entiende sin ella.</p>}
+      {!after && <p className="nodesp">Sin captura del después: la propuesta se entiende sin ella.</p>}
     </div>
   );
 }

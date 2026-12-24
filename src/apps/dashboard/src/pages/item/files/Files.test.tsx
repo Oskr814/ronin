@@ -303,7 +303,7 @@ describe('Archivos', () => {
     fireEvent.click(added[0]);
     fireEvent.click(added[1], { shiftKey: true });
     fireEvent.change(document.getElementById('fcbox')!, { target: { value: 'Que c sea 5' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Pedírselo a ronin' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Pedir el cambio' }));
 
     await waitFor(() => expect(posted).toHaveLength(1));
     expect(posted[0]).toEqual([
@@ -861,7 +861,7 @@ describe('Archivos', () => {
       expect(found).toBeTruthy();
       return found!;
     });
-    expect(thread.querySelector('summary')?.textContent).toBe('Pedido a ronin, líneas 2–3sin enviar');
+    expect(thread.querySelector('summary')?.textContent).toBe('Pedido, líneas 2–3sin enviar');
     expect(within(thread).getByRole('button', { name: 'c0ffee0' })).toBeTruthy();
     expect([...document.querySelectorAll('tr.ln.asked')].map((r) => r.getAttribute('data-k'))).toEqual(['n2', 'n3']);
     expect(row('web/src/Lista.tsx')?.querySelector('.rnk')?.textContent).toBe('1');

@@ -100,7 +100,7 @@ describe('Archivos of a spec in ronin (#1141)', () => {
     // Assert
     await waitFor(() => expect(container.querySelectorAll('.fcard')).toHaveLength(2));
     expect([...container.querySelectorAll('.fcard')].map((c) => c.getAttribute('data-file')).sort()).toEqual(['design.md', 'spec.md']);
-    expect(container.querySelector('.lv-band')?.textContent).toContain('Borrador: los archivos del spec, guardados en ronin');
+    expect(container.querySelector('.lv-band')?.textContent).toContain('Borrador: los archivos del spec');
     expect(container.querySelector('.lv-band')?.textContent).not.toContain('rama');
     expect([...container.querySelectorAll('.doctab')].map((t) => t.firstChild?.textContent)).toEqual(['Spec', 'Archivos', 'Corridas']);
   });

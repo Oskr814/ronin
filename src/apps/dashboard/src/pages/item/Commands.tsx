@@ -86,7 +86,7 @@ export function Commands({ v }: { v: ItemView }) {
   const commands = shownCommands(data ?? []);
   if (!commands.length) return null;
   return (
-    <div className="cmds" aria-label="Pedidos a ronin">
+    <div className="cmds" aria-label="Pedidos">
       {commands.map((c, i) => (
         <CommandRow key={c.id} c={c} first={i === 0} repo={v.item.repo} run={c.runId ? runsOf(v).findIndex((r) => r.runId === c.runId) : -1} item={v.item.id} />
       ))}
@@ -128,7 +128,7 @@ export function CommandRow({
   useLayoutEffect(() => {
     if (!open) setCut(Boolean(clip.current && clip.current.scrollHeight > clip.current.clientHeight + 1));
   }, [open, last?.text]);
-  const by = c.requestedBy === 'ronin' || c.kind === 'preview-update' ? 'ronin, por un push' : c.requestedBy;
+  const by = c.requestedBy === 'ronin' || c.kind === 'preview-update' ? 'por un push' : c.requestedBy;
   const more = open ? 'menos' : c.messages.length > 1 ? `${c.messages.length} respuestas` : cut ? 'ver todo' : '';
   return (
     <div className={`cmd ${c.status}${nested ? ' nested' : ''}`} data-command={c.id}>

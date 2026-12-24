@@ -81,12 +81,12 @@ function Blocked({ item, unblock, pick }: { item: SnapshotItem; unblock?: Action
   const why =
     block?.waitingFor === 'answer'
       ? block.questions?.length
-        ? 'ronin necesita una respuesta para seguir.'
+        ? 'Falta una respuesta para seguir.'
         : (block.excerpt ?? block.reason)
       : (block?.reason ??
         (item.status === 'blocked'
-          ? 'ronin no guardó el motivo en este runner (puede ser de antes del tablero): está en el email del bloqueo.'
-          : 'ronin espera a una persona.'));
+          ? 'No se guardó el motivo en este runner (puede ser de antes del tablero): está en el email del bloqueo.'
+          : 'Espera a una persona.'));
   // With questions, what it reported goes under them; else it's the reason.
   const excerpt = block?.waitingFor === 'answer' ? (block.questions?.length ? block.excerpt : undefined) : block?.excerpt;
 
@@ -146,7 +146,7 @@ function Paused({ item, resume, pick }: { item: SnapshotItem; resume?: Action; p
       </b>{' '}
       {paused.reason}
       <span className="ask">
-        ronin no lanza nada de este trabajo: ni la siguiente parte ni la review interna. Lo que ya está abierto se puede revisar y mergear.
+        No se lanza nada de este trabajo: ni la siguiente parte ni la review interna. Lo que ya está abierto se puede revisar y mergear.
         {item.status === 'blocked' ? ' Al reanudarlo, sigue bloqueado hasta Destrabar.' : ''}
       </span>
     </Bar>
@@ -163,8 +163,8 @@ function QuotaWait({ item }: { item: SnapshotItem }) {
   if ('login' in wait && wait.login) {
     return (
       <Bar>
-        <b>Espera que se vuelva a iniciar sesión.</b> La cuenta del agente del repositorio perdió su sesión. ronin no lanza agentes hasta que vuelva, y esperar
-        no gasta intentos. {withCode(wait.hint ?? '')} ronin vuelve a probar a las {hhmm(wait.resetAt)}.
+        <b>Espera que se vuelva a iniciar sesión.</b> La cuenta del agente del repositorio perdió su sesión. No se lanzan agentes hasta que vuelva, y esperar no
+        gasta intentos. {withCode(wait.hint ?? '')} Se vuelve a probar a las {hhmm(wait.resetAt)}.
       </Bar>
     );
   }
@@ -172,9 +172,9 @@ function QuotaWait({ item }: { item: SnapshotItem }) {
   const window = wait.window === 'seven_day' ? 'Se agotó la cuota semanal' : wait.window === 'five_hour' ? 'Se agotó la ventana de 5 h' : 'Se agotó la cuota';
   return (
     <Bar>
-      <b>Espera cuota del agente hasta {when(wait.resetAt)}.</b> {window} de la cuenta del repositorio: ronin no lanza agentes hasta entonces, y esperar no
-      gasta intentos.
-      {wait.resetEstimated ? ' La hora es estimada: ronin vuelve a probar entonces.' : ''}
+      <b>Espera cuota del agente hasta {when(wait.resetAt)}.</b> {window} de la cuenta del repositorio: no se lanzan agentes hasta entonces, y esperar no gasta
+      intentos.
+      {wait.resetEstimated ? ' La hora es estimada: se vuelve a probar entonces.' : ''}
     </Bar>
   );
 }

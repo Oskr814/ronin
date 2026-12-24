@@ -92,7 +92,7 @@ function ModelMenu({
   const who = agents.length > 1 && runs ? `${runs.name} · ` : '';
   if (!models.length && agents.length < 2)
     return (
-      <span className="cmi" title="El modelo con el que responde ronin">
+      <span className="cmi" title="El modelo con el que responde">
         {name} {effort && <span className="ef">{effort}</span>}
       </span>
     );
@@ -189,7 +189,7 @@ function ModeMenu({ view, choose }: { view: ChatView; choose: (c: Choice) => Pro
   const { mode } = view.session;
   const { change } = view.options;
   const menu = (close: () => void) => (
-    <div className="cpop cmenu" role="menu" aria-label="Qué puede tocar ronin">
+    <div className="cpop cmenu" role="menu" aria-label="Qué puede tocar">
       {(['ask', 'change'] as const).map((k) => {
         const off = k === 'change' && !change.allowed;
 
@@ -208,7 +208,7 @@ function ModeMenu({ view, choose }: { view: ChatView; choose: (c: Choice) => Pro
             <b>{MODES[k].title}</b>
             <span className="d">
               {off
-                ? (change.reason ?? 'Aquí ronin solo responde.')
+                ? (change.reason ?? 'Aquí solo responde.')
                 : k === 'change' && view.branch
                   ? `Hace commits en la rama ${view.branch}, que ves antes de mandar.`
                   : MODES[k].says}
@@ -220,14 +220,14 @@ function ModeMenu({ view, choose }: { view: ChatView; choose: (c: Choice) => Pro
   );
   if (mode !== 'change')
     return (
-      <Menu label="Modo: Preguntar" title="Qué puede tocar ronin" button="Preguntar">
+      <Menu label="Modo: Preguntar" title="Qué puede tocar" button="Preguntar">
         {menu}
       </Menu>
     );
 
   return (
     <span className="mpill">
-      <Menu label="Modo: Cambiar" title="Qué puede tocar ronin" button="Cambiar">
+      <Menu label="Modo: Cambiar" title="Qué puede tocar" button="Cambiar">
         {menu}
       </Menu>
       <button type="button" className="x" aria-label="Volver a Preguntar" title="Volver a Preguntar" onClick={() => void choose({ mode: 'ask' })}>
@@ -287,10 +287,10 @@ function ContextRing({
           </div>
           <p className="d">
             {full
-              ? 'Queda poco: al compactar, ronin sigue con un resumen de lo anterior.'
-              : 'Lo que lleva tu sesión con ronin. Cada persona tiene la suya sobre la misma conversación.'}
+              ? 'Queda poco: al compactar, sigue con un resumen de lo anterior.'
+              : 'Lo que lleva tu sesión. Cada persona tiene la suya sobre la misma conversación.'}
           </p>
-          {own.clear && <p className="d">Limpiar no borra la conversación: ronin sigue con lo que dicen el issue y su cambio.</p>}
+          {own.clear && <p className="d">Limpiar no borra la conversación: sigue con lo que dicen el issue y su cambio.</p>}
           {(own.compact || own.clear) && (
             <div className="acts">
               {own.clear && (

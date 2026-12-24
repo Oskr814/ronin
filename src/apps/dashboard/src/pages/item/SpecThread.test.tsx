@@ -246,7 +246,7 @@ describe("a spec's conversation in the issue's chat (#1086)", () => {
   it('sends what is written with Ctrl Enter, with its files', async () => {
     // Arrange
     show();
-    const box = screen.getByRole('textbox', { name: 'Mensaje para ronin sobre el spec' });
+    const box = screen.getByRole('textbox', { name: 'Mensaje sobre el spec' });
     const file = new File(['png'], 'lista.png', { type: 'image/png' });
 
     // Act
@@ -292,12 +292,10 @@ describe("a spec's conversation in the issue's chat (#1086)", () => {
     expect(container.querySelector('.cv-how')?.hasAttribute('open')).toBe(false);
     expect(container.querySelector('.sw-time')?.textContent).toMatch(/\d+ (s|min)/);
     expect(container.textContent).toContain('le llega mientras responde');
-    expect(screen.getByRole('textbox', { name: 'Mensaje para ronin sobre el spec' })).toHaveProperty('disabled', false);
-    expect(screen.getByRole('textbox', { name: 'Mensaje para ronin sobre el spec' }).getAttribute('placeholder')).toBe(
-      'Escríbele a ronin: lo lee mientras responde',
-    );
+    expect(screen.getByRole('textbox', { name: 'Mensaje sobre el spec' })).toHaveProperty('disabled', false);
+    expect(screen.getByRole('textbox', { name: 'Mensaje sobre el spec' }).getAttribute('placeholder')).toBe('Se puede escribir: lo lee mientras responde');
     expect(screen.queryByRole('button', { name: /Sí, en las dos/ })).toBeNull();
-    expect(container.querySelector('.spec-mark .c')?.textContent).toBe('ronin responde');
+    expect(container.querySelector('.spec-mark .c')?.textContent).toBe('respondiendo');
     await waitFor(() => expect(posted.map(([url]) => url)).toContain('/api/spec/sp1/interrupt'));
   });
 
@@ -361,7 +359,7 @@ describe("a spec's conversation in the issue's chat (#1086)", () => {
     const page = container.querySelector('.ctx-pins [data-prototype="3"]')!;
     expect(page.querySelector('.who')?.textContent).toContain('La lista con la columna Teléfono.');
     expect(page.querySelector('iframe')).toBeNull();
-    expect(page.textContent).toContain('ronin lo cambia');
+    expect(page.textContent).toContain('cambiando…');
     const opened = vi.spyOn(window, 'open').mockReturnValue(null);
     fireEvent.click(within(page as HTMLElement).getByRole('button', { name: 'Editar en vivo ↗' }));
     expect(opened).toHaveBeenCalledWith('/api/spec/sp1/prototypes/3/live', '_blank');
@@ -400,7 +398,7 @@ describe("a spec's conversation in the issue's chat (#1086)", () => {
     const { container } = show(answered, { status: 'closed', outcome: 'stopped', stoppedBy: 'luis-qa', endedAt: iso(1) });
 
     // Assert
-    expect(screen.queryByRole('textbox', { name: 'Mensaje para ronin sobre el spec' })).toBeNull();
+    expect(screen.queryByRole('textbox', { name: 'Mensaje sobre el spec' })).toBeNull();
     expect(container.querySelector('.spec-closed')?.textContent).toContain('luis-qa detuvo el spec');
   });
 
@@ -432,8 +430,8 @@ describe("a spec's conversation in the issue's chat (#1086)", () => {
     const at = (text: string) => shown.findIndex((t) => t.includes(text));
     expect([at('¿Hace falta'), at('pidió un spec'), at('Empieza por'), at('Encontré la'), at('se aprobó'), at('¿Cuándo')]).toEqual([0, 1, 2, 3, 4, 5]);
     expect(container.querySelector('.spec-closed')?.textContent).toContain('El spec se aprobó y se mergeó');
-    expect(screen.queryByRole('textbox', { name: 'Mensaje para ronin sobre el spec' })).toBeNull();
-    expect(screen.getByRole('textbox', { name: 'Mensaje para ronin' })).toBeTruthy();
+    expect(screen.queryByRole('textbox', { name: 'Mensaje sobre el spec' })).toBeNull();
+    expect(screen.getByRole('textbox', { name: 'Mensaje' })).toBeTruthy();
   });
 
   it("shows what was asked over a prototype and over a preview among the spec's messages, where each was asked", () => {
@@ -487,7 +485,7 @@ describe("a spec's conversation in the issue's chat (#1086)", () => {
       status: 'pending',
       title: 'Aprobar el spec del pull request #42',
       button: 'Aprobar el spec',
-      notes: ['ronin lo mergea y empieza sus partes.'],
+      notes: ['Se mergea y empiezan sus partes.'],
       askedBy: 'luis-qa',
       canConfirm: true,
       at: iso(1),
@@ -560,7 +558,7 @@ describe("a spec's draft and its pull request", () => {
 
     // Assert
     await waitFor(() => expect(container.querySelectorAll('.fcard')).toHaveLength(2));
-    expect(container.querySelector('.lv-band')?.textContent).toContain('Borrador: lo que ronin escribió en su copia de trabajo, en la rama ronin/41/spec');
+    expect(container.querySelector('.lv-band')?.textContent).toContain('Borrador: lo escrito en la copia de trabajo, en la rama ronin/41/spec');
     expect([...container.querySelectorAll('.fcard.recent')].map((c) => c.getAttribute('data-file'))).toEqual([`${session.specDir}/spec.md`]);
     expect(container.querySelector('.doctab .c.drf')?.textContent).toBe('borrador');
   });
@@ -610,7 +608,7 @@ describe("comments on a spec's draft (#772)", () => {
     fireEvent.click(screen.getByRole('button', { name: 'Pregunta' }));
     fireEvent.change(screen.getByRole('textbox', { name: 'Pregunta' }), { target: { value: '¿Hace falta un diagrama?' } });
     fireEvent.click(screen.getByRole('button', { name: 'Agregar comentario' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Enviar a ronin' }));
+    fireEvent.click(within(screen.getByRole('region', { name: 'Comentarios sin enviar' })).getByRole('button', { name: 'Enviar' }));
 
     // Assert
     await waitFor(() => expect(posted.map(([url]) => url)).toEqual(['/api/spec/sp1/messages']));

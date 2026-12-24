@@ -59,7 +59,7 @@ describe('pausing a work: its actions', () => {
     const actions = listActions(WORK_REF, gh({ paused: PAUSE }), detail, 'persona');
 
     expect(ids(actions)).toEqual(['resume-work', 'finish-work', 'discard-work']);
-    expect(actions[0]).toMatchObject({ label: 'Reanudar', primary: true, help: 'ronin lo retoma en el siguiente tick, donde quedó.' });
+    expect(actions[0]).toMatchObject({ label: 'Reanudar', primary: true, help: 'Se retoma en el siguiente tick, donde quedó.' });
   });
 
   it('keeps Destrabar on a paused and blocked one, after Reanudar and not as the main action', () => {
@@ -67,7 +67,7 @@ describe('pausing a work: its actions', () => {
 
     expect(ids(actions)).toEqual(['resume-work', 'unblock', 'spec', 'finish-work', 'discard-work']);
     expect(actions[0].help).toBe('Vuelve al tick, pero sigue bloqueado hasta Destrabar.');
-    expect(actions[1]).toMatchObject({ primary: false, help: 'Cierra el bloqueo. Sigue pausado: ronin lo retoma al Reanudar.' });
+    expect(actions[1]).toMatchObject({ primary: false, help: 'Cierra el bloqueo. Sigue pausado hasta Reanudar.' });
   });
 
   it("offers it on a GitHub issue's work, aimed at the issue", () => {

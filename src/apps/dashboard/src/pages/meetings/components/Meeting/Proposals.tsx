@@ -31,7 +31,7 @@ export function Proposals({ d, cites, onDone }: { d: Detail; cites: Cites; onDon
   const [form, setForm] = useViewState<Form | null>(`meeting-form:${d.number}:${d.proposals?.at ?? ''}`, null);
   const [approving, setApproving] = useState(false);
   const p = d.proposals;
-  if (!p) return <p className="note">Todavía no hay propuestas: ronin no terminó de leer las notas.</p>;
+  if (!p) return <p className="note">Todavía no hay propuestas: falta terminar de leer las notas.</p>;
   const f = form ?? newForm(d);
   const planning = session.planning(d.repo);
   const c: Ctx = {

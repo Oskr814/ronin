@@ -64,7 +64,7 @@ export function LiveThread({ talk, blocked = null, me, cards = [], dashboard = n
           )}
         </div>
       )}
-      <Thread label="Mensajes con ronin" ref={thread}>
+      <Thread label="Mensajes" ref={thread}>
         {talk.more && <div className="chat-mark">Los mensajes anteriores están en el tablero</div>}
         {interleave(talk.messages, talk.actions, blocked).map((entry) =>
           entry.kind === 'message' ? (
@@ -73,7 +73,7 @@ export function LiveThread({ talk, blocked = null, me, cards = [], dashboard = n
             <LiveCard key={`card-${entry.card.id}`} card={entry.card} here={cards.includes(entry.card.action)} dashboard={dashboard} onAnswered={onChanged} />
           ) : (
             <div key="blocked" className="chat-mark note">
-              {entry.block.reason ?? 'ronin espera a una persona para seguir.'}
+              {entry.block.reason ?? 'Espera a una persona para seguir.'}
             </div>
           ),
         )}

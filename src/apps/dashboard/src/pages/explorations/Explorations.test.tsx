@@ -174,9 +174,7 @@ describe('Explorar ahora', () => {
     expect(calls.filter((c) => c.method === 'POST')).toEqual([
       { method: 'POST', path: '/api/explorations/acme/tienda/backoffice/run', body: { maxFunctions: 5, hours: null, tonight: false } },
     ]);
-    expect(shell.toast).toHaveBeenCalledWith(
-      expect.stringMatching(/^ronin está levantando backoffice para explorarla hasta las .*\. La corrida se sigue en Corridas\.$/),
-    );
+    expect(shell.toast).toHaveBeenCalledWith(expect.stringMatching(/^Levantando backoffice para explorarla hasta las .*\. La corrida se sigue en Corridas\.$/));
     expect(onClose).not.toHaveBeenCalled();
   });
 

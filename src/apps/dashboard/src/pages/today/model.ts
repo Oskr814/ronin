@@ -17,7 +17,7 @@ export const endDay = (iso: string) => dayMonth(new Date(Date.parse(iso) - 1).to
 // them, the team's by their Linear state (domains/items/linear.ts).
 export const BUCKETS: Array<[string, string, string]> = [
   ['done', 'hechos', 'var(--ok)'],
-  ['ronin', 'ronin trabaja', 'var(--run)'],
+  ['ronin', 'en curso', 'var(--run)'],
   ['review', 'en review', 'var(--warn)'],
   ['blocked', 'esperan a alguien', 'var(--crit)'],
   ['started', 'en curso, del equipo', 'var(--lin)'],

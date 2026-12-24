@@ -37,7 +37,7 @@ function stateOf(up: ItemView['item']['preview'], paused: boolean, last: ItemCom
 }
 
 // Why a preview was paused (#898), in the words of its note.
-const PAUSED_BY = { ttl: 'se cumplió su tiempo', limit: 'otra preview necesitaba su lugar', restart: 'ronin se reinició' };
+const PAUSED_BY = { ttl: 'se cumplió su tiempo', limit: 'otra preview necesitaba su lugar', restart: 'se reinició el servidor' };
 const pausedWhen = (at: string) => {
   const ago = short(Date.now() - Date.parse(at));
   return ago === 'recién' ? 'Pausada recién' : `Pausada hace ${ago}`;
@@ -129,8 +129,8 @@ export function Preview({ v, pick }: { v: ItemView; pick: (action: Action) => vo
             )}
             {live && up && (
               <p className="pvt-note">
-                Desde aquí, la URL abre la aplicación con el chat de ronin: {can ? 'pides un cambio y lo ves en segundos.' : 'ves lo que se pide.'} Con cambios
-                sin enviar, muestra la aplicación con ellos, no como está {w.change.the}.
+                Desde aquí, la URL abre la aplicación con el chat: {can ? 'pides un cambio y lo ves en segundos.' : 'ves lo que se pide.'} Con cambios sin
+                enviar, muestra la aplicación con ellos, no como está {w.change.the}.
               </p>
             )}
             {up?.held && (
@@ -156,10 +156,10 @@ export function Preview({ v, pick }: { v: ItemView; pick: (action: Action) => vo
             {going && !up && (
               <p className="pvt-note">
                 {going.status === 'queued'
-                  ? 'En cola: ronin la toma en un momento.'
+                  ? 'En cola'
                   : going.kind === 'preview-stop'
-                    ? 'ronin la está bajando.'
-                    : 'ronin está levantando la aplicación; la URL aparece aquí cuando responda.'}{' '}
+                    ? 'Bajando…'
+                    : 'Levantando la aplicación… La URL aparece aquí cuando responda.'}{' '}
                 {transcript}
               </p>
             )}
@@ -244,8 +244,8 @@ function Data({ repo, preview, preparing }: { repo: string; preview: PreviewDeta
     body = (
       <p className="m">
         {data && !('error' in data)
-          ? 'ronin está ajustando los datos. Mientras tanto, la aplicación se abre con los que ya tenía.'
-          : `ronin está preparando los datos que piden los pasos de prueba ${w.change.of}. Mientras tanto, la aplicación se abre con los seeds base.`}
+          ? 'Ajustando los datos… Mientras tanto, la aplicación se abre con los que ya tenía.'
+          : `Preparando los datos que piden los pasos de prueba ${w.change.of}. Mientras tanto, la aplicación se abre con los seeds base.`}
       </p>
     );
   else if (!data) return null;
