@@ -17,7 +17,7 @@ Los ajustes que antes eran variables (la sesión, el portal, el tick, la explora
 |---|---|---|
 | `RONIN_PRESET` | `team` | El preajuste de la instalación: `team`, un servidor con su propia cuenta de GitHub; o `personal`, un dev en su máquina con su propio token (ver abajo). Cada ajuste se puede cambiar por separado ([Los ajustes de la instalación](#los-ajustes-de-la-instalación)). `RONIN_MODE` es su nombre de antes y sigue sirviendo. |
 | `RUNNER_ID` | — | Tu usuario de GitHub, no un hostname. Identifica al runner frente a otros. **Obligatoria**, salvo en modo personal. |
-| `RONIN_GITHUB_TOKEN` | — | El fine-grained PAT de la cuenta de ronin; en modo personal, el token del dev (`gh auth token`). **Obligatoria**, salvo si ronin trabaja como una [GitHub App](/ronin/operar/instalacion/#ronin-como-una-github-app). Al arrancar se guarda, cifrado, en la conexión de código, y desde ahí es el que vale: cambiarlo aquí ya no lo cambia: se cambia en [Ajustes → Workspaces](/ronin/operar/ajustes/#integraciones), en el código (ver [Integraciones](#las-integraciones)). En modo personal no va en `.env.personal`: `local.sh` se la pasa al contenedor en cada arranque, con el token que `gh` tiene en ese momento, y reemplaza al guardado. |
+| `RONIN_GITHUB_TOKEN` | — | El fine-grained PAT de la cuenta de ronin. **Obligatoria**, salvo en modo personal, donde la credencial se elige en Ajustes, o si ronin trabaja como una [GitHub App](/ronin/operar/instalacion/#ronin-como-una-github-app). Al arrancar se guarda, cifrado, en la conexión de código, y desde ahí es el que vale: cambiarlo aquí ya no lo cambia: se cambia en [Ajustes → Workspaces](/ronin/operar/ajustes/#integraciones), en el código (ver [Integraciones](#las-integraciones)). En modo personal no va en `.env.personal`: `local.sh` se la pasa al contenedor en cada arranque, con el token que `gh` tiene en ese momento, y reemplaza al guardado. |
 | `RONIN_GITHUB_LOGIN` | — | El usuario de esa cuenta. **Obligatoria**, salvo en modo personal o con una GitHub App, cuyo bot es el login. |
 | `RONIN_GITHUB_APP_ID`, `RONIN_GITHUB_APP_KEY_PATH` | — | La GitHub App del [token de lectura de los agentes](/ronin/operar/instalacion/#el-token-de-lectura-de-los-agentes) y la ruta de su clave privada. Solo se usa en los workspaces donde ronin trabaja con el token de una cuenta: donde trabaja como una GitHub App, el token de lectura sale de esa. Sin ellas, los agentes leen ahí con el token de la cuenta. |
 | `RONIN_GITHUB_API_URL`, `RONIN_GITHUB_WEB_URL` | `https://api.github.com`, `https://github.com` | Dónde está GitHub: la dirección de la API, que usa el servidor, y la web, que abre una persona en su navegador y de la que salen los links del tablero. Solo para la demo; por defecto, GitHub. Valen para toda la instalación, sin barra final. Git se redirige aparte, con `url.<dirección>.insteadOf https://github.com/` en la configuración de git del contenedor. |
@@ -31,7 +31,7 @@ Cada preajuste completa estos ajustes. Cada uno se puede cambiar en `.env` sin c
 | Variable | `personal` | `team` | Qué cambia |
 |---|---|---|---|
 | `RONIN_PEOPLE` | `one` | `many` | Quién lo usa: una persona, que entra con el enlace de `local.sh open`, o un equipo, cada uno con su login. |
-| `RONIN_OWN_ACCOUNT` | `true` | `false` | Si la cuenta de ronin en GitHub es la de una persona (su token de `gh`): lo que escribe lleva su firma, ella es la responsable de cada trabajo y no hay auto-merge. |
+| `RONIN_OWN_ACCOUNT` | `true` | `false` | Si la cuenta de ronin en GitHub es la de una persona (un token suyo): lo que escribe lleva su firma, ella es la responsable de cada trabajo y no hay auto-merge. |
 | `RONIN_TAKES` | `delegated` | `everything` | Qué toma: solo lo delegado desde el tablero, o también lo que se le da en GitHub (órdenes en comentarios, reviews de pull requests de otros, specs, exploraciones, portal, despliegues). |
 | `RONIN_WEBHOOKS` | `false` | `true` | Si recibe webhooks, en un listener público (que también sirve el portal). |
 | `RONIN_PROBE` | `true` | `true` | Si pregunta a GitHub cada 1 a 10 minutos qué cambió en cada repositorio. Con webhooks es una red de seguridad: un webhook que GitHub no entregó espera 10 minutos como mucho, no hasta la pasada siguiente. Un cambio que ya trajo un webhook no pide otra pasada. |
@@ -39,12 +39,12 @@ Cada preajuste completa estos ajustes. Cada uno se puede cambiar en `.env` sin c
 
 ### En modo personal
 
-Con `RONIN_PRESET=personal` ronin trabaja como el dev, con su token, y arranca sin lo que pide un servidor. Se instala con `scripts/local.sh` ([Modo personal](/ronin/operar/modo-personal/)), que pone esto solo:
+Con `RONIN_PRESET=personal` ronin trabaja para una persona, con el token o la GitHub App que elija en Ajustes, y arranca sin lo que pide un servidor. Se instala con `scripts/local.sh` ([Modo personal](/ronin/operar/modo-personal/)), que pone esto solo:
 
-- **El usuario** sale del token (`GET /user`), y `RUNNER_ID` es ese mismo si no se pone.
+- **Quién eres en GitHub** (`RONIN_OWNER_LOGIN`), el administrador del tablero, lo pone `local.sh` con lo que dice `gh`, y `RUNNER_ID` es ese mismo si no se pone.
 - **El secreto de sesión** (`DASHBOARD_SESSION_SECRET`) se genera una vez.
 - **La clave de las conexiones** (`RONIN_CONNECTIONS_KEY`), que cifra tus credenciales en la base, la genera `local.sh` en `.env.personal`.
-- Los dos quedan en `personal.json`, en `RONIN_DATA_DIR`, que solo lee el usuario de ronin y nunca guarda el token. El usuario se vuelve a leer solo cuando cambia el token.
+- Tu usuario y el secreto de sesión quedan en `personal.json`, en `RONIN_DATA_DIR`, que solo lee el usuario de ronin.
 - **Sin webhooks ni portal:** no hay listener público, así que `WEBHOOK_SECRET` no hace falta.
 - **Sin correo:** `GMAIL_USER`, `GMAIL_APP_PASSWORD` y `NOTIFY_TO` son opcionales. Sin ellos los bloqueos se ven solo en el tablero.
 - **El tablero**, sin cuentas: en `http://ronin.localhost:<SERVER_TAILNET_PORT>`, con un enlace de un solo uso ([Entrar en modo personal](/ronin/operar/tablero/#en-modo-personal)).
@@ -52,7 +52,7 @@ Con `RONIN_PRESET=personal` ronin trabaja como el dev, con su token, y arranca s
 - **Solo lo que delegaste:** ronin no toma issues por asignado ni lee órdenes en comentarios. Se delega desde el tablero ([Acciones en modo personal](/ronin/referencia/acciones/#en-modo-personal)), y tú eres el responsable de cada trabajo.
 - **Sin** reviews de pull requests de otros, specs, exploraciones, portal, despliegues ni Linear.
 - **Las previews, en `127.0.0.1`:** ronin publica cada una con un proxy propio en vez de `tailscale serve`, en `http://preview.localhost:<puerto>`. `compose.local.yml` fija `PREVIEW_PORT_RANGE` en el rango que publica (`RONIN_PREVIEW_PORTS`, `20000-20009`). Cuántas arriba a la vez, por workspace y en total, lo dicen los ajustes de [Ajustes → Previews](/ronin/operar/ajustes/#administración) (2 y 4 si no se cambian). `TAILSCALE_PREVIEWS_SOCKET` no se usa ([Previews en modo personal](/ronin/operar/modo-personal/#previews)).
-- **Lo que escribe ronin lleva su firma**, porque sale de tu cuenta: un pie «🤖 ronin, a pedido de @tu-usuario» en sus comentarios, reviews, pull requests e issues, y la línea `Ronin-Run: <id>` al final de cada commit de un agente. Lo que tú escribes desde el tablero no la lleva.
+- **Con un token tuyo, lo que escribe ronin lleva su firma**, porque sale de tu cuenta: un pie «🤖 ronin, a pedido de @tu-usuario» en sus comentarios, reviews, pull requests e issues, y la línea `Ronin-Run: <id>` al final de cada commit de un agente. Lo que tú escribes desde el tablero no la lleva.
 
 - **Sin webhooks, consultas periódicas:** ronin pregunta a GitHub, Linear o JIRA si algo cambió, más seguido cuando es probable que cambie. Con el tablero abierto, lo que pasa fuera de ronin (los checks, una review, un merge, un comentario) llega en 15 a 30 segundos, y al abrir una página se pregunta en el momento. Con el tablero cerrado, en unos minutos. Cuando algo cambió, el tablero vuelve a leerlo sin recargar la página y, si un trabajo lo esperaba, ronin hace una pasada de ese repositorio. La pasada completa de todos sigue con el intervalo del tick (30 minutos, en Ajustes → General). Lo que delegas lo toma en el momento.
 

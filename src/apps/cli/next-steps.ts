@@ -18,7 +18,7 @@ export interface Situation {
 export function nextSteps({ workspace, repos = true, missing, personal, slug }: Situation): string[] {
   if (!workspace)
     return [
-      'Todavía no hay un workspace: créalo en el tablero, en Ajustes → Workspaces, y suma tus repositorios en su página de GitHub. Después, ' +
+      'Todavía no hay un workspace: créalo en el tablero, en Ajustes → Workspaces, y en su página de GitHub conéctalo y suma tus repositorios. Después, ' +
         (personal ? '`scripts/local.sh connections` dice qué falta.' : '`node dist/apps/cli/connections.js` dice qué falta.'),
     ];
 
@@ -28,7 +28,7 @@ export function nextSteps({ workspace, repos = true, missing, personal, slug }: 
     key:
       'Falta RONIN_CONNECTIONS_KEY en .env' + (personal ? '.personal: scripts/local.sh la genera, vuelve a correrlo.' : ': la genera scripts/docker.sh init.'),
     code: personal
-      ? 'Tu token de gh no quedó en la conexión de código: revisa `scripts/local.sh logs` y vuelve a correr scripts/local.sh.'
+      ? 'Conecta GitHub: en el tablero, Ajustes → Workspaces → el workspace → GitHub, pega un token o crea una GitHub App.'
       : `Conecta GitHub: en el tablero, Ajustes → Workspaces → el workspace → GitHub, o \`… | ${cli} set-github-token\`.`,
     issues: `Elige la integración de issues: en el tablero, Ajustes → Workspaces → el workspace → GitHub → Usar GitHub Issues, o \`${cli} use-github-issues${flag}\`.`,
     agent: personal
@@ -39,9 +39,11 @@ export function nextSteps({ workspace, repos = true, missing, personal, slug }: 
   };
 
   if (!repos)
+    // GitHub first: adding a repo clones it.
     return [
+      ...missing.filter((m) => m === 'code').map((m) => step[m]),
       'El workspace no tiene repositorios: súmalos en el tablero, en Ajustes → Workspaces → el workspace → GitHub → Repositorio nuevo.',
-      ...missing.map((m) => step[m]),
+      ...missing.filter((m) => m !== 'code').map((m) => step[m]),
     ];
 
   if (!missing.length)

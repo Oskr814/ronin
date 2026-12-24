@@ -17,9 +17,9 @@ DATA_DIR="${RONIN_DATA_DIR:-/data}"
 # commits is that account's, as on a runner installed by hand.
 setup_git() {
   export GH_TOKEN="${GH_TOKEN:-${RONIN_GITHUB_TOKEN:-}}"
-  # Personal mode (#503): the token is the dev's, and so is the login.
+  # Personal mode (#503): the person's, until the dashboard says otherwise.
   if [ "${RONIN_MODE:-}" = personal ] && [ -z "${RONIN_GITHUB_LOGIN:-}" ]; then
-    RONIN_GITHUB_LOGIN="$(gh api user -q .login 2>/dev/null || true)"
+    RONIN_GITHUB_LOGIN="${RONIN_OWNER_LOGIN:-}"
   fi
   git config --global credential.https://github.com.helper '!gh auth git-credential'
   # The volumes' checkouts were made by other containers; git refuses to
@@ -90,12 +90,6 @@ require_database() {
 case "${1:-server}" in
   server)
     require_database
-    # Personal mode (#503): the token is the dev's gh, which scripts/local.sh
-    # hands it on every start (#501); without it there's nothing to work as.
-    if [ "${RONIN_MODE:-}" = personal ] && [ -z "${RONIN_GITHUB_TOKEN:-}" ]; then
-      echo "ronin: falta el token de tu gh. En modo personal se levanta con scripts/local.sh, que se lo pasa." >&2
-      exit 1
-    fi
     mkdir -p "$DATA_DIR/logs" "$DATA_DIR/.ronin-slots" "${CLAUDE_CONFIG_DIR:-/claude/default}"
     setup_git
     lock_down

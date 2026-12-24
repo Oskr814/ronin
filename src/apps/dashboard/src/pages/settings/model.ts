@@ -36,8 +36,7 @@ export interface Page {
   jira: TrackerPeople[];
   valores: Setting[];
   fixed: { previewPortRange: string; runnerId: string; githubLogin: string };
-  // The models and efforts a run can take, and the ones a workspace that
-  // doesn't choose runs its deep level with (#840: in the code).
+  // The models and efforts a run can take, and a workspace's defaults for its deep level (#840).
   agente: { models: string[]; efforts: string[]; model: string; effort: string };
   portal: { url: string };
   dashboard: { url: string };
@@ -77,6 +76,7 @@ export interface Integrations {
   missing: string[];
   key?: boolean;
   personal?: boolean;
+  webhooks?: boolean;
   code: {
     name: string;
     integration: string;

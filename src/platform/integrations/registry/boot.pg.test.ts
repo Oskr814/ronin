@@ -60,27 +60,23 @@ describe.skipIf(!TEST_DATABASE_URL)('bootCredentials', () => {
     expect([mutable.githubToken, process.env.RONIN_GITHUB_TOKEN, process.env.GH_TOKEN]).toEqual(['ghp_de_env', 'ghp_de_env', 'ghp_de_env']);
   });
 
-  it('in personal mode, seals again the token gh has now', async () => {
+  // #1393: chosen in Ajustes, nothing in the environment replaces it.
+  it('in personal mode, keeps the token chosen in Ajustes, and works as the account it is of', async () => {
+    const before = config.githubLogin;
     mutable.mode = 'personal';
-    await setConnectionCredential(db, github, 'gho_viejo', KEY, 'test');
-    process.env.RONIN_GITHUB_TOKEN = 'gho_nuevo';
+    Object.assign(config, { ownerLogin: 'ana' });
+    await setGithubToken(db, github, 'ghp_elegido', KEY, 'ana', 'ronin-tienda');
+    process.env.RONIN_GITHUB_TOKEN = 'gho_de_gh';
 
-    await bootCredentials(db);
+    try {
+      await bootCredentials(db);
 
-    expect(await codeCredential(db, KEY)).toBe('gho_nuevo');
-    expect(process.env.GH_TOKEN).toBe('gho_nuevo');
-  });
-
-  // #610: a GitHub App the dev chose isn't a token to seal over.
-  it("in personal mode, leaves a GitHub App alone: gh's token doesn't replace it", async () => {
-    mutable.mode = 'personal';
-    await db.updateTable('connections').set({ credential_kind: 'app', credential_sealed: 'sellado-de-la-app' }).where('id', '=', github).execute();
-    process.env.RONIN_GITHUB_TOKEN = 'gho_nuevo';
-
-    await bootCredentials(db);
-
-    const row = await db.selectFrom('connections').select(['credential_kind', 'credential_sealed']).where('id', '=', github).executeTakeFirstOrThrow();
-    expect(row).toEqual({ credential_kind: 'app', credential_sealed: 'sellado-de-la-app' });
+      expect(await codeCredential(db, KEY)).toBe('ghp_elegido');
+      expect([process.env.GH_TOKEN, config.githubLogin, process.env.GIT_AUTHOR_NAME]).toEqual(['ghp_elegido', 'ronin-tienda', 'ronin-tienda']);
+    } finally {
+      Object.assign(config, { ownerLogin: '', githubLogin: before });
+      for (const k of ['RONIN_GITHUB_LOGIN', 'GIT_AUTHOR_NAME', 'GIT_AUTHOR_EMAIL', 'GIT_COMMITTER_NAME', 'GIT_COMMITTER_EMAIL']) delete process.env[k];
+    }
   });
 
   it('stops using a credential taken away while it runs', async () => {

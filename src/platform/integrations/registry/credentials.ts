@@ -38,9 +38,6 @@ export interface Readiness {
 
 export type Querier = Kysely<Database>;
 
-// Who set the code connection's token in personal mode (#503): the dev's gh.
-export const PERSONAL_TOKEN_SOURCE = 'gh auth token (modo personal)';
-
 const SOURCE = 'integrations';
 
 // An event of the model (domains/model/work/events.ts writes the same row), for a
@@ -320,15 +317,24 @@ export async function codeApp(db: Querier, key: string): Promise<{ login: string
 // A token for the code connection: a GitHub App's (#610) goes back to
 // being a token's, a service account's, without its App.
 // `login`: whose the token is, when known: ronin's login in the repos of
-// this connection's workspaces (#688, identities.ts).
-export async function setGithubToken(db: Querier, connectionId: string, token: string, key: string, by: string, login?: string): Promise<void> {
+// this connection's workspaces (#688, identities.ts). `profile`: `personal`
+// when it's the person's own, in a personal installation (#1393).
+export async function setGithubToken(
+  db: Querier,
+  connectionId: string,
+  token: string,
+  key: string,
+  by: string,
+  login?: string,
+  profile: 'personal' | 'service_account' = 'service_account',
+): Promise<void> {
   const row = await db.selectFrom('connections').select(['credential_kind', 'config']).where('id', '=', connectionId).executeTakeFirstOrThrow();
   if (row.credential_kind === 'app' || login) {
     const { app: _app, login: _login, userId: _userId, ...rest } = row.config;
     const keep = row.credential_kind === 'app' ? rest : { ...row.config };
     await db
       .updateTable('connections')
-      .set({ credential_kind: 'token', actor_profile: 'service_account', config: JSON.stringify({ ...keep, ...(login ? { login } : {}) }) })
+      .set({ credential_kind: 'token', actor_profile: profile, config: JSON.stringify({ ...keep, ...(login ? { login } : {}) }) })
       .where('id', '=', connectionId)
       .execute();
   }
@@ -378,9 +384,6 @@ export interface CredentialSources {
   key: string;
   // Where config.tokenEnv is read.
   env: Record<string, string | undefined>;
-  // Who the events name as having set the GitHub token: `.env (<var>)` if
-  // not; in personal mode, the dev's gh, which local.sh hands the container.
-  envSource?: string;
   // What claude_account_tokens was sealed with: the dashboard's session secret.
   sessionSecret: string;
   claudeTokenPurpose: string;
@@ -407,7 +410,7 @@ export async function migrateCredentials(db: Querier, from: CredentialSources): 
     const name = typeof row.config.tokenEnv === 'string' ? row.config.tokenEnv : null;
     const token = name ? from.env[name] : undefined;
     if (!token) continue;
-    await setConnectionCredential(db, row.id, token, from.key, from.envSource ?? `.env (${name})`);
+    await setConnectionCredential(db, row.id, token, from.key, `.env (${name})`);
     moved.push(row.name);
   }
 

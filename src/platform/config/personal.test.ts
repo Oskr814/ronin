@@ -66,6 +66,22 @@ describe('the identity personal mode derives from the dev token', () => {
     expect(next).toEqual({ login: 'beto', sessionSecret: first.sessionSecret });
   });
 
+  it('with the login given, asks GitHub nothing, and remembers it without one', async () => {
+    const given = await personalIdentity({ login: 'ana', dataDir, apiUrl: gh.url });
+
+    const later = await personalIdentity({ dataDir, apiUrl: gh.url });
+
+    expect(given.login).toBe('ana');
+    expect(later).toEqual(given);
+    expect(userCalls()).toBe(0);
+  });
+
+  it('without a login or a token, says how to start it', async () => {
+    const reading = personalIdentity({ dataDir, apiUrl: gh.url });
+
+    await expect(reading).rejects.toThrow('scripts/local.sh');
+  });
+
   it('fails at startup with a token GitHub does not know', async () => {
     const reading = personalIdentity({ token: 'ghp_nadie', dataDir, apiUrl: gh.url });
 

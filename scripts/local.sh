@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# ronin in personal mode (#503): on this machine, as you, with your own
-# `gh auth token` and Claude account. Nothing else to set up: no GitHub App,
-# no bot account, no webhooks, no tailnet.
+# ronin in personal mode (#503): on this machine, for you, with your Claude
+# account and the GitHub token or App you choose in the dashboard (#1393).
+# No server, no webhooks, no tailnet.
 #
 #   scripts/local.sh [up]        sets it up the first time (asks only what's
 #                                missing) and starts it, or starts it again
@@ -28,8 +28,8 @@
 #
 # What it keeps: .env.personal in this checkout (readable only by you), and
 # the volumes of the compose project ronin-personal (compose.local.yml).
-# Your gh token isn't written there (#501): each start hands it to the
-# container, and ronin keeps it sealed in its code connection.
+# gh only says who you are, the dashboard's admin: its token isn't used. The
+# GitHub credential you choose is kept sealed in the base.
 # The repos are added in the dashboard, Ajustes → Workspaces.
 # The guide: https://oskr814.github.io/ronin/operar/modo-personal/
 set -euo pipefail
@@ -62,12 +62,13 @@ unset_env() {
   mv "$tmp" "$ENV_FILE"
 }
 
-# The token gh has now, for compose to hand to the container
-# (compose.local.yml): in the environment of this run, never in a file.
-gh_token() {
-  RONIN_GITHUB_TOKEN="$(gh auth token 2>/dev/null || true)"
-  [ -n "$RONIN_GITHUB_TOKEN" ] || { echo "ronin: gh no tiene una sesión. Para entrar: gh auth login" >&2; exit 1; }
-  export RONIN_GITHUB_TOKEN
+# Who you are on GitHub: gh's account, or the one of the last time.
+owner_login() {
+  local login
+  login="$(gh api user -q .login 2>/dev/null || true)"
+  [[ "$login" =~ ^[A-Za-z0-9_-]+$ ]] || login="$(get_env RONIN_OWNER_LOGIN)"
+  [ -n "$login" ] || { echo "ronin: gh no tiene una sesión. Para entrar: gh auth login" >&2; exit 1; }
+  echo "$login"
 }
 
 # The dashboard's link, from the log of the ronin that just started.
@@ -113,11 +114,11 @@ up() {
   docker compose version >/dev/null 2>&1 || { echo "ronin: falta Docker Compose v2 (docker compose)." >&2; exit 1; }
 
   local login
-  gh_token
-  login="$(gh api user -q .login)"
-  echo "ronin: vas a trabajar como $login (el token de tu gh)."
+  login="$(owner_login)"
+  echo "ronin: el tablero es de $login."
 
   [ -f "$ENV_FILE" ] || { (umask 077; : > "$ENV_FILE"); echo "ronin: creé $ENV_FILE (solo lo puedes leer tú)."; }
+  set_env RONIN_OWNER_LOGIN "$login"
   # Before #501 the token was kept here: now it goes sealed in the base.
   unset_env RONIN_GITHUB_TOKEN
   # The repos were kept here before: now they're added in Ajustes → Workspaces.

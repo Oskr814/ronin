@@ -6,7 +6,7 @@
 // | Setting      | personal                  | team                          |
 // |--------------|---------------------------|-------------------------------|
 // | people       | one: the dev              | many, each with a login       |
-// | ownAccount   | yes: the dev's gh token   | no: ronin's own account (App) |
+// | ownAccount   | yes: the dev's (default)  | no: ronin's own account (App) |
 // | takes        | only what's delegated     | everything ronin is given     |
 // | webhooks     | no: nothing reaches here  | yes, on a public listener     |
 // | probe        | yes, every 1 to 10 min    | yes, a safety net (#617)      |
@@ -22,7 +22,8 @@ export interface InstallSettings {
   // Whether ronin's account on GitHub is a person's own (the dev's token):
   // what it writes goes as them and carries a signature, every work's
   // responsible is them, there's no auto-merge (they can't approve their
-  // own pull request) and the token is the one their `gh` has.
+  // own pull request). Which credential it works with is each workspace's
+  // (#1393): their token, or an App or an account of its own.
   ownAccount: boolean;
   // What it takes: only what was delegated from the dashboard, or also what
   // it's given on GitHub (orders in comments, other people's pull requests

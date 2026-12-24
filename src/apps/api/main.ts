@@ -11,7 +11,8 @@
 // once the dashboard is configured.
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { resolve } from 'node:path';
-import { config } from '@platform/config/config.js';
+import { config, defaultGithubLogin, defaultGithubToken } from '@platform/config/config.js';
+import { isOwner } from '@platform/config/reach.js';
 import { log } from '@platform/logger.js';
 import { missingAuthConfig } from './http/auth.js';
 import { issueLoginLink } from './http/local-login.js';
@@ -145,7 +146,13 @@ if (missing.length > 0) {
   await alignWithAccounts().catch((error) => log.error('equipo: no se pudieron alinear los correos con las cuentas', error));
   // With one person (#503, #617), the dev with their token, by a link of one use (local-login.ts).
   const local =
-    install.people === 'one' ? { login: config.githubLogin, token: config.githubToken, dataDir: resolve(process.env.RONIN_DATA_DIR || '.') } : undefined;
+    install.people === 'one'
+      ? {
+          login: config.ownerLogin || config.githubLogin,
+          token: () => (isOwner(defaultGithubLogin()) ? defaultGithubToken() : ''),
+          dataDir: resolve(process.env.RONIN_DATA_DIR || '.'),
+        }
+      : undefined;
   // 127.0.0.1: what reaches it is `tailscale serve`, or the machine's browser, never the LAN.
   const { listenHost, tailnetPort } = config.dashboard;
   serve(timedRequests('tablero', createTailnetHandler(config.dashboard, { personal: local }))).listen(tailnetPort, listenHost, () => {
