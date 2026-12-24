@@ -20,7 +20,7 @@ export interface InstallSettings {
   // the link `local.sh open` gives) or a team, each with a login.
   people: 'one' | 'many';
   // Whether ronin's account on GitHub is a person's own (the dev's token):
-  // what it writes goes as them and carries a signature, every work's
+  // what it writes goes as them, every work's
   // responsible is them, there's no auto-merge (they can't approve their
   // own pull request). Which credential it works with is each workspace's
   // (#1393): their token, or an App or an account of its own.

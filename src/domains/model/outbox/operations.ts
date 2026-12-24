@@ -1,5 +1,4 @@
 import type { ExternalRef, IdempotencyKey, WriteAttempt } from '@platform/integrations/contract/common.js';
-import { signature, withFooter } from '@platform/integrations/contract/signature.js';
 import { IntegrationError } from '@platform/integrations/contract/errors.js';
 import { log } from '@platform/logger.js';
 import type { Notification } from '@platform/integrations/contract/notify.js';
@@ -7,8 +6,7 @@ import { placeResponsible, takeResponsibleOff } from './assignment.js';
 import type { AssignOutcome, WriteRole, Roles, OperationName, OperationPayloads, MadeChildren } from './types.js';
 
 // The writes the outbox sends (#501, §7), one entry per operation: the role
-// whose contract it runs on, its payload, whether its text gets the visible
-// signature (§5) and how it calls the integration. What the core enqueues
+// whose contract it runs on, its payload and how it calls the integration. What the core enqueues
 // is typed by this table, and the dispatcher runs nothing that isn't in it.
 //
 // merge and setAutoMerge are not here: they're a person's act from the
@@ -17,10 +15,6 @@ import type { AssignOutcome, WriteRole, Roles, OperationName, OperationPayloads,
 
 interface Operation<R extends WriteRole, P> {
   role: R;
-  // The payload with the signature at the foot of its text, for an actor
-  // that doesn't tell ronin apart from a person. Without it, the operation
-  // writes nothing a person would read as theirs.
-  sign?: (payload: P, footer: string) => P;
   run(integration: Roles[R], payload: P, key: IdempotencyKey, attempt?: WriteAttempt): Promise<ExternalRef | MadeChildren | { assigned: AssignOutcome } | void>;
 }
 
@@ -30,7 +24,6 @@ type OperationRole<O extends OperationName> = O extends `${infer R}.${string}` ?
 export const OPERATIONS: OperationTable = {
   'issues.comment': {
     role: 'issues',
-    sign: (p, footer) => ({ ...p, body: withFooter(p.body, footer) }),
     run: (issues, p, key, attempt) => issues.comment(p.ref, p.body, key, attempt),
   },
   'issues.reflectState': {
@@ -102,17 +95,14 @@ export const OPERATIONS: OperationTable = {
   },
   'code.openChange': {
     role: 'code',
-    sign: (p, footer) => ({ ...p, body: withFooter(p.body, footer) }),
     run: (code, p) => code.openChange(p),
   },
   'code.updateChange': {
     role: 'code',
-    sign: (p, footer) => (p.patch.body === undefined ? p : { ...p, patch: { ...p.patch, body: withFooter(p.patch.body, footer) } }),
     run: (code, p) => code.updateChange(p.ref, p.patch),
   },
   'code.comment': {
     role: 'code',
-    sign: (p, footer) => ({ ...p, body: withFooter(p.body, footer) }),
     run: (code, p, key, attempt) => code.comment(p.ref, p.body, key, p.line, attempt),
   },
   'code.setStatus': {
@@ -130,9 +120,6 @@ export const OPERATIONS: OperationTable = {
 export function isOperation(name: string): name is OperationName {
   return Object.hasOwn(OPERATIONS, name);
 }
-
-// Where they live now, for whoever imports them from here.
-export { signature, withFooter };
 
 function actionsAsText(message: Notification): Notification {
   if (!message.actions?.length) return message;

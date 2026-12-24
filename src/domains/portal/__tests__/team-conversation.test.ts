@@ -109,13 +109,13 @@ describe('the team and the person write to each other (#353)', () => {
     expect((await getRequest(n))?.personReplied).toBeUndefined();
   });
 
-  it('signs the copy on the issue in a personal install', async () => {
+  it("doesn't sign the copy on the issue in a personal install (#1394)", async () => {
     issues = new FakeIssues({ actor: { profile: 'personal', identity: { id: '9', login: 'dev-ejemplo' } } });
     const n = await teams({ status: 'approved', issue: { number: 33, url: 'u' } });
 
     await writeToPerson(n, { text: 'Hola', images: [], by: 'ana-dev' });
 
-    expect(commentsOn(33)[0]).toMatch(/---\n🤖 ronin, a pedido de @dev-ejemplo$/);
+    expect(commentsOn(33)[0]).not.toContain('🤖');
   });
 
   it('the list says the team wrote last, until the person answers', async () => {

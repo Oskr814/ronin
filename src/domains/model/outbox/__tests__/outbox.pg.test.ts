@@ -549,9 +549,9 @@ describe.skipIf(!TEST_DATABASE_URL)('the outbox', () => {
     await dispatch();
 
     expect(issues.world.comments(issue).map((c) => c.body)).toEqual(['Listo el plan']);
-    expect(personalIssues.world.comments(personalRef!).map((c) => c.body)).toEqual(['Hola\n\n---\n🤖 ronin, a pedido de @ana']);
-    expect(code.world.comments(ref).map((c) => c.body)).toEqual(['Arreglado\n\n---\n🤖 ronin, a pedido de Beto']);
-    expect((await code.getChange(ref)).body).toBe('Qué cambia\n\n---\n🤖 ronin');
+    expect(personalIssues.world.comments(personalRef!).map((c) => c.body)).toEqual(['Hola']);
+    expect(code.world.comments(ref).map((c) => c.body)).toEqual(['Arreglado']);
+    expect((await code.getChange(ref)).body).toBe('Qué cambia');
     const actingAs = await db.selectFrom('events').select(['dedupe_key', 'acting_as']).orderBy('dedupe_key').execute();
     expect(actingAs).toEqual([
       { dedupe_key: 'outbox:app-comment', acting_as: 'app' },

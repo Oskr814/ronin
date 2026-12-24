@@ -1,36 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { FakeNotify } from '@platform/integrations/fakes/notify.js';
 import { IntegrationError } from '@platform/integrations/contract/errors.js';
-import { OPERATIONS, isOperation, signature, withFooter } from '../operations.js';
+import { OPERATIONS, isOperation } from '../operations.js';
 import { BACKOFF_BASE_MS, BACKOFF_MAX_MS, backoffMs } from '../outbox.js';
 
-// The outbox's operation table and the visible signature (#501, §5, §7),
-// without a database.
+// The outbox's operation table (#501, §7), without a database.
 describe('the outbox operations', () => {
-  it('names who asked: their account when linked, their name if not, and only ronin without a person', () => {
-    expect(signature({ login: 'ana', name: 'Ana' })).toBe('🤖 ronin, a pedido de @ana');
-    expect(signature({ login: null, name: 'Beto' })).toBe('🤖 ronin, a pedido de Beto');
-    expect(signature(null)).toBe('🤖 ronin');
-  });
-
-  it('signs a text once, however many times it goes out', () => {
-    const footer = signature({ login: 'ana', name: 'Ana' });
-
-    const once = withFooter('Listo el plan', footer);
-    const twice = withFooter(once, footer);
-
-    expect(once).toBe('Listo el plan\n\n---\n🤖 ronin, a pedido de @ana');
-    expect(twice).toBe(once);
-  });
-
-  it('signs a change update only when it changes the body', () => {
-    const ref = { connectionId: '1', kind: 'change', id: 'contoso/contoso#3' };
-    const sign = OPERATIONS['code.updateChange'].sign!;
-
-    expect(sign({ ref, patch: { title: 'Otro título' } }, '🤖 ronin')).toEqual({ ref, patch: { title: 'Otro título' } });
-    expect(sign({ ref, patch: { body: 'Qué cambia' } }, '🤖 ronin')).toEqual({ ref, patch: { body: 'Qué cambia\n\n---\n🤖 ronin' } });
-  });
-
   it('puts the quick actions in the text for a notifier without them', async () => {
     const notify = new FakeNotify({ capabilities: { actions: false } });
     const to = { id: 'persona@example.com' };

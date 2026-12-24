@@ -1,7 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { activeRepo } from '@platform/agents/repo-context.js';
 import { createIssue, type OpenedIssue } from '@platform/actions/executors.js';
-import { signedFor } from './repo-code.js';
 import { createTrackerWork, delegateRepoIssue, otherTracker } from './tracker-work.js';
 import type { Asker } from './types.js';
 import { modelWrites } from './writes.js';
@@ -24,7 +23,7 @@ export async function openRunIssue(
     return { ...issue, key: `#${issue.number}` };
   }
 
-  const body = signedFor(tracker.issues, input.body);
+  const body = input.body;
   const { work } = await createTrackerWork(tracker.db, repo, { title: input.title, body }, `run-issue:${randomUUID()}`, { by });
   if (input.assignRonin) await modelWrites('agent').delegate(work.ref, by, asker ? { asker } : {});
 

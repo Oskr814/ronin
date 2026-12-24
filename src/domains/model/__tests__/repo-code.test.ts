@@ -176,7 +176,7 @@ describe('the pull requests of the active repo', () => {
     expect(repo.code.world.comments(ref).map((c) => c.body)).toEqual(['Mergeado.']);
   });
 
-  it('signs what it writes with an account that is also a person', async () => {
+  it('writes nothing about itself with an account that is also a person (#1394)', async () => {
     // Arrange
     repo = fakeRepo(REPO, { actor: { profile: 'personal', identity: { id: '1', login: 'dev' } } });
     state.repo = repo;
@@ -186,7 +186,7 @@ describe('the pull requests of the active repo', () => {
     await code.commentOnPr(10, 'Listo.');
 
     // Assert
-    expect(repo.code.world.comments(ref)[0]?.body).toBe('Listo.\n\n---\n🤖 ronin, a pedido de @dev');
+    expect(repo.code.world.comments(ref)[0]?.body).toBe('Listo.');
   });
 
   it('reads the failed checks with their logs, one that did not run among them', async () => {

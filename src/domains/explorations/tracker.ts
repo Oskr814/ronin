@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto';
-import { signedAs } from '@platform/integrations/contract/signature.js';
 import type { IssuesIntegration } from '@platform/integrations/contract/issues.js';
 import { issueByNumber, numberedIssues } from '@platform/integrations/registry/numbered-issues.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
@@ -84,7 +83,7 @@ async function projectOfApp(issues: IssuesIntegration, app: string): Promise<str
 // when it's the dev's), with its number: the one at the end of its key.
 async function createGithubIssue(repo: string, title: string, body: string): Promise<{ number: number; url: string }> {
   const numbered = await numberedIssues(repo);
-  const work = await numbered.issues.createAs({ title, body: signedAs(numbered.issues.actor, body), project: numbered.project }, null);
+  const work = await numbered.issues.createAs({ title, body, project: numbered.project }, null);
   const number = Number(/(\d+)$/.exec(work.key)?.[1]);
   if (numbered.ref(number).id !== work.ref.id) throw new Error(`exploración: ${work.key} no tiene un número en ${repo}`);
 
@@ -122,7 +121,7 @@ export async function closeExplorationIssue(id: IssueId, comment: string): Promi
 async function commentOnNumber(id: number, body: string): Promise<void> {
   const { issues, ref } = await issueByNumber(activeRepo().productRepo);
 
-  await issues.comment(ref(id), signedAs(issues.actor, body), `exploration-comment:${randomUUID()}`, { firstTry: true });
+  await issues.comment(ref(id), body, `exploration-comment:${randomUUID()}`, { firstTry: true });
 }
 
 export async function commentOnExplorationIssue(id: IssueId, body: string): Promise<void> {

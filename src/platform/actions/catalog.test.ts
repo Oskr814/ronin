@@ -234,7 +234,7 @@ describe('hasMention', () => {
     expect(hasMention('```\nimport x from "@acme/ui";\n@decorator\n```')).toBe(false);
   });
 
-  it("lets through ronin's own signature, which a PR body read back carries (#503)", () => {
+  it("lets through ronin's old signature, which a PR body from before #1394 carries", () => {
     const body = 'Closes #11\n\nRechaza los títulos largos.\n\n---\n🤖 ronin, a pedido de @ana';
 
     expect(hasMention(body)).toBe(false);
