@@ -17,7 +17,7 @@ export function XplRow({ r }: { r: ExplorationRow }) {
         ? c.decidir
           ? `${c.decidir} ${c.decidir === 1 ? 'ficha' : 'fichas'} por decidir`
           : c.esperando
-            ? 'esperando a ronin'
+            ? 'esperando respuesta'
             : 'nada por decidir'
         : `${w.change.one} ${w.change.ref(r.pr.number)}`;
   return (

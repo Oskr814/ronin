@@ -170,7 +170,7 @@ export function ChatBox({ item, view }: { item: string | null; view: ChatView })
         placeholder={
           refs.length ? 'Pregunta o pide algo sobre esto…' : view.blocked?.cause === 'needs_info' ? 'Responde la pregunta' : 'Pregunta o pide un cambio'
         }
-        label="Mensaje para ronin"
+        label="Mensaje"
         canSend={!empty}
         {...(working ? { onStop: () => void stop(), stopTitle: 'Detener la respuesta: lo que lleva escrito queda' } : {})}
         {...(o.max > 0

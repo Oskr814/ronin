@@ -53,7 +53,7 @@ export function Head({ p, onImported }: { p: ProjectPage; onImported: () => void
         ))}
         {running.map((i) => (
           <span key={i.item} className="chip run">
-            ronin implementa {shortKey(i.key)}
+            En curso: {shortKey(i.key)}
           </span>
         ))}
         <span>

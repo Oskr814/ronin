@@ -19,7 +19,7 @@ const clean = (text: string) =>
 const isLog = (node: ts.Node): boolean => ts.isCallExpression(node) && /^log\.\w+$/.test(node.expression.getText());
 
 export function namesIn(text: string): string[] {
-  const source = ts.createSourceFile('x.ts', text, ts.ScriptTarget.Latest, true);
+  const source = ts.createSourceFile('x.tsx', text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   const lines = text.split('\n');
   const found: string[] = [];
 
@@ -27,13 +27,13 @@ export function namesIn(text: string): string[] {
     const line = source.getLineAndCharacterOfPosition(node.getStart(source)).line;
     // A single word is a key ('ronin', who wrote a message), not a text.
     if (!/\s/.test(value.trim()) || KEEP.test(lines[line - 1] ?? '')) return;
-    if (NAME.test(clean(value))) found.push(`${line + 1}: ${value.trim().slice(0, 120)}`);
+    if (NAME.test(clean(value))) found.push(`${line + 1}: ${value.trim().replace(/\s+/g, ' ').slice(0, 120)}`);
   };
 
   const visit = (node: ts.Node): void => {
     if (isLog(node) || ts.isImportDeclaration(node)) return;
 
-    if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) check(node, node.text);
+    if (ts.isJsxText(node) || ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) check(node, node.text);
     else if (ts.isTemplateExpression(node)) check(node, [node.head.text, ...node.templateSpans.map((s) => s.literal.text)].join('…'));
     ts.forEachChild(node, visit);
   };

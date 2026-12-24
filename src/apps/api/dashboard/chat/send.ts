@@ -240,8 +240,7 @@ async function startAsOthers(db: Db, conversation: Conversation, thread: ThreadP
 
 // Cambiar where ronin may change the branch; the skill asked for, if the conversation offers it, and in the mode it needs.
 function checkSkill(sent: Sent, target: Target): void {
-  if (sent.mode === 'change' && !target.change.allowed)
-    throw new DomainError(target.change.reason ?? 'Aquí ronin solo responde: elige Preguntar.', { status: 409 });
+  if (sent.mode === 'change' && !target.change.allowed) throw new DomainError(target.change.reason ?? 'Aquí solo responde: elige Preguntar.', { status: 409 });
   if (!sent.skill) return;
 
   const skill = skillsFor(target.place).find((s) => s.name === sent.skill);

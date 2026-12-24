@@ -27,7 +27,7 @@ export function PrototypePage({ p, session }: { p: SpecPrototype; session: SpecS
         </button>
         {going && (
           <span className="typing">
-            <span className="dot live" /> ronin lo cambia…
+            <span className="dot live" /> cambiando…
           </span>
         )}
       </div>

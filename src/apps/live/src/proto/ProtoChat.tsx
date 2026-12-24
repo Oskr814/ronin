@@ -69,7 +69,7 @@ export function ProtoChat({ api, shownVersion }: { api: string; shownVersion: nu
   if (!layout.open || !view) {
     const working = view?.working ?? false;
 
-    return <Pill say={working ? 'ronin está trabajando' : 'Chat con ronin'} working={working} onOpen={open} />;
+    return <Pill say={working ? 'Trabajando…' : 'Chat'} working={working} onOpen={open} />;
   }
 
   const ask = async () => {
@@ -114,7 +114,7 @@ export function ProtoChat({ api, shownVersion }: { api: string; shownVersion: nu
             onSend={() => void ask()}
             sendKey="enter"
             placeholder={view.working ? 'Pide el siguiente: va cuando termine este' : 'Pide un cambio en el prototipo…'}
-            label="Mensaje para ronin"
+            label="Mensaje"
             disabled={sending}
             canSend={draft.text.trim().length > 0}
             error={error}

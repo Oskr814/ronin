@@ -39,7 +39,7 @@ export async function workspaceActionsOf(db: Db, workspaceId: string, access: Ac
     ...(creates.length ? [{ id: 'new-issue' as const, label: 'Nuevo issue', repos: creates }] : []),
     ...(repos.length ? [{ id: 'attention' as const, label: 'Necesitan tu atención' }] : []),
     // An issue that exists, as its page delegates it: its own list says if it can (chat/actions/delegate.ts).
-    ...(creates.length ? [{ id: 'assign' as const, label: 'Delegar a ronin' }] : []),
+    ...(creates.length ? [{ id: 'assign' as const, label: 'Delegar' }] : []),
   ];
 }
 

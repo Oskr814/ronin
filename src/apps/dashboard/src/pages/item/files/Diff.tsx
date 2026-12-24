@@ -142,7 +142,7 @@ export function DiffTable({ ctx, file, rows, Composer }: { ctx: FilesCtx; file: 
     n === undefined ? (
       <td className={`n ${cls}`} />
     ) : ctx.readOnly && ctx.onLine && side === 'RIGHT' ? (
-      <td className={`n ${cls} fl`} title="Comentar esta línea para ronin" onClick={(e) => ctx.onLine!(file.path, n, text, e.currentTarget)}>
+      <td className={`n ${cls} fl`} title="Comentar esta línea" onClick={(e) => ctx.onLine!(file.path, n, text, e.currentTarget)}>
         {n}
       </td>
     ) : hunk === null || ctx.readOnly ? (

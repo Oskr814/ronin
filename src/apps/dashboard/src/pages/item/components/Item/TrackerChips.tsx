@@ -47,7 +47,7 @@ function LinearChip({ item, linear: l }: { item: SnapshotItem; linear: NonNullab
         ) : null}
       </dl>
       {l.cycle?.current && item.kind === 'issue' ? (
-        <p className="note">Es del ciclo actual: si no alcanzan los lugares para agentes, ronin lo toma antes que los demás.</p>
+        <p className="note">Es del ciclo actual: si no alcanzan los lugares para agentes, se toma antes que los demás.</p>
       ) : null}
     </ChipMenu>
   );

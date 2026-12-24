@@ -339,7 +339,7 @@ export function Head({
         {spec && slice && <SliceNeeds issue={spec} slice={slice} />}
         {spec && other && (
           <button className="chip run goped" title={`${other.title}: abrir ${w.issue.ref(spec.number ?? '')}`} onClick={() => shell.openItem(spec.id)}>
-            ronin implementa la parte {other.index + 1}
+            En curso: parte {other.index + 1}
           </button>
         )}
         {d?.pedido && (

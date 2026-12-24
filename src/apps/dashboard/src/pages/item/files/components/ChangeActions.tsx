@@ -48,7 +48,7 @@ export function keptSaid(data: ChangesView | undefined): string | null {
   const n = keptCount(data);
   if (!n || !data?.kept) return null;
 
-  return `ronin necesitó el taller para otra corrida: ${n === 1 ? 'el cambio sin enviar quedó' : `los ${n} cambios sin enviar quedaron`} en la rama ${data.kept.branch}.`;
+  return `El taller hizo falta para otra corrida: ${n === 1 ? 'el cambio sin enviar quedó' : `los ${n} cambios sin enviar quedaron`} en la rama ${data.kept.branch}.`;
 }
 
 export function ChangeActions({ item, repo, can }: { item: string; repo: string; can: boolean }) {

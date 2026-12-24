@@ -330,7 +330,7 @@ describe('Pedidos, in React', () => {
     const { container } = show(<Request n={7} />);
     await waitFor(() => expect(container.querySelector('.pd-tl')).not.toBeNull());
     expect(screen.getByText('Lo leyó como un reporte de error')).toBeTruthy();
-    expect(screen.getByText('ronin va a hacer el arreglo en #107')).toBeTruthy();
+    expect(screen.getByText('El arreglo se hace en #107')).toBeTruthy();
 
     fireEvent.click(screen.getByRole('tab', { name: /Reproducción/ }));
     expect(screen.getByText('✓ Reproducido')).toBeTruthy();
@@ -356,7 +356,7 @@ describe('Pedidos, in React', () => {
 
   it('a prototype the person approved waits for a dev, who decides it from Ahora (#353)', async () => {
     const { container } = show(<Request n={8} />);
-    expect(await screen.findByText('¿Hace ronin este cambio?')).toBeTruthy();
+    expect(await screen.findByText('¿Se hace este cambio?')).toBeTruthy();
     expect(container.querySelector('.pd-head .chip')?.textContent).toBe('Decidir si se hace');
     expect(screen.getByText('El total se ve en negrita.')).toBeTruthy();
     // What to decide, and one line of scope and tests; the rest under Detalles (#406).
@@ -394,18 +394,16 @@ describe('Pedidos, in React', () => {
     fireEvent.click(send());
 
     await waitFor(() => expect(decided).toEqual([{ decision: 'redirect', approach: 'Usa el filtro que ya existe.' }]));
-    await waitFor(() =>
-      expect(shell.toast).toHaveBeenCalledWith('ronin rehace la propuesta de P-8 con tu enfoque; Ana la ve antes de que vuelva a decidirse.'),
-    );
+    await waitFor(() => expect(shell.toast).toHaveBeenCalledWith('La propuesta de P-8 se rehace con tu enfoque; Ana la ve antes de que vuelva a decidirse.'));
   });
 
   it('the dev answers «Antes de aprobar» and the answers go with the approval (#413)', async () => {
     show(<Request n={8} />);
     const answer = await screen.findByRole('textbox', { name: 'Tu respuesta: ¿También en el PDF del pedido?' });
     fireEvent.click(screen.getByRole('button', { name: 'Aprobar con revisión' }));
-    expect(screen.getByText('No respondiste «Antes de aprobar»: ronin lo hace como propuso.')).toBeTruthy();
+    expect(screen.getByText('No respondiste «Antes de aprobar»: se hace como se propuso.')).toBeTruthy();
     fireEvent.change(answer, { target: { value: ' No, solo en la pantalla. ' } });
-    expect(screen.getByText('Con tus respuestas a «Antes de aprobar»: van en el issue y ronin las sigue.')).toBeTruthy();
+    expect(screen.getByText('Con tus respuestas a «Antes de aprobar»: van en el issue y se siguen.')).toBeTruthy();
     fireEvent.change(screen.getByRole('textbox', { name: /Nota para el issue/ }), { target: { value: ' Con el mismo gris del encabezado. ' } });
     fireEvent.click(screen.getAllByRole('button', { name: 'Aprobar con revisión' }).at(-1)!);
     await waitFor(() =>
@@ -457,7 +455,7 @@ describe('Pedidos, in React', () => {
     show(<Request n={9} />);
 
     // Assert
-    expect(await screen.findByText('ronin conversa el spec en #109')).toBeTruthy();
+    expect(await screen.findByText('El spec se conversa en #109')).toBeTruthy();
     expect(screen.getByText(/pidió el spec beto-dev · borrador sin pull request/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Pedir un spec' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Abrir #109' })).toBeTruthy();

@@ -59,7 +59,7 @@ export function Now({ d }: { d: Detail }) {
     return card(
       'running',
       <>
-        <Dot cls="live" /> Ahora · ronin trabajando
+        <Dot cls="live" /> Ahora · en curso
       </>,
       `${runTitle(running)}${running.issueNumber ? ` en #${running.issueNumber}` : running.prNumber ? ` en ${pr(running.prNumber)}` : ''}`,
       <div className="feed">{running.lastStep ? `▸ ${running.lastStep}` : 'Arrancando…'}</div>,
@@ -71,7 +71,7 @@ export function Now({ d }: { d: Detail }) {
   if (d.waitsOn === 'ronin' && lastEvent?.kind === 'failed') {
     return card(
       'failed',
-      'Ahora · falló lo último que hizo ronin',
+      'Ahora · falló lo último que se hizo',
       'El tick lanza otro worker en su próxima vuelta',
       <div className="err">{lastEvent.error}</div>,
     );
@@ -82,18 +82,18 @@ export function Now({ d }: { d: Detail }) {
   const deployed = d.devDecision?.kind === 'deploy' && approvedAs ? d.devDecision.by : null;
   switch (d.status) {
     case 'thinking':
-      return card('running', k, 'ronin va a leerlo', desc('Espera un lugar para el agente.'));
+      return card('running', k, 'En cola para leerlo', desc('Espera un lugar para el agente.'));
     case 'minor':
       return card(
         'running',
         k,
-        lastEvent?.kind === 'waiting' ? 'El prototipo espera turno: ya hay tantas aplicaciones arriba como admite ronin' : 'ronin va a armar el prototipo',
+        lastEvent?.kind === 'waiting' ? 'El prototipo espera turno: ya hay tantas aplicaciones arriba como se admiten' : 'En cola para armar el prototipo',
       );
     case 'reproducing':
       return card(
         'running',
         k,
-        lastEvent?.kind === 'waiting' ? 'La reproducción espera turno: ya hay tantas aplicaciones arriba como admite ronin' : 'ronin va a reproducir el error',
+        lastEvent?.kind === 'waiting' ? 'La reproducción espera turno: ya hay tantas aplicaciones arriba como se admiten' : 'En cola para reproducir el error',
         desc(
           `Levanta una copia de la aplicación con datos de prueba, sigue los pasos, escribe un test que falle y prueba el arreglo. Intento ${(d.bug?.reproductions.length ?? 0) + 1} de ${REPRODUCTIONS}.`,
         ),
@@ -123,11 +123,11 @@ export function Now({ d }: { d: Detail }) {
         return card(
           'running',
           k,
-          `ronin va a hacer el arreglo en ${issue.name}`,
+          `El arreglo se hace en ${issue.name}`,
           desc(`Lo reprodujo con un test que falla y el arreglo de prueba lo pasó a verde. ${who} no tiene que aprobar nada.`),
           issue.open,
         );
-      return card('running', k, 'ronin va a abrir el issue del arreglo');
+      return card('running', k, 'En cola para abrir el issue del arreglo');
     case 'asking':
       return card(
         'waiting',
@@ -185,21 +185,15 @@ export function Now({ d }: { d: Detail }) {
           open(d.pr, `Abrir ${pr(d.pr)}`),
         );
       if (issue)
-        return card(
-          'running',
-          k,
-          `ronin va a hacer el cambio en ${issue.name}`,
-          desc(`Lo toma como cualquier issue asignado a ronin y abre ${w.change.the}.`),
-          issue.open,
-        );
-      return card('running', k, 'ronin va a abrir el issue del cambio');
+        return card('running', k, `El cambio se hace en ${issue.name}`, desc(`Se toma como cualquier issue delegado y abre ${w.change.the}.`), issue.open);
+      return card('running', k, 'En cola para abrir el issue del cambio');
     case 'big':
       if (issue && d.pr)
         return card(
           'waiting',
           k,
           `Espera al equipo: ${pr(d.pr)} del issue ${issue.name}`,
-          desc(`${who} recibe un correo cuando el issue se cierre. Mientras, ronin no hace nada más con este pedido.`),
+          desc(`${who} recibe un correo cuando el issue se cierre. Mientras, no se hace nada más con este pedido.`),
           <>
             {open(d.pr, `Abrir ${pr(d.pr)}`)}
             {issue.open}
@@ -207,7 +201,7 @@ export function Now({ d }: { d: Detail }) {
         );
       // Nobody opened its PR yet: a dev decides whether ronin takes it.
       if (issue) return <DevDecide d={d} opens={issue.open} item={d.issue ? `${d.repo}#${d.issue.number}` : d.workItem} />;
-      return card('running', k, 'ronin va a abrir el issue del equipo');
+      return card('running', k, 'En cola para abrir el issue del equipo');
     default: {
       const [, label] = STATUS[d.status] ?? ['', d.status];
       return card('closed', 'Cerrado', label);

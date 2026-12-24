@@ -103,7 +103,7 @@ export function CommentMenu({ at, close }: { at: MenuAt; close: () => void }) {
         <button
           type="button"
           className="dc-chat"
-          title="Sumar estas líneas a la conversación con ronin"
+          title="Sumar estas líneas a la conversación"
           onClick={() => {
             window.getSelection()?.removeAllRanges();
             at.chat?.();
@@ -221,7 +221,7 @@ export function CommentsBar({ item, session }: { item: string; session: string }
       await sendSpecMessage(session, commentsMessage(ready), []);
       clearComments(item);
       void queryClient.invalidateQueries({ queryKey: specKey(item) });
-      shell.toast(`Listo: ronin responde ${ready.length === 1 ? 'tu comentario' : `tus ${ready.length} comentarios`} en el chat.`);
+      shell.toast(`Listo: la respuesta a ${ready.length === 1 ? 'tu comentario' : `tus ${ready.length} comentarios`} llega en el chat.`);
     } catch (e) {
       shell.toast(`No se pudieron enviar los comentarios: ${(e as Error).message}`);
     } finally {
@@ -242,13 +242,13 @@ export function CommentsBar({ item, session }: { item: string; session: string }
   const files = new Set(ready.map((c) => c.file.split('/').pop()));
 
   return (
-    <div className="dc-bar" role="region" aria-label="Comentarios para ronin">
+    <div className="dc-bar" role="region" aria-label="Comentarios sin enviar">
       <span className="dot warn" />
       <span>
         <b>
           {ready.length} {ready.length === 1 ? 'comentario' : 'comentarios'}
         </b>{' '}
-        para ronin, en {files.size === 1 ? [...files][0] : 'el borrador'}
+        sin enviar, en {files.size === 1 ? [...files][0] : 'el borrador'}
       </span>
       <span className="end">
         <span className="m kbd-hint">
@@ -258,7 +258,7 @@ export function CommentsBar({ item, session }: { item: string; session: string }
           Descartar
         </button>
         <button type="button" className="btn-s primary" disabled={sending} onClick={() => void send()}>
-          {sending ? 'Enviando…' : 'Enviar a ronin'}
+          {sending ? 'Enviando…' : 'Enviar'}
         </button>
       </span>
     </div>
@@ -290,7 +290,7 @@ export function PrCommentsBar({ item }: { item: string }) {
       const toRonin = ready.filter((c) => c.kind !== 'comment').length;
       shell.toast(
         toRonin
-          ? `Listo: tus comentarios están en tu review, y ronin responde ${toRonin === 1 ? 'el pedido' : `los ${toRonin} pedidos`} en sus hilos.`
+          ? `Listo: tus comentarios están en tu review, y ${toRonin === 1 ? 'el pedido se responde en su hilo' : `los ${toRonin} pedidos se responden en sus hilos`}.`
           : 'Listo: tus comentarios están en tu review.',
         sent.url,
       );
@@ -321,7 +321,7 @@ export function PrCommentsBar({ item }: { item: string }) {
         <b>
           {ready.length} {ready.length === 1 ? 'comentario' : 'comentarios'}
         </b>{' '}
-        para tu review{toRonin ? `, ${toRonin === 1 ? 'uno' : toRonin} para ronin` : ''}
+        para tu review{toRonin ? `, ${toRonin === 1 ? 'uno pide respuesta' : `${toRonin} piden respuesta`}` : ''}
       </span>
       <span className="end">
         <span className="m kbd-hint">

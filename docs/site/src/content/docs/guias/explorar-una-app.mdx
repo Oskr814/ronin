@@ -19,7 +19,7 @@ Sin cuota en la cuenta de Claude del repositorio, la exploración nocturna no ar
 
 ## Las exploraciones en el tablero
 
-El botón **Exploraciones**, arriba a la izquierda, lista las aplicaciones. El número al lado son las fichas que esperan una decisión. Cada aplicación muestra su estado (explorando ahora, fichas por decidir, esperando a ronin o sin pull request), su pull request de exploración, la última corrida y la próxima de la noche, o «solo a mano» si no se explora de noche.
+El botón **Exploraciones**, arriba a la izquierda, lista las aplicaciones. El número al lado son las fichas que esperan una decisión. Cada aplicación muestra su estado (explorando ahora, fichas por decidir, esperando respuesta o sin pull request), su pull request de exploración, la última corrida y la próxima de la noche, o «solo a mano» si no se explora de noche.
 
 La página de una aplicación tiene tres pestañas:
 
@@ -61,7 +61,7 @@ Para que ronin proponga en vez de cambiar el código, usa **Acciones → Explora
 
 ## Decidir las fichas
 
-En **Fichas**, a la izquierda la lista agrupada (por decidir, esperando a ronin, respondidas, listas para aprobar, aprobadas y rechazadas), con filtros por tipo y viewport. A la derecha la ficha: qué pasa y qué se esperaba, el antes y el después lado a lado, la propuesta, los pasos, la evidencia, el cambio borrador y su conversación. `j`/`k` pasa de ficha, y la abierta queda en la URL para compartirla.
+En **Fichas**, a la izquierda la lista agrupada (por decidir, esperando respuesta, respondidas, listas para aprobar, aprobadas y rechazadas), con filtros por tipo y viewport. A la derecha la ficha: qué pasa y qué se esperaba, el antes y el después lado a lado, la propuesta, los pasos, la evidencia, el cambio borrador y su conversación. `j`/`k` pasa de ficha, y la abierta queda en la URL para compartirla.
 
 **Aprobar** y **Rechazar** quedan en ronin, a tu nombre, sin comentar en GitHub: los ve al instante cualquiera que esté revisando el mismo pull request, con quién y cuándo, y se pueden deshacer hasta finalizar. Al finalizar se escriben en el pull request todas juntas: las rechazadas con su motivo en la memoria, para que no se vuelvan a proponer, y el resto aprobadas.
 
@@ -74,7 +74,7 @@ En **Fichas**, a la izquierda la lista agrupada (por decidir, esperando a ronin,
 | **Más → Pedir un issue aparte** | `Abre un issue aparte: <qué>` |
 | **Más → Preguntar** | Tu texto |
 
-Los de **Pedir cambios** y **Más**, el cuadro de la ficha y el **Comentario general** también se le piden a ronin directo: aparecen en la conversación de la ficha como *desde el tablero*, la ficha queda *Esperando a ronin* hasta que responde, y la respuesta queda ahí, no en GitHub. Lo que se comenta en GitHub sobre el archivo de una ficha sigue funcionando igual. ronin aplica cada pedido como si lo hubieras escrito en GitHub y responde en la conversación de la ficha. Lo que escribes en el cuadro de la ficha aparece en su conversación al instante, con *enviando…*; si GitHub no lo toma, sale de ahí y tu texto vuelve al cuadro.
+Los de **Pedir cambios** y **Más**, el cuadro de la ficha y el **Comentario general** también se le piden a ronin directo: aparecen en la conversación de la ficha como *desde el tablero*, la ficha queda *Esperando respuesta* hasta que responde, y la respuesta queda ahí, no en GitHub. Lo que se comenta en GitHub sobre el archivo de una ficha sigue funcionando igual. ronin aplica cada pedido como si lo hubieras escrito en GitHub y responde en la conversación de la ficha. Lo que escribes en el cuadro de la ficha aparece en su conversación al instante, con *enviando…*; si GitHub no lo toma, sale de ahí y tu texto vuelve al cuadro.
 
 *Desarrollar ya* sirve para lo urgente: el issue sale enseguida, aunque haya una exploración corriendo. En ese caso, la ficha se marca aprobada cuando termina la corrida. En una ficha rechazada, o que ya tiene issue, ronin responde eso y no abre nada.
 

@@ -78,7 +78,7 @@ export function ChatThread({
   // Blocked, ronin starts it saying so (#1085).
   if (!started && view.blocked)
     return (
-      <Conversation className="ctx-conv" label="Mensajes con ronin" ref={thread} composer={box}>
+      <Conversation className="ctx-conv" label="Mensajes" ref={thread} composer={box}>
         {origin}
         <BlockNotice block={view.blocked} />
       </Conversation>
@@ -87,7 +87,7 @@ export function ChatThread({
     return (
       <Conversation
         className="ctx-conv"
-        label="Mensajes con ronin"
+        label="Mensajes"
         start={{
           title: item ? `¿Qué hacemos con ${refOf(item, known, words(repo))}?` : '¿En qué trabajamos?',
           ...(origin ? { mark: origin } : {}),
@@ -121,7 +121,7 @@ export function ChatThread({
     interleave(read.messages, read.actions, null as ChatBlockView | null).map(drawing({ item, view, messages: read.messages, me, repo, fx }));
 
   return (
-    <Conversation className="ctx-conv" label="Mensajes con ronin" ref={thread} composer={box}>
+    <Conversation className="ctx-conv" label="Mensajes" ref={thread} composer={box}>
       {origin}
       {view.thread && item && <ChatParts item={item} thread={view.thread} repo={repo} draw={unfolded} />}
       {view.thread && <ToCurrent thread={view.thread} />}
