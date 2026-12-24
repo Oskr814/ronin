@@ -19,7 +19,7 @@ import {
   type FichaActionId,
   type FichaAsked,
   type FichaFilter,
-} from './fichas.js';
+} from './findingCards.js';
 import { Dot } from './components/Fichas/Dot.js';
 import { Ficha } from './components/Fichas/Ficha.js';
 import { Lightbox } from './components/Fichas/Lightbox.js';

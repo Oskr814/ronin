@@ -61,7 +61,7 @@ async function manifestText(entry: RepoEntry): Promise<string | null> {
 
 // The block, the architecture and the content of what `rerunOn` matches at
 // `ref`, by git's blob ids.
-export async function setupKey(setup: AgentSetup, entry: RepoEntry, machine = arch()): Promise<string> {
+export async function setupKey(setup: AgentSetup, entry: RepoEntry, machine: string = arch()): Promise<string> {
   const hash = createHash('sha256');
   hash.update(`${machine}\n${JSON.stringify(setup)}\n`);
   if (setup.rerunOn) {

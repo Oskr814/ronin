@@ -35,7 +35,7 @@ const stopGroup = vi.fn();
 vi.mock('@platform/host/host.js', () => ({
   host: () => ({
     fs: {
-      readFile: (path: string, encoding?: 'utf8') => fsp.readFile(path, encoding),
+      readFile: (path: string, encoding?: 'utf8') => fsp.readFile(path, encoding ?? null),
       writeFile: (path: string, data: string) => fsp.writeFile(path, data),
       appendFile: (path: string, data: string) => fsp.appendFile(path, data),
       mkdir: async (path: string, opts?: { recursive?: boolean; mode?: number }) => {

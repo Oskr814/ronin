@@ -23,7 +23,7 @@ vi.mock('@platform/host/host.js', async () => {
       exec: (...args: unknown[]) => exec(...args),
       browserMcp: (args: string[]) => ({ command: 'playwright-mcp', args }),
       fs: {
-        readFile: (path: string, encoding?: 'utf8') => fs.readFile(path, encoding),
+        readFile: (path: string, encoding?: 'utf8') => fs.readFile(path, encoding ?? null),
         writeFile: (path: string, data: string) => fs.writeFile(path, data),
         mkdir: async (path: string, opts?: object) => {
           await fs.mkdir(path, opts);

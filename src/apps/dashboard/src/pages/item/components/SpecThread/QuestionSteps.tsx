@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { type SnapshotItem, useSession, useShell } from '@apps/dashboard/src/shell/hooks.js';
 import type { SpecMessage, SpecSession } from '@apps/dashboard/src/lib/spec.js';
-import { answerText, ASK_ID, keepPicked, pickedOf, type SpecQuestion } from './questions.js';
+import { answerText, ASK_ID, keepPicked, pickedOf, type SpecQuestion } from './openQuestions.js';
 import { Later } from './Later.js';
 import { send } from './send.js';
 

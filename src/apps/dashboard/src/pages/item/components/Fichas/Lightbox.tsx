@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import type { Exploration } from '@apps/dashboard/src/api.js';
 import { useSession } from '@apps/dashboard/src/shell/hooks.js';
 import { evidenceSrc } from '@apps/dashboard/src/lib/md.js';
-import { fichaKey, type FindingImage } from '@apps/dashboard/src/pages/item/fichas.js';
+import { fichaKey, type FindingImage } from '@apps/dashboard/src/pages/item/findingCards.js';
 
 // The finding's screenshots in large: the before shown next to the after;
 // ←/→ go through the befores. It has the keys while it's open.

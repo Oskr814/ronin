@@ -12,7 +12,7 @@ import { Ask } from './components/SpecThread/Ask.js';
 import { Composer } from './components/SpecThread/Composer.js';
 import { Message } from './components/SpecThread/Message.js';
 import { lastAnswer, status } from './components/SpecThread/model.js';
-import { openQuestions } from './components/SpecThread/questions.js';
+import { openQuestions } from './components/SpecThread/openQuestions.js';
 import { PrototypePage } from './components/SpecThread/PrototypePage.js';
 import { isPinned } from './components/SpecThread/Pins.js';
 

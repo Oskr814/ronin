@@ -4,7 +4,7 @@ import { ACCEPT, attachRefusal, interruptSpec, MAX_FILES, type SpecSession } fro
 import { Composer as Chat } from '@ui/components/conversation/Composer.js';
 import { fileSize } from '@ui/components/conversation/types.js';
 import { AskPill } from './AskPill.js';
-import type { SpecQuestion } from './questions.js';
+import type { SpecQuestion } from './openQuestions.js';
 import { send } from './send.js';
 
 // What was being written, per issue, while the person is elsewhere.

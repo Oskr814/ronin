@@ -4,7 +4,7 @@ import { useSpec } from '@apps/dashboard/src/lib/spec.js';
 import { showDoc, useSession, useShell } from '@apps/dashboard/src/shell/hooks.js';
 import { short } from '@ui/time.js';
 import { workDoc } from '@apps/dashboard/src/pages/item/Doc.js';
-import { useExploration } from '@apps/dashboard/src/pages/item/fichas.js';
+import { useExploration } from '@apps/dashboard/src/pages/item/findingCards.js';
 import { useRunSource } from '@apps/dashboard/src/pages/item/files/run-source.js';
 import { runEntries, runsOf, type ItemPage } from '@apps/dashboard/src/pages/item/model.js';
 import { keptCount, unsentCount, usePrChanges } from '@apps/dashboard/src/pages/item/files/changes.js';

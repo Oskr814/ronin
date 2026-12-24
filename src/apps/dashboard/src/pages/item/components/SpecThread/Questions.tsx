@@ -1,6 +1,6 @@
 import { type SnapshotItem, useSession, useShell } from '@apps/dashboard/src/shell/hooks.js';
 import type { SpecMessage, SpecSession } from '@apps/dashboard/src/lib/spec.js';
-import { ASK_ID } from './questions.js';
+import { ASK_ID } from './openQuestions.js';
 import { Later } from './Later.js';
 import { QuestionSteps } from './QuestionSteps.js';
 import { send } from './send.js';

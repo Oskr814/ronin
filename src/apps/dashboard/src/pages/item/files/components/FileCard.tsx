@@ -5,7 +5,7 @@ import { addChatRef } from '@apps/dashboard/src/lib/chat/refs.js';
 import { canDo } from '@apps/dashboard/src/shell/state.js';
 import { BIG_DIFF_LINES, fileAnchor, threadsSeen, type PrFile } from '../diff.js';
 import { isMarkdown, MdToggle, PrMdView, useMdMode } from '../MdView.js';
-import { diffRows, DiffTable } from '../Diff.js';
+import { diffRows, DiffTable } from '../DiffTable.js';
 import type { CardCalls, Composing, FilesCtx } from '../types.js';
 import { estimatedHeight, HEADER_PX, sized, useNear } from '../useNear.js';
 import { Composer } from './Composer.js';

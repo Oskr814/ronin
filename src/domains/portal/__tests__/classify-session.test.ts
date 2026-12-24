@@ -37,7 +37,7 @@ vi.mock('@platform/host/host.js', async () => {
     host: () => ({
       exec: async () => ({ stdout: '', stderr: '' }),
       fs: {
-        readFile: (path: string, encoding?: 'utf8') => fs.readFile(path, encoding),
+        readFile: (path: string, encoding?: 'utf8') => fs.readFile(path, encoding ?? null),
         writeFile: (path: string, data: string) => fs.writeFile(path, data),
         mkdir: async (path: string, opts?: object) => {
           await fs.mkdir(path, opts);
