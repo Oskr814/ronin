@@ -1700,6 +1700,36 @@ select,
   gap: var(--s-2);
   margin: -2px 0 var(--s-3);
 }
+/* Where a PR goes and where it comes from (#1350): on one line, a long name cut. */
+.pr-refs {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-1);
+  min-width: 0;
+  max-width: 100%;
+  color: var(--muted);
+}
+.pr-refs code {
+  min-width: 48px;
+  overflow: hidden;
+  padding: 2px var(--s-2);
+  border-radius: 6px;
+  background: var(--hover);
+  color: var(--ink-2);
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 12px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.pr-refs code.not-main {
+  color: var(--warn);
+}
+@media (pointer: coarse) {
+  .pr-refs .icon-b {
+    width: 36px;
+    height: 36px;
+  }
+}
 .meta {
   display: flex;
   align-items: center;
