@@ -52,7 +52,16 @@ describe('timing the API', () => {
     metric.mockClear();
     await (await fetch(`${base}/api/slow/7`)).text();
     await wait(10);
-    expect(metric).toHaveBeenCalledWith('slow_request', expect.objectContaining({ listener: 'tablero', method: 'GET', route: '/api/slow/:n', status: 200, spans: { github: expect.objectContaining({ count: 1 }) } }));
+    expect(metric).toHaveBeenCalledWith(
+      'slow_request',
+      expect.objectContaining({
+        listener: 'tablero',
+        method: 'GET',
+        route: '/api/slow/:n',
+        status: 200,
+        spans: { github: expect.objectContaining({ count: 1 }) },
+      }),
+    );
   });
 
   it('leaves the web app’s files and the live streams out', async () => {

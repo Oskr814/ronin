@@ -4,7 +4,8 @@ import type { Kysely } from 'kysely';
 // which priority, and a free slot goes to the first in line
 // (platform/locks/locks-db.ts's aheadOf), not to whoever asks first.
 export async function up(db: Kysely<unknown>): Promise<void> {
-  await db.schema.alterTable('lock_waits')
+  await db.schema
+    .alterTable('lock_waits')
     .addColumn('priority', 'integer', (c) => c.notNull().defaultTo(0))
     .addColumn('turn', 'timestamptz')
     .execute();

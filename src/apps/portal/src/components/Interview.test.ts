@@ -30,6 +30,9 @@ describe('the interview', () => {
       { id: 'quien', choices: [], other: 'C' },
       { id: 'formato', choices: [0, 2] },
     ]);
-    expect(payload(qs, { formato: { unsure: true }, nota: { text: 'x' } })).toEqual([{ id: 'formato', unsure: true }, { id: 'nota', text: 'x' }]);
+    expect(payload(qs, { formato: { unsure: true }, nota: { text: 'x' } })).toEqual([
+      { id: 'formato', unsure: true },
+      { id: 'nota', text: 'x' },
+    ]);
   });
 });

@@ -4,7 +4,8 @@ import { sql, type Kysely } from 'kysely';
 // PRs and portal requests) and how its workflow ended are kept as they are
 // in the record (jsonb, int[]): they're read and written with the deploy.
 export async function up(db: Kysely<unknown>): Promise<void> {
-  await db.schema.createTable('deploys')
+  await db.schema
+    .createTable('deploys')
     .addColumn('repo', 'text', (c) => c.notNull())
     .addColumn('tag', 'text', (c) => c.notNull())
     .addColumn('prerelease', 'boolean', (c) => c.notNull())

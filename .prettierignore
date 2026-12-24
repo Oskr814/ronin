@@ -1,3 +1,8 @@
 dist/
 docs/site/
 pnpm-lock.yaml
+# Someone else's code, as it came.
+src/ui/vendor/
+# Prettier rewrites what the agents read: `(<url>)` loses its brackets and a
+# line after a sublist moves into it. No Markdown, then, the prompts' or not.
+*.md

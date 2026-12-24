@@ -28,7 +28,8 @@ export function priorityProblem(p: PriorityDraft): string | null {
   if (!p.reason.trim()) return 'Cuéntale al equipo qué pasa si no está a tiempo.';
   return null;
 }
-export const priorityPayload = (p: PriorityDraft) => (p.on && p.impact ? { impact: p.impact, reason: p.reason.trim(), ...(p.impact === 'deadline' ? { deadline: p.deadline } : {}) } : undefined);
+export const priorityPayload = (p: PriorityDraft) =>
+  p.on && p.impact ? { impact: p.impact, reason: p.reason.trim(), ...(p.impact === 'deadline' ? { deadline: p.deadline } : {}) } : undefined;
 
 const today = () => {
   const d = new Date();
@@ -45,23 +46,44 @@ export function PriorityOption({ me, value, onChange }: { me: Me; value: Priorit
     <div className={`prio-opt${off ? ' off' : ''}`}>
       <label>
         <input type="checkbox" checked={value.on} disabled={off} onChange={(e) => set({ on: e.target.checked })} />
-        <span><b>Es prioritario</b><small>{off
-          ? `Ya marcaste ${priorityLimit === 1 ? 'tu pedido prioritario' : `tus ${priorityLimit} pedidos prioritarios`} de hoy. Mañana puedes marcar otro.`
-          : 'El equipo lo ve antes que los demás y le llega un aviso por correo. Úsalo solo si de verdad no puede esperar.'}</small></span>
-        <span className="left">{left} de {priorityLimit} hoy</span>
+        <span>
+          <b>Es prioritario</b>
+          <small>
+            {off
+              ? `Ya marcaste ${priorityLimit === 1 ? 'tu pedido prioritario' : `tus ${priorityLimit} pedidos prioritarios`} de hoy. Mañana puedes marcar otro.`
+              : 'El equipo lo ve antes que los demás y le llega un aviso por correo. Úsalo solo si de verdad no puede esperar.'}
+          </small>
+        </span>
+        <span className="left">
+          {left} de {priorityLimit} hoy
+        </span>
       </label>
       {value.on && (
         <div className="prio-why">
-          <span className="q" id="prio-q">¿Por qué no puede esperar?</span>
+          <span className="q" id="prio-q">
+            ¿Por qué no puede esperar?
+          </span>
           <div className="opts" role="radiogroup" aria-labelledby="prio-q">
             {IMPACTS.map(([id, label]) => (
               <div key={id} className="opt">
-                <label><input type="radio" name="prio-impact" checked={value.impact === id} onChange={() => set({ impact: id })} />{label}</label>
-                {id === 'deadline' && value.impact === 'deadline' && <input type="date" min={today()} value={value.deadline} aria-label="Fecha límite" onChange={(e) => set({ deadline: e.target.value })} />}
+                <label>
+                  <input type="radio" name="prio-impact" checked={value.impact === id} onChange={() => set({ impact: id })} />
+                  {label}
+                </label>
+                {id === 'deadline' && value.impact === 'deadline' && (
+                  <input type="date" min={today()} value={value.deadline} aria-label="Fecha límite" onChange={(e) => set({ deadline: e.target.value })} />
+                )}
               </div>
             ))}
           </div>
-          <textarea rows={2} maxLength={MAX_PRIORITY_REASON} placeholder="Cuéntale al equipo qué pasa si no está a tiempo" aria-label="Por qué es prioritario" value={value.reason} onChange={(e) => set({ reason: e.target.value })} />
+          <textarea
+            rows={2}
+            maxLength={MAX_PRIORITY_REASON}
+            placeholder="Cuéntale al equipo qué pasa si no está a tiempo"
+            aria-label="Por qué es prioritario"
+            value={value.reason}
+            onChange={(e) => set({ reason: e.target.value })}
+          />
           <p className="hint">El equipo puede quitarle la prioridad si no la ve: te dice por qué y el pedido sigue como uno normal.</p>
         </div>
       )}

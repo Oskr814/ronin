@@ -4,7 +4,8 @@ import { sql, type Kysely } from 'kysely';
 // answer: shared by everyone who walks it. And the parts each person marked
 // as convincing ("Me convence"), only theirs.
 export async function up(db: Kysely<unknown>): Promise<void> {
-  await db.schema.createTable('presentation_questions')
+  await db.schema
+    .createTable('presentation_questions')
     .addColumn('id', 'bigserial', (c) => c.primaryKey())
     .addColumn('repo', 'text', (c) => c.notNull())
     .addColumn('pr', 'integer', (c) => c.notNull())
@@ -21,7 +22,8 @@ export async function up(db: Kysely<unknown>): Promise<void> {
     .addColumn('answered_at', 'timestamptz')
     .execute();
   await db.schema.createIndex('presentation_questions_head').on('presentation_questions').columns(['repo', 'pr', 'head_sha']).execute();
-  await db.schema.createTable('presentation_reviewed')
+  await db.schema
+    .createTable('presentation_reviewed')
     .addColumn('repo', 'text', (c) => c.notNull())
     .addColumn('pr', 'integer', (c) => c.notNull())
     .addColumn('head_sha', 'text', (c) => c.notNull())

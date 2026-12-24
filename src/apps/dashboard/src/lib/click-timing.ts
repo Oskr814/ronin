@@ -9,8 +9,6 @@ import { client } from '../api.js';
 export function clickTimer(what: ClickKind): (shown: Promise<unknown>) => void {
   const start = performance.now();
   return (shown) => {
-    void shown
-      .then(() => client.api.timings.$post({ json: { what, ms: Math.round(performance.now() - start) } }))
-      .catch(() => {});
+    void shown.then(() => client.api.timings.$post({ json: { what, ms: Math.round(performance.now() - start) } })).catch(() => {});
   };
 }

@@ -9,28 +9,47 @@ import { Updates } from './Updates.js';
 
 const bo = { app: 'backoffice', name: 'Backoffice', color: '#7c3aed' };
 const tienda = { app: 'tienda', name: 'Tienda', color: '#2563eb' };
-const change = (over: Partial<Change>): Change => ({ repo: 'acme/app', tag: 'v1.0.2', at: '2026-10-22T10:00:00Z', app: bo, title: 'Un cambio', fix: false, mine: false, images: [], ...over });
+const change = (over: Partial<Change>): Change => ({
+  repo: 'acme/app',
+  tag: 'v1.0.2',
+  at: '2026-10-22T10:00:00Z',
+  app: bo,
+  title: 'Un cambio',
+  fix: false,
+  mine: false,
+  images: [],
+  ...over,
+});
 const CHANGES: Change[] = [
-  change({ title: 'Filtrar por cliente', text: 'En Pedidos, arriba.', mine: true, images: ['/api/portal/updates/acme/app/v1.0.2/images/1-1.png', '/i/2.png', '/i/3.png'] }),
+  change({
+    title: 'Filtrar por cliente',
+    text: 'En Pedidos, arriba.',
+    mine: true,
+    images: ['/api/portal/updates/acme/app/v1.0.2/images/1-1.png', '/i/2.png', '/i/3.png'],
+  }),
   change({ title: 'Corregir el total', text: 'Ya no suma dos veces.', fix: true, app: tienda }),
   change({ tag: 'v1.0.1', at: '2026-10-20T10:00:00Z', title: 'Exportar a Excel', text: 'Desde la lista.' }),
 ];
 let seenPosted = false;
 beforeEach(() => {
   seenPosted = false;
-  vi.stubGlobal('fetch', vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
-    const path = String(url);
-    if (path.endsWith('/updates/seen') && init?.method === 'POST') seenPosted = true;
-    const body = path.endsWith('/updates') ? { changes: CHANGES, seenAt: '2026-10-21T00:00:00Z' } : { updates: 0 };
-    return new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
-  }));
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+      const path = String(url);
+      if (path.endsWith('/updates/seen') && init?.method === 'POST') seenPosted = true;
+      const body = path.endsWith('/updates') ? { changes: CHANGES, seenAt: '2026-10-21T00:00:00Z' } : { updates: 0 };
+      return new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }),
+  );
   Element.prototype.scrollIntoView = vi.fn();
 });
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
 });
-const wrap = (node: ReactNode) => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{node}</QueryClientProvider>);
+const wrap = (node: ReactNode) =>
+  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{node}</QueryClientProvider>);
 
 describe('Novedades (#462)', () => {
   it('one list of changes by day, without versions: app, fixes, what is theirs, screenshots to zoom; opened, nothing is new anymore', async () => {

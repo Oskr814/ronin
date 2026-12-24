@@ -51,9 +51,13 @@ export function dropPending(id: number): void {
 // The ones still to show in the conversation of `number`: not in what was
 // read (by their URL, or by who wrote what), and not sent too long ago.
 export function pendingOn(repo: string, number: number, read: Array<{ url: string; author: string; body: string }>, now = Date.now()): PendingWrite[] {
-  return writes.filter((w) => w.repo === repo && w.number === number
-    && !(w.state === 'sent' && now - (w.sentAt ?? now) > SENT_SHOWN_MS)
-    && !read.some((c) => (w.url && c.url === w.url) || (w.body && c.author === w.author && c.body.trim() === w.body.trim())));
+  return writes.filter(
+    (w) =>
+      w.repo === repo &&
+      w.number === number &&
+      !(w.state === 'sent' && now - (w.sentAt ?? now) > SENT_SHOWN_MS) &&
+      !read.some((c) => (w.url && c.url === w.url) || (w.body && c.author === w.author && c.body.trim() === w.body.trim())),
+  );
 }
 
 export function resetPending(): void {

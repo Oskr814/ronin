@@ -7,10 +7,12 @@ import { createCommand, getCommand } from './store.js';
 describe('the commands a run answers', () => {
   it('are the ones of every withCommands around it, however deep', async () => {
     expect(currentCommands()).toEqual([]);
-    await withCommands(['3'], () => withCommands([4], async () => {
-      await Promise.resolve();
-      expect(currentCommands()).toEqual(['3', '4']);
-    }));
+    await withCommands(['3'], () =>
+      withCommands([4], async () => {
+        await Promise.resolve();
+        expect(currentCommands()).toEqual(['3', '4']);
+      }),
+    );
     await withCommands([], async () => expect(currentCommands()).toEqual([]));
   });
 });

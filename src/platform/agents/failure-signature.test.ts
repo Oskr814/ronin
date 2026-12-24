@@ -48,8 +48,9 @@ describe('failureSignature', () => {
   });
 
   it('samples the failing test over a tool error, and falls back to the check names', () => {
-    expect(failureSignature([{ name: 'CI', log: jobLog('renders the page', 1) }]).sample)
-      .toBe('CI: fail src/users/page.spec.tsx > edituserpage > renders the page');
+    expect(failureSignature([{ name: 'CI', log: jobLog('renders the page', 1) }]).sample).toBe(
+      'CI: fail src/users/page.spec.tsx > edituserpage > renders the page',
+    );
     expect(failureSignature([{ name: 'Deploy preview', log: '' }]).sample).toBe('Deploy preview');
   });
 });

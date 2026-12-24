@@ -34,18 +34,18 @@ x-ronin-env: &ronin-env
   # The default Codex account's login (#921), one folder per account in
   # /codex: `codex login --device-auth` with its CODEX_HOME.
   CODEX_HOME: /codex/default
-  WORKTREE_BASE_PATH: ""
+  WORKTREE_BASE_PATH: ''
   # The dashboard listens on every interface of the container, and the host
   # publishes it on its own 127.0.0.1 (net below), never the LAN.
   DASHBOARD_LISTEN_HOST: 0.0.0.0
-  SERVER_TAILNET_PORT: "3940"
+  SERVER_TAILNET_PORT: '3940'
   DASHBOARD_URL: http://ronin.localhost:${RONIN_PORT:-3940}
   # Previews (#596), on the ports net publishes. ronin forwards each to its
   # app (domains/previews/local-publisher.ts). How many at once, in Ajustes →
   # Previews.
   PREVIEW_PORT_RANGE: ${RONIN_PREVIEW_PORTS:-20000-20009}
   DOCKER_HOST: tcp://localhost:2376
-  DOCKER_TLS_VERIFY: "1"
+  DOCKER_TLS_VERIFY: '1'
   DOCKER_CERT_PATH: /certs/client
 
 services:
@@ -53,18 +53,18 @@ services:
     image: busybox:1.37.0
     restart: unless-stopped
     init: true
-    command: ["tail", "-f", "/dev/null"]
+    command: ['tail', '-f', '/dev/null']
     ports:
-      - "127.0.0.1:${RONIN_PORT:-3940}:3940"
+      - '127.0.0.1:${RONIN_PORT:-3940}:3940'
       # The previews' range, the same numbers inside and out: a preview's
       # URL names the port it's published on.
-      - "127.0.0.1:${RONIN_PREVIEW_PORTS:-20000-20009}:${RONIN_PREVIEW_PORTS:-20000-20009}"
+      - '127.0.0.1:${RONIN_PREVIEW_PORTS:-20000-20009}:${RONIN_PREVIEW_PORTS:-20000-20009}'
 
   ronin:
     build: .
     image: ronin:${RONIN_IMAGE_TAG:-personal}
     restart: unless-stopped
-    command: ["server"]
+    command: ['server']
     # Its PID 1 (#503): forwards the stop to the server, which waits for the
     # runs going on (apps/api/jobs/stop.ts), and reaps what they leave.
     init: true
@@ -116,7 +116,7 @@ services:
     volumes:
       - postgres-data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD", "pg_isready", "-U", "ronin"]
+      test: ['CMD', 'pg_isready', '-U', 'ronin']
       interval: 10s
       timeout: 5s
       retries: 5

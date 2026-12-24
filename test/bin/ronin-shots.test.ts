@@ -9,12 +9,38 @@ const script = (capturas: unknown) => JSON.stringify({ capturas });
 
 describe('ronin-shots', () => {
   it('takes each capture with its browser, number and steps', () => {
-    expect(parseScript(script([{ n: 1, navegador: 'admin-desktop', pasos: [
-      { ir: '/orders/2' }, { clic: 'role=button[name="Ver"]' }, { escribir: 'role=textbox', texto: 'Ana' }, { esperar: 'text=Pedido' }, { ver: 'role=table' }, { pausa: 300 },
-    ] }]), browsers)).toEqual([{ n: 1, browser: 'admin-desktop', steps: [
-      { kind: 'ir', target: '/orders/2' }, { kind: 'clic', target: 'role=button[name="Ver"]' }, { kind: 'escribir', target: 'role=textbox', text: 'Ana' },
-      { kind: 'esperar', target: 'text=Pedido' }, { kind: 'ver', target: 'role=table' }, { kind: 'pausa', target: 300 },
-    ] }]);
+    expect(
+      parseScript(
+        script([
+          {
+            n: 1,
+            navegador: 'admin-desktop',
+            pasos: [
+              { ir: '/orders/2' },
+              { clic: 'role=button[name="Ver"]' },
+              { escribir: 'role=textbox', texto: 'Ana' },
+              { esperar: 'text=Pedido' },
+              { ver: 'role=table' },
+              { pausa: 300 },
+            ],
+          },
+        ]),
+        browsers,
+      ),
+    ).toEqual([
+      {
+        n: 1,
+        browser: 'admin-desktop',
+        steps: [
+          { kind: 'ir', target: '/orders/2' },
+          { kind: 'clic', target: 'role=button[name="Ver"]' },
+          { kind: 'escribir', target: 'role=textbox', text: 'Ana' },
+          { kind: 'esperar', target: 'text=Pedido' },
+          { kind: 'ver', target: 'role=table' },
+          { kind: 'pausa', target: 300 },
+        ],
+      },
+    ]);
   });
 
   it('refuses a script it could only run half of, saying why', () => {
@@ -22,7 +48,15 @@ describe('ronin-shots', () => {
     expect(() => parseScript(script([]), browsers)).toThrow('"capturas"');
     expect(() => parseScript(script([{ n: 1, navegador: 'ventas-desktop', pasos: [] }]), browsers)).toThrow('hay: admin-desktop, admin-mobile');
     expect(() => parseScript(script([{ n: 0, navegador: 'admin-desktop', pasos: [] }]), browsers)).toThrow('"n" va de 1 a 9');
-    expect(() => parseScript(script([{ n: 1, navegador: 'admin-desktop', pasos: [] }, { n: 1, navegador: 'admin-desktop', pasos: [] }]), browsers)).toThrow('repite el número 1');
+    expect(() =>
+      parseScript(
+        script([
+          { n: 1, navegador: 'admin-desktop', pasos: [] },
+          { n: 1, navegador: 'admin-desktop', pasos: [] },
+        ]),
+        browsers,
+      ),
+    ).toThrow('repite el número 1');
     expect(() => parseScript(script([{ n: 1, navegador: 'admin-desktop', pasos: [{ arrastrar: 'x' }] }]), browsers)).toThrow('paso 1');
     expect(() => parseScript(script([{ n: 1, navegador: 'admin-desktop', pasos: [{ escribir: 'x' }] }]), browsers)).toThrow('"texto"');
     expect(() => parseScript(script([{ n: 1, navegador: 'admin-desktop', pasos: [{ pausa: 60_000 }] }]), browsers)).toThrow('"pausa"');

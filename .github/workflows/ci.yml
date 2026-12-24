@@ -32,9 +32,6 @@ jobs:
       TEST_DATABASE_URL: postgres://ronin:ronin@localhost:5432/ronin_test
     steps:
       - uses: actions/checkout@v4
-        with:
-          # The format check compares against the PR's base.
-          fetch-depth: 0
       - uses: pnpm/action-setup@v4
         with:
           version: 10.33.0
@@ -43,11 +40,7 @@ jobs:
           node-version: 26
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      # Only the files the PR changes: the rest gets formatted later (#505).
-      - if: github.event_name == 'pull_request'
-        run: pnpm format --check
-        env:
-          BASE: origin/${{ github.base_ref }}
+      - run: pnpm format --check
       - run: pnpm typecheck
       - run: pnpm lint
       - run: pnpm test

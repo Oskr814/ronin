@@ -11,7 +11,13 @@ const exec = vi.fn();
 vi.mock('../host/host.js', () => ({
   host: () => ({
     exec: (...args: unknown[]) => exec(...args),
-    fs: { exists: (path: string) => fsp.access(path).then(() => true, () => false) },
+    fs: {
+      exists: (path: string) =>
+        fsp.access(path).then(
+          () => true,
+          () => false,
+        ),
+    },
   }),
 }));
 const repo = { productRepo: 'acme/tienda', productRepoPath: '/repos/acme/tienda/repo', worktreeBasePath: '/repos/acme/tienda/ronin-worktrees' };
@@ -46,7 +52,9 @@ beforeEach(async () => {
     if (file === 'pgrep') throw Object.assign(new Error('none'), { code: 1 });
     return { stdout: '', stderr: '' };
   });
-  return () => { process.env.WORKTREE_BASE_PATH = savedWorktrees; };
+  return () => {
+    process.env.WORKTREE_BASE_PATH = savedWorktrees;
+  };
 });
 
 describe('leaseAgentUser', () => {
@@ -76,7 +84,11 @@ describe('leaseAgentUser', () => {
     expect(calls('find')).toContainEqual(['/tmp', '-xdev', '-mindepth', '1', '-uid', '6501', '-prune', '-exec', 'rm', '-rf', '--', '{}', '+']);
     expect(calls('useradd')).toEqual([['--uid', '6501', '--user-group', '--no-create-home', '--home-dir', home, '--shell', '/bin/bash', 'agent-1']]);
     expect(calls('chown')).toContainEqual([`6501:${lease.gid}`, home]);
-    expect(exec).toHaveBeenCalledWith('git', ['config', '--global', 'safe.directory', '*'], expect.objectContaining({ uid: 6501, gid: lease.gid, env: expect.objectContaining({ HOME: home }) }));
+    expect(exec).toHaveBeenCalledWith(
+      'git',
+      ['config', '--global', 'safe.directory', '*'],
+      expect.objectContaining({ uid: 6501, gid: lease.gid, env: expect.objectContaining({ HOME: home }) }),
+    );
   });
 
   it("closes every repo to the other repos' runs, each to a group of its own", async () => {
@@ -87,7 +99,10 @@ describe('leaseAgentUser', () => {
 
     expect(repoGroup('acme/tienda')).not.toBe(repoGroup('otra/app'));
     expect(repoGroup('Acme/Tienda')).toBe(repoGroup('acme/tienda'));
-    expect(calls('chgrp')).toEqual([[String(repoGroup('acme/tienda')), '/repos/acme/tienda'], [String(repoGroup('otra/app')), '/repos/otra/app']]);
+    expect(calls('chgrp')).toEqual([
+      [String(repoGroup('acme/tienda')), '/repos/acme/tienda'],
+      [String(repoGroup('otra/app')), '/repos/otra/app'],
+    ]);
     expect(calls('chmod')).toContainEqual(['750', '/repos/acme/tienda']);
     expect(calls('chmod')).toContainEqual(['750', '/repos/otra/app']);
   });
@@ -105,7 +120,21 @@ describe('leaseAgentUser', () => {
     const { leaseAgentUser, repoGroup } = await load();
     const held = (await leaseAgentUser('preview data'))!;
     await fsp.mkdir(config.agentLeasesDir, { recursive: true });
-    await fsp.writeFile(join(config.agentLeasesDir, '2'), JSON.stringify({ id: 'muerta', slot: 2, uid: 6502, gid: repoGroup('acme/tienda'), name: 'agent-2', home: '', purpose: 'x', pid: deadPid(), start: null, at: Date.now() }));
+    await fsp.writeFile(
+      join(config.agentLeasesDir, '2'),
+      JSON.stringify({
+        id: 'muerta',
+        slot: 2,
+        uid: 6502,
+        gid: repoGroup('acme/tienda'),
+        name: 'agent-2',
+        home: '',
+        purpose: 'x',
+        pid: deadPid(),
+        start: null,
+        at: Date.now(),
+      }),
+    );
     exec.mockClear();
 
     const next = (await leaseAgentUser('fix-issue #3'))!;
@@ -176,7 +205,12 @@ describe('releaseAgentUser', () => {
 
     expect(calls('pkill')).toEqual([['-KILL', '-U', '6501']]);
     expect(calls('find')).toContainEqual(['/tmp', '-xdev', '-mindepth', '1', '-uid', '6501', '-prune', '-exec', 'rm', '-rf', '--', '{}', '+']);
-    expect(await fsp.access(lease.home).then(() => true, () => false)).toBe(false);
+    expect(
+      await fsp.access(lease.home).then(
+        () => true,
+        () => false,
+      ),
+    ).toBe(false);
     expect(await fsp.readdir(config.agentLeasesDir)).toEqual([]);
   });
 

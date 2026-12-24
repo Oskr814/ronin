@@ -11,6 +11,7 @@ export async function migrateToLatest(db: Db, schema?: string): Promise<string[]
   const migrator = new Migrator({ db, provider: { getMigrations: async () => migrations }, ...(schema ? { migrationTableSchema: schema } : {}) });
   const { error, results } = await migrator.migrateToLatest();
   const failed = results?.find((r) => r.status === 'Error');
-  if (error || failed) throw new Error(`la migración ${failed?.migrationName ?? ''} falló: ${(error as Error | undefined)?.message ?? 'sin detalle'}`.replace('  ', ' '));
+  if (error || failed)
+    throw new Error(`la migración ${failed?.migrationName ?? ''} falló: ${(error as Error | undefined)?.message ?? 'sin detalle'}`.replace('  ', ' '));
   return (results ?? []).filter((r) => r.status === 'Success').map((r) => r.migrationName);
 }

@@ -5,18 +5,23 @@ export const MAX_PENDING = 4;
 const MAX_SIDE = 2400;
 const MAX_RAW = 1.5 * 1024 * 1024;
 
-const readAsDataUrl = (blob: Blob) => new Promise<string>((resolve, reject) => {
-  const reader = new FileReader();
-  reader.onload = () => resolve(String(reader.result));
-  reader.onerror = () => reject(reader.error);
-  reader.readAsDataURL(blob);
-});
+const readAsDataUrl = (blob: Blob) =>
+  new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(blob);
+  });
 
 async function toDataUrl(file: File): Promise<string> {
   const url = await readAsDataUrl(file);
   if (file.type === 'image/gif') return url;
   const img = new Image();
-  await new Promise((resolve, reject) => { img.onload = resolve; img.onerror = reject; img.src = url; });
+  await new Promise((resolve, reject) => {
+    img.onload = resolve;
+    img.onerror = reject;
+    img.src = url;
+  });
   const scale = Math.min(1, MAX_SIDE / Math.max(img.naturalWidth, img.naturalHeight));
   if (scale === 1 && file.size <= MAX_RAW) return url;
   const canvas = document.createElement('canvas');

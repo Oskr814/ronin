@@ -1,7 +1,13 @@
 import { describe, it, expect } from 'vitest';
 import { redact } from './logger.js';
 
-const env = { RONIN_GITHUB_TOKEN: 'github_pat_11ABCDEFG0123456789_abcdefghij', GMAIL_APP_PASSWORD: 'abcd efgh ijkl mnop', WEBHOOK_SECRET: 'e3b0c44298fc1c14', NODE_ENV: 'production', RUNNER_ID: 'ronin-agent' };
+const env = {
+  RONIN_GITHUB_TOKEN: 'github_pat_11ABCDEFG0123456789_abcdefghij',
+  GMAIL_APP_PASSWORD: 'abcd efgh ijkl mnop',
+  WEBHOOK_SECRET: 'e3b0c44298fc1c14',
+  NODE_ENV: 'production',
+  RUNNER_ID: 'ronin-agent',
+};
 
 describe('redact', () => {
   it("replaces the runner's own secrets by value, naming the variable", () => {
@@ -41,8 +47,18 @@ describe('redact', () => {
   // #370: the GitHub operations of a tick_complete, one of them named
   // mintReadToken, came out with "[redacted]" where the object opened.
   it('keeps a metric valid JSON when a sensitive-sounding key holds an object or a list, still redacting inside it', () => {
-    const line = JSON.stringify({ event: 'tick_complete', githubOps: { mintReadToken: { ms: 611, count: 2 }, getIssueBody: { ms: 5, count: 1 } }, tokens: [1, 2], auth: { accessToken: 'xyz123456789' } });
-    expect(JSON.parse(redact(line, {}))).toEqual({ event: 'tick_complete', githubOps: { mintReadToken: { ms: 611, count: 2 }, getIssueBody: { ms: 5, count: 1 } }, tokens: [1, 2], auth: { accessToken: '[redacted]' } });
+    const line = JSON.stringify({
+      event: 'tick_complete',
+      githubOps: { mintReadToken: { ms: 611, count: 2 }, getIssueBody: { ms: 5, count: 1 } },
+      tokens: [1, 2],
+      auth: { accessToken: 'xyz123456789' },
+    });
+    expect(JSON.parse(redact(line, {}))).toEqual({
+      event: 'tick_complete',
+      githubOps: { mintReadToken: { ms: 611, count: 2 }, getIssueBody: { ms: 5, count: 1 } },
+      tokens: [1, 2],
+      auth: { accessToken: '[redacted]' },
+    });
   });
 
   it('does not touch ordinary log lines that merely mention tokens', () => {

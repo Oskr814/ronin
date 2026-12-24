@@ -29,8 +29,10 @@ function startFlushing(): void {
   flushing.unref();
 }
 
-const streams = (headers: unknown) => typeof headers === 'object' && headers !== null
-  && Object.entries(headers).some(([name, value]) => name.toLowerCase() === 'content-type' && String(value).includes('event-stream'));
+const streams = (headers: unknown) =>
+  typeof headers === 'object' &&
+  headers !== null &&
+  Object.entries(headers).some(([name, value]) => name.toLowerCase() === 'content-type' && String(value).includes('event-stream'));
 
 export function timedRequests(listener: string, handle: Handler, timings = routes): Handler {
   return (req, res) => {
@@ -54,7 +56,8 @@ export function timedRequests(listener: string, handle: Handler, timings = route
         const ms = performance.now() - measurement.start;
         const route = routeOf(path);
         timings.record({ listener, method: req.method ?? 'GET', route, status: res.statusCode, ms, spans: measurement.spans });
-        if (ms >= SLOW_REQUEST_MS) log.metric('slow_request', { listener, method: req.method, route, status: res.statusCode, durationMs: Math.round(ms), spans: spansOf(measurement) });
+        if (ms >= SLOW_REQUEST_MS)
+          log.metric('slow_request', { listener, method: req.method, route, status: res.statusCode, durationMs: Math.round(ms), spans: spansOf(measurement) });
       });
       await handle(req, res);
     });

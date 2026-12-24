@@ -5,7 +5,8 @@ import { sql, type Kysely } from 'kysely';
 // tablero to say it's of an earlier version; presenting again makes the
 // new head's.
 export async function up(db: Kysely<unknown>): Promise<void> {
-  await db.schema.createTable('pr_presentations')
+  await db.schema
+    .createTable('pr_presentations')
     .addColumn('repo', 'text', (c) => c.notNull())
     .addColumn('pr', 'integer', (c) => c.notNull())
     .addColumn('head_sha', 'text', (c) => c.notNull())
