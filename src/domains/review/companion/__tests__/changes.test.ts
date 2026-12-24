@@ -174,6 +174,23 @@ describe("a PR companion's changes", () => {
     expect(state.marks).toBeNull();
   });
 
+  it("doesn't send them to a pull request that's no longer open, and leaves them as they are", async () => {
+    // Arrange
+    state.marks = { owner: 'ana-dev', base: 'base0' };
+    pending.push({ id: '1', askedBy: 'ana-dev', request: 'Naranja', commitSha: 'c1', subject: 'Botón naranja' });
+    const now = await repo.code.getChange(repo.change(12));
+    vi.spyOn(repo.code, 'getChange').mockResolvedValueOnce({ ...now, state: 'closed' });
+
+    // Act
+    await handlers([]).action({ id: '9', action: 'send', message: null, squash: false, intoSha: null, askedBy: 'ana-dev' } as never);
+
+    // Assert
+    expect(commits.sendCommits).not.toHaveBeenCalled();
+    expect(store.closeChanges).not.toHaveBeenCalled();
+    expect(store.finishAction).toHaveBeenCalledWith(expect.anything(), 'northwind/shoppingcart', 12, '9', { error: 'el pull request ya no está abierto' });
+    expect(state.marks).toEqual({ owner: 'ana-dev', base: 'base0' });
+  });
+
   it('undoes only the last change, and only its owner', async () => {
     // Arrange
     state.marks = { owner: 'ana-dev', base: 'base0' };
