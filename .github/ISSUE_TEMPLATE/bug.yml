@@ -1,0 +1,50 @@
+name: Reportar un error
+description: Algo no funciona como debería.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Este issue lo puede leer cualquiera: quita los tokens, los correos, las direcciones internas y los datos reales, también de los logs y las capturas. Una vulnerabilidad se reporta [en privado](https://github.com/Oskr814/ronin/security/advisories/new).
+  - type: textarea
+    id: what
+    attributes:
+      label: Qué pasa
+      description: Lo que se ve y lo que se esperaba.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Cómo se reproduce
+      description: Los pasos, si se puede en la demo (`pnpm demo up`).
+      placeholder: |
+        1.
+        2.
+        3.
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: Dónde corre ronin
+      options:
+        - La demo
+        - Modo personal
+        - Docker, en un servidor
+        - Instalado a mano
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Versión
+      description: El commit (`git rev-parse --short HEAD`) y el sistema operativo.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Las líneas que importan, sin datos privados.
+      render: text

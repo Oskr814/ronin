@@ -1,0 +1,21 @@
+name: Proponer una mejora
+description: Algo que hoy no se puede hacer, o que podría ser mejor.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Qué falta
+      description: Qué intentas hacer y qué lo impide hoy.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Qué se propone
+      description: Si cambia la interfaz, suma un boceto o una captura, sin datos reales.
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Qué se puede hacer mientras tanto
+      description: Otra forma de lograrlo, si la hay.
