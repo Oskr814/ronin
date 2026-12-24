@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import type { ChatBlockView, ChatMessageView, ChatView } from '@apps/dashboard/src/lib/chat/api.js';
 import type { ChatActionView } from '@apps/dashboard/src/lib/chat/cards.js';
 import { chatLiveKey } from '@apps/dashboard/src/lib/chat/events.js';
+import { editSent, isHeld } from '@apps/dashboard/src/lib/chat/held.js';
 import { when } from '@apps/dashboard/src/lib/format.js';
 import { Md } from '@apps/dashboard/src/lib/markdown.js';
 import { useLiveText } from '@apps/dashboard/src/lib/spec-live.js';
@@ -79,6 +80,12 @@ export function drawing({
     },
     useLive: (m) => useLiveText(chatLiveKey(conversationOf(m) ?? ''), by.get(m.id)?.n ?? 0, m.text),
     note: waitNote,
+    action: (m) =>
+      isHeld(item, { id: m.id, n: by.get(m.id)?.n ?? 0 }, conversationOf(m)) ? (
+        <button type="button" className="link edit-sent" title="Volver a la caja antes de que se lea (Esc)" onClick={() => void editSent(item)}>
+          Editar
+        </button>
+      ) : null,
   };
 
   return function draw(entry) {

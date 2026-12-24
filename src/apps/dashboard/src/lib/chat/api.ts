@@ -9,6 +9,7 @@ import type {
   ChatOptions,
   ChatPartRead,
   ChatRef,
+  ChatSent,
   ChatSessionChosen,
   ChatView,
 } from '@apps/api/dashboard/chat/types.js';
@@ -121,14 +122,17 @@ export interface ChatSend {
   mode?: 'ask' | 'change';
   // The comments and lines added from the page (#1080).
   refs?: ChatRef[];
+  // Written in the box: ronin waits a moment before reading it (held.ts).
+  hold?: boolean;
 }
 
-export async function sendChat(m: ChatSend): Promise<{ conversation: string; n: number }> {
+export async function sendChat(m: ChatSend): Promise<ChatSent> {
   const body = new FormData();
   body.append('clientId', m.clientId);
   body.append('text', m.text);
   body.append('mode', m.mode ?? 'ask');
   if (m.skill) body.append('skill', m.skill);
+  if (m.hold) body.append('hold', '1');
   body.append('refs', JSON.stringify(m.refs ?? []));
   // Where the person is, never the host.
   body.append('pageUrl', `${location.pathname}${location.search}`);
@@ -159,6 +163,11 @@ export function chatHistory(before?: string): Promise<ChatHistory> {
 // Stops ronin's answer to the person.
 export async function stopChat(conversation: string): Promise<void> {
   await post(`/api/chat/${encodeURIComponent(conversation)}/stop`, '{}');
+}
+
+// Editar (#1356): the message out of the conversation, if ronin hasn't read it.
+export async function withdrawChat(conversation: string, n: number): Promise<void> {
+  await post(`/api/chat/${encodeURIComponent(conversation)}/messages/${n}/withdraw`, '{}');
 }
 
 // What the person asks of their own session: Compactar, or Limpiar (a new context).

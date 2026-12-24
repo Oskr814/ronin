@@ -29,6 +29,7 @@ export type MessageRow = {
   created_at: Date;
   ended_at: Date | null;
   offered?: unknown;
+  held_until: Date | null;
 };
 
 export const toMessage = (row: MessageRow): ChatMessage => ({
@@ -51,11 +52,14 @@ export const toMessage = (row: MessageRow): ChatMessage => ({
   createdAt: row.created_at.toISOString(),
   endedAt: row.ended_at?.toISOString() ?? null,
   offered: (row.offered ?? null) as ChatOffer[] | null,
+  held: row.status === 'queued' && row.held_until !== null && row.held_until.getTime() > Date.now(),
 });
 
 const ENDED: ChatStatus[] = ['done', 'failed', 'notice'];
 // A person's that ronin hasn't answered yet.
 const UNANSWERED: ChatStatus[] = ['queued', 'taken', 'told'];
+// What whoever wrote it can no longer take back (store-held.ts).
+const READABLE = sql<SqlBool>`(held_until is null or held_until <= now())`;
 
 // A message at the end of the conversation, and its number. One the page
 // already sent (its `clientId`) isn't written again: it's the same number.
@@ -84,6 +88,7 @@ export async function addMessage(db: Db, conversation: Conversation, m: NewMessa
         visible_to: m.visibleTo ?? null,
         offered: m.offered ? JSON.stringify(m.offered) : null,
         ended_at: ENDED.includes(m.status) ? new Date().toISOString() : null,
+        ...(m.holdMs ? { held_until: sql<string>`now() + ${m.holdMs}::integer * interval '1 millisecond'` } : {}),
       })
       .returning('n')
       .executeTakeFirstOrThrow();
@@ -221,11 +226,12 @@ export async function sentInWorkspace(db: Db, workspaceId: string, owner: string
 // unanswered. `commands: false`: not what they ask of the session, which
 // isn't for the agent (a turn under way takes the rest).
 // `mode`: only the ones written in it, for the turn under way in that mode.
+// One just sent stays: it can still be taken back. `held`: that one too, when nobody will read it.
 export async function takeQueued(
   db: Db,
   conversationId: string,
   login: string,
-  opts: { retake?: boolean; commands?: boolean; mode?: ChatMode } = {},
+  opts: { retake?: boolean; commands?: boolean; mode?: ChatMode; held?: boolean } = {},
 ): Promise<ChatMessage[]> {
   const rows = await db
     .updateTable('conversation_messages')
@@ -234,6 +240,7 @@ export async function takeQueued(
     .where('kind', '=', 'person')
     .where('session_login', '=', login)
     .where('status', 'in', opts.retake ? UNANSWERED : ['queued'])
+    .$if(!opts.held, (q) => q.where(READABLE))
     .$if(opts.commands === false, (q) => q.where((eb) => eb.or([eb('skill', 'is', null), eb('skill', 'not in', [...CHAT_COMMANDS])])))
     .$if(opts.mode !== undefined, (q) => q.where(sql<string>`coalesce(mode, 'ask')`, '=', opts.mode!))
     .returningAll()
@@ -246,7 +253,12 @@ export async function takeQueued(
 export async function requeue(db: Db, conversationId: string, numbers: number[]): Promise<void> {
   if (!numbers.length) return;
 
-  await db.updateTable('conversation_messages').set({ status: 'queued' }).where('conversation_id', '=', conversationId).where('n', 'in', numbers).execute();
+  await db
+    .updateTable('conversation_messages')
+    .set({ status: 'queued', held_until: null })
+    .where('conversation_id', '=', conversationId)
+    .where('n', 'in', numbers)
+    .execute();
 }
 
 // The ones of `login` still in the queue, out of it: nobody answers them.

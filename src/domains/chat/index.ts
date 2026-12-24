@@ -61,6 +61,7 @@ export {
   startConversation,
   unreadFor,
   updateMessage,
+  withdrawMessage,
   workingOn,
 } from './store.js';
 export type { PartConversation } from './store.js';
