@@ -2,6 +2,7 @@ import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { chromium, type Browser, type BrowserContext, type Page } from 'playwright';
+import { config } from '@platform/config/config.js';
 import type { AppSession } from './app.js';
 import type { AppUser, LoginStep, Viewport } from './types.js';
 
@@ -15,9 +16,9 @@ export type ViewportName = 'desktop' | 'mobile';
 
 // The full Chromium, headless too (#311): without the channel, headless
 // Playwright takes its separate headless shell, which the image doesn't
-// carry. The browser MCP uses the same one (--browser chromium).
+// carry. The browser MCP uses the same one (run-browser.ts).
 export function launch(args: string[] = []): Promise<Browser> {
-  return chromium.launch({ channel: 'chromium', args });
+  return chromium.launch({ channel: 'chromium', executablePath: config.chromiumPath, args });
 }
 
 export function authStatePath(session: AppSession, role: string): string {

@@ -13,7 +13,7 @@
 #                   DinD service over TLS: previews, prototypes, reproductions
 #   tailscale       only the CLI, for `tailscale serve` through the sidecar's
 #                   socket (the dashboard and the previews' public ports)
-#   Chromium        Playwright's, for the browser MCP and the screenshots
+#   Chromium        Debian's, for the browser MCP and the screenshots
 
 ARG NODE_IMAGE=node:26-bookworm-slim
 ARG PNPM_VERSION=10.33.0
@@ -73,25 +73,33 @@ ENV DISABLE_AUTOUPDATER=1
 # check off). Its login lives in the /codex volume, one folder per account.
 RUN npm install -g @openai/codex@${CODEX_VERSION} && npm cache clean --force
 
-# The browsers in the image, not in a volume: they go with ronin's version.
-# One Chromium (#311): the browser MCP uses ronin's Playwright (the override
-# in package.json), and both run the full Chromium headless, without the
-# headless shell. Of what `--with-deps` would bring, only the libraries
-# Chromium loads and the fonts of a Latin page with emoji: no Xvfb (and its
-# Mesa), no CJK or Thai fonts.
-ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
-RUN apt-get update \
-  && apt-get install -y --no-install-recommends \
-    libasound2 libatk-bridge2.0-0 libatk1.0-0 libatspi2.0-0 libcairo2 libcups2 libdbus-1-3 libdrm2 libgbm1 \
-    libglib2.0-0 libnspr4 libnss3 libpango-1.0-0 libx11-6 libxcb1 libxcomposite1 libxdamage1 libxext6 \
-    libxfixes3 libxkbcommon0 libxrandr2 libfontconfig1 fonts-liberation fonts-noto-color-emoji \
-  && rm -rf /var/lib/apt/lists/*
+# The browser is Debian's Chromium (#1381), not the one Playwright downloads:
+# that one is Google Chrome for Testing with Widevine, which can't be
+# published in an image. One Chromium (#311): ronin's Playwright and the
+# browser MCP (the override in package.json) both open it by RONIN_CHROMIUM,
+# full and headless.
+# Its packages are unpacked, not installed, with what they depend on except
+# GTK, which would bring Mesa and LLVM (300 MB) for windows nobody opens; nor
+# the Vulkan validation layer, for debugging. The fonts, those of a Latin
+# page with emoji, go first: without one, fontconfig brings DejaVu.
+ENV RONIN_CHROMIUM=/usr/lib/chromium/chromium
+RUN set -e; apt-get update; mkdir /tmp/chromium; cd /tmp/chromium; \
+  apt-get download chromium chromium-common; \
+  deps="$(dpkg-deb -f chromium_*.deb Depends | sed -E 's/, (libgtk-3-0|chromium-common) [^,]*//g')"; \
+  apt-get install -y --no-install-recommends fonts-liberation fonts-noto-color-emoji; \
+  apt-get satisfy -y --no-install-recommends "$deps"; \
+  for deb in *.deb; do dpkg-deb -x "$deb" files; done; \
+  rm files/usr/lib/chromium/libVkLayer_khronos_validation.so; \
+  cp -r files/usr/lib/chromium /usr/lib/; cp -r files/usr/share/doc/chromium* /usr/share/doc/; \
+  cd /; rm -rf /tmp/chromium /var/lib/apt/lists/*
 COPY --from=deps /app/node_modules ./node_modules
 # --chmod: COPY keeps the checkout's modes, and one made with a umask of 077
 # left package.json for root alone: node reads it to run anything in /app, so
 # no agent could use ronin-act.
 COPY --chmod=a+rX package.json pnpm-lock.yaml ./
-RUN node_modules/.bin/playwright install --no-shell chromium
+# Debian updates Chromium on its own, apart from Playwright: the build fails
+# if this pair can't open a page and take its picture.
+RUN node -e "require('playwright').chromium.launch({ channel: 'chromium', executablePath: process.env.RONIN_CHROMIUM }).then(async (b) => { const p = await b.newPage(); await p.setContent('<h1>ronin</h1>'); await p.screenshot(); console.log('Chromium ' + b.version()); await b.close(); }).catch((e) => { console.error(e); process.exit(1); })"
 
 COPY --from=build /app/dist ./dist
 COPY --chmod=a+rX prompts ./prompts

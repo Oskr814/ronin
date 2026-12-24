@@ -31,7 +31,11 @@ const KINDS = ['ir', 'clic', 'escribir', 'esperar', 'ver', 'pausa'];
 // The script as the agent wrote it, or why it can't run: never half of it.
 export function parseScript(raw, browsers) {
   let parsed;
-  try { parsed = JSON.parse(raw); } catch { throw new Error('el guion no es JSON'); }
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    throw new Error('el guion no es JSON');
+  }
   const captures = parsed?.capturas;
   if (!Array.isArray(captures) || !captures.length) throw new Error('el guion no trae "capturas"');
   if (captures.length > MAX_CAPTURES) throw new Error(`como mucho ${MAX_CAPTURES} capturas`);
@@ -60,7 +64,11 @@ export function parseScript(raw, browsers) {
 // Only the app and its own services, like the MCP's --allowed-origins.
 export function allowedUrl(url, origins) {
   if (!/^https?:/i.test(url)) return true;
-  try { return origins.includes(new URL(url).origin); } catch { return false; }
+  try {
+    return origins.includes(new URL(url).origin);
+  } catch {
+    return false;
+  }
 }
 
 // Where a path step goes: inside the app, never elsewhere.
@@ -73,12 +81,28 @@ export function targetUrl(path, baseUrl) {
 async function runStep(page, step, baseUrl) {
   const opts = { timeout: STEP_TIMEOUT };
   switch (step.kind) {
-    case 'ir': await page.goto(targetUrl(step.target, baseUrl), { timeout: 30_000, waitUntil: 'load' }); await page.waitForLoadState('networkidle', opts).catch(() => {}); break;
-    case 'clic': await page.locator(step.target).first().click(opts); break;
-    case 'escribir': await page.locator(step.target).first().fill(step.text, opts); break;
-    case 'esperar': await page.locator(step.target).first().waitFor({ ...opts, state: 'visible' }); break;
-    case 'ver': await page.locator(step.target).first().scrollIntoViewIfNeeded(opts); break;
-    case 'pausa': await page.waitForTimeout(step.target); break;
+    case 'ir':
+      await page.goto(targetUrl(step.target, baseUrl), { timeout: 30_000, waitUntil: 'load' });
+      await page.waitForLoadState('networkidle', opts).catch(() => {});
+      break;
+    case 'clic':
+      await page.locator(step.target).first().click(opts);
+      break;
+    case 'escribir':
+      await page.locator(step.target).first().fill(step.text, opts);
+      break;
+    case 'esperar':
+      await page
+        .locator(step.target)
+        .first()
+        .waitFor({ ...opts, state: 'visible' });
+      break;
+    case 'ver':
+      await page.locator(step.target).first().scrollIntoViewIfNeeded(opts);
+      break;
+    case 'pausa':
+      await page.waitForTimeout(step.target);
+      break;
   }
 }
 
@@ -86,7 +110,7 @@ async function capture(chromium, devices, config, capture, phase) {
   const b = config.browsers[capture.browser];
   // The full Chromium headless, like the rest of ronin (product-app/browser.ts): the
   // image has no headless shell.
-  const browser = await chromium.launch({ channel: 'chromium' });
+  const browser = await chromium.launch({ channel: 'chromium', executablePath: process.env.RONIN_CHROMIUM || undefined });
   try {
     const context = await browser.newContext({
       ...(b.mobile ? devices['iPhone 13'] : {}),
@@ -99,8 +123,19 @@ async function capture(chromium, devices, config, capture, phase) {
       try {
         await runStep(page, step, config.baseUrl);
       } catch (error) {
-        const tree = await page.locator('body').ariaSnapshot({ timeout: 3_000 }).catch(() => '');
-        return { n: capture.n, navegador: capture.browser, ok: false, paso: i + 1, error: String(error?.message ?? error).split('\n')[0], url: page.url(), pagina: tree.slice(0, MAX_TREE) };
+        const tree = await page
+          .locator('body')
+          .ariaSnapshot({ timeout: 3_000 })
+          .catch(() => '');
+        return {
+          n: capture.n,
+          navegador: capture.browser,
+          ok: false,
+          paso: i + 1,
+          error: String(error?.message ?? error).split('\n')[0],
+          url: page.url(),
+          pagina: tree.slice(0, MAX_TREE),
+        };
       }
     }
     const file = join(b.outputDir, `${phase}-${capture.n}.png`);
@@ -134,8 +169,11 @@ async function main(argv) {
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
-  main(process.argv.slice(2)).then((code) => process.exit(code), (error) => {
-    console.error(`ronin-shots: ${error?.message ?? error}`);
-    process.exit(2);
-  });
+  main(process.argv.slice(2)).then(
+    (code) => process.exit(code),
+    (error) => {
+      console.error(`ronin-shots: ${error?.message ?? error}`);
+      process.exit(2);
+    },
+  );
 }

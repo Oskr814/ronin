@@ -126,6 +126,9 @@ export const config = {
   // Binario invocado para las corridas headless. Defaults to plain `claude`;
   // only change this if a genuinely different binary/wrapper script is used.
   claudeCommand: process.env.CLAUDE_COMMAND ?? 'claude',
+  // The Chromium ronin's browsers open: Debian's, in the image (#1381).
+  // Without it, the one Playwright downloads (`pnpm browsers:install`).
+  chromiumPath: process.env.RONIN_CHROMIUM || undefined,
   // Direcciones de GitHub: la API y la web a la que van los enlaces.
   githubApiUrl,
   githubWebUrl,
