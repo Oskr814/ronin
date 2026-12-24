@@ -87,13 +87,16 @@ RUN apt-get update \
     libxfixes3 libxkbcommon0 libxrandr2 libfontconfig1 fonts-liberation fonts-noto-color-emoji \
   && rm -rf /var/lib/apt/lists/*
 COPY --from=deps /app/node_modules ./node_modules
-COPY package.json pnpm-lock.yaml ./
+# --chmod: COPY keeps the checkout's modes, and one made with a umask of 077
+# left package.json for root alone: node reads it to run anything in /app, so
+# no agent could use ronin-act.
+COPY --chmod=a+rX package.json pnpm-lock.yaml ./
 RUN node_modules/.bin/playwright install --no-shell chromium
 
 COPY --from=build /app/dist ./dist
-COPY prompts ./prompts
+COPY --chmod=a+rX prompts ./prompts
 # ronin's skills and the agent's client for its actions (#257).
-COPY plugin ./plugin
+COPY --chmod=a+rX plugin ./plugin
 COPY --chmod=755 bin ./bin
 # Codex runs each command in a login shell (`bash -lc`), and Debian's
 # /etc/profile sets PATH again: what a run puts before it (its tools' bin,
@@ -105,13 +108,16 @@ RUN grep -qx 'export PATH' /etc/profile \
   && sed -i -e '1i _ronin_path="${PATH:-}"' \
     -e '0,/^export PATH$/s//if [ -n "$_ronin_path" ]; then PATH="$_ronin_path"; fi\nexport PATH\nunset _ronin_path/' /etc/profile \
   && ln -s /app/bin/ronin-act /usr/local/bin/ronin-act && ln -s /app/bin/ronin-git /usr/local/bin/ronin-git
-COPY templates ./templates
-COPY .env.example ./
+# An agent's user can run them: without a run they only say so (exit 2).
+RUN out="$(setpriv --reuid 1501 --regid 1501 --clear-groups ronin-act 2>&1 || true)"; \
+  case "$out" in *'no tiene acciones'*) ;; *) echo "$out" >&2; exit 1 ;; esac
+COPY --chmod=a+rX templates ./templates
+COPY --chmod=a+rX .env.example ./
 COPY --chmod=755 docker/entrypoint.sh /usr/local/bin/ronin-entrypoint
 # The demo (#1018, compose.demo.yml): its entrypoint, its seed and the
 # scripted claude's lines (bin/scripted-claude is in bin/ above).
 COPY --chmod=755 docker/demo-entrypoint.sh ./docker/demo-entrypoint.sh
-COPY demo ./demo
+COPY --chmod=a+rX demo ./demo
 
 # What ronin writes next to itself (process.cwd()) goes to the data volume:
 # the workers' logs and the slot files of an installation without Postgres.
