@@ -119,14 +119,14 @@ async function open(path = '/') {
   );
   await waitFor(() => expect(document.querySelector('#shell:not([hidden])')).not.toBeNull());
 }
-const box = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Mensaje para ronin' });
+const box = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Mensaje' });
 const write = (text: string) => fireEvent.change(box(), { target: { value: text } });
 const withdrawn = () => posts.filter((p) => p.path.endsWith('/withdraw')).map((p) => p.path);
 
 // Sent, and read again with its number.
 async function send(text: string) {
   await open('/northwind/shoppingcart/issues/14');
-  await screen.findByRole('textbox', { name: 'Mensaje para ronin' });
+  await screen.findByRole('textbox', { name: 'Mensaje' });
   write(text);
   fireEvent.keyDown(box(), { key: 'Enter' });
   chat = chatView({ id: 'c1', messages: [message(1, 'ana-dev', text, { status: 'queued' })] });
@@ -153,7 +153,7 @@ describe('the message just sent', () => {
   it('goes back with its button too, asked for before it arrived', async () => {
     // Arrange
     await open('/northwind/shoppingcart/issues/14');
-    await screen.findByRole('textbox', { name: 'Mensaje para ronin' });
+    await screen.findByRole('textbox', { name: 'Mensaje' });
     write('El total esta mal');
     fireEvent.keyDown(box(), { key: 'Enter' });
 
