@@ -106,7 +106,7 @@ describe('Archivos while a run writes code', () => {
     await screen.findByText(/Esto es lo que quedó en/);
 
     // Assert
-    expect(ended).toContain('ronin todavía no abrió el pull request');
+    expect(ended).toContain('Todavía no hay pull request');
     expect(document.querySelector('[data-file="a.ts"]')).not.toBeNull();
   });
 

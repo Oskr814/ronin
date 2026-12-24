@@ -52,7 +52,7 @@ export function RunFiles({ v, prCount }: { v: ItemPage; prCount: number | null }
       none={
         <div className="empty">
           <b>{phase === 'live' ? 'Todavía no cambió ningún archivo' : 'La corrida terminó sin cambiar ningún archivo'}</b>
-          {phase === 'live' && <p className="m">ronin está leyendo el código. Lo que escriba aparece aquí solo.</p>}
+          {phase === 'live' && <p className="m">La corrida está leyendo el código. Lo que escriba aparece aquí solo.</p>}
         </div>
       }
     />
@@ -68,7 +68,7 @@ function Band({ v, read, going }: { v: ItemPage; read: RunFilesRead; going: bool
 
     return (
       <BandLine cls="warn">
-        <b>{how}</b> Esto es lo último que llevaba. {pr ? `Todavía no está en ${w.change.the}` : `ronin todavía no abrió ${w.change.the}`}.
+        <b>{how}</b> Esto es lo último que llevaba. {pr ? `Todavía no está en ${w.change.the}` : `Todavía no hay ${w.change.one}`}.
       </BandLine>
     );
   }
