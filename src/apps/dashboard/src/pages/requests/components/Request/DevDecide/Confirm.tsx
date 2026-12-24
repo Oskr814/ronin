@@ -15,8 +15,8 @@ export function Confirm({ kind, d, f, dec }: { kind: Kind; d: Detail; f: Facts; 
     return (
       <div className="pd-dd">
         <p>
-          ronin analiza {issue} y el código, y conversa contigo en el issue mientras escribe el spec, que ves como borrador en Archivos. Abres {w.change.the}{' '}
-          cuando quieras; el pedido sigue cuando se mergea.
+          Se analiza {issue} y el código, y se conversa en el issue mientras se escribe el spec, que ves como borrador en Archivos. Abres {w.change.the} cuando
+          quieras; el pedido sigue cuando se mergea.
         </p>
         {apps.length > 1 && (
           <label className="field">
@@ -58,8 +58,8 @@ export function Confirm({ kind, d, f, dec }: { kind: Kind; d: Detail; f: Facts; 
       <div className="pd-dd">
         <label className="field">
           <span>
-            Cómo hacerlo. ronin rehace la propuesta desde este enfoque y lo que pidió {who}, le explica qué cambia y por qué, y {who} la ve antes de que se
-            vuelva a decidir.
+            Cómo hacerlo. La propuesta se rehace desde este enfoque y lo que pidió {who}, le explica qué cambia y por qué, y {who} la ve antes de que se vuelva
+            a decidir.
           </span>
           <textarea
             rows={4}
@@ -121,13 +121,13 @@ export function Confirm({ kind, d, f, dec }: { kind: Kind; d: Detail; f: Facts; 
       </>
     );
   const told = !asks.length ? null : answered.length === asks.length ? (
-    <>Con tus respuestas a «Antes de aprobar»: van en el issue y ronin las sigue.</>
+    <>Con tus respuestas a «Antes de aprobar»: van en el issue y se siguen.</>
   ) : answered.length ? (
     <>
-      Con tus respuestas a {answered.length} de {asks.length} puntos de «Antes de aprobar»: van en el issue y ronin las sigue. Lo demás lo hace como propuso.
+      Con tus respuestas a {answered.length} de {asks.length} puntos de «Antes de aprobar»: van en el issue y se siguen. Lo demás se hace como se propuso.
     </>
   ) : (
-    <>No respondiste «Antes de aprobar»: ronin lo hace como propuso.</>
+    <>No respondiste «Antes de aprobar»: se hace como se propuso.</>
   );
   return (
     <div className="pd-dd">
@@ -135,9 +135,7 @@ export function Confirm({ kind, d, f, dec }: { kind: Kind; d: Detail; f: Facts; 
       {told && <p className="pd-dd-ans">{told}</p>}
       <label className="field">
         <span>
-          {big
-            ? `Nota para el issue ${issue} (opcional): va como comentario y ronin la sigue al hacerlo.`
-            : 'Nota para el issue (opcional). ronin la sigue al hacerlo.'}
+          {big ? `Nota para el issue ${issue} (opcional): va como comentario y se sigue al hacerlo.` : 'Nota para el issue (opcional). Se sigue al hacerlo.'}
         </span>
         <textarea
           rows={3}

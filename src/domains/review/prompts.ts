@@ -422,6 +422,8 @@ async function buildReviewTask(task: ReviewTask): Promise<PreparedTask> {
         // agent's user. Running the PR's code (canExecute) needs services:
         // the services.* actions, with the base branch's compose.
         sealed: { outputDir: dirname(task.outputPath) },
+        // A staged change is only here.
+        remote: !task.canExecute && !task.staged,
         ...(task.canExecute
           ? {
               actions: { prNumber: task.prNumber, threads: [], triggers: [], allowed: ['services.up' as const, 'services.run' as const] },

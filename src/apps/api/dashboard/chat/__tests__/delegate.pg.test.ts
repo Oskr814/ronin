@@ -78,7 +78,7 @@ vi.mock('@apps/api/dashboard/items/service.js', () => ({
   itemContext: async (_access: Access, id: string) => pages.of[id] ?? null,
   filesContext: async () => null,
   offeredTo: async (ctx: { offered: string[] }) => ({
-    actions: ctx.offered.map((id) => ({ id, label: id === 'assign' ? 'Delegar a ronin' : id, help: 'Lo toma enseguida.' })),
+    actions: ctx.offered.map((id) => ({ id, label: id === 'assign' ? 'Delegar' : id, help: 'Lo toma enseguida.' })),
     why: () => 'Esa acción no está disponible para este ítem ahora.',
   }),
 }));
@@ -166,7 +166,7 @@ describe.skipIf(!TEST_DATABASE_URL)("delegating an issue that exists from the wo
     return (await getChatAction(db!, row.id))!;
   }
 
-  it('starts from the branch the person named, said on the card, as Delegar a ronin does (#1040)', async () => {
+  it('starts from the branch the person named, said on the card, as Delegar does (#1040)', async () => {
     // Act
     const card = await asked({ item: 'SAN-39', base: 'release/2.3' });
 
@@ -199,8 +199,8 @@ describe.skipIf(!TEST_DATABASE_URL)("delegating an issue that exists from the wo
     // Assert
     expect(row).toMatchObject({ status: 'done', item: 'tienda/SAN-39', repo: SHOP, decidedBy: 'persona' });
     expect(row.card).toMatchObject({
-      title: expect.stringMatching(/^Delegarle a ronin .* SAN-39$/),
-      button: 'Delegar a ronin',
+      title: expect.stringMatching(/^Delegar .* SAN-39$/),
+      button: 'Delegar',
       text: { label: 'Contexto', value: 'Empieza por el pago' },
       notes: [`Se trabaja en ${SHOP}.`, 'Lo toma enseguida.', expect.stringContaining('como comentario en el issue, con la cuenta de la conexión')],
       item: { id: 'tienda/SAN-39', title: 'Checkout en un paso' },
@@ -208,7 +208,7 @@ describe.skipIf(!TEST_DATABASE_URL)("delegating an issue that exists from the wo
     expect(pages.asked).toEqual(['tienda/SAN-39']);
   });
 
-  it('does at once, as who asked, what Delegar a ronin does on its page, with the context as the person’s comment', async () => {
+  it('does at once, as who asked, what Delegar does on its page, with the context as the person’s comment', async () => {
     // Act
     const row = await asked({ item: 'SAN-39', text: 'Empieza por el pago' });
 
@@ -257,7 +257,7 @@ describe.skipIf(!TEST_DATABASE_URL)("delegating an issue that exists from the wo
 
     // Assert
     expect(row).toMatchObject({ status: 'done', item: `${SHOP}#12` });
-    expect(row.card).toMatchObject({ title: expect.stringMatching(/^Delegarle a ronin .*12$/), item: { id: `${SHOP}#12`, title: 'El cupón no suma' } });
+    expect(row.card).toMatchObject({ title: expect.stringMatching(/^Delegar .*12$/), item: { id: `${SHOP}#12`, title: 'El cupón no suma' } });
   });
 
   it.each([

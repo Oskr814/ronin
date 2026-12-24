@@ -1,7 +1,7 @@
 import { createHash, randomBytes, randomInt } from 'node:crypto';
-import type { Selectable } from 'kysely';
+import { sql, type Selectable } from 'kysely';
 import type { Db } from '@platform/db/db.js';
-import type { RunnersTable } from '@platform/db/schema.js';
+import type { CentralRuns, RunnersTable } from '@platform/db/schema.js';
 import { DomainError } from '@platform/errors.js';
 import { LOST_MS, type Joined, type MachineState, type RunnerOrders } from '@platform/runners/protocol.js';
 import type { RunnerView } from './types.js';
@@ -30,7 +30,7 @@ const pausedBy = (row: { paused_at: Date | null; machine_paused_at: Date | null 
   ...(row.machine_paused_at ? (['machine'] as const) : []),
 ];
 
-function viewOf(row: Selectable<RunnersTable>, now: Date): RunnerView {
+function viewOf(row: Selectable<RunnersTable>, running: string[], now: Date): RunnerView {
   const alive = row.last_seen_at !== null && now.getTime() - row.last_seen_at.getTime() < LOST_MS;
   const codeWorks = row.code_expires_at !== null && row.code_expires_at > now;
 
@@ -43,6 +43,7 @@ function viewOf(row: Selectable<RunnersTable>, now: Date): RunnerView {
     lastSeenAt: row.last_seen_at?.toISOString() ?? null,
     machine: row.machine,
     paused: pausedBy(row),
+    running,
   };
 }
 
@@ -56,7 +57,22 @@ export async function workspaceIdOf(db: Db, slug: string): Promise<string> {
 export async function listRunners(db: Db, workspaceId: string, now = new Date()): Promise<RunnerView[]> {
   const rows = await db.selectFrom('runners').selectAll().where('workspace_id', '=', workspaceId).orderBy('id').execute();
 
-  return rows.map((row) => viewOf(row, now));
+  const runs = await db
+    .selectFrom('runner_runs')
+    .innerJoin('runners', 'runners.id', 'runner_runs.runner_id')
+    .select(['runner_runs.runner_id', sql<string>`runner_runs.launch->>'label'`.as('label')])
+    .where('runners.workspace_id', '=', workspaceId)
+    .where('runner_runs.claimed_at', 'is not', null)
+    .orderBy('runner_runs.id')
+    .execute();
+
+  return rows.map((row) =>
+    viewOf(
+      row,
+      runs.filter((run) => run.runner_id === row.id).map((run) => run.label),
+      now,
+    ),
+  );
 }
 
 export async function addRunner(
@@ -89,6 +105,24 @@ export async function addRunner(
   if (!row) throw new RunnerError(`Ya hay un runner ${name} en este workspace.`, { status: 409 });
 
   return { id: String(row.id), name, code };
+}
+
+const CENTRAL: readonly unknown[] = ['any', 'busy', 'never'] satisfies CentralRuns[];
+
+export async function centralRuns(db: Db, workspaceId: string): Promise<CentralRuns> {
+  const row = await db.selectFrom('workspaces').select('central_runs').where('id', '=', workspaceId).executeTakeFirstOrThrow();
+
+  return row.central_runs;
+}
+
+export async function setCentralRuns(db: Db, workspaceId: string, use: unknown): Promise<{ from: CentralRuns; to: CentralRuns }> {
+  if (!CENTRAL.includes(use)) throw new RunnerError('Ese uso del nodo central no existe.');
+
+  const from = await centralRuns(db, workspaceId);
+  const to = use as CentralRuns;
+  await db.updateTable('workspaces').set({ central_runs: to }).where('id', '=', workspaceId).execute();
+
+  return { from, to };
 }
 
 const missing = () => new RunnerError('Ese runner ya no existe.', { status: 404 });
@@ -174,3 +208,16 @@ export const beatRunner = (db: Db, secret: string, machine: MachineState, now = 
 
 export const pauseFromMachine = (db: Db, secret: string, paused: boolean, now = new Date()): Promise<RunnerOrders | null> =>
   fromMachine(db, secret, { last_seen_at: now.toISOString(), machine_paused_at: paused ? now.toISOString() : null });
+
+// Whose credential it is: what a run is asked for and told with. Null when it was removed.
+export async function machineOf(db: Db, secret: string): Promise<{ id: string; workspaceId: string; paused: boolean } | null> {
+  if (!secret) return null;
+
+  const row = await db
+    .selectFrom('runners')
+    .select(['id', 'workspace_id', 'paused_at', 'machine_paused_at'])
+    .where('secret_hash', '=', hash(secret))
+    .executeTakeFirst();
+
+  return row ? { id: row.id, workspaceId: row.workspace_id, paused: pausedBy(row).length > 0 } : null;
+}

@@ -16,7 +16,10 @@ export interface WorkContext {
   by: string | null;
 }
 
-const TITLE = 'Contexto con el que se le delegó a ronin';
+const TITLE = 'Contexto con el que se delegó';
+// The title of the comments written before #1347.
+// tone: keep, it's only read.
+const OLD_TITLE = 'Contexto con el que se le delegó a ronin';
 
 export function workContextOf(options: unknown): WorkContext | null {
   const context = (options as { context?: unknown } | null)?.context;
@@ -36,7 +39,11 @@ export async function workContext(db: Db, workId: string): Promise<WorkContext |
 
 // Its comment on the issue, among the ones read from the tracker, which may
 // write its marks another way: the agent already has the text apart.
-export const isContextComment = (body: string): boolean => body.replace(/^[\s*_#]+/, '').startsWith(TITLE);
+export function isContextComment(body: string): boolean {
+  const text = body.replace(/^[\s*_#]+/, '');
+
+  return text.startsWith(TITLE) || text.startsWith(OLD_TITLE);
+}
 
 // In the work and in the queue of its tracker, in the delegation's own
 // transaction. The same text is commented once.

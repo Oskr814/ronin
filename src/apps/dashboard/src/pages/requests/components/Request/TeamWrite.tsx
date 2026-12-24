@@ -94,7 +94,7 @@ export function TeamWrite({ d }: { d: Detail }) {
         )
       }
       error={error}
-      hint={`Le llega en el portal y por correo${d.issue ? `, y queda copiado en el issue #${d.issue.number}` : ''}. ronin no lo lee.`}
+      hint={`Le llega en el portal y por correo${d.issue ? `, y queda copiado en el issue #${d.issue.number}` : ''}. El agente no lo lee.`}
     />
   );
 }

@@ -61,7 +61,7 @@ export async function placeLinearSpec(deps: LinearProjectDeps, ref: ExternalRef,
   const current = await deps.projectOf(ref);
   if (current && current.id !== made?.id) return null;
 
-  const content = [`[El spec, aprobado en ronin](${spec.link})`, spec.summary].filter(Boolean).join('\n\n');
+  const content = [`[El spec aprobado](${spec.link})`, spec.summary].filter(Boolean).join('\n\n');
   const project = made ?? (await createLinearProject(deps, { name: spec.title, description: spec.summary, content }, key));
   const { project: found } = await deps.client.request<{ project: { documents: { nodes: Array<{ title: string }> } } | null }>('RoninDocuments', DOCUMENTS, {
     id: project.id,

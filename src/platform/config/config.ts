@@ -130,6 +130,9 @@ export const config = {
   githubWebUrl,
   // The same for Codex (#921), when a workspace's agent is a Codex account.
   codexCommand: process.env.CODEX_COMMAND ?? 'codex',
+  // Whether a workspace's runners take the runs that only read (#1340).
+  // Off until they take the rest: their credentials go to another machine.
+  remoteRuns: process.env.RONIN_REMOTE_RUNS === 'on',
   // Model and effort of every headless run, passed as --model/--effort. Set
   // here, not left to CLAUDE_CONFIG_DIR's settings.json: that file is shared
   // with interactive sessions, and a /model there saves itself as the

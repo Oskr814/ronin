@@ -7,7 +7,7 @@ const FILTERS: Array<[Filter, string] | null> = [
   null,
   ['prio', 'Prioritarios'],
   ['person', 'Esperan a la persona'],
-  ['ronin', 'ronin trabajando'],
+  ['ronin', 'En curso'],
   ['team', 'Esperan al equipo'],
   null,
   ['cerrados', 'Cerrados'],

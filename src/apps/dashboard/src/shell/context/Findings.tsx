@@ -56,7 +56,7 @@ export function NewCommits({ unanalyzed, onAsk }: { unanalyzed: { commits: numbe
       <button
         type="button"
         className="link"
-        title="ronin lee solo el diff nuevo, cierra lo que se arregló y agrega lo nuevo"
+        title="Lee solo el diff nuevo, cierra lo que se arregló y agrega lo nuevo"
         onClick={() => onAsk('Analiza lo nuevo.')}
       >
         Analizar lo nuevo
@@ -155,7 +155,7 @@ export function Analyzing({ row }: { row: PresentationRow }) {
 
 // ronin's own PR, before its analysis is asked for: it comes when its internal review ends (#1220).
 export function ReviewFirst() {
-  return <div className="hz-cline">ronin está revisando su código. Los hallazgos llegan cuando termine.</div>;
+  return <div className="hz-cline">Revisando el código… Los hallazgos llegan cuando termine.</div>;
 }
 
 // «Analizar este pull request», in its integration's words; a click sends the message.
@@ -166,7 +166,7 @@ export function AnalyzeSeed({ w, onAsk }: { w: Words; onAsk(text: string): void 
     <button
       type="button"
       className="btn-s"
-      title="ronin lee el diff y deja hallazgos subrayados en las líneas"
+      title="Lee el diff y deja hallazgos subrayados en las líneas"
       onClick={() => onAsk(`Analiza ${este} ${w.change.one}.`)}
     >
       Analizar {este} {w.change.one}

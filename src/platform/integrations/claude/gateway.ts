@@ -21,6 +21,20 @@ export interface Gateway {
   aliases?: { opus?: string; sonnet?: string; haiku?: string };
 }
 
+// A run through a gateway: claude talks to its URL with its key, in a config
+// of the run's own (or the conversation's, kept), never an account's login.
+export function gatewayEnv(env: NodeJS.ProcessEnv, gateway: Gateway, dir: string): NodeJS.ProcessEnv {
+  const out: NodeJS.ProcessEnv = { ...env, CLAUDE_CONFIG_DIR: dir, ANTHROPIC_BASE_URL: gateway.baseUrl, ANTHROPIC_AUTH_TOKEN: gateway.key };
+  const { opus, sonnet, haiku } = gateway.aliases ?? {};
+  if (opus) out.ANTHROPIC_DEFAULT_OPUS_MODEL = opus;
+  if (sonnet) out.ANTHROPIC_DEFAULT_SONNET_MODEL = sonnet;
+  if (haiku) out.ANTHROPIC_DEFAULT_HAIKU_MODEL = haiku;
+  delete out.CLAUDE_CODE_OAUTH_TOKEN;
+  delete out.ANTHROPIC_API_KEY;
+
+  return out;
+}
+
 export interface GatewayBudget {
   spent: number;
   max: number;

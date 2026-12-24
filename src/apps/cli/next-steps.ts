@@ -37,6 +37,6 @@ export function nextSteps({ workspace, missing, personal, slug }: Situation): st
   };
 
   if (!missing.length)
-    return [personal ? 'Listo: ronin toma trabajo. Para trabajar, abre un issue en el tablero y elige Delegar a ronin.' : 'Listo: ronin toma trabajo.'];
+    return [personal ? 'Listo: ronin toma trabajo. Para trabajar, abre un issue en el tablero y elige Delegar.' : 'Listo: ronin toma trabajo.'];
   return missing.map((m) => step[m]);
 }

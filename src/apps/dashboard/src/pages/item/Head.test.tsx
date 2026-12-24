@@ -213,9 +213,7 @@ describe('the notices under the head', () => {
         slice: { index: 1, title: 'Exportar a CSV' },
       });
 
-      expect(notices(container)).toEqual([
-        'Bloqueado hace 1h en la parte 2, Exportar a CSV. ronin necesita una respuesta para seguir.Falta el permiso del bucket.',
-      ]);
+      expect(notices(container)).toEqual(['Bloqueado hace 1h en la parte 2, Exportar a CSV. Falta una respuesta para seguir.Falta el permiso del bucket.']);
       expect(screen.getByRole('button', { name: 'Exportar a CSV' })).not.toBeNull();
     });
 
@@ -454,8 +452,8 @@ describe("an issue's slices", () => {
     const reviewing = states({ status: 'running', lastRun: run } as unknown as Partial<ItemRead['item']>);
 
     // Assert
-    expect(waiting.slice(0, 2)).toEqual(['ronin la implementa', 'ronin la implementa']);
-    expect(reviewing[0]).toBe('ronin la implementa');
+    expect(waiting.slice(0, 2)).toEqual(['en curso', 'en curso']);
+    expect(reviewing[0]).toBe('en curso');
   });
 
   it("aren't there when it's a single one, nor its checklist in the body", () => {

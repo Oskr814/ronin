@@ -90,7 +90,7 @@ export const failedText = (why: string) => `No se pudo responder: ${why}. Vuelve
 // A session that can't answer at all (its checkout, its repo): its messages
 // get that for an answer, and it's idle for the next one.
 export async function refuse(db: Db, conversation: Conversation, login: string, why: string): Promise<void> {
-  const taken = await takeQueued(db, conversation.id, login, { retake: true });
+  const taken = await takeQueued(db, conversation.id, login, { retake: true, held: true });
   if (taken.length) {
     await addMessage(db, conversation, { kind: 'ronin', sessionLogin: login, replyTo: taken.at(-1)!.n, text: failedText(why), status: 'failed' });
     for (const m of taken) await updateMessage(db, conversation, m.n, { status: 'done' });

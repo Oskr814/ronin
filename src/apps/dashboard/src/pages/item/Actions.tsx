@@ -125,7 +125,7 @@ export function ActionDialog({
         : {
             note:
               action.id === 'assign'
-                ? 'Se lo delegas a ronin.'
+                ? 'Lo delegas.'
                 : action.id === 'rerun-checks'
                   ? 'Relanzas los checks que fallaron.'
                   : action.id === 'finish-work'
@@ -146,7 +146,7 @@ export function ActionDialog({
       )) as { url?: string };
       shell.toast(
         action.id === 'assign'
-          ? 'Listo: se lo delegaste a ronin. Lo toma enseguida.'
+          ? 'Listo: lo delegaste. Empieza enseguida.'
           : action.id === 'close-issue' || action.id === 'discard-work' || action.id === 'finish-work'
             ? `Listo: cerraste #${action.target}.`
             : action.id === 'rerun-checks'
@@ -188,7 +188,7 @@ export function ActionDialog({
     try {
       if (opens === 'spec') {
         await startSpec(asked.item, { ...(action.apps ? { app } : {}), ...(text.trim() ? { text: text.trim() } : {}) });
-        shell.toast('Listo: ronin lee el issue y el código, y te responde en el chat.');
+        shell.toast('Listo: la respuesta llega en el chat, después de leer el issue y el código.');
         // An issue of the tracker the model didn't have: it leaves that list.
         void queryClient.invalidateQueries({ queryKey: TRACKER_KEY });
       } else {
@@ -262,8 +262,8 @@ export function ActionDialog({
       queryClient.setQueryData<ItemCommand[]>(key, (list) => (command ? [command, ...without(list).filter((c) => c.id !== command.id)] : without(list)));
       shell.toast(
         command && done.existing
-          ? `${command.requestedBy === me ? 'Ya lo habías pedido' : `Ya lo pidió ${command.requestedBy}`}: ronin está en eso.`
-          : `Listo: le pediste a ronin ${command ? commandName(command, asked.item).replace(/^./, (x) => x.toLowerCase()) : 'eso'}. La respuesta queda en Corridas.`,
+          ? `${command.requestedBy === me ? 'Ya lo habías pedido' : `Ya lo pidió ${command.requestedBy}`}: está en curso.`
+          : `Listo: pediste ${command ? commandName(command, asked.item).replace(/^./, (x) => x.toLowerCase()) : 'eso'}. La respuesta queda en Corridas.`,
       );
       shown(loadRuns(asked.item));
     } catch (e) {

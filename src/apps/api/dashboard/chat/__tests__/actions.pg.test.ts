@@ -112,7 +112,7 @@ const LABELS: Record<string, string> = {
   'resolve-thread': 'Resolver conversación',
   preview: 'Levantar una preview',
   'preview-stop': 'Bajar la preview',
-  assign: 'Delegar a ronin',
+  assign: 'Delegar',
   comment: 'Comentar',
   'to-draft': 'Volver a borrador',
   'edit-pr': 'Cambiar el título o la descripción',

@@ -5,9 +5,11 @@ import { describe, expect, it, vi } from 'vitest';
 // turn's result says.
 
 let emit: (event: unknown) => void = () => {};
+vi.mock('./claude-config.js', () => ({
+  withClaudeConfig: async (_a: unknown, _d: unknown, _u: unknown, env: unknown, _l: unknown, fn: (env: unknown) => Promise<void>) => fn(env),
+}));
 vi.mock('./process.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./process.js')>()),
-  withClaudeConfig: async (_a: unknown, _d: unknown, _u: unknown, env: unknown, _l: unknown, fn: (env: unknown) => Promise<void>) => fn(env),
   spawnClaudeStream: async (opts: { onEvent: (event: unknown) => void; onExit: (why: string) => void }) => {
     emit = opts.onEvent;
     return { send: () => {}, stop: async () => opts.onExit('stopped') };

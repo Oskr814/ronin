@@ -10,7 +10,7 @@ export function AddToChat({ item, chatRef }: { item: string; chatRef: ChatRef })
       type="button"
       className="addc"
       aria-pressed={added}
-      title={added ? 'Quitar de la conversación con ronin' : 'Sumar a la conversación con ronin'}
+      title={added ? 'Quitar de la conversación' : 'Sumar a la conversación'}
       onClick={() => toggleChatRef(item, chatRef)}
     >
       {added ? 'En la conversación' : '+ A la conversación'}

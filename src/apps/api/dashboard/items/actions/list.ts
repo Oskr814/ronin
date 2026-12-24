@@ -206,8 +206,8 @@ function withSpec(actions: ListedAction[], ref: ItemRef, gh: RepoGithub | undefi
         command: delegated ? 'convertir en spec' : 'pedir un spec',
         opens: 'spec' as const,
         help: delegated
-          ? 'En vez de responder lo que ronin preguntó, ronin analiza el issue y el código y conversa contigo aquí mientras escribe el spec. El issue sigue bloqueado mientras tanto; al aprobar el spec, ronin lo implementa en partes en lugar del arreglo directo.'
-          : 'ronin analiza el issue y el código, y conversa contigo aquí mientras escribe el spec, que ves como borrador en Archivos. Lo apruebas cuando esté listo, y ronin arma sus partes.',
+          ? 'En vez de responder la pregunta, se analiza el issue y el código y se conversa aquí mientras se escribe el spec. El issue sigue bloqueado mientras tanto; al aprobar el spec, se implementa en partes en lugar del arreglo directo.'
+          : 'Analiza el issue y el código, y conversa contigo aquí mientras escribe el spec, que ves como borrador en Archivos. Al aprobarlo se arman sus partes.',
         text: {
           required: false,
           label: 'Por dónde empezar (opcional)',
@@ -228,7 +228,7 @@ function withSpec(actions: ListedAction[], ref: ItemRef, gh: RepoGithub | undefi
       label: 'Aprobar el spec',
       command: 'aprobar el spec',
       opens: 'spec-approve',
-      help: 'El spec queda aprobado como está y ya no cambia: ronin arma sus partes y empieza la primera. Un ajuste después se hace sobre las partes.',
+      help: 'El spec queda aprobado como está y ya no cambia: se arman sus partes y empieza la primera. Un ajuste después se hace sobre las partes.',
       preview: '',
     });
   const closing = kept.findIndex((a) => CLOSES_ITEM.has(a.id));
@@ -294,7 +294,7 @@ function baseActions({ ref, gh, detail, apps: paths = {}, running = [] }: ListCo
         command: 'review interna',
         target: prNumber,
         primary: true,
-        help: 'No corrió en el último commit: falló. ronin la vuelve a correr en cuanto retoma el issue, y arregla lo que encuentre antes del merge.',
+        help: 'No corrió en el último commit: falló. Vuelve a correr en cuanto se retoma el issue, y arregla lo que encuentre antes del merge.',
       });
     }
     const preview = gh?.previews.find((p) => p.prNumber === prNumber);
@@ -382,7 +382,7 @@ function baseActions({ ref, gh, detail, apps: paths = {}, running = [] }: ListCo
     if (specInsteadOfFix(work, ref.pr)) actions.unshift(blockedSpec(undefined, apps));
     if (work.status === 'blocked')
       actions.unshift(
-        pausedUnblock({ ...unblockAction(undefined), help: 'ronin lo retoma enseguida. Si hacía falta una respuesta, déjala antes en el issue.' }, work.paused),
+        pausedUnblock({ ...unblockAction(undefined), help: 'Se retoma enseguida. Si hacía falta una respuesta, déjala antes en el issue.' }, work.paused),
       );
     const pause = pauseActions(work, undefined);
     if (work.paused) actions.unshift(...pause);
@@ -400,14 +400,14 @@ function baseActions({ ref, gh, detail, apps: paths = {}, running = [] }: ListCo
       {
         id: 'assign',
         // Delegated in the model (B5c), in every mode: the tracker shows it.
-        label: 'Delegar a ronin',
+        label: 'Delegar',
         command: 'delegar',
         target: ref.number,
         primary: true,
         help: 'Lo toma enseguida: lee el issue con sus comentarios y, si no queda claro qué hacer, pregunta en el issue antes de tocar código. Si queda claro, abre un pull request.',
         text: {
           required: false,
-          label: 'Contexto para ronin (opcional): queda como comentario tuyo antes de delegarlo',
+          label: 'Contexto (opcional): queda como comentario tuyo antes de delegarlo',
           placeholder: 'Por ejemplo: el caso que falla es con un cliente sin pedidos',
         },
       },
@@ -473,7 +473,7 @@ function baseActions({ ref, gh, detail, apps: paths = {}, running = [] }: ListCo
       label: 'Cerrar el issue',
       command: 'close',
       target: ref.number,
-      help: `Lo cierra como no planeado.${closingNote(prNumber, openSpecOf(ref, gh)) || ' ronin deja de trabajarlo.'}`,
+      help: `Lo cierra como no planeado.${closingNote(prNumber, openSpecOf(ref, gh)) || ' Se deja de trabajar.'}`,
       text: {
         required: false,
         label: 'Por qué (opcional): queda como comentario tuyo antes de cerrarlo',

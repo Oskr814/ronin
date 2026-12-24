@@ -1,3 +1,4 @@
+import type { CentralRuns } from '@platform/db/schema.js';
 import type { MachineState } from '@platform/runners/protocol.js';
 
 // 'waiting': added, its machine hasn't joined; 'lost': it stopped answering.
@@ -13,11 +14,17 @@ export interface RunnerView {
   lastSeenAt: string | null;
   machine: MachineState | null;
   paused: Array<'dashboard' | 'machine'>;
+  // The runs it has now, by their name.
+  running: string[];
 }
 
 export interface RunnersView {
   // The dashboard's address, which the machine connects to; null with one person, whose ronin only this machine reaches.
   url: string | null;
+  // Whether they take runs (RONIN_REMOTE_RUNS).
+  takesRuns: boolean;
+  // How much the workspace uses the central node.
+  central: CentralRuns;
   runners: RunnerView[];
 }
 

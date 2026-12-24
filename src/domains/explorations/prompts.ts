@@ -136,6 +136,7 @@ async function buildExplorationTask(task: ExplorationTask): Promise<PreparedTask
         // Every exploration agent runs sealed, as the agent's user (#257),
         // writing only in its own output dir.
         sealed: { outputDir: dirname(task.outputPath) },
+        remote: true,
         label: `app ${task.appName}`,
         tag: task.appName,
         prompt: [
@@ -153,6 +154,7 @@ async function buildExplorationTask(task: ExplorationTask): Promise<PreparedTask
         branch: `explore@${task.appName}/focus`,
         checkout: { kind: 'dir', dir: task.checkoutDir },
         sealed: { outputDir: dirname(task.outputPath) },
+        remote: true,
         label: `app ${task.appName}`,
         tag: task.appName,
         prompt: [

@@ -198,6 +198,13 @@ export interface ChatOptions {
   files: { max: number; maxBytes: number; types: string[] };
 }
 
+// A message sent. `editMs`: how long it can be taken back to edit it (#1356).
+export interface ChatSent {
+  conversation: string;
+  n: number;
+  editMs?: number;
+}
+
 export interface ChatHistory {
   conversations: HistoryEntry[];
   more: boolean;

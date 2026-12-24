@@ -8,14 +8,15 @@ import { Aside, Steps } from '@astrojs/starlight/components';
 Un **runner** es otra máquina que se suma a un workspace para liberar al nodo central ([#1340](https://github.com/Oskr814/ronin/issues/1340)).
 
 <Aside type="caution">
-Por ahora un runner se conecta y muestra su estado, pero todavía no recibe trabajos: ronin corre todo en el nodo central.
+Por ahora un runner recibe solo algunas corridas, y hay que activarlo (ver [Las corridas que recibe](#las-corridas-que-recibe)). Todo lo demás corre en el nodo central.
 </Aside>
 
 Cada runner es de un solo workspace. Se conecta al tablero por la tailnet y no necesita acceso a la base ni al `.env` del nodo central. En el modo personal no hay runners, porque a ese tablero solo llega su propia máquina.
 
 ## Qué necesita la máquina
 
-- Linux, con Docker y Docker Compose.
+- Linux, con Docker y Docker Compose. El runner levanta un Docker propio, en un contenedor con privilegios, para los servicios de las pruebas; nunca usa el de la máquina.
+- Salida a internet, para GitHub y para el agente.
 - Tailscale, en la misma tailnet que el nodo central y con acceso al puerto del tablero.
 - Una copia del repositorio de ronin, en la misma versión que el nodo central.
 
@@ -37,6 +38,58 @@ Cada runner es de un solo workspace. Se conecta al tablero por la tailnet y no n
 
 </Steps>
 
+## Las corridas que recibe
+
+Vienen apagadas. Para activarlas, en el `.env` del nodo central, y reiniciar ronin:
+
+```bash
+RONIN_REMOTE_RUNS=on
+```
+
+Desde ahí, si el workspace tiene un runner conectado con lugar, van a él (ver [Cómo se reparten](#cómo-se-reparten)):
+
+- implementar un issue delegado, o una parte de un plan;
+- el inventario de funciones de una exploración, y la elección de qué explorar cuando la exploración tiene un foco;
+- la review de un pull request que viene de un fork, que no ejecuta su código.
+
+Solo con un agente de Claude. La corrida se ve en el tablero como cualquier otra, con sus pasos en vivo; el primero dice en qué runner corre. **Detener** también la detiene ahí.
+
+Si el runner no la toma, no puede empezarla o pierde la conexión, la corrida empieza de nuevo en otro runner o en el nodo central, sin que haya que hacer nada. Con la conexión perdida, el nodo central espera 50 segundos.
+
+### Cómo se reparten
+
+Cada corrida va al runner con menos carga, según sus turnos en uso, su CPU y su memoria. Una máquina que ya corre algo y pasa del 90 % de CPU o de memoria no recibe otra, aunque le queden turnos.
+
+Cuánto se usa el nodo central se elige en **Ajustes → Workspaces → *el workspace* → Runners → Nodo central**:
+
+| Correr trabajos aquí | Qué hace |
+|---|---|
+| Como a cualquier runner | La corrida va a la máquina con menos carga, contando el nodo central |
+| Solo si los demás están ocupados | Al nodo central va lo que ningún runner puede tomar. Es lo que viene elegido |
+| Nunca | Lo que ningún runner puede tomar espera, también si están apagados o en pausa. Se puede cancelar mientras espera |
+
+Vale para lo que puede correr en un runner: lo demás sigue en el nodo central. Las corridas en los runners cuentan en el límite de agentes a la vez de cada repositorio, así que con más máquinas conviene subirlo.
+
+### Implementar un issue
+
+- **El agente trabaja en la máquina:** ahí están su copia del código, sus herramientas y los servicios que piden las pruebas, con el compose de la rama base.
+- **Los cambios vuelven al nodo central,** que los comprueba, los revisa y los publica como siempre. El runner no recibe un permiso para escribir en el repositorio, y uno que perdió la conexión ya no puede cambiar nada.
+- **El entorno del repositorio** (`agent.setup` en `ronin.app.json`) se prepara una vez en cada máquina. Si ahí falla, la corrida sigue en otro lado.
+- **Lo que sigue corre en el nodo central:** la review interna, los arreglos, el chat y las previews. También un issue que ya se empezó ahí.
+
+### Las credenciales
+
+El nodo central las abre para cada corrida y las envía al runner, que las tiene solo en memoria:
+
+- **Claude:** el token de la cuenta, o la dirección y la clave de su gateway.
+- **GitHub:** con una GitHub App, un token de una hora que solo lee ese repositorio. Con un token personal se envía ese mismo, para traer el código; el agente no lo recibe, y lee el issue del pedido de la corrida.
+
+<Aside type="caution">
+Quien controla la máquina puede ver esas credenciales mientras se usan. Quitar el runner corta las entregas, pero un token que se copió se revoca en su proveedor.
+</Aside>
+
+En la máquina quedan una copia de cada repositorio y su entorno, para no prepararlos cada vez, y las imágenes de los servicios. Se borran con el volumen, como dice [Quitarlo](#quitarlo).
+
 ## Pausar
 
 Desde el tablero, con *Detalles → Pausar*, o desde la propia máquina:
@@ -46,7 +99,7 @@ scripts/runner.sh pause
 scripts/runner.sh resume
 ```
 
-Son dos pausas distintas: la que se pone en la máquina solo se quita en la máquina. Así, su dueño decide cuándo se usa.
+Una corrida que ya empezó termina; no llegan otras. Son dos pausas distintas: la que se pone en la máquina solo se quita en la máquina. Así, su dueño decide cuándo se usa.
 
 ## Los demás comandos
 

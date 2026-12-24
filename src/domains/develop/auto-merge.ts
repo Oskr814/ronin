@@ -93,7 +93,7 @@ export function autoMergeBlockers(
   else if (!pr.checksPassing) waits.push('que pasen los checks que están fallando');
   else if (!pr.mergeable) waits.push('que GitHub lo dé por mergeable');
   if (slice) {
-    if (internalReviewed[pr.number] !== pr.headRefOid && internalFailed[pr.number] !== pr.headRefOid) waits.push('la review interna de ronin');
+    if (internalReviewed[pr.number] !== pr.headRefOid && internalFailed[pr.number] !== pr.headRefOid) waits.push('la review interna');
     if (openQuestions(pr.body)) waits.push('que se respondan las preguntas de la descripción');
   }
   return { waits };

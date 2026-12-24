@@ -24,10 +24,9 @@ import { log } from '../logger.js';
 import { recordAgentRun } from './metrics.js';
 import { currentRunGroup } from './run-group.js';
 import { host } from '../host/host.js';
-import type { RunScope } from '../actions/catalog.js';
-import { agentCheckout, checkoutState, executeAction, rootCheckout, type RunCheckout, type RunServices, type RunTools } from '../actions/executors.js';
+import { agentCheckout, rootCheckout, type RunCheckout, type RunServices } from '../actions/executors.js';
 import { agentUsersOn, asAgent, checkoutLease, leaseAgentUser, releaseAgentUser, type AgentUser } from './agent-user.js';
-import { startActionsServer, type ActionsServer } from '../actions/server.js';
+import type { ActionsServer } from '../actions/server.js';
 import { mintReadToken } from '@platform/integrations/github/read-token.js';
 import { install } from '@platform/config/reach.js';
 import { findGuidelines, guidelinesRule, guidelinesUse } from './guidelines.js';
@@ -40,11 +39,14 @@ import { inWorkshop, isWorkshopCheckout } from './workshop.js';
 import { handOutput, reclaimOutput } from './run-output.js';
 import { prepareAgentTools, withToolsPath } from './agent-setup/setup.js';
 import { toolsLine } from './agent-setup/prompt.js';
-import { remoteBranchOf } from '../git/ronin-branch.js';
 import { AGENT_RUN_ENV, agentRunMark } from '../workers/process.js';
 import { killRunLeftovers } from './leftovers.js';
 import { workRunEntry } from './work-run.js';
 import { runModelFor, staleModelWait } from './run-model.js';
+import { remoteFor } from './remote-run.js';
+import { logActions, runTrailerRule, startRunActions } from './run-actions.js';
+
+export { runTrailerRule } from './run-actions.js';
 
 // ronin's skills (Claude loads them as a plugin, Codex as its skills) and the agent's client for its
 // actions, next to ronin's own code: in the image, /app/plugin and /app/bin.
@@ -320,6 +322,7 @@ async function runPrepared(task: AgentTask, preparedTask: PreparedTask, as: Agen
     // tools need of ronin's environment, none of its secrets. GH_TOKEN, so
     // the agent's own `gh` goes as ronin's account: the read token when
     // ronin has its App, the write one otherwise.
+    const remote = await remoteFor(preparedTask, { record, label: `${task.type} #${tag}`, dir: worktreeDir, as, signal: cancel.signal, tools, server });
     const workspace: AgentWorkspace = {
       path: worktreeDir,
       env: {
@@ -333,6 +336,7 @@ async function runPrepared(task: AgentTask, preparedTask: PreparedTask, as: Agen
       },
       ...(as ? { runAs: as } : {}),
       ...(server ? { onSpawn: server.bind } : {}),
+      ...(remote ? { remote } : {}),
       signal: cancel.signal,
     };
     const result = await runOn(
@@ -447,51 +451,4 @@ export async function runOn(agent: AgentIntegration, task: ContractTask, workspa
 
     throw new AgentQuotaError(error.message, error.resetAt ? { resetAt: error.resetAt.toISOString() } : {});
   }
-}
-
-// The run's actions server, scoped to it: every action runs as ronin, in
-// the run's repo, whatever async context the request arrives in.
-// What the agent is told about the trailer, in personal mode.
-export function runTrailerRule(trailer: string): string {
-  return `Every commit you make ends its message with this line, as a git trailer after a blank line: "${trailer}". It tells your commits from the developer's, who works with the same GitHub account; a push of a commit without it is refused.`;
-}
-
-async function startRunActions(
-  scope: NonNullable<PreparedTask['actions']>,
-  checkout: RunCheckout,
-  tools: RunTools,
-  label: string,
-  trailer?: string,
-): Promise<ActionsServer> {
-  const { push, ...rest } = scope;
-  const runScope: RunScope = { ...rest, startSha: await checkout.git(['rev-parse', 'HEAD']), ...(trailer ? { trailer } : {}) };
-  if (push?.mode === 'branch') {
-    // Its base as a commit, and what its branch had on origin, if anything (the only thing a push may replace).
-    const base = push.baseRef.startsWith('origin/') ? push.baseRef : `origin/${push.baseRef}`;
-    const remoteSha = await host()
-      .exec('git', ['rev-parse', '--verify', '--quiet', `refs/remotes/origin/${remoteBranchOf(scope.headRef!)}`], { cwd: checkout.repo })
-      .then(
-        ({ stdout }) => stdout.trim(),
-        () => null,
-      );
-    runScope.push = { mode: 'branch', baseSha: await checkout.git(['rev-parse', base]), remoteSha };
-  } else if (push) runScope.push = push;
-  const repo = activeRepo();
-  return startActionsServer({
-    scope: runScope,
-    label,
-    checkout: () => checkoutState(checkout, runScope),
-    execute: (action) => withActiveRepo(repo, () => executeAction(runScope, checkout, action, tools)),
-  });
-}
-
-// A run that ends without result.report did its work anyway — the actions
-// it took are already on GitHub — so it isn't failed for it: it's left in
-// the log, with what was refused.
-function logActions(server: ActionsServer, label: string, allowed: readonly string[]): void {
-  const refused = server.calls.filter((c) => c.outcome !== 'ok');
-  const report = server.report();
-  log.info(`${label}: ${server.calls.length} acción(es), ${refused.length} rechazada(s)${report ? ` — ${report.summary}` : ''}`);
-  // Only a run that has result.report is expected to end with it.
-  if (!report && allowed.includes('result.report')) log.error(`${label} terminó sin result.report`);
 }

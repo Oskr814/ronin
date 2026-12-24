@@ -12,7 +12,7 @@ export const KIND_LABEL: Record<CommentKind, string> = { comment: 'Comentario', 
 export const KIND_HINT: Record<CommentKind, string> = {
   comment: 'Tu comentario sobre esta parte',
   change: 'Cómo debería quedar esta parte',
-  ask: 'Qué quieres saber de esta parte: ronin responde sin cambiar nada si no hace falta',
+  ask: 'Qué quieres saber de esta parte: se responde sin cambiar nada si no hace falta',
 };
 
 // Where it is: a block of the rendered file (Vista), or a line (Código).

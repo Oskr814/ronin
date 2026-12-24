@@ -46,7 +46,7 @@ export function AttentionCard({ a, snap, now }: { a: Attention; snap: Snapshot; 
                 i.id,
                 'crit',
                 i.title,
-                `${ref(i)} · ${i.block?.reason ?? 'ronin espera a una persona'}`,
+                `${ref(i)} · ${i.block?.reason ?? 'Espera a una persona'}`,
                 i.block ? `hace ${short(now - Date.parse(i.block.at))}` : '',
                 i.id,
                 <GhIcon kind="issue" state={i.github} repo={i.repo} />,

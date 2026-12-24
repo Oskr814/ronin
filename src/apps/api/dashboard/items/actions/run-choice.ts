@@ -9,7 +9,7 @@ export async function checkRun(repo: string, run: AskedRun | undefined): Promise
   if (!run) return undefined;
 
   const checked = await checkRunChoice(repo, run);
-  if (!checked) throw new ActionError('Ese modelo no está disponible para este repositorio. Vuelve a abrir Delegar a ronin.');
+  if (!checked) throw new ActionError('Ese modelo no está disponible para este repositorio. Vuelve a abrir Delegar.');
 
   return checked;
 }

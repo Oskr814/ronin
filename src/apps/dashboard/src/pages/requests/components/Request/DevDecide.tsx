@@ -46,7 +46,7 @@ export function DevDecide({ d, opens, item }: { d: Detail; opens?: ReactNode; it
     <div className="pd-now pd-dc">
       <div className="k">{talking ? 'Ahora · con el equipo' : canAct ? 'Ahora · te toca decidir' : 'Ahora · espera la decisión de un dev'}</div>
       <div className="t">
-        {talking ? `ronin conversa el spec en ${issue}` : big ? '¿Cómo sigue este pedido?' : d.bug ? '¿Hace ronin este arreglo?' : '¿Hace ronin este cambio?'}
+        {talking ? `El spec se conversa en ${issue}` : big ? '¿Cómo sigue este pedido?' : d.bug ? '¿Se hace este arreglo?' : '¿Se hace este cambio?'}
       </div>
       <div className="meta">
         {talking

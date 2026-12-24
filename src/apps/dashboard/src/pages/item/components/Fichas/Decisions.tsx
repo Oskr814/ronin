@@ -63,18 +63,18 @@ export function Decisions({
           <div className="menu fmenu" role="menu">
             <button role="menuitem" className="only-m" onClick={button('cambios')}>
               <b>Pedir cambios</b>
-              <small>ronin corrige la propuesta y, si hace falta, rehace el después.</small>
+              <small>Corrige la propuesta y, si hace falta, rehace el después.</small>
             </button>
             <button role="menuitem" data-fact="desarrollar" onClick={button('desarrollar')}>
               <b>Desarrollar ya</b>
-              <small>Abre ahora el issue de esta ficha, asignado a ronin, sin esperar a aprobar {w.change.the}.</small>
+              <small>Abre y delega ahora el issue de esta ficha, sin esperar a aprobar {w.change.the}.</small>
             </button>
             <button role="menuitem" data-fact="issue" onClick={button('issue')}>
               <b>Pedir un issue aparte</b>
               <small>Algo que surge de esta ficha pero no es su propuesta.</small>
             </button>
             <button role="menuitem" data-fact="pregunta" onClick={button('pregunta')}>
-              <b>Preguntarle a ronin</b>
+              <b>Preguntar</b>
               <small>Responde en el hilo, sin tocar la ficha.</small>
             </button>
           </div>

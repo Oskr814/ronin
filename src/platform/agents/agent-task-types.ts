@@ -91,6 +91,11 @@ export interface PreparedTask {
   // which it gets for the run, with whatever ronin put there for it to
   // read, and which ronin takes back before the task reads it (reclaimOutput).
   sealed?: { outputDir: string };
+  // It only needs the repo at its commit and what's in its output directory,
+  // or its actions: it may run on another machine (#1340, remote-run.ts).
+  remote?: boolean;
+  // What the agent would read with `gh`, for a machine where it has none.
+  withoutGithub?: () => Promise<string>;
   // A conversation's run (#841): it resumes the agent's session `resume`
   // (null: a new one), kept in `dir`, and `onSession` is told the session it
   // ends with, for the next run to resume. Its checkout has to be the same

@@ -16,6 +16,7 @@ import { Vars } from './components/Preview/Vars.js';
 import { Problems } from './components/Preview/Problems.js';
 import { Timings } from './components/Preview/Timings.js';
 import { runsOf, type Action } from './model.js';
+import { CopyButton } from '@apps/dashboard/src/lib/CopyButton.js';
 
 // An item's preview (#518), in the panel of its head's chip since #1082:
 // the preview of its PR, up or the last one, with who to log in as and what
@@ -36,7 +37,7 @@ function stateOf(up: ItemView['item']['preview'], paused: boolean, last: ItemCom
 }
 
 // Why a preview was paused (#898), in the words of its note.
-const PAUSED_BY = { ttl: 'se cumplió su tiempo', limit: 'otra preview necesitaba su lugar', restart: 'ronin se reinició' };
+const PAUSED_BY = { ttl: 'se cumplió su tiempo', limit: 'otra preview necesitaba su lugar', restart: 'se reinició el servidor' };
 const pausedWhen = (at: string) => {
   const ago = short(Date.now() - Date.parse(at));
   return ago === 'recién' ? 'Pausada recién' : `Pausada hace ${ago}`;
@@ -123,13 +124,13 @@ export function Preview({ v, pick }: { v: ItemView; pick: (action: Action) => vo
                 <a className="url" href={href} target="_blank" rel="noopener">
                   {host}
                 </a>
-                <Copy text={up.url} label="Copiar la URL" />
+                <CopyButton text={up.url} label="Copiar la URL" />
               </div>
             )}
             {live && up && (
               <p className="pvt-note">
-                Desde aquí, la URL abre la aplicación con el chat de ronin: {can ? 'pides un cambio y lo ves en segundos.' : 'ves lo que se pide.'} Con cambios
-                sin enviar, muestra la aplicación con ellos, no como está {w.change.the}.
+                Desde aquí, la URL abre la aplicación con el chat: {can ? 'pides un cambio y lo ves en segundos.' : 'ves lo que se pide.'} Con cambios sin
+                enviar, muestra la aplicación con ellos, no como está {w.change.the}.
               </p>
             )}
             {up?.held && (
@@ -155,10 +156,10 @@ export function Preview({ v, pick }: { v: ItemView; pick: (action: Action) => vo
             {going && !up && (
               <p className="pvt-note">
                 {going.status === 'queued'
-                  ? 'En cola: ronin la toma en un momento.'
+                  ? 'En cola'
                   : going.kind === 'preview-stop'
-                    ? 'ronin la está bajando.'
-                    : 'ronin está levantando la aplicación; la URL aparece aquí cuando responda.'}{' '}
+                    ? 'Bajando…'
+                    : 'Levantando la aplicación… La URL aparece aquí cuando responda.'}{' '}
                 {transcript}
               </p>
             )}
@@ -191,32 +192,6 @@ export function Preview({ v, pick }: { v: ItemView; pick: (action: Action) => vo
   );
 }
 
-function Copy({ text, label }: { text: string; label: string }) {
-  const [done, setDone] = useState(false);
-  return (
-    <button
-      className={`icon-b${done ? ' done' : ''}`}
-      title={label}
-      aria-label={label}
-      onClick={() => {
-        void navigator.clipboard?.writeText(text).then(() => {
-          setDone(true);
-          setTimeout(() => setDone(false), 1200);
-        });
-      }}
-    >
-      {done ? (
-        '✓'
-      ) : (
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <rect x="9" y="9" width="12" height="12" rx="2" />
-          <path d="M5 15V5a2 2 0 0 1 2-2h10" />
-        </svg>
-      )}
-    </button>
-  );
-}
-
 type PreviewDetail = NonNullable<NonNullable<ItemView['detail']['data']>['preview']>;
 
 // Who to log in as: the password hidden until it's asked for. A list, not
@@ -241,11 +216,11 @@ function Users({ users }: { users: PreviewDetail['users'] | undefined }) {
               <span className="role">{u.role}</span>
               <span className="cell">
                 <span className="mono">{u.username}</span>
-                <Copy text={u.username} label={`Copiar el usuario de ${u.role}`} />
+                <CopyButton text={u.username} label={`Copiar el usuario de ${u.role}`} />
               </span>
               <span className="cell">
                 <span className={`mono${shown ? '' : ' masked'}`}>{shown ? u.password : '••••••••'}</span>
-                <Copy text={u.password} label={`Copiar la contraseña de ${u.role}`} />
+                <CopyButton text={u.password} label={`Copiar la contraseña de ${u.role}`} />
               </span>
             </li>
           ))}
@@ -269,8 +244,8 @@ function Data({ repo, preview, preparing }: { repo: string; preview: PreviewDeta
     body = (
       <p className="m">
         {data && !('error' in data)
-          ? 'ronin está ajustando los datos. Mientras tanto, la aplicación se abre con los que ya tenía.'
-          : `ronin está preparando los datos que piden los pasos de prueba ${w.change.of}. Mientras tanto, la aplicación se abre con los seeds base.`}
+          ? 'Ajustando los datos… Mientras tanto, la aplicación se abre con los que ya tenía.'
+          : `Preparando los datos que piden los pasos de prueba ${w.change.of}. Mientras tanto, la aplicación se abre con los seeds base.`}
       </p>
     );
   else if (!data) return null;

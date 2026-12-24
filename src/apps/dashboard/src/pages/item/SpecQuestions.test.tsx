@@ -272,7 +272,7 @@ describe("ronin's questions in the spec's conversation (#1219)", () => {
 
     // Assert
     expect(rows).toEqual(['PagoEn el carrito', 'RepetirSolo la primera vez', 'A mediassin responder']);
-    expect(container.querySelector('.qacts .tot')?.textContent).toContain('ronin lo vuelve a preguntar');
+    expect(container.querySelector('.qacts .tot')?.textContent).toContain('se vuelve a preguntar');
     await waitFor(() => expect(posted).toHaveLength(1));
     expect(sent()).toBe('Pago: En el carrito\nRepetir: Solo la primera vez');
   });

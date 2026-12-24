@@ -138,8 +138,8 @@ export function Ficha({
         <div className="banner run">
           <Dot cls="live" />
           <div>
-            <b>Esperando a ronin</b>
-            <p>Hay un comentario que ronin todavía no respondió. Cuando lo aplique, su respuesta aparece abajo.</p>
+            <b>Esperando respuesta</b>
+            <p>Hay un comentario sin responder. Cuando se aplique, la respuesta aparece abajo.</p>
           </div>
         </div>
       ),

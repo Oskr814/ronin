@@ -501,7 +501,7 @@ describe('buildItems — a spec under way (#772)', () => {
 
     // Assert
     expect(items.sort((a, b) => (a.number ?? 0) - (b.number ?? 0)).map((i) => [i.number, i.status, i.note, i.spec, i.listed])).toEqual([
-      [405, 'running', 'spec · ronin responde', { id: 'sp1', working: true }, true],
+      [405, 'running', 'spec · respondiendo', { id: 'sp1', working: true }, true],
       [406, 'waiting', 'spec · borrador', { id: 'sp2', working: false }, true],
     ]);
   });

@@ -118,6 +118,10 @@ import * as m0116 from './0116_stale_projects.js';
 import * as m0117 from './0117_run_cancel.js';
 import * as m0118 from './0118_finding_detail.js';
 import * as m0119 from './0119_runners.js';
+import * as m0120 from './0120_runner_runs.js';
+import * as m0121 from './0121_message_hold.js';
+import * as m0122 from './0122_runner_run_calls.js';
+import * as m0123 from './0123_central_runs.js';
 
 // Every migration, in order, by name. Listed here rather than read from the
 // folder: they're compiled into dist like the rest, and a missing one is a
@@ -243,4 +247,8 @@ export const migrations: Record<string, Migration> = {
   '0117_run_cancel': m0117,
   '0118_finding_detail': m0118,
   '0119_runners': m0119,
+  '0120_runner_runs': m0120,
+  '0121_message_hold': m0121,
+  '0122_runner_run_calls': m0122,
+  '0123_central_runs': m0123,
 };
