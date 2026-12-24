@@ -1,6 +1,6 @@
 import type { RunFile } from '../agents/run-changes-store.js';
 import type { ColumnType, Generated, GeneratedAlways } from 'kysely';
-import type { MachineState, RemoteEvent, RemoteLaunch, RunEnd } from '../runners/protocol.js';
+import type { CallAnswer, MachineState, RemoteCall, RemoteEvent, RemoteLaunch, RunEnd } from '../runners/protocol.js';
 
 // The tables, as Kysely sees them (#235, stage 2): one interface per table,
 // named as in Postgres. Created by the migrations in ./migrations.
@@ -257,6 +257,9 @@ export interface AgentModelsTable {
   measured_at: ColumnType<Date | null, string | null | undefined, string | null>;
   tried_at: ColumnType<Date, string, string>;
   error: ColumnType<string | null, string | null | undefined, string | null>;
+  // The ones picked of a gateway's (#1353), null for all; and the ones it had then.
+  chosen: ColumnType<unknown, string | null | undefined, string | null>;
+  seen: ColumnType<unknown, string | null | undefined, string | null>;
 }
 
 // The quota registry (#508): the last state of each quota that isn't a
@@ -574,6 +577,8 @@ export interface ConversationMessagesTable {
   ended_at: MaybeStamp;
   // What the page offered who wrote it (#1081): [{ action, item }].
   offered: ColumnType<unknown, string | null | undefined, string | null>;
+  // Until when it waits before ronin reads it (#1356).
+  held_until: MaybeStamp;
 }
 
 // What ronin asks for from the chat (#1081): done at once or a card.
@@ -944,8 +949,12 @@ export interface WorkspacesTable {
   agent: ColumnType<AgentLevels & { codex?: AgentLevels }, string | undefined, string>;
   // The level its tasks run with (#1137), save the exceptions (task_levels).
   default_level: ColumnType<string, string | undefined, string>;
+  // How much it uses the central node when it has runners (#1340).
+  central_runs: ColumnType<CentralRuns, CentralRuns | undefined, CentralRuns>;
   created_at: Created;
 }
+
+export type CentralRuns = 'any' | 'busy' | 'never';
 
 export interface WorkspaceMembersTable {
   workspace_id: string;
@@ -1056,6 +1065,8 @@ export interface TasksTable {
   // Its detail and the positions of the slices it needs (0083, #1002).
   body: ColumnType<string | null, string | null | undefined, string | null>;
   depends_on: ColumnType<number[], string | undefined, string>;
+  // The spec's requirements it covers (0125, #1355): never written in its issue.
+  covers: ColumnType<string[], string | undefined, string>;
   state: TaskState;
   change_id: string | null;
   // The tracker's project its issue is in (0112, #1293).
@@ -1193,6 +1204,11 @@ export interface TrackerProjectsTable {
   created_at: Created;
   // The periodic queries saw it change (0116, #1293): read again when it's opened.
   stale: ColumnType<boolean, boolean | undefined, boolean>;
+  // Whether it's finished, and whose it is (0124, #1352).
+  partial: ColumnType<boolean, boolean | undefined, boolean>;
+  made_by_ronin: ColumnType<boolean, boolean | undefined, boolean>;
+  completed: ColumnType<boolean, boolean | undefined, boolean>;
+  completed_at: ColumnType<Date | null, string | null | undefined, string | null>;
 }
 
 export interface WorkProjectChecksTable {
@@ -1327,6 +1343,15 @@ export interface RunnerRunEventsTable {
   event: ColumnType<RemoteEvent, string, never>;
 }
 
+export interface RunnerRunCallsTable {
+  id: GeneratedAlways<string>;
+  runner_run_id: string;
+  call_id: string;
+  call: ColumnType<RemoteCall, string, never>;
+  answer: ColumnType<CallAnswer | null, string | null | undefined, string | null>;
+  created_at: Created;
+}
+
 export interface BranchNamesTable {
   repo: string;
   ronin_branch: string;
@@ -1446,5 +1471,6 @@ export interface Database {
   runners: RunnersTable;
   runner_runs: RunnerRunsTable;
   runner_run_events: RunnerRunEventsTable;
+  runner_run_calls: RunnerRunCallsTable;
   run_changes: RunChangesTable;
 }

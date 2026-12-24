@@ -28,7 +28,7 @@ export async function askSession(who: Viewer, id: string, command: ChatCommand):
 
   const session = await getSession(db, conversation.id, who.login);
   if (command === 'compact' && !session?.agentSession && session?.status !== 'open')
-    throw new DomainError('No hay nada que compactar: ronin todavía no tiene contexto en esta sesión.', { status: 409 });
+    throw new DomainError('No hay nada que compactar: esta sesión todavía no tiene contexto.', { status: 409 });
 
   await addMessage(db, conversation, { kind: 'person', author: who.login, text: '', status: 'queued', mode: 'ask', skill: command, visibleTo: who.login });
   await wake(db, conversation, who.login, shown.branch);

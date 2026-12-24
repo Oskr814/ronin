@@ -103,11 +103,11 @@ export function Questions({ v }: { v: ItemPage }) {
       shell.toast(
         asking.on === 'issue'
           ? asking.blocked
-            ? 'Destrabaste el issue con tus respuestas: ronin lo retoma.'
+            ? 'Destrabaste el issue con tus respuestas: el trabajo sigue.'
             : 'Guardaste tus respuestas: las lee la próxima corrida de este issue.'
           : r.command
-            ? 'Le mandaste las respuestas a ronin. Su respuesta queda en Corridas.'
-            : 'Le mandaste las respuestas a ronin.',
+            ? 'Enviaste las respuestas. Lo que se haga con ellas queda en Corridas.'
+            : 'Enviaste las respuestas.',
         r.url,
       );
     } catch (e) {
@@ -123,15 +123,15 @@ export function Questions({ v }: { v: ItemPage }) {
         {oneOr(questions.length, 'Una pregunta para ti', `${questions.length} preguntas para ti`)}{' '}
         <span className="m">
           {asking.on === 'pr'
-            ? 'ronin no lo mergea hasta que estén respondidas'
+            ? 'no se mergea hasta que estén respondidas'
             : asking.blocked
-              ? 'ronin sigue cuando las respondas'
-              : `las lee ronin cuando trabaje en ${w.issue.the}`}
+              ? 'el trabajo sigue cuando las respondas'
+              : `se leen al trabajar en ${w.issue.the}`}
         </span>
       </h3>
       {done && Date.now() - done.at < SENT_SHOWN_MS && (
         <p className="pqs-sent">
-          {asking.on === 'pr' ? 'Ya le mandaste respuestas: ronin las aplica y saca las preguntas.' : 'Ya respondiste: ronin las tiene.'}{' '}
+          {asking.on === 'pr' ? 'Ya enviaste respuestas: se aplican y las preguntas se van.' : 'Ya respondiste.'}{' '}
           {done.url && (
             <a href={done.url} target="_blank" rel="noopener">
               Ver ↗
@@ -161,11 +161,11 @@ export function Questions({ v }: { v: ItemPage }) {
       <footer>
         <span className="m">
           {asking.on === 'pr'
-            ? 'Van a ronin, no a GitHub, y su respuesta queda aquí.'
-            : `Quedan en ronin, no en GitHub${asking.blocked ? `, y destraban ${w.issue.the}` : ''}.`}
+            ? 'No se publican en GitHub, y la respuesta queda aquí.'
+            : `No se publican en GitHub${asking.blocked ? `, y destraban ${w.issue.the}` : ''}.`}
         </span>
         <button className="btn-s primary" disabled={!text || sending} onClick={() => void send()}>
-          {sending ? 'Enviando…' : answered ? `Mandar ${oneOr(answered, 'la respuesta', `${answered} respuestas`)}` : 'Mandar a ronin'}
+          {sending ? 'Enviando…' : answered ? `Enviar ${oneOr(answered, 'la respuesta', `${answered} respuestas`)}` : 'Enviar'}
         </button>
       </footer>
     </section>

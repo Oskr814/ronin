@@ -128,7 +128,7 @@ async function open() {
       <Shell />
     </QueryClientProvider>,
   );
-  await waitFor(() => expect(screen.queryByRole('textbox', { name: 'Mensaje para ronin' })).not.toBeNull());
+  await waitFor(() => expect(screen.queryByRole('textbox', { name: 'Mensaje' })).not.toBeNull());
 
   return { refs, S };
 }
@@ -136,7 +136,7 @@ async function open() {
 // Long enough for the findings and the analysis to be read.
 const settle = () => act(() => new Promise((done) => setTimeout(done, 100)));
 
-const box = () => screen.getByRole('textbox', { name: 'Mensaje para ronin' }) as HTMLTextAreaElement;
+const box = () => screen.getByRole('textbox', { name: 'Mensaje' }) as HTMLTextAreaElement;
 const chips = () => [...document.querySelectorAll('.ctx-foot .ref')].map((c) => c.textContent);
 
 describe('a finding added to the chat', () => {
@@ -256,13 +256,23 @@ describe("the analysis of ronin's own PR (#1220)", () => {
     await open();
 
     // Assert
-    await waitFor(() => expect(screen.queryByText('ronin está revisando su código. Los hallazgos llegan cuando termine.')).not.toBeNull());
+    await waitFor(() => expect(screen.queryByText('Revisando el código… Los hallazgos llegan cuando termine.')).not.toBeNull());
     expect(screen.queryByRole('button', { name: 'Analizar este pull request' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Analizar lo nuevo' })).toBeNull();
   });
 });
 
 describe('Analizar este pull request', () => {
+  it('is over the box in an empty chat, where it does not move it (#1351)', async () => {
+    // Act
+    await open();
+    const seed = await screen.findByRole('button', { name: 'Analizar este pull request' });
+    const box = screen.getByRole('textbox', { name: 'Mensaje' });
+
+    // Assert
+    expect(seed.compareDocumentPosition(box) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it('is offered in an empty chat of a PR without findings, and sends the message with a click', async () => {
     // Arrange
     await open();

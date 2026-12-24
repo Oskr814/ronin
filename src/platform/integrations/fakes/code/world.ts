@@ -49,21 +49,13 @@ export class FakeCodeWorld {
     const head = sha ?? this.fake.headOf(change.repo, change.branch)!;
     const checks = this.fake.checks.get(head) ?? new Map<string, Check>();
     const check: Check = { name, state, ...(url ? { url } : {}) };
-    if (log !== undefined) this.logOf(head).set(name, { log, outOfMinutes: false, ...(url ? { url } : {}) });
+    if (log !== undefined) this.logOf(head).set(name, { log, ...(url ? { url } : {}) });
     if (JSON.stringify(checks.get(name)) === JSON.stringify(check)) return;
 
     checks.set(name, check);
     this.fake.checks.set(head, checks);
     this.fake.touch(change, () => {});
     this.settle(change);
-  }
-
-  // The CI failed the check without running it: the minutes ran out.
-  outOfMinutes(ref: ExternalRef, name: string): void {
-    const change = this.fake.find(ref);
-    const head = this.fake.headOf(change.repo, change.branch)!;
-    this.logOf(head).set(name, { log: '', outOfMinutes: true });
-    this.setCheck(ref, name, 'failure');
   }
 
   // A run of the CI on a branch or a tag.

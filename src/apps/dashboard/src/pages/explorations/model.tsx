@@ -37,9 +37,7 @@ export const starting = (view: ExplorationsView, r: Row) =>
 export function blocked(view: ExplorationsView, r: Row): string | null {
   const other = view.rows.find((x) => x.repo === r.repo && x.running);
   if (other)
-    return other.app === r.app
-      ? `ronin ya está explorando ${r.app}`
-      : `ronin está explorando ${other.app}, del mismo repositorio: una por repositorio a la vez`;
+    return other.app === r.app ? `Ya se está explorando ${r.app}` : `Se está explorando ${other.app}, del mismo repositorio: una por repositorio a la vez`;
   return Date.now() - (view.launched[r.repo]?.at ?? 0) < STARTING_MS ? 'la exploración que pediste está arrancando' : null;
 }
 
@@ -59,7 +57,7 @@ export function Chip({ view, r }: { view: ExplorationsView; r: Row }) {
         {c.decidir} {c.decidir === 1 ? 'ficha' : 'fichas'} por decidir
       </span>
     );
-  if (c.esperando) return <span className="chip run">esperando a ronin</span>;
+  if (c.esperando) return <span className="chip run">esperando respuesta</span>;
   return <span className="chip ok">nada por decidir</span>;
 }
 

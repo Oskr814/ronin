@@ -43,6 +43,9 @@ export function markerOf(key: IdempotencyKey): string {
   return `<!-- ronin:key=${safe} -->`;
 }
 
+// Whether the body is of something ronin made for a spec (`spec:<id>`).
+export const madeForSpec = (body: string | null): boolean => (body ?? '').includes('<!-- ronin:key=spec%3A');
+
 export function withMarker(body: string, marker: string): string {
   return `${body}\n\n${marker}`;
 }

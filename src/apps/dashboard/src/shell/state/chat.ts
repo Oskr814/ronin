@@ -127,7 +127,7 @@ export function chatStarted(conversation: string) {
 }
 
 // Once it's drawn. On the page it was asked from: a test's may be gone by then.
-function focusText(): void {
+export function focusText(): void {
   const page = document;
   window.setTimeout(() => page.getElementById('chat-text')?.focus(), 0);
 }

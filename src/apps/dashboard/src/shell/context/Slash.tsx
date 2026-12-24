@@ -20,7 +20,7 @@ export interface SlashItem {
 export function slashItems(view: ChatView): SlashItem[] {
   const own: SlashItem[] = [];
   if (view.id && view.options.context.compact) own.push({ name: 'compact', description: 'Compactar: seguir con un resumen de lo anterior', ask: 'compact' });
-  if (view.id && view.options.context.clear) own.push({ name: 'clear', description: 'Limpiar el contexto de ronin (la conversación queda)', ask: 'fresh' });
+  if (view.id && view.options.context.clear) own.push({ name: 'clear', description: 'Limpiar el contexto (la conversación queda)', ask: 'fresh' });
 
   return [...view.options.skills, ...own];
 }

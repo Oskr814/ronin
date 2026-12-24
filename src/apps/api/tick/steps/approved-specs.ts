@@ -18,7 +18,7 @@ import type { TaskIssue } from '@domains/develop/slices/types.js';
 import { approvedFiles, approvedSpecText, approvedWaiting, setPlanState, type ApprovedFile } from '@domains/spec/approve.js';
 import { conversationUrl, workTargetOf } from '@domains/spec/milestones.js';
 import type { SpecSession } from '@domains/spec/store.js';
-import { claim, issueUrl, setState, taskIssueOf } from '../work.js';
+import { claim, issueUrl, setState, targetOf, taskIssueOf } from '../work.js';
 import { runPlan } from './specs.js';
 import type { PlacedSpec } from '@platform/integrations/contract/issues.js';
 import { specText } from '@platform/integrations/contract/spec-text.js';
@@ -91,12 +91,14 @@ const titleOf = (files: ApprovedFile[]) => /^#\s+(.+)$/m.exec(files.find((f) => 
 // description stays as the person wrote it, with the link to the spec.
 async function trackApproved(db: Db, session: SpecSession, files: ApprovedFile[], title: string): Promise<TaskIssue> {
   const link = conversationUrl(session) ?? '';
-  const links = link ? `- [El spec, aprobado en ronin](${link})` : '';
+  const links = link ? `- [El spec aprobado](${link})` : '';
   const spec: PlacedSpec = { title, summary: summaryOf(files), link, files };
   if (session.issueNumber !== null) {
     const body = (await readRepoIssue(session.issueNumber)).body.trimEnd();
     const text = specText(spec);
-    if (text && !body.includes(text.split('\n')[0]!)) await setRepoIssueBody(session.issueNumber, `${body ? `${body}\n\n` : ''}## Spec\n\n${text}\n`);
+    // By the link when there's one: its label has changed (#1347).
+    const placed = body.includes(link ? `(${link})` : text.split('\n')[0]!);
+    if (text && !placed) await setRepoIssueBody(session.issueNumber, `${body ? `${body}\n\n` : ''}## Spec\n\n${text}\n`);
     await adoptRepoIssue(db, activeRepo().productRepo, session.issueNumber, { origin: 'spec', by: session.approvedBy });
 
     return githubTaskIssue(session.issueNumber);
@@ -109,10 +111,18 @@ async function trackApproved(db: Db, session: SpecSession, files: ApprovedFile[]
   return { number: null, target, branch: branchIdOf(session.issueKey), key: session.issueKey, ...(session.workId ? { workId: session.workId } : {}) };
 }
 
-// The spec.md of a work's spec approved in ronin, for its review (#1141):
-// nothing when its spec, if any, is in the repo.
-export async function approvedSpecOfIssue(issue: TrackingIssue): Promise<{ spec?: ApprovedFile[] }> {
-  const spec = await approvedSpecText(activeRepo().productRepo, String(taskIssueOf(issue).branch));
+// What was asked, for the review of a part: the part as its plan left it
+// (#1355), by its number or its pull request, and the spec.md of its spec
+// approved in ronin (#1141): nothing when its spec, if any, is in the repo.
+export async function askedOfPart(
+  issue: TrackingIssue,
+  at: { position: number } | { pr: number },
+): Promise<{ part?: { title: string; body: string }; spec?: ApprovedFile[] }> {
+  const [spec, slices] = await Promise.all([
+    approvedSpecText(activeRepo().productRepo, String(taskIssueOf(issue).branch)),
+    issue.direct ? [] : modelWrites().slices(targetOf(issue)),
+  ]);
+  const slice = slices.find((s) => ('pr' in at ? s.prNumber === at.pr : s.index === at.position - 1));
 
-  return spec.length ? { spec } : {};
+  return { ...(slice?.detail ? { part: { title: slice.title, body: slice.detail.body } } : {}), ...(spec.length ? { spec } : {}) };
 }

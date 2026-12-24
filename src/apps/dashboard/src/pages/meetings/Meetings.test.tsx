@@ -128,10 +128,10 @@ describe('Reuniones, in React', () => {
     fireEvent.click(await screen.findByRole('tab', { name: /Propuestas/ }));
     expect(screen.getByText('Los junté en uno.')).toBeTruthy();
 
-    fireEvent.change(screen.getByLabelText('Pedir un ajuste a ronin'), { target: { value: 'Quita el comentario' } });
-    fireEvent.keyDown(screen.getByLabelText('Pedir un ajuste a ronin'), { key: 'Enter', ctrlKey: true });
+    fireEvent.change(screen.getByLabelText('Pedir un ajuste'), { target: { value: 'Quita el comentario' } });
+    fireEvent.keyDown(screen.getByLabelText('Pedir un ajuste'), { key: 'Enter', ctrlKey: true });
 
-    await waitFor(() => expect(shell.toast).toHaveBeenCalledWith('Listo: ronin ajusta lo propuesto de R-2.'));
+    await waitFor(() => expect(shell.toast).toHaveBeenCalledWith('Listo: se ajusta lo propuesto de R-2.'));
     expect(calls.find((c) => c.path === '/api/meetings/2/messages')).toMatchObject({ method: 'POST', body: { text: 'Quita el comentario' } });
   });
 });

@@ -16,6 +16,13 @@ import { staleModels } from './ModelSelect.js';
 const POLL_MS = 3_000;
 const GIVE_UP_MS = 2 * 60_000;
 
+const freshText = (list: AgentModels): string => {
+  const n = list.fresh?.length ?? 0;
+  if (!n) return '';
+
+  return n === 1 ? ' Hay 1 nuevo, sin activar.' : ` Hay ${n} nuevos, sin activar.`;
+};
+
 // `button`: whether it has its own Actualizar; Codex's page reads them with
 // the one of Uso ahora, which asks codex for both at once.
 export function ModelsRow({
@@ -61,7 +68,7 @@ export function ModelsRow({
     // A Claude account's plan is read with its models (#1050).
     if (integration === 'claude') void queryClient.invalidateQueries({ queryKey: ['settings', 'accounts'] });
     if (list.error && list.triedAt !== list.measuredAt) shell.toast(`No se pudieron leer los modelos de ${account}. ${list.error}`);
-    else shell.toast(`Listo: ${list.models.length} modelos de ${account}.`);
+    else shell.toast(`Listo: ${list.models.length} modelos de ${account}.${freshText(list)}`);
   }, [answered, list, account, shell, integration, queryClient]);
 
   const ask = async () => {
@@ -80,7 +87,7 @@ export function ModelsRow({
   const desc = askedAt
     ? `Preguntándole a ${agent}, sin gastar cuota…`
     : list?.measuredAt
-      ? `Los que tiene la cuenta, según ${agent}, ${ago(list.measuredAt)}.${failed}`
+      ? `Los que tiene la cuenta, según ${agent}, ${ago(list.measuredAt)}.${freshText(list)}${failed}`
       : `${none}${failed}`;
 
   return (

@@ -36,6 +36,9 @@ export interface LocalState {
   // not converging. Losing it only means more patience, never less — the
   // attempts label keeps the hard limit (docs/BLOCKING.md).
   failureSignatures: Record<string, Record<string, number>>;
+  // PR number -> what each run that tried to fix its checks reported, the
+  // oldest first ('' when it said nothing): what a block says was tried.
+  fixReports: Record<string, string[]>;
   // App → the night (local date) its nightly exploration was last started.
   // One start per app per night, success or not: a run that fails must not
   // be relaunched every tick until morning — see domains/explorations/schedule.ts.
@@ -99,6 +102,8 @@ export interface BlockRecord {
   url: string;
   prUrl?: string;
   excerpt?: string;
+  // The checks that fail, when it blocked on them.
+  checks?: BlockCheck[];
   // What a run that stopped left for a person (#1189): an answer (its
   // questions, if it asked any) or something to do (a task). And the slice
   // of a work with several that stopped.
@@ -106,6 +111,12 @@ export interface BlockRecord {
   questions?: BlockQuestion[];
   slice?: { index: number; title: string };
   at: string;
+}
+
+// `url`: only a web address (failingChecksOf).
+export interface BlockCheck {
+  name: string;
+  url?: string;
 }
 
 export interface BlockQuestion {

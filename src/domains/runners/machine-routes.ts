@@ -3,6 +3,7 @@ import { getDb } from '@platform/db/db.js';
 import { body, jsonBody, onError, onlyJson, type NodeEnv } from '@platform/http/middleware.js';
 import {
   beatSchema,
+  callSchema,
   claimSchema,
   endSchema,
   eventsSchema,
@@ -11,10 +12,11 @@ import {
   MAX_EVENTS_BYTES,
   pauseSchema,
   PROTOCOL,
+  type RemoteCall,
   type RemoteEvent,
   type RunEnd,
 } from '@platform/runners/protocol.js';
-import { addEvents, endRun } from '@platform/runners/runs.js';
+import { addCall, addEvents, callAnswer, endRun } from '@platform/runners/runs.js';
 import { handOver } from './hand-over.js';
 import { beatRunner, joinRunner, machineOf, pauseFromMachine, RunnerError } from './store.js';
 
@@ -80,6 +82,18 @@ export function machineRoutes() {
     })
     .post('/runs/:id{[0-9]+}/events', onlyJson, known, jsonBody(MAX_EVENTS_BYTES, 'pedido inválido'), body(eventsSchema), async (c) => {
       const said = await addEvents(getDb(), c.get('machine').id, c.req.param('id'), c.req.valid('json').events as RemoteEvent[]);
+      if (!said) throw NOT_ITS_RUN();
+
+      return c.json(said, 200);
+    })
+    .post('/runs/:id{[0-9]+}/calls', onlyJson, known, jsonBody(MAX_END_BYTES, 'pedido inválido'), body(callSchema), async (c) => {
+      const taken = await addCall(getDb(), c.get('machine').id, c.req.param('id'), c.req.valid('json') as RemoteCall);
+      if (!taken) throw NOT_ITS_RUN();
+
+      return c.json({}, 200);
+    })
+    .post('/runs/:id{[0-9]+}/calls/:call{[0-9a-f-]{36}}', known, async (c) => {
+      const said = await callAnswer(getDb(), c.get('machine').id, c.req.param('id'), c.req.param('call'));
       if (!said) throw NOT_ITS_RUN();
 
       return c.json(said, 200);

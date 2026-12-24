@@ -8,14 +8,20 @@ import { sliceTask, type SpecText } from '@domains/develop/slices/prompts.js';
 import { getDb } from '@platform/db/db.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
 import { approvedFiles, approvedSpecOf } from '@domains/spec/approve.js';
-import { approvedSpecOfIssue } from './approved-specs.js';
+import { askedOfPart } from './approved-specs.js';
 import { toStackedPrs, prsForIssue, sliceIndexFromBranch } from '@domains/model/stack.js';
 import type { PullRequestStatus, StackedPr, TrackingIssue } from '@domains/model/types.js';
 import { runInternalReview } from '@domains/review/internal.js';
 import { presentOwnPr } from '@domains/review/present/own.js';
 import { isCancelled, isRunCut } from '@platform/agents/errors.js';
 import { isQuotaWait, logQuotaWait, quotaWait } from '@platform/quotas/gate.js';
-import { incrementChecksPendingCount, resetChecksPendingCount, recordFailureSignature, forgetFailureSignature } from '@platform/state/local-state.js';
+import {
+  incrementChecksPendingCount,
+  resetChecksPendingCount,
+  recordFailureSignature,
+  forgetFailureSignature,
+  recordFixReport,
+} from '@platform/state/local-state.js';
 import { sweepAutoMerge, sweepOwnApproved } from '@domains/develop/auto-merge.js';
 import { config } from '@platform/config/config.js';
 import { modelWrites } from '@domains/model/writes.js';
@@ -31,6 +37,7 @@ import { targetOf, branchOf, nameOf, keyOf, taskIssueOf, prUrl, setState, finish
 import { followWorkBase } from '@domains/develop/base-landing.js';
 import { runPlan, specPathsOf } from './specs.js';
 import { startSlice } from './assign.js';
+import { FAILING, failingBlock } from './failing-block.js';
 import { publishWork } from './publish.js';
 import { recordSlice, answerMentions, syncMergedSlices, followAutonomy } from './slice-pr.js';
 
@@ -171,6 +178,7 @@ export async function planIssue(issue: TrackingIssue, openPrs: PullRequestStatus
       await notifyBlocker({
         issueUrl: issue.url,
         ...(pr ? { prUrl: prUrl(pr.number), excerpt: `Pull request #${pr.number}` } : {}),
+        ...(pr && FAILING.includes(reason) ? await failingBlock(pr.number) : {}),
         reason: blockReason(reason, pr),
         cause: reason,
       });
@@ -184,7 +192,7 @@ export async function planIssue(issue: TrackingIssue, openPrs: PullRequestStatus
             number: issue.number,
             key: keyOf(issue),
             ...(issue.workId ? { workId: issue.workId } : {}),
-            ...(await approvedSpecOfIssue(issue)),
+            ...(await askedOfPart(issue, { pr: pr.number })),
           },
           pr,
         );
@@ -210,7 +218,10 @@ export async function planIssue(issue: TrackingIssue, openPrs: PullRequestStatus
     },
     fixChecks: async (change) => {
       const number = numberOf(change);
-      await onPr(targetOf(issue), number, () => runAgentTask(sliceTask({ type: 'fix-e2e', issue: taskIssueOf(issue), prNumber: number })));
+      let summary = '';
+      const task = sliceTask({ type: 'fix-e2e', issue: taskIssueOf(issue), prNumber: number });
+      await onPr(targetOf(issue), number, () => runAgentTask({ ...task, onReport: (report) => void (summary = report.summary) }));
+      await recordFixReport(number, summary);
     },
     // As the tick answers them: its status on the PR, the run, and the PR read again.
     answer: async (change) => {

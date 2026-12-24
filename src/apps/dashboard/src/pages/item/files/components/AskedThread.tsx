@@ -45,7 +45,7 @@ export function AskedThread({ item, q, replies = [], repo, headSha }: { item: st
       }}
     >
       <summary>
-        <span>Pregunta a ronin, {lines}</span>
+        <span>Pregunta, {lines}</span>
         {resolved && <span className="chip ok">resuelto</span>}
         {old && <span className="chip idle">sobre el commit {q.headSha.slice(0, 7)}</span>}
         {turns.length > 1 && <span className="n">{count} mensajes</span>}

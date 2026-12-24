@@ -3,6 +3,7 @@
 // bus, to who can see the conversation and nobody else.
 
 export * from './store-conversations.js';
+export * from './store-held.js';
 export * from './store-messages.js';
 export * from './store-parts.js';
 export * from './store-sessions.js';

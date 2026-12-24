@@ -4,8 +4,9 @@ import { Thread } from './Thread.js';
 // The page of a conversation with ronin (#964): a column of about 760 px in
 // the middle, its messages, and the box fixed at its foot. A new one, with
 // nothing written yet, starts with the box in the middle under a title and
-// the suggestions below it; with the first message the box goes down. What
-// the conversation shows beside it goes in the page's context panel.
+// the suggestions, which don't move the box when they come or go (#1351);
+// with the first message the box goes down. What the conversation shows
+// beside it goes in the page's context panel.
 export function Conversation({
   label,
   className,
@@ -36,9 +37,9 @@ export function Conversation({
         <>
           <h2>{start.title}</h2>
           {start.mark}
+          {start.suggestions && <div className="spec-chips cv-seeds">{start.suggestions}</div>}
         </>
         {composer}
-        {start.suggestions && <div className="spec-chips cv-seeds">{start.suggestions}</div>}
       </section>
     );
   }

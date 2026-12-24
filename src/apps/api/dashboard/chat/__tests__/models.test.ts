@@ -6,7 +6,8 @@ import type { RepoEntry } from '@platform/agents/repo-context.js';
 // of the one a session runs with: Codex's are its account's, not ronin's sizes.
 
 const lists = vi.hoisted(() => ({ byAccount: new Map<string, unknown>(), asked: [] as unknown[] }));
-vi.mock('@platform/agents/agent-models.js', () => ({
+vi.mock('@platform/agents/agent-models.js', async (original) => ({
+  ...(await original<object>()),
   agentModelsOf: async (integration: string, account: string) => lists.byAccount.get(`${integration}:${account}`) ?? null,
 }));
 vi.mock('@domains/workspaces/agent-models.js', () => ({
@@ -28,6 +29,8 @@ const stored = (models: AgentModel[]) => ({
   triedAt: '2026-12-14T10:00:00Z',
   error: null,
   small: null,
+  chosen: null as string[] | null,
+  fresh: [],
 });
 
 beforeEach(() => {
@@ -81,6 +84,22 @@ describe('modelsOf', () => {
     // Assert
     expect(models.map((m) => m.id)).toEqual(['gpt-6-codex', 'gpt-6-codex-mini']);
     expect(lists.asked).toEqual([]);
+  });
+
+  it("offers only the ones used of a gateway's, and the session's own though it was taken out", async () => {
+    // Arrange
+    lists.byAccount.set('codex:trabajo', { ...stored(CODEX), chosen: ['gpt-6-codex-mini'] });
+
+    // Act
+    const used = await modelsOf(entry, 'gpt-6-codex-mini');
+    const removed = await modelsOf(entry, 'gpt-6-codex');
+
+    // Assert
+    expect(used.map((m) => m.id)).toEqual(['gpt-6-codex-mini']);
+    expect(removed.map((m) => [m.id, m.removed ?? false])).toEqual([
+      ['gpt-6-codex', true],
+      ['gpt-6-codex-mini', false],
+    ]);
   });
 
   it('without the list of a Codex account, offers none and asks it to be read', async () => {

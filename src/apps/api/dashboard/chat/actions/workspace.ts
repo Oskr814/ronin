@@ -215,8 +215,8 @@ async function plannedCard(db: Db, repos: string[], issues: PlannedIssue[]): Pro
     .join('\n\n---\n\n');
   const asks = issues.flatMap((i) => {
     const inApp = i.app ? ` en ${i.app}` : '';
-    if (i.spec) return [`Al crear «${i.title}», ronin empieza su spec${inApp}.`];
-    if (i.spike) return [`Al crear «${i.title}», ronin lo investiga${inApp} en solo lectura y agrega una sección de contexto al issue.`];
+    if (i.spec) return [`Al crear «${i.title}», empieza su spec${inApp}.`];
+    if (i.spike) return [`Al crear «${i.title}», se investiga${inApp} en solo lectura y se agrega una sección de contexto al issue.`];
 
     return [];
   });

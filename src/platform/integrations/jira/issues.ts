@@ -262,6 +262,11 @@ export class JiraIssues implements IssuesIntegration {
     return placeJiraSpec(this.subWorksCore(), ref, spec);
   }
 
+  // An epic ronin made: through the workflow's transition to done.
+  async completeProject(ref: ExternalRef): Promise<void> {
+    await this.close(ref, 'completed', null);
+  }
+
   private subWorksCore(): JiraSubWorksCore {
     return {
       connectionId: this.connectionId,

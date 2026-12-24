@@ -31,7 +31,7 @@ export function SpecFiles({ item, run }: { item: SnapshotItem; run?: RunOption |
     // Saved before Archivos rendered Markdown: a new file is its patch's lines.
     ...(f.content === undefined && f.status === 'added' && f.patch ? { content: addedText(f.patch) } : {}),
     recent: last !== null && f.changedIn === last,
-    ...(last !== null && f.changedIn === last ? { tag: 'última respuesta', tagTitle: 'Lo cambió la última respuesta de ronin' } : {}),
+    ...(last !== null && f.changedIn === last ? { tag: 'última respuesta', tagTitle: 'Lo cambió la última respuesta' } : {}),
   }));
   const versionPicker = local && <SpecVersionPicker versions={versions} chosen={chosen} now={files.length} choose={setChosen} />;
   const picker = (versionPicker || run) && (
@@ -60,7 +60,7 @@ export function SpecFiles({ item, run }: { item: SnapshotItem; run?: RunOption |
       anchor="files-spec"
       base={q.data?.base ?? ''}
       loading={q.isLoading || !session}
-      empty="ronin todavía no escribió el spec."
+      empty="El spec todavía no está escrito."
       files={files}
       {...(picker ? { tool: picker } : {})}
       {...(session && session.status !== 'closed' ? { annotate: { session: session.id } } : {})}
@@ -71,14 +71,14 @@ export function SpecFiles({ item, run }: { item: SnapshotItem; run?: RunOption |
 
 function Band({ item, session }: { item: SnapshotItem; session: SpecSession }) {
   const w = useWords()(item.repo);
-  const comment = 'Comenta una parte (selecciona el texto, o un número de línea en Código) y envía los comentarios juntos: ronin los responde en el chat.';
+  const comment = 'Comenta una parte (selecciona el texto, o un número de línea en Código) y envía los comentarios juntos: la respuesta llega en el chat.';
   if (!session.specRepo)
     return (
       <div className="lv-band">
         <Dot cls="warn" />
         <span>
-          <b>Borrador:</b> lo que ronin escribió en su copia de trabajo, en la rama <span className="mono">{session.branch}</span>, todavía sin {w.change.one}.
-          Se actualiza con cada respuesta. {comment}
+          <b>Borrador:</b> lo escrito en la copia de trabajo, en la rama <span className="mono">{session.branch}</span>, todavía sin {w.change.one}. Se
+          actualiza con cada respuesta. {comment}
         </span>
       </div>
     );
@@ -96,7 +96,7 @@ function Band({ item, session }: { item: SnapshotItem; session: SpecSession }) {
     <div className="lv-band">
       <Dot cls="warn" />
       <span>
-        <b>Borrador:</b> los archivos del spec, guardados en ronin. Cada respuesta que los cambia queda como una versión. {comment}
+        <b>Borrador:</b> los archivos del spec. Cada respuesta que los cambia queda como una versión. {comment}
       </span>
     </div>
   );

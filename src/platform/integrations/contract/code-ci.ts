@@ -11,9 +11,6 @@ export interface FailedCheck {
   name: string;
   log: string;
   url?: string;
-  // The CI failed it without running it because the account's minutes ran
-  // out: nothing in the code to fix.
-  outOfMinutes: boolean;
 }
 
 // A run of the CI on a branch or a tag (a deploy's workflow).

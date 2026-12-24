@@ -124,12 +124,11 @@ export async function viewOf(db: Db, asked: Viewed, login: string, access: Acces
   const thread = viewed.thread ?? null;
   const canWrite = entry !== null && can(access, entry.productRepo, 'acciones');
   const items = [...new Set([...(conversation?.items ?? []), ...(viewed.items ?? []), ...(thread ? [thread.spec.item] : [])])];
-  const [talk, unread, frame, session, models, blocked, agents] = await Promise.all([
+  const [talk, unread, frame, [session, models], blocked, agents] = await Promise.all([
     thread ? threadTalk(db, thread, login, readMessageId(before)) : talkOf(db, conversation, login, Number(before) || undefined),
     thread ? unreadAmong(db, listedIn(thread), login) : conversation ? unreadFor(db, conversation.id, login) : false,
     thread && entry ? threadView(db, entry.productRepo, thread, login) : null,
-    sessionOf(db, viewed, login, canWrite),
-    modelsOf(entry),
+    sessionOf(db, viewed, login, canWrite).then(async (s) => [s, await modelsOf(entry, s.model)] as const),
     viewed.kind === 'item' ? blockedOf(access, entry?.productRepo ?? null, items) : null,
     agentsOf(db, entry).then((all) => withKeeps(db, entry, all, conversation, login)),
   ]);

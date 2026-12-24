@@ -28,7 +28,9 @@ Lo que cambia algo fuera de este checkout lo haces solo con las acciones de roni
 
 4. **Implementa** con las convenciones del repo (su CLAUDE.md o AGENTS.md), incluidos sus requisitos de tests. Solo los archivos que hacen falta para esto. No toques el issue: es del supervisor.
 
-   Si la slice termina con requisitos del spec entre paréntesis («(R1, R2)»), léelos en el `spec.md` del spec (en la carpeta que enlaza el issue o, si el spec se aprobó en ronin, en el mensaje de la corrida): cada uno se cumple con su criterio de aceptación y tiene una prueba. En la descripción del PR va una línea «Cubre: R1, R2».
+   En una slice, cada criterio de aceptación de su detalle se cumple y tiene una prueba. El spec, si lo tienes (en la carpeta que enlaza el issue o en el mensaje de la corrida), es contexto. Una slice de un plan anterior puede citarlo, con requisitos en el título («(R1, R2)»): léelos en su `spec.md` y cúmplelos igual.
+
+   **El código se entiende sin el spec.** Ni los nombres de los tests, ni los comentarios, ni los identificadores, ni los commits, ni la descripción del PR citan el spec, sus requisitos («R1»), sus decisiones ni sus partes. Un test se nombra por el comportamiento que comprueba, con las convenciones del repositorio: «no aplica un cupón vencido y dice que venció», no «R2: rechaza el cupón». Un comentario dice el motivo ahí mismo, o no va. La descripción del PR dice qué comportamiento entrega.
 
 5. **Prueba** lo que tocaste con los tests que corresponden. No tienes Docker: los servicios de los tests te los da ronin, con el compose de la rama base.
    - Una base de datos u otro servicio: `ronin-act services.up --json '{"services":["postgres"]}'` devuelve en qué puerto de localhost quedó cada uno; apunta los tests ahí (variables de entorno o el `.env` del checkout, sin commitearlo).

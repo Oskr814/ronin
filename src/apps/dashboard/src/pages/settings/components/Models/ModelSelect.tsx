@@ -1,4 +1,4 @@
-import type { AgentModel } from '@apps/dashboard/src/pages/settings/model.js';
+import type { AgentModel, AgentModels } from '@apps/dashboard/src/pages/settings/model.js';
 
 // The selectors of a model and its effort (#1019), with the models an agent
 // account has (useAgentModels): the aliases with today's name («opus · Opus
@@ -51,6 +51,10 @@ export function byProvider(models: AgentModel[]): Array<[string, AgentModel[]]> 
 
   return [...groups].sort(([a], [b]) => (a === 'anthropic' ? -1 : b === 'anthropic' ? 1 : a === 'other' ? 1 : b === 'other' ? -1 : a.localeCompare(b)));
 }
+
+// The ones a selector offers: a gateway's picked ones (#1353), or all.
+export const offeredModels = (list: AgentModels | null): AgentModel[] | undefined =>
+  list?.chosen ? list.models.filter((m) => list.chosen!.includes(m.value)) : list?.models;
 
 // The values saved that the account's list no longer has.
 export function staleModels(models: AgentModel[] | null | undefined, values: string[]): string[] {

@@ -67,6 +67,8 @@ describe('readModelsOnce', () => {
     triedAt: new Date(at(ms)).toISOString(),
     error,
     small: null,
+    chosen: null,
+    fresh: [],
   });
 
   it('asks an account once while it has no answer, and again a while later', () => {
@@ -115,7 +117,17 @@ describe('readAgentModels', () => {
 
     expect(await agentModelsView()).toEqual({
       lists: [
-        { integration: 'claude', account: 'northwind', models: LIST, measuredAt: NOW.toISOString(), triedAt: NOW.toISOString(), error: null, small: null },
+        {
+          integration: 'claude',
+          account: 'northwind',
+          models: LIST,
+          measuredAt: NOW.toISOString(),
+          triedAt: NOW.toISOString(),
+          error: null,
+          small: null,
+          chosen: null,
+          fresh: [],
+        },
       ],
     });
   });

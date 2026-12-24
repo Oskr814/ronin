@@ -1,4 +1,5 @@
 import type { AnswerMark } from '@domains/review/findings/answers.js';
+import type { BlockCheck } from '@platform/state/local-state-types.js';
 import type { Message } from '@ui/components/conversation/types.js';
 import type { PrototypeRefShown } from '@ui/components/conversation/ref-label.js';
 import type { PartState } from '@domains/chat/parts.js';
@@ -86,6 +87,8 @@ export interface ChatBlockView {
   cause: string | null;
   // The question, or the part of the log, that goes with it.
   excerpt: string | null;
+  // The checks that fail, when it blocked on them.
+  checks?: BlockCheck[];
 }
 
 // What a message points at: what a person adds to theirs, or the spec's prototype they asked it on (#931).
@@ -182,7 +185,8 @@ export interface ChatSessionChosen {
 
 export interface ChatOptions {
   // The models of the connection it runs with; `provider`, when a gateway says who serves it (#1302).
-  models: Array<{ id: string; label: string; efforts: string[]; older?: boolean; provider?: string }>;
+  // `removed`: it isn't one of the connection's used models any more (#1353); only the session's own.
+  models: Array<{ id: string; label: string; efforts: string[]; older?: boolean; provider?: string; removed?: boolean }>;
   // The agent connections of its workspace (#1302), to choose from: `how`
   // it connects; `why` it can't take the conversation now, or null.
   // `keeps`: whether moving to it goes on with the same session (#1302, domains/chat/switch.ts).
@@ -193,6 +197,13 @@ export interface ChatOptions {
   context: { compact: boolean; clear: boolean };
   change: { allowed: boolean; reason: string | null };
   files: { max: number; maxBytes: number; types: string[] };
+}
+
+// A message sent. `editMs`: how long it can be taken back to edit it (#1356).
+export interface ChatSent {
+  conversation: string;
+  n: number;
+  editMs?: number;
 }
 
 export interface ChatHistory {

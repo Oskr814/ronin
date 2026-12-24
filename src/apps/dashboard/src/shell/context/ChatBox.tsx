@@ -4,9 +4,10 @@ import { askSession, attachRefusal, chatKey, chooseChat, pendingMessage, sendCha
 import { Composer } from '@ui/components/conversation/Composer.js';
 import { fileSize } from '@ui/components/conversation/types.js';
 import { queryClient, S } from '../state.js';
-import { chatStarted } from '../state/chat.js';
-import { chatRefs, setChatRefs } from '@apps/dashboard/src/lib/chat/refs.js';
-import { chatDraft, draftFills, keepDraft } from '@apps/dashboard/src/lib/chat/draft.js';
+import { chatStarted, focusText } from '../state/chat.js';
+import { chatRefs, refKey, setChatRefs } from '@apps/dashboard/src/lib/chat/refs.js';
+import { chatDraft, draftFills, keepDraft, returnToBox } from '@apps/dashboard/src/lib/chat/draft.js';
+import { canEdit, editSent, hold } from '@apps/dashboard/src/lib/chat/held.js';
 import { AgentOut } from './AgentOut.js';
 import { asksFirst, SwitchCard } from './SwitchCard.js';
 import { ChatMeta } from './ChatMeta.js';
@@ -20,7 +21,8 @@ const newId = () => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? c
 // answers the person and nothing is written, the round button stops it.
 // The message shows at once and is replaced when the conversation is read
 // again; if it doesn't go, the box gets it back with the API's reason, and
-// sent again it keeps its id, so the server doesn't take it twice. «/» at
+// sent again it keeps its id, so the server doesn't take it twice. For a
+// moment it can be taken back, with Esc (lib/chat/held.ts). «/» at
 // the start lists the skills (Slash.tsx). Under it, the line with where
 // ronin is and how it runs (ChatMeta).
 export function ChatBox({ item, view }: { item: string | null; view: ChatView }) {
@@ -30,6 +32,9 @@ export function ChatBox({ item, view }: { item: string | null; view: ChatView })
   const [files, setFiles] = useState<File[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [switching, setSwitching] = useState<string | null>(null);
+  const [moving, setMoving] = useState<string | null>(null);
+  const [moveError, setMoveError] = useState<string | null>(null);
+  const [showModels, setShowModels] = useState(0);
   const [slashAt, setSlashAt] = useState(0);
   const failed = useRef<{ id: string; text: string } | null>(null);
   const fills = draftFills();
@@ -90,8 +95,9 @@ export function ChatBox({ item, view }: { item: string | null; view: ChatView })
           }
         : c,
     );
+    const drop = () => queryClient.setQueryData<ChatView>(k, (c) => (c ? { ...c, messages: c.messages.filter((m) => m.id !== clientId) } : c));
     try {
-      const done = await sendChat({
+      const going = sendChat({
         clientId,
         text: slash ? slash.rest : sent.text,
         files: sent.files,
@@ -100,13 +106,30 @@ export function ChatBox({ item, view }: { item: string | null; view: ChatView })
         conversation: item ? null : S.chat.conversation,
         mode: view.session.mode,
         ...(slash ? { skill: slash.item.name } : {}),
+        hold: true,
       });
+      hold({
+        item,
+        clientId,
+        arrived: going,
+        restore: () => {
+          drop();
+          returnToBox(key, sent.text);
+          setChatRefs(item, [...sent.refs, ...chatRefs(item).filter((r) => !sent.refs.some((s) => refKey(s) === refKey(r)))]);
+          setFiles((now) => [...sent.files, ...now]);
+          void queryClient.invalidateQueries({ queryKey: chatKey(item) });
+          focusText();
+        },
+        // One that didn't go says so by itself, below.
+        failed: (e) => setError(e.message),
+      });
+      const done = await going;
       failed.current = null;
       if (!item) chatStarted(done.conversation);
       void queryClient.invalidateQueries({ queryKey: k });
     } catch (e) {
       failed.current = { id: clientId, text: sent.text };
-      queryClient.setQueryData<ChatView>(k, (c) => (c ? { ...c, messages: c.messages.filter((m) => m.id !== clientId) } : c));
+      drop();
       setText(sent.text);
       setFiles(sent.files);
       setChatRefs(item, sent.refs);
@@ -136,8 +159,29 @@ export function ChatBox({ item, view }: { item: string | null; view: ChatView })
   };
 
   // Another agent connection (#1302): at once when it goes on with the session, else asked first.
-  const switchTo = (agent: string) => void chooseChat(item, { agent }).catch((e: Error) => setError(e.message));
-  const pickAgent = (agent: string) => (asksFirst(view, agent) ? setSwitching(agent) : switchTo(agent));
+  // `asked`: the menu closed for the question, and opens again for its models (#1354).
+  const switchTo = async (agent: string, asked = false) => {
+    setMoving(agent);
+    setMoveError(null);
+    try {
+      await chooseChat(item, { agent });
+      setError(null);
+      if (asked) setShowModels((n) => n + 1);
+    } catch (e) {
+      setError((e as Error).message);
+      setMoveError((e as Error).message);
+    } finally {
+      setMoving(null);
+    }
+  };
+  // Whether it moves at once.
+  const pickAgent = (agent: string) => {
+    const asks = asksFirst(view, agent);
+    if (asks) setSwitching(agent);
+    else void switchTo(agent);
+
+    return !asks;
+  };
 
   return (
     <div className="ctx-foot">
@@ -149,7 +193,7 @@ export function ChatBox({ item, view }: { item: string | null; view: ChatView })
           onCancel={() => setSwitching(null)}
           onSwitch={() => {
             setSwitching(null);
-            switchTo(switching);
+            void switchTo(switching, true);
           }}
         />
       ) : (
@@ -165,12 +209,17 @@ export function ChatBox({ item, view }: { item: string | null; view: ChatView })
           setSlashAt(0);
         }}
         onSend={() => void submit()}
-        onKeyDown={(e) => slashKey(e, listed, Math.min(slashAt, listed.length - 1), setSlashAt, pick)}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape' && canEdit(item)) {
+            e.preventDefault();
+            void editSent(item);
+          } else slashKey(e, listed, Math.min(slashAt, listed.length - 1), setSlashAt, pick);
+        }}
         sendKey="enter"
         placeholder={
           refs.length ? 'Pregunta o pide algo sobre esto…' : view.blocked?.cause === 'needs_info' ? 'Responde la pregunta' : 'Pregunta o pide un cambio'
         }
-        label="Mensaje para ronin"
+        label="Mensaje"
         canSend={!empty}
         {...(working ? { onStop: () => void stop(), stopTitle: 'Detener la respuesta: lo que lleva escrito queda' } : {})}
         {...(o.max > 0
@@ -202,7 +251,16 @@ export function ChatBox({ item, view }: { item: string | null; view: ChatView })
         }
         error={error}
       />
-      <ChatMeta item={item} view={view} onError={setError} onAsk={(what) => void ask(what)} onAgent={pickAgent} />
+      <ChatMeta
+        item={item}
+        view={view}
+        onError={setError}
+        onAsk={(what) => void ask(what)}
+        onAgent={pickAgent}
+        moving={moving}
+        moveError={moveError}
+        showModels={showModels}
+      />
     </div>
   );
 }

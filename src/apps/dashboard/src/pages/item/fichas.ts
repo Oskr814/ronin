@@ -25,8 +25,8 @@ const RONIN_MENTION = /@ronin-agent\b/i;
 export const fichaKey = (f: FindingCard) => `${f.app}/${f.id}`;
 export const FICHA_GROUPS: Array<[FichaStatus, string]> = [
   ['decidir', 'Por decidir'],
-  ['esperando', 'Esperando a ronin'],
-  ['respondida', 'Respondidas por ronin'],
+  ['esperando', 'Esperando respuesta'],
+  ['respondida', 'Respondidas'],
   ['lista', 'Listas para aprobar'],
   ['aprobada', 'Aprobadas'],
   ['rechazada', 'Rechazadas'],
@@ -200,7 +200,7 @@ export const FICHA_ACTIONS: Record<
     btn: 'Mandar a desarrollar',
     placeholder: 'Por ejemplo: es urgente, lo reportó un cliente esta semana',
   },
-  pregunta: { title: 'Preguntarle a ronin', field: 'Tu pregunta', btn: 'Preguntar', placeholder: '¿Esto pasa también como Sales?' },
+  pregunta: { title: 'Preguntar', field: 'Tu pregunta', btn: 'Preguntar', placeholder: '¿Esto pasa también como Sales?' },
   // On the whole PR, not a finding.
   general: {
     pr: true,

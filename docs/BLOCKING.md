@@ -10,7 +10,7 @@ Los límites se cuentan por PR (en el modelo propio, los intentos del cambio de 
   - **La misma falla se repite**: la misma firma aparece más de 2 veces en el PR. Se cuenta aunque el CI haya pasado en el medio, y el email dice qué falla.
   - **No converge**: cada intento falla distinto, pero el PR llega a 5 intentos.
 
-  Solo cuenta un intento que llegó a correr: sin cuota de Claude, `fix-e2e` no cuenta el intento ni la firma, y si la cuota se acaba en la corrida, los descuenta. Si no puede leer los checks, cuenta solo los intentos contra el límite de 2, como antes. Las firmas viven en `.ronin-state.json`: si se pierden, ronin solo tiene más paciencia, porque el tope duro sigue en el modelo.
+  Solo cuenta un intento que llegó a correr: sin cuota de Claude, `fix-e2e` no cuenta el intento ni la firma, y si la cuota se acaba en la corrida, los descuenta. Si no puede leer los checks, cuenta solo los intentos contra el límite de 2, como antes. Un check que no llegó a correr (por ejemplo, porque la cuenta se quedó sin minutos de GitHub Actions) cuenta como cualquier otra falla. El bloqueo nombra los checks que fallan, con su enlace, y dice cuántas veces ronin intentó arreglarlos y qué reportó el último intento. Las firmas viven en `.ronin-state.json`: si se pierden, ronin solo tiene más paciencia, porque el tope duro sigue en el modelo.
 - **CI que nunca termina**: el PR sigue con checks pendientes (sin reportar, o todavía corriendo) durante 60 ticks, unas 5 h con el cron cada 5 minutos. Es la red de seguridad contra un workflow que nunca dispara; un CI que solo tarda no llega a esto. Un repo sin CI (ningún workflow de GitHub Actions) tampoco: ver abajo.
 - **Stack sin retarget**: el PR del fondo del stack sigue apuntando a una rama que no es la raíz después de 3 ticks. Un trabajo delegado sobre otra rama (#1040) toma esa rama como su raíz mientras no llegue a la principal: su PR no se bloquea por apuntar a ella.
 - **Excepciones repetidas**: procesar un issue falla con un error no manejado más de 3 veces seguidas: un tick que lo procesa sin errores vuelve el contador a cero. Un error pasajero de GitHub o de la red (un 5xx, 429 o 499 de la API, un timeout, una conexión cortada) no cuenta: se reintenta en el tick siguiente. Un error al tomar un spec o un issue asignado bloquea en el momento. Una entrada de Novedades que no se pudo escribir solo manda el email, sin bloquear: se intenta una vez más, y si vuelve a fallar, la actualización se anuncia igual, con los pedidos que trajo.
@@ -29,7 +29,6 @@ Los límites se cuentan por PR (en el modelo propio, los intentos del cambio de 
 - Cuota del agente agotada — nunca bloquea. Antes de lanzar, ronin pregunta si la cuenta del repo tiene cuota: si no, la tarea no arranca, no gasta un intento y espera hasta el reset, que el tablero y el estado del PR muestran. Si la cuota se acaba a mitad de una corrida (`AgentQuotaError`), pasa lo mismo, y la corrida siguiente sigue en el taller desde donde quedó la cortada (#950, `docs/DESIGN.md`, el taller de un PR). Solo cuenta lo que dice Claude Code, no el texto del agente (`docs/DESIGN.md` §15.6 y §15.6.1). Con el modelo propio (`"model": { "write": true }`, #501), el trabajo queda con un bloqueo `quota_exhausted` solo en el modelo, que se resuelve solo cuando vuelve la cuota. En el tracker no cambia nada: ni bloqueo ni aviso.
 - Límite de la API de GitHub agotado (403 «API rate limit exceeded», o `RATE_LIMITED` en GraphQL) — es un error pasajero de GitHub, como un 5xx: un paso de un issue que choca con él no gasta un intento (`isTransientGhError`), y mientras dure el tick del repo no recorre nada.
 - Un trabajo pausado (#973): una persona lo pausó desde el tablero (**Pausar**), con un motivo opcional. ronin no empieza nada de él ni cuenta intentos (el planificador espera con motivo `paused`) hasta **Reanudar**. No es un bloqueo ni se avisa: si además está bloqueado, Destrabar cierra el bloqueo y el trabajo sigue pausado.
-- CI que falló solo porque el repo se quedó sin minutos de Actions (los jobs que GitHub no llegó a correr): no cuenta como falla ni dispara `fix-e2e`. ronin espera a que el repositorio tenga minutos otra vez.
 
 ## Contenido de la notificación
 
@@ -37,6 +36,7 @@ Cuando se dispara un bloqueo, el email (`src/platform/notify/notifier.ts`) va a 
 
 - Link al issue de tracking y, si aplica, al PR afectado
 - El motivo concreto (una de las categorías de arriba), en una oración
+- En un bloqueo por checks, cuáles fallan, cada uno con su enlace si es `http` o `https`, y qué se intentó
 - Cuando lo hay, un fragmento relevante (p. ej. cuántos intentos lleva el PR contra qué límite), no el log completo
 - De una corrida que se detuvo (#1189): la parte, lo que reportó, sus preguntas con las respuestas sugeridas, y el enlace al ítem en el tablero, donde se responde o se marca como hecho
 

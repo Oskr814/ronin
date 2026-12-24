@@ -26,8 +26,9 @@ export type { OpenChange, TrackerSource, WaitingWork } from './watched.js';
 export { BLOCK_LABELED, GITHUB_KEY, REFLECTED_BLOCK_REASONS, refKey, refOfTarget, workItemId } from './keys.js';
 export { dispatchOutbox, hasDueWrites } from './outbox/outbox.js';
 export { autoMergeOf, autoMergePrs, importAutoMerge, setAutoMergeFlag } from './pr-flags.js';
-export { listedProjects, projectById, projectItemId, staleProjects, touchOpened } from './projects/store.js';
+export { finishedIssues, listedProjects, projectById, projectItemId, staleProjects, touchOpened } from './projects/store.js';
 export type { StoredProject } from './projects/store.js';
+export { completeProjects } from './projects/complete.js';
 export { followProjects, readProject, searchProjects } from './projects/sync.js';
 export type { ResolveIssues } from './projects/sync.js';
 export { changePlan, edited, partStopped, planMark, planOf, refusedChange, startPart } from './plan-parts.js';
@@ -83,6 +84,7 @@ export {
   commentOnPr,
   decisionWithoutRule,
   failedChecksOf,
+  failingChecksOf,
   mergeApprovedPr,
   openPrs,
   openRoninPrs,

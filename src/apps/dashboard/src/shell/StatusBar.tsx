@@ -1,4 +1,4 @@
-import { hhmm, pct, untilShort, when } from '../lib/format.js';
+import { hhmm, pct, untilShort } from '../lib/format.js';
 import { short } from '@ui/time.js';
 import { MINUTE, repoShort, S } from './state.js';
 import { CodexMeter, showsCodex } from './CodexMeter.js';
@@ -41,18 +41,11 @@ function UsageMeter({ usage, quota }: { usage: Usage; quota: Quota | undefined }
   );
 }
 
-// The GitHub API or a repo's Actions minutes, only while they're out (#508).
+// The GitHub API, only while it's out (#508).
 function QuotaOut({ quota }: { quota: Quota }) {
-  const actions = quota.kind === 'actions';
-  const label = actions
-    ? `Actions de ${repoShort(quota.name)} sin minutos hasta ${untilShort(quota.resetAt!)}`
-    : `API de GitHub sin cuota hasta ${untilShort(quota.resetAt!)}`;
-  const title = actions
-    ? `${quota.name} se quedó sin minutos de GitHub Actions hasta ${when(quota.resetAt)}.`
-    : `La cuenta ${quota.name} gastó su límite de la API de GitHub. ${outTitle(quota)}`;
   return (
-    <span className="hide-m bad" title={title}>
-      {label}
+    <span className="hide-m bad" title={`La cuenta ${quota.name} gastó su límite de la API de GitHub. ${outTitle(quota)}`}>
+      API de GitHub sin cuota hasta {untilShort(quota.resetAt!)}
     </span>
   );
 }
@@ -102,7 +95,7 @@ export function StatusBar() {
         <Previews />
       </BarMenu>
       {(snap.quotas ?? [])
-        .filter((q) => q.kind !== 'claude' && q.kind !== 'codex' && q.state === 'exhausted' && q.resetAt)
+        .filter((q) => q.kind === 'github-api' && q.state === 'exhausted' && q.resetAt)
         .map((quota) => (
           <QuotaOut key={quota.resource} quota={quota} />
         ))}

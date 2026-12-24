@@ -40,7 +40,7 @@ En el tablero, la fila del issue lo dice: **preview…** mientras prepara los da
 - **Mientras se levanta,** desde cuándo se pidió, si está en cola o ya levantándose, y **Ver en vivo →**, que abre la corrida para seguirla paso a paso.
 - **La URL**, que abre la preview con el chat de ronin para pedir cambios (ver abajo), con un botón para copiarla y cuánto le queda antes de pausarse.
 - **Lo que no funciona:** aparece si la comprobación encontró algo que ronin no pudo arreglar, o si un servicio se cayó después.
-- **Cambios pedidos a ronin:** aparece cuando hay cambios que le pediste al compañero del pull request, que la preview muestra antes de subirlos ([Pedir cambios al compañero](/ronin/guias/revisar-un-pr/#pedir-cambios-al-compañero)). Mientras ronin prepara los datos, la URL ya se abre, con los seeds base.
+- **Cambios pedidos:** aparece cuando hay cambios que le pediste al compañero del pull request, que la preview muestra antes de subirlos ([Pedir cambios al compañero](/ronin/guias/revisar-un-pr/#pedir-cambios-al-compañero)). Mientras ronin prepara los datos, la URL ya se abre, con los seeds base.
 - **Las variables de entorno** de la preview, para quien tiene permiso de acciones ([abajo](#variables-de-entorno)).
 - **Los usuarios de prueba,** uno por rol: el rol arriba, y debajo el usuario y la contraseña, oculta hasta que tocas **Mostrar contraseñas**, cada uno con su botón para copiarlo.
 - **Los datos para probar el pull request:** lo que pediste al levantarla, lo que quedó listo y lo que no se pudo preparar.
@@ -149,7 +149,7 @@ Lo que conviene saber:
 - **Lo que le pides se hace en el momento,** como en el tablero: bajarla, aprobar, responder un comentario. Queda en una tarjeta con cómo terminó; las variables que faltan se escriben en el tablero.
 - **También ajusta los datos de la preview,** en cualquiera de los dos modos ([Cambiar los datos de la preview](#cambiar-los-datos-de-la-preview)).
 - **También abre issues:** «crea un issue para…» en el chat abre uno en el tracker del repositorio, con la página y la conversación, como se cuenta en [Pedirle un issue](/ronin/guias/revisar-un-pr/#preguntar-sobre-unas-líneas).
-- **Los cambios son del pull request, no del chat.** Se ven también en **Cambios pedidos a ronin**, en el panel de la preview, y se envían o se descartan desde ahí o desde la barra de arriba de Archivos.
+- **Los cambios son del pull request, no del chat.** Se ven también en **Cambios pedidos**, en el panel de la preview, y se envían o se descartan desde ahí o desde la barra de arriba de Archivos.
 - **La preview es de quien la levantó:** solo esa persona pide cambios desde el chat de la preview, en **Cambiar**. Si otra persona la vuelve a levantar, pasa a ser de ella. Las demás personas que pueden escribir en el repositorio (el permiso de acciones) leen la conversación y preguntan, en **Preguntar**, y la caja dice de quién es la preview; quien no tiene ese permiso ve el chat en solo lectura. Desde el chat del tablero, **Cambiar** sigue como siempre. Quien abre la URL a mano, sin pasar por el tablero, ve la preview como siempre, sin el chat. Como en el tablero, una persona a la vez tiene cambios sin enviar en un pull request: si es otra, el chat lo dice y solo deja preguntar.
 - **Con cambios sin enviar,** la URL muestra la aplicación con ellos, no como está el pull request.
 - **Un pedido cuenta como uso:** la hora de la preview vuelve a correr desde ahí, así que no se pausa mientras alguien trabaja en ella. Cuando se pausa o se baja, el chat se va con ella, y vuelve cuando se reanuda.

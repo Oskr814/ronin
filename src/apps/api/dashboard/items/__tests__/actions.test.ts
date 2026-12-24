@@ -319,7 +319,7 @@ describe('listActions', () => {
     );
 
     expect(ids(actions)).toEqual(['assign', 'spec', 'explore', 'discard-work']);
-    expect(actions[0]).toMatchObject({ primary: true, label: 'Delegar a ronin' });
+    expect(actions[0]).toMatchObject({ primary: true, label: 'Delegar' });
     expect(actions[0]).not.toHaveProperty('target');
     expect(ids(delegated)).toEqual(['discard-work']);
   });

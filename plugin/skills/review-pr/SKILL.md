@@ -25,9 +25,13 @@ Este checkout está exactamente en el commit que revisas, la cabeza del PR, con 
 
 5. **Escribe el JSON,** una sola vez, en cuanto terminen el juicio y la verificación (abajo).
 
-## Los requisitos del spec
+## Los criterios de la parte
 
-Si la descripción del PR dice «Cubre: R1, R3», el PR implementa esos requisitos de un spec en carpeta (`docs/ronin/specs/<carpeta>/spec.md` en este checkout o, si el spec se aprobó en ronin, el `spec.md` que trae el mensaje de la corrida). Léelos y comprueba que cada uno se cumple con su criterio de aceptación y tiene una prueba que lo ejercita. Lo que falte es un hallazgo, con el requisito en el título («R3 no tiene una prueba», «R1 no cubre la lista vacía»). Un PR sin esa línea se revisa como siempre.
+Si la corrida trae la parte que implementa este cambio, comprueba que cada uno de sus criterios de aceptación se cumple y tiene una prueba que lo ejercita. Lo que falte es un hallazgo, con el comportamiento en el título («Un cupón vencido no tiene una prueba», «Una lista vacía muestra un error»). El `spec.md`, si viene, es contexto: dice por qué, y no agrega criterios a la parte. Una parte de un plan anterior puede citar requisitos («(R1, R2)»): léelos ahí y compruébalos igual.
+
+El código se tiene que entender sin el spec, que no está en el repositorio. Una cita nueva a él, a sus requisitos («R1»), a sus decisiones o a sus partes, en un test, un comentario, un identificador o un mensaje de commit, es un hallazgo: uno solo con todas las instancias, y el arreglo es escribir ahí el comportamiento o el motivo, o quitarla. No lo es un nombre del producto que se le parece.
+
+Un cambio sin una parte se revisa como siempre.
 
 ## Los hallazgos
 

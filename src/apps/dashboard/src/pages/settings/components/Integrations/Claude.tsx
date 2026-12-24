@@ -109,13 +109,15 @@ export function Claude({ data, slug }: { d: Page; data: Data; slug: string }) {
           />
         ) : null}
         {gateways.map((a) => (
-          <GatewayRow key={a.id} slug={slug} agent={a} after={after} />
+          <GatewayRow key={a.id} slug={slug} agent={a} after={after} adding={a.id === adding} />
         ))}
         {claude.length ? null : <Row label="Sin conexiones" desc="Sin una conexión de Claude, ronin no corre sus tareas con Claude." ctl={null} />}
         <AddConnection slug={slug} token={!mine} after={after} onAdded={setAdding} start={!claude.length} />
       </Sec>
       {added?.account ? (
         <NewGatewayLevels
+          slug={slug}
+          id={added.id}
           integration="claude"
           account={added.account}
           name={added.name}

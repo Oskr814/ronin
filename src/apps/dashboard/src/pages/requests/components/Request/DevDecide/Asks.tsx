@@ -18,7 +18,7 @@ export function Asks({ asks, canAct, dec }: { asks: string[]; canAct: boolean; d
                 rows={1}
                 maxLength={2000}
                 aria-label={`Tu respuesta: ${x}`}
-                placeholder="Tu respuesta (opcional): ronin la sigue al hacerlo"
+                placeholder="Tu respuesta (opcional): se sigue al hacerlo"
                 value={answers[i] ?? ''}
                 disabled={sending}
                 onChange={(e) => {

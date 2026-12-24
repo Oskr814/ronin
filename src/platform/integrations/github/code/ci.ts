@@ -12,10 +12,6 @@ const FAILED_FIRST = 10;
 // A check run of GitHub Actions links to its job: its log is there.
 const ACTIONS_JOB_URL = /\/actions\/runs\/\d+\/job(?:s)?\/(\d+)/;
 
-// GitHub's note on a job it didn't start because the account's Actions
-// minutes ran out (#474): such a job has no log.
-export const OUT_OF_MINUTES = /spending limit|account payments|billing/i;
-
 const FAILED_RUN = ['failure', 'cancelled', 'timed_out', 'startup_failure'];
 
 const RUNS_FIRST = 20;
@@ -51,7 +47,7 @@ export class GithubCiJobs implements CiJobs {
     return Promise.all(
       failed.map(async (check): Promise<FailedCheck> => {
         const job = check.url ? ACTIONS_JOB_URL.exec(check.url)?.[1] : undefined;
-        const base = { name: check.name, log: '', outOfMinutes: false, ...(check.url ? { url: check.url } : {}) };
+        const base = { name: check.name, log: '', ...(check.url ? { url: check.url } : {}) };
         if (!job) return base;
 
         try {
@@ -59,7 +55,8 @@ export class GithubCiJobs implements CiJobs {
         } catch (error) {
           if (!isIntegrationError(error, 'not_found') && !isIntegrationError(error, 'forbidden') && !isIntegrationError(error, 'invalid')) throw error;
 
-          return { ...base, outOfMinutes: await this.ranOutOfMinutes(repo.fullName, job) };
+          // A job that didn't run has no log.
+          return base;
         }
       }),
     );
@@ -85,16 +82,6 @@ export class GithubCiJobs implements CiJobs {
     );
 
     return data.workflow_runs.map((r) => ({ id: String(r.id), name: r.name ?? '', state: stateOf(r), event: r.event, headSha: r.head_sha, url: r.html_url }));
-  }
-
-  private async ranOutOfMinutes(repo: string, job: string): Promise<boolean> {
-    try {
-      const { data } = await this.core.client.rest<Array<{ message?: string }>>('GET', `/repos/${repo}/check-runs/${job}/annotations`);
-
-      return data.some((n) => OUT_OF_MINUTES.test(n.message ?? ''));
-    } catch {
-      return false;
-    }
   }
 }
 

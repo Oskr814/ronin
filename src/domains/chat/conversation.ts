@@ -10,7 +10,7 @@ import { ChatSessionState } from './conversation-base.js';
 import { askedOf, type AgentChoice, type ChatAgent, type ChatInit, type TurnOutcome } from './conversation-init.js';
 import { changeRefused, failedText, stopWaiting, waitFor } from './lines.js';
 import { StepLog } from '@platform/agents/conversation/step-log.js';
-import { addMessage, listMessages, moveToEnd, requeue, takeQueued, updateMessage, updateSession } from './store.js';
+import { addMessage, changed, heldFor, listMessages, moveToEnd, requeue, takeQueued, updateMessage, updateSession } from './store.js';
 import { historyOf, messageText, turnText } from './turn.js';
 import type { ChatMessage, ChatMode } from './types.js';
 
@@ -34,6 +34,8 @@ export class ChatConversation extends ChatSessionState {
   private readonly inbox: Inbox<ChatMessage>;
   // The mode of the turn under way: what reaches it meanwhile is of the same.
   private mode: ChatMode = 'ask';
+  // Rings when a message just sent can be read.
+  private holding: NodeJS.Timeout | undefined;
 
   constructor(init: ChatInit) {
     super(init);
@@ -51,10 +53,21 @@ export class ChatConversation extends ChatSessionState {
   }
 
   // Something of the conversation changed while a turn is under way.
-  relay(): Promise<void> {
+  async relay(): Promise<void> {
     this.missed = true;
+    await this.inbox.relay();
+    await this.awaitHeld();
+  }
 
-    return this.inbox.relay();
+  // A message just sent waits for its writer (#1356): once it can be read,
+  // the conversation says so, which wakes this session or its turn.
+  private async awaitHeld(): Promise<void> {
+    const { db, conversation } = this.init;
+    const ms = await heldFor(db, conversation.id, this.login);
+    if (ms === null) return;
+
+    clearTimeout(this.holding);
+    this.holding = setTimeout(() => changed(db, conversation), ms + 20);
   }
 
   // One turn, if there's something queued.
@@ -69,7 +82,11 @@ export class ChatConversation extends ChatSessionState {
         taken = await takeQueued(db, conversation.id, this.login, { retake: this.first });
         this.first = false;
       } while (!taken.length && this.missed);
-      if (!taken.length) return 'nothing';
+      if (!taken.length) {
+        await this.awaitHeld();
+
+        return 'nothing';
+      }
 
       // What they asked of the session is done in its place, and a turn is
       // of one mode: what came after waits for it.
@@ -347,13 +364,14 @@ export class ChatConversation extends ChatSessionState {
 
   // What the agent doesn't have: in a new context, all that was said since it
   // starts; in one that goes on, what others said. Up to the first answer to
-  // someone else still being written: that one goes whole, with the next turn.
+  // someone else still being written, or to a message its writer can still
+  // take back: that one goes whole, with the next turn.
   private async said(taken: ChatMessage[]): Promise<string> {
     const { db, conversation, session } = this.init;
     const after = this.knows ? this.toldN : session.contextFrom;
     const { messages, more } = await listMessages(db, conversation.id, this.login, { after, limit: HISTORY });
     const others = (m: ChatMessage) => m.sessionLogin !== this.login;
-    const open = messages.findIndex((m) => m.status === 'working' && others(m));
+    const open = messages.findIndex((m) => (m.status === 'working' || m.held) && others(m));
     const ended = open < 0 ? messages : messages.slice(0, open);
     this.telling = ended.at(-1)?.n ?? this.toldN;
 
@@ -362,7 +380,7 @@ export class ChatConversation extends ChatSessionState {
     const waiting = (m: ChatMessage) => m.kind === 'person' && !others(m) && ['queued', 'taken', 'told'].includes(m.status);
 
     return historyOf(
-      (this.knows ? ended.filter(others) : messages).filter((m) => m.status !== 'working' && !asked.has(m.n) && !waiting(m)),
+      (this.knows ? ended.filter(others) : messages).filter((m) => m.status !== 'working' && !asked.has(m.n) && !waiting(m) && !m.held),
       more,
     );
   }

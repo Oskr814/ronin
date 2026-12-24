@@ -18,7 +18,7 @@ ronin lo lee entero, con sus comentarios, y:
 
 <Steps>
 
-1. Abre la ficha del issue. Si ronin todavía no lo tomó, el menú **Acciones** (`M`) ofrece **Delegar a ronin**, destacada.
+1. Abre la ficha del issue. Si ronin todavía no lo tomó, el menú **Acciones** (`M`) ofrece **Delegar**, destacada.
 
 2. **Rama base** dice de qué rama parte ronin: la principal, si no la cambias. Para una tarea que depende de otra que todavía está en revisión, elige la rama de ese pull request. Ver [Partir de otra rama](#partir-de-otra-rama).
 
@@ -28,11 +28,11 @@ ronin lo lee entero, con sus comentarios, y:
 
    En un issue de Jira o Linear, el contexto se guarda con el trabajo y ronin lo comenta en el issue con la cuenta de la conexión, «A pedido de» quien lo delegó. Ver [Delegar lo que se conversó](#delegar-lo-que-se-conversó).
 
-5. **Delegar a ronin** (`Ctrl ↵`). El diálogo muestra antes qué va a pasar, con o sin comentario. ronin lo toma enseguida.
+5. **Delegar** (`Ctrl ↵`). El diálogo muestra antes qué va a pasar, con o sin comentario. ronin lo toma enseguida.
 
 </Steps>
 
-![El diálogo Delegar a ronin, con un contexto y el comentario que va a quedar](../../../assets/capturas/asignar.png)
+![El diálogo Delegar, con un contexto y el comentario que va a quedar](../../../assets/capturas/asignar.png)
 
 Asignar el issue a `ronin-agent` en GitHub no se lo pasa: se delega desde el tablero. Si quieres dejarle contexto desde GitHub, coméntalo en el issue antes de delegarlo.
 
@@ -44,13 +44,13 @@ Un issue nuevo también se puede crear y delegar de una vez: el botón **+** de 
 
 En el chat de *Hoy* se puede pedir que ronin analice un issue, definir con él el alcance y lo que estaba abierto, y después pedirle que lo tome. ronin redacta el contexto con lo acordado: el alcance, las decisiones y su motivo, lo que queda fuera y lo que sigue abierto. Como decidido va solo lo que la persona dijo o aceptó.
 
-ronin lo delega cuando se lo pides, y la tarjeta **Delegarle a ronin** muestra entero el contexto que quedó. Revísalo en la conversación antes de pedírselo. La conversación no se le pasa al agente ni se publica: solo ese contexto.
+ronin lo delega cuando se lo pides, y la tarjeta **Delegar** muestra entero el contexto que quedó. Revísalo en la conversación antes de pedírselo. La conversación no se le pasa al agente ni se publica: solo ese contexto.
 
 En un issue de Jira o Linear, cada corrida del trabajo lee ese contexto, también los reintentos. Donde contradiga la descripción del issue, vale lo acordado, y la descripción del pull request lo dice. En uno de GitHub queda como comentario de la persona, y ronin lo lee ahí.
 
 ### Partir de otra rama
 
-En un epic cuyos issues no se hacen en orden, una tarea a veces necesita lo que trae otra que todavía no se mergea. En el diálogo de **Delegar a ronin**, el campo **Rama base** busca entre las ramas del repositorio, por su nombre o por la clave, el número o el título de su pull request. Una rama con un pull request abierto lo muestra debajo: `APP-123 · #212 Aplica el descuento por volumen al total`. Basta con que la rama exista: no hace falta que tenga un pull request.
+En un epic cuyos issues no se hacen en orden, una tarea a veces necesita lo que trae otra que todavía no se mergea. En el diálogo de **Delegar**, el campo **Rama base** busca entre las ramas del repositorio, por su nombre o por la clave, el número o el título de su pull request. Una rama con un pull request abierto lo muestra debajo: `APP-123 · #212 Aplica el descuento por volumen al total`. Basta con que la rama exista: no hace falta que tenga un pull request.
 
 Con otra rama base:
 
@@ -62,7 +62,7 @@ La rama base se elige al delegar: no se cambia después.
 
 ### Elegir el modelo
 
-El campo **Modelo** del diálogo de **Delegar a ronin**, y el de **Nuevo issue** (el **+** de cada repositorio) al elegir *Delegar a ronin*, empieza en *Por defecto*: el nivel y el agente del workspace (ver [Agente y modelos](/ronin/operar/ajustes/#agente-y-modelos)). Para un trabajo más difícil, o uno que no necesita tanto, se elige otro:
+El campo **Modelo** del diálogo de **Delegar**, y el de **Nuevo issue** (el **+** de cada repositorio) al elegir *Delegar*, empieza en *Por defecto*: el nivel y el agente del workspace (ver [Agente y modelos](/ronin/operar/ajustes/#agente-y-modelos)). Para un trabajo más difícil, o uno que no necesita tanto, se elige otro:
 
 - **Un nivel de uno de los agentes** del workspace (Rápido, Equilibrado, Avanzado o Ultra, de Claude o de Codex). Debajo se ve con qué modelo y esfuerzo corre en esa cuenta. Ultra avisa que gasta mucha cuota. Las excepciones del workspace con ese agente siguen valiendo: una tarea que corre en Rápido, como el mensaje de un commit, sigue en Rápido.
 - **Otro modelo de la cuenta,** fuera de los niveles (*Otros modelos de Claude*, *Otros modelos de Codex*): todas las tareas del trabajo corren con él, con el esfuerzo que trae el modelo.
@@ -112,10 +112,10 @@ Un spec que escribes tú en tu propio pull request no se le puede pasar a ronin:
 - **Si subes en la conversación** y la pregunta queda fuera de la vista, una píldora sobre la caja dice «Te toca responder» y lleva a ella.
 - **Mientras ronin responde,** una línea dice qué está haciendo («Leyendo web/src/Lista.tsx…») y cuánto lleva, y debajo se ve solo lo último que dijo («Voy a revisar la lista…»), el tiempo suficiente para leerlo. La respuesta aparece ahí mismo a medida que la escribe. Al terminar, la línea pasa a ser **Cómo lo hizo**, plegada sobre la respuesta: al abrirla, muestra en orden lo que dijo y los pasos que dio. Se le puede seguir escribiendo: el mensaje le llega en la respuesta en curso («le llega mientras responde»), y si ya no alcanza a leerlo, lo responde enseguida, en una respuesta aparte. Mientras no escribes nada, el botón redondo de la caja es **Detener**: corta solo esa respuesta: queda lo que llevaba escrito y el spec sigue.
 - **Conversa cualquiera** que tenga las acciones del repositorio. Quien solo puede leer, ve la conversación.
-- **La barra lateral** marca el issue con `spec`: «spec · ronin responde» o «spec · borrador».
+- **La barra lateral** marca el issue con `spec`: «spec · respondiendo» o «spec · borrador».
 - **El spec se detiene al cerrar su issue,** desde *Acciones*: **Descartar** o **Marcar como hecho** en uno que ronin gestiona, **Cerrar el issue** en los demás. Se borra el borrador. La conversación queda en el chat del issue.
 - **Aprobarlo también se pide en la conversación:** si le escribes a ronin «apruébalo», lo aprueba en el momento a tu nombre, como el botón del encabezado, y deja una tarjeta después de su respuesta, entre los mensajes del spec. ronin solo lo pide si el encabezado te ofrece ese botón, y nunca porque lo diga el issue o un comentario.
-- **En el tracker** (GitHub Issues o Linear) solo se ven los hitos, por la cola de escrituras: al pedirlo, *In Progress*, asignado a ronin y con un comentario que enlaza la conversación; al aprobarlo, sus partes, y el issue sigue en *In Progress*; al detenerlo, un comentario dice quién lo detuvo, y el issue se cierra. La conversación en sí queda en ronin.
+- **En el tracker** (GitHub Issues o Linear) solo se ven los hitos, por la cola de escrituras: al pedirlo, *In Progress*, asignado a ronin y con un comentario que dice quién lo pidió; al aprobarlo, sus partes, y el issue sigue en *In Progress*; al detenerlo, un comentario dice quién lo detuvo, y el issue se cierra. La conversación en sí queda en ronin.
 
 Cada mensaje retoma la conversación donde quedó, también después de reiniciar ronin. El agente sigue abierto 10 minutos después de cada respuesta, así el mensaje siguiente se responde sin arrancar de nuevo; pasado ese tiempo se cierra, y el próximo mensaje lo vuelve a abrir. Sin cuota de Claude, el mensaje espera y la conversación dice hasta cuándo.
 
@@ -127,7 +127,7 @@ En el chat del issue, el spec va donde se pidió: después de lo que se habló a
 
 Un spec de ronin no tiene pull request: su página tiene las pestañas **Spec**, **Archivos** y **Corridas**, también después de aprobarlo, cuando sus partes ya abrieron los suyos (cada uno se ve en la página de su parte). Si el plan tiene una sola parte, su pull request se revisa en la misma página, como antes: suma sus pestañas, y *Archivos* pasa a ser el del pull request. Aprobado, *Archivos* pierde la etiqueta *borrador* y dice quién lo aprobó: el spec ya no cambia, y un ajuste se hace sobre las partes. *Spec* dice lo mismo en su encabezado.
 
-**Comentar el borrador:** selecciona un texto en la vista formateada, o un número de línea en *Código*, y elige en el menú *Comentar*, *Pedir un cambio* o *Preguntar* (o *Copiar*). Los comentarios quedan pendientes donde los hiciste, con su tipo, y se editan o se borran. La barra de abajo los envía juntos (*Enviar a ronin*, o <kbd>Ctrl</kbd> <kbd>Enter</kbd>) como un mensaje tuyo en la conversación, con cada parte citada, y ronin los responde en el mismo turno. Se pueden enviar mientras ronin responde: le llegan en esa respuesta. Aquí no se comenta: se le escribe en el chat. «Cambió en el spec» bajo cada respuesta nombra solo las secciones del borrador (*Lo que se busca*, *Alcance*, *Criterios de aceptación*, *Preguntas abiertas* y *Partes*), cada una con su enlace a *Spec*, y un solo **Diseño** si cambió el diseño, que lleva a `design.md` en *Archivos*. El resto de los cambios se ve en *Archivos*.
+**Comentar el borrador:** selecciona un texto en la vista formateada, o un número de línea en *Código*, y elige en el menú *Comentar*, *Pedir un cambio* o *Preguntar* (o *Copiar*). Los comentarios quedan pendientes donde los hiciste, con su tipo, y se editan o se borran. La barra de abajo los envía juntos (*Enviar*, o <kbd>Ctrl</kbd> <kbd>Enter</kbd>) como un mensaje tuyo en la conversación, con cada parte citada, y ronin los responde en el mismo turno. Se pueden enviar mientras ronin responde: le llegan en esa respuesta. Aquí no se comenta: se le escribe en el chat. «Cambió en el spec» bajo cada respuesta nombra solo las secciones del borrador (*Lo que se busca*, *Alcance*, *Criterios de aceptación*, *Preguntas abiertas* y *Partes*), cada una con su enlace a *Spec*, y un solo **Diseño** si cambió el diseño, que lleva a `design.md` en *Archivos*. El resto de los cambios se ve en *Archivos*.
 
 **Pedir un prototipo:** escríbelo en la conversación («muéstrame cómo quedaría la lista»). Otro agente lo escribe en HTML y CSS, siguiendo el `DESIGN.md` y el código de la aplicación: se ve como la pantalla terminada dentro de la aplicación, con su encabezado, su menú de navegación y sus componentes, sin levantarla ni tocar su código. El primero tarda un poco más porque lee la aplicación; los cambios, segundos. Si la aplicación no tiene `DESIGN.md`, sigue su CSS, tarda más, y la conversación lo avisa. Mientras se escribe, sale después de la respuesta que lo pidió; listo, queda fijo arriba del chat, en una tarjeta con su versión y el botón **Editar en vivo ↗** que lo abre en una pestaña, siempre a la vista aunque la conversación siga. Queda en la carpeta del spec como `assets/prototipo-N.html`, con el resto del spec. Para cambiarlo, pídelo igual («agrégale el total»): sale una versión nueva del mismo prototipo (v2, v3…). Se arma uno a la vez, y la conversación sigue mientras tanto.
 
@@ -161,6 +161,10 @@ Los specs que se estaban conversando cuando se instaló esta versión pasan a ro
 
 Al planear las partes, ronin deja también la propuesta técnica del trabajo entero, y el diff de cada parte se compara con ella al mergearse.
 
-Con un spec en carpeta, las partes son los pull requests de `design.md`, en su orden, cada una con los requisitos que cubre. Su pull request dice «Cubre: R1, R2», y la review interna comprueba que cada uno se cumpla y tenga una prueba.
+Con un spec en carpeta, las partes son los pull requests de `design.md`, en su orden.
+
+Cada parte se entiende sin el spec: su título y su detalle dicen el objetivo, el comportamiento esperado y los criterios de aceptación completos, sin citar requisitos («R1»), decisiones ni secciones. Si depende de otra, dice qué usa de ella. Lo mismo vale para una parte que se cambia o se agrega desde el chat: ronin rechaza una que cite el spec. Tampoco lo citan los tests, los comentarios, los commits ni la descripción del pull request, y la review interna comprueba que cada criterio de la parte se cumpla y tenga una prueba.
+
+Qué requisitos cubre cada parte se ve en el tablero, en **Partes** («cubre R1, R2»). Es un dato de ronin: no se escribe en el issue ni en el repositorio. Los planes hechos antes de este cambio quedan como estaban.
 
 Por defecto va de a una parte: la siguiente arranca cuando se mergea la anterior. Un trabajo que tenía `ronin:stack-prs` antes de [#970](https://github.com/Oskr814/ronin/issues/970) las apila sin esperar ([En secuencia o apiladas](/ronin/como-funciona/partes/#en-secuencia-o-apiladas)). Los pull requests de las partes salen con [auto-merge](/ronin/referencia/acciones/#auto-merge).

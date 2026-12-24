@@ -6,8 +6,8 @@ import { TokenField } from '@apps/dashboard/src/pages/settings/TokenField.js';
 import { GatewayFields } from './GatewayFields.js';
 
 // Agregar una conexión de Claude (#1302): the token of a subscription, or
-// a gateway. A gateway is tried before it's kept (paso 1); then its levels
-// are chosen among its models (paso 2, the page draws it with `onAdded`).
+// a gateway. A gateway is tried before it's kept (paso 1); then its
+// models and its levels are chosen (pasos 2 y 3, the page draws them with `onAdded`).
 // The token, while the workspace has no subscription account: it has one.
 
 type How = 'token' | 'gateway';
@@ -64,7 +64,7 @@ export function AddConnection({
 
   const head = (
     <>
-      {how === 'gateway' ? <span className="conn-step">Paso 1 de 2 · Conexión</span> : null}
+      {how === 'gateway' ? <span className="conn-step">Paso 1 de 3 · Conexión</span> : null}
       <b>Nueva conexión de Claude</b>
       {token ? (
         <span className="seg" role="group" aria-label="Cómo se conecta">
@@ -92,7 +92,7 @@ export function AddConnection({
             void run(
               () => ok(client.api.settings.workspaces[':slug'].gateways.$post({ param: { slug }, json: { ...draft } })),
               (next) => {
-                shell.toast(`Conectado: ${draft.name.trim()}. Falta elegir sus niveles.`);
+                shell.toast(`Conectado: ${draft.name.trim()}. Falta elegir sus modelos y sus niveles.`);
                 if (next.connected) onAdded(next.connected);
               },
             )

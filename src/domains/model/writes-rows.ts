@@ -126,11 +126,20 @@ export async function createTask(
   work: WorkRef,
   position: number,
   title: string,
-  detail: { body: string | null; dependsOn: number[] } = { body: null, dependsOn: [] },
+  detail: { body: string | null; dependsOn: number[]; covers?: string[] } = { body: null, dependsOn: [] },
 ): Promise<void> {
   const { id } = await trx
     .insertInto('tasks')
-    .values({ work_id: work.id, position, title, body: detail.body, depends_on: JSON.stringify(detail.dependsOn), state: 'pending', change_id: null })
+    .values({
+      work_id: work.id,
+      position,
+      title,
+      body: detail.body,
+      depends_on: JSON.stringify(detail.dependsOn),
+      covers: JSON.stringify(detail.covers ?? []),
+      state: 'pending',
+      change_id: null,
+    })
     .returning('id')
     .executeTakeFirstOrThrow();
   await recordEvent(trx, ctx, { entity: { type: 'task', id }, kind: 'task.created', payload: { work: work.id, position, state: 'pending' } });

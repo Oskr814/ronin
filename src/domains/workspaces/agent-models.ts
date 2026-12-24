@@ -3,7 +3,15 @@ import { log } from '@platform/logger.js';
 import { launchWorker } from '@platform/workers/worker-launch.js';
 import { accountName } from '@platform/claude/claude-usage.js';
 import { loadRepos } from '@platform/config/repos.js';
-import { agentModelsOf, codexLevelChoices, listAgentModels, modelChoices, type AgentModelsView, type ModelChoices } from '@platform/agents/agent-models.js';
+import {
+  agentModelsOf,
+  codexLevelChoices,
+  listAgentModels,
+  modelChoices,
+  offeredModels,
+  type AgentModelsView,
+  type ModelChoices,
+} from '@platform/agents/agent-models.js';
 import { SettingsError } from '@platform/config/settings-store.js';
 
 // The models of the agent accounts in Ajustes (#1019), admins only:
@@ -99,11 +107,11 @@ export async function askAgentModels(login: string, integration: string, account
   return { askedAt: now.toISOString() };
 }
 
-// What a level of an account may be given (#1137): its models, as its
-// list says them. A Codex account's go to codex as they are; without a list
+// What a level of an account may be given (#1137): its models that are used
+// (#1353), as its list says them. A Codex account's go to codex as they are; without a list
 // yet, Claude's take ronin's names.
 export async function accountModelChoices(integration: string, account: string): Promise<ModelChoices> {
-  const list = (await agentModelsOf(integration, account))?.models;
+  const list = offeredModels(await agentModelsOf(integration, account));
 
   return integration === 'codex' ? codexLevelChoices(list) : modelChoices('claude', list);
 }

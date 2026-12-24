@@ -21,7 +21,7 @@ export function stuckActions(detail: ItemDetail | undefined, target: number | un
       command: 'outbox retry',
       ...at,
       primary: true,
-      help: 'ronin las vuelve a mandar ya, y después las que esperaban detrás. Para cuando lo que falló ya se arregló: un permiso, un token, un label borrado.',
+      help: 'Se vuelven a mandar ya, y después las que esperaban detrás. Para cuando lo que falló ya se arregló: un permiso, un token, un label borrado.',
     },
     {
       id: 'discard-writes',
@@ -45,7 +45,7 @@ export function unblockAction(target: number | undefined): ActionDraft {
     command: 'destrabar',
     ...(target !== undefined ? { target } : {}),
     primary: true,
-    help: 'ronin lo retoma enseguida, con tu respuesta si hacía falta una.',
+    help: 'Se retoma enseguida, con tu respuesta si hacía falta una.',
     ...(target !== undefined
       ? {
           text: {
@@ -64,7 +64,7 @@ export function unblockAction(target: number | undefined): ActionDraft {
 export function pauseActions(work: { status: string; paused?: unknown }, target: number | undefined): Array<ActionDraft> {
   const at = target !== undefined ? { target } : {};
   if (work.paused) {
-    const help = work.status === 'blocked' ? 'Vuelve al tick, pero sigue bloqueado hasta Destrabar.' : 'ronin lo retoma en el siguiente tick, donde quedó.';
+    const help = work.status === 'blocked' ? 'Vuelve al tick, pero sigue bloqueado hasta Destrabar.' : 'Se retoma en el siguiente tick, donde quedó.';
 
     return [{ id: 'resume-work', label: 'Reanudar', command: 'reanudar', ...at, primary: true, help }];
   }
@@ -76,7 +76,7 @@ export function pauseActions(work: { status: string; paused?: unknown }, target:
       label: 'Pausar',
       command: 'pausar',
       ...at,
-      help: 'ronin no lanza nada más de este trabajo hasta Reanudar. Lo que ya corre termina, y lo abierto se puede revisar y mergear.',
+      help: 'No se lanza nada más de este trabajo hasta Reanudar. Lo que ya corre termina, y lo abierto se puede revisar y mergear.',
       text: {
         required: false,
         label: 'Motivo (opcional: lo ve quien abra el trabajo)',
@@ -110,7 +110,7 @@ export function cancelActions(running: string[], target: number | undefined): Ar
 
 // A paused work's Destrabar: it closes the block, and the pause stays.
 export function pausedUnblock<T extends ActionDraft>(action: T, paused: unknown): T {
-  return paused ? { ...action, primary: false, help: 'Cierra el bloqueo. Sigue pausado: ronin lo retoma al Reanudar.' } : action;
+  return paused ? { ...action, primary: false, help: 'Cierra el bloqueo. Sigue pausado hasta Reanudar.' } : action;
 }
 
 export type OpenSpec = NonNullable<RepoGithub['specs']>[number];
@@ -155,7 +155,7 @@ export function closeWorkActions(
             label: 'Marcar como hecho',
             command: 'hecho',
             ...(target !== undefined ? { target } : {}),
-            help: `ronin deja de trabajarlo y ${tracker} lo muestra cerrado como completado.${open}`,
+            help: `Se deja de trabajar y ${tracker} lo muestra cerrado como completado.${open}`,
             ...why,
           },
         ]
@@ -165,7 +165,7 @@ export function closeWorkActions(
       label: 'Descartar',
       command: 'descartar',
       ...(target !== undefined ? { target } : {}),
-      help: `ronin deja de trabajarlo y ${tracker} lo muestra cerrado como no planeado.${open}`,
+      help: `Se deja de trabajar y ${tracker} lo muestra cerrado como no planeado.${open}`,
       ...why,
     },
   ];
@@ -183,14 +183,14 @@ export function pendingActions(repos: string[], tracker: string, apps: string[])
   const actions: Array<ActionDraft> = [
     {
       id: 'assign',
-      label: 'Delegar a ronin',
+      label: 'Delegar',
       command: 'delegar',
       primary: true,
       ...(repos.length > 1 ? { repos } : {}),
       help: `Lo toma enseguida: lee el issue con sus últimos comentarios de ${tracker} y, si no queda claro qué hacer, pregunta ahí antes de tocar código. Si queda claro, abre un pull request.`,
       text: {
         required: false,
-        label: `Contexto para ronin (opcional): queda también como comentario en ${tracker}, con la cuenta de la conexión`,
+        label: `Contexto (opcional): queda también como comentario en ${tracker}, con la cuenta de la conexión`,
         placeholder: 'Por ejemplo: el caso que falla es con un cliente sin pedidos',
       },
     },
@@ -259,7 +259,7 @@ export function linkActions(
           label: 'Vincular un pull request',
           command: 'vincular',
           prs,
-          help: `Uno que ya existe: ronin lo muestra en este issue y deja su enlace en ${tracker}. Cuando se mergea, el issue pasa a la siguiente transición de su workflow. ronin no lo trabaja: para eso, Delegar a ronin.`,
+          help: `Uno que ya existe: se muestra en este issue y queda su enlace en ${tracker}. Cuando se mergea, el issue pasa a la siguiente transición de su workflow. No se trabaja en él: para eso, Delegar.`,
         },
   ];
   if (opened.length)

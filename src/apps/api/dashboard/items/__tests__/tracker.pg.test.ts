@@ -151,9 +151,7 @@ describe.skipIf(!TEST_DATABASE_URL)("a Linear team's issues in the dashboard", (
     // Assert
     expect(await workContext(db, workId)).toEqual({ text, by: 'ana' });
     const comments = await db.selectFrom('outbox').select('payload').where('operation', '=', 'issues.comment').execute();
-    expect(comments.map((c) => (c.payload as { body: string }).body)).toEqual([
-      `**Contexto con el que se le delegó a ronin**\n\n${text}\n\n_A pedido de @ana._`,
-    ]);
+    expect(comments.map((c) => (c.payload as { body: string }).body)).toEqual([`**Contexto con el que se delegó**\n\n${text}\n\n_A pedido de @ana._`]);
   });
 
   it('refuses a repo of another workspace, and an issue closed in Linear', async () => {

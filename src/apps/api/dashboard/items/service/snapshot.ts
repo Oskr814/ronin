@@ -30,7 +30,8 @@ import type { RepoGithub } from '../types.js';
 import { githubVocabularies, repoVocabularies } from '@platform/integrations/registry/repo-vocabulary.js';
 import { codeCapabilities } from '@platform/integrations/registry/code-of.js';
 import { buildItems } from '../list.js';
-import { listedProjects } from '@domains/model/projects/store.js';
+import { finishedIssues, listedProjects } from '@domains/model/projects/store.js';
+import { workItemId } from '@domains/model/keys.js';
 import { projectViews } from '@apps/api/dashboard/projects/view.js';
 import { cycleView, plansIssues, repoLinear } from '../linear.js';
 import { repoApps } from '@domains/runtime/manifest.js';
@@ -127,7 +128,10 @@ export async function snapshot(access: Access, login: string, { firstWaitMs }: {
   // it would keep a read without them.
   const linear = await Promise.all(entries.map((entry, i) => (github[i]?.reading ? undefined : repoLinear(entry, github[i]))));
   // Each work, with where its tracker plans it: state, project, cycle.
-  const items = buildItems(repos, runs, github).map((item) => {
+  const finished = await finishedItems(repos);
+  const items = buildItems(repos, runs, github).map((built) => {
+    // Finished with its project (#1352): found by searching, not on a row of its own.
+    const item = built.kind === 'issue' && built.status !== 'running' && finished.has(built.id) ? { ...built, listed: false } : built;
     const issue = item.kind === 'issue' && item.key !== undefined ? linear[repos.indexOf(item.repo)]?.issues[item.key] : undefined;
     return issue ? { ...item, linear: issue } : item;
   });
@@ -282,7 +286,17 @@ export async function todayWithCycles(access: Access) {
   return { ...today(await visibleRuns(access, WEEK_DAYS)), cycles: cycles.filter((c) => c !== null) };
 }
 
-// What it follows, and the open ones with an issue delegated to ronin (#954).
+// The closed issues of the projects that are finished, by their item's id.
+async function finishedItems(repos: string[]): Promise<Set<string>> {
+  try {
+    return new Set((await finishedIssues(getDb(), repos)).map((issue) => workItemId(issue.key, issue.workspace)));
+  } catch (error) {
+    log.error('tablero: no se pudieron leer los issues de los proyectos terminados', error);
+    return new Set();
+  }
+}
+
+// What it follows, and the ones going on with an issue delegated to ronin (#954, #1352).
 async function listedViews(repos: string[], login: string) {
   try {
     const db = getDb();

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { hasMention } from '@platform/actions/mention.js';
+import { covers, withoutCitations } from '@platform/actions/spec-refs.js';
 
 // The parts of a plan already made (#1241): one changed, added or removed,
 // each on a card that the person confirms. No button of the page:
@@ -10,34 +11,37 @@ const MENTION = { message: 'no se puede escribir @ seguido de un nombre' };
 
 const partNumber = z.number().int().min(1).max(30);
 
-const title = z
-  .string()
-  .trim()
-  .min(1)
-  .max(200)
-  .refine((s) => !s.includes('\n'), { message: 'el título va en una línea' })
-  .refine(noMention, MENTION);
+const title = withoutCitations(
+  z
+    .string()
+    .trim()
+    .min(1)
+    .max(200)
+    .refine((s) => !s.includes('\n'), { message: 'el título va en una línea' })
+    .refine(noMention, MENTION),
+);
 
-const body = z.string().trim().min(1).max(6_000).refine(noMention, MENTION);
+const body = withoutCitations(z.string().trim().min(1).max(6_000).refine(noMention, MENTION));
 
 const dependsOn = z.array(partNumber).max(30);
 
-const DETAIL = 'en Markdown: qué hace, sus criterios de aceptación, los archivos o zonas que toca y sus pruebas';
+const DETAIL = 'en Markdown, que se entiende sin el spec: qué hace, sus criterios de aceptación, los archivos o zonas que toca y sus pruebas';
 
 export const PLAN_CHAT_ACTIONS = {
   'plan.edit-part': {
     summary:
-      'Pide cambiar una parte del plan que todavía no empezó: su título, su detalle o de qué partes depende. Solo va lo que cambia. Lee antes el plan con read.plan: el detalle nuevo reemplaza al anterior entero. Se hace en el momento y queda una tarjeta con lo que se hizo.',
+      'Pide cambiar una parte del plan que todavía no empezó: su título, su detalle, de qué partes depende o qué requisitos cubre. Solo va lo que cambia. Lee antes el plan con read.plan: el detalle nuevo reemplaza al anterior entero. Se hace en el momento y queda una tarjeta con lo que se hizo.',
     input: z
       .object({
         part: partNumber.describe('El número de la parte'),
         title: title.optional(),
         body: body.optional().describe(`El detalle completo como queda, ${DETAIL}`),
         dependsOn: dependsOn.optional().describe('Las partes anteriores de las que depende, por su número; [] si de ninguna'),
+        covers: covers.optional(),
       })
       .strict()
-      .refine((i) => i.title !== undefined || i.body !== undefined || i.dependsOn !== undefined, {
-        message: 'falta qué cambia: title, body o dependsOn',
+      .refine((i) => i.title !== undefined || i.body !== undefined || i.dependsOn !== undefined || i.covers !== undefined, {
+        message: 'falta qué cambia: title, body, dependsOn o covers',
       }),
   },
   'plan.add-part': {
@@ -49,6 +53,7 @@ export const PLAN_CHAT_ACTIONS = {
         title,
         body: body.describe(`Su detalle, ${DETAIL}`),
         dependsOn: dependsOn.default([]).describe('Las partes anteriores de las que depende, por su número'),
+        covers: covers.optional(),
       })
       .strict(),
   },
@@ -60,7 +65,7 @@ export const PLAN_CHAT_ACTIONS = {
   // Only there with a plan, unlike the other reads (chat/offered.ts).
   'read.plan': {
     summary:
-      'Lee el plan de este trabajo: sus partes con su número, su título, su detalle, de cuáles depende cada una y si se puede cambiar. Solo lee. Se hace en el momento.',
+      'Lee el plan de este trabajo: sus partes con su número, su título, su detalle, de cuáles depende cada una, qué requisitos del spec cubre y si se puede cambiar. Solo lee. Se hace en el momento.',
     input: z.object({}).strict(),
   },
 } as const;

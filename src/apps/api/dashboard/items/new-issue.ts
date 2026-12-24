@@ -69,7 +69,7 @@ export function parseNewIssue(
   if (personal && (raw.after === 'spike' || raw.after === 'spec'))
     throw new NewIssueError(`En modo personal, /${raw.after} no se pide al crear el issue: créalo y pide el spike desde Acciones del issue.`);
   if (tracker && raw.after === 'spike')
-    throw new NewIssueError('Los issues de este workspace están en otro tracker y no admiten /spike: se puede pedir un /spec o delegarlo a ronin.');
+    throw new NewIssueError('Los issues de este workspace están en otro tracker y no admiten /spike: se puede pedir un /spec o delegarlo.');
   const linear: Pick<NewIssue, 'projectId' | 'cycleId'> = {};
   if (typeof raw.projectId === 'string' && raw.projectId) {
     if (!planning?.projects.some((p) => p.id === raw.projectId)) throw new NewIssueError('Ese proyecto de Linear ya no está activo.');
@@ -171,7 +171,7 @@ export async function createInTracker(
 ): Promise<{ id: string; key: string; url: string; workId: string }> {
   const repo = entry.productRepo;
   const planning = tracker.issues.capabilities.planning;
-  const footer = `_Lo creó ${login} desde el tablero de ronin._`;
+  const footer = `_Lo creó ${login}._`;
   const { id, work } = await createTrackerWork(
     tracker.db,
     repo,

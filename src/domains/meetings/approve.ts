@@ -108,7 +108,7 @@ const when = (iso?: string) =>
 // Where it came from, at the end of what's created: never the notes themselves.
 export function origin(meeting: Meeting, login: string): string {
   const day = when(meeting.at);
-  return `---\n_De la reunión R-${meeting.number}, "${meeting.title}"${day ? ` (${day})` : ''}: lo propuso ronin y lo aprobó ${login} en el tablero._`;
+  return `---\n_De la reunión R-${meeting.number}, "${meeting.title}"${day ? ` (${day})` : ''}: lo aprobó ${login}._`;
 }
 
 const errorText = (error: unknown) =>

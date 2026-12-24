@@ -58,7 +58,7 @@ describe('crashText', () => {
     const texts = [crash, { ...crash, oom: false, again: true }].map(crashText);
 
     expect(texts).toEqual([
-      'El servicio `api` se cayó por falta de memoria, y ronin lo volvió a arrancar.',
+      'El servicio `api` se cayó por falta de memoria, y se volvió a arrancar.',
       'El servicio `api` se cayó con el código 1, y se volvió a caer después de arrancarlo otra vez.',
     ]);
   });

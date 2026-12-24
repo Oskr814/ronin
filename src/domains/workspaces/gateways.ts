@@ -52,14 +52,14 @@ async function run<T>(change: () => Promise<T>): Promise<T> {
   }
 }
 
-async function workspaceOf(db: Querier, slug: string): Promise<WorkspaceView> {
+export async function workspaceOf(db: Querier, slug: string): Promise<WorkspaceView> {
   const w = (await listWorkspaces(db)).find((x) => x.slug === slug);
   if (!w) throw new SettingsError(`No hay un workspace ${slug}.`, { status: 404 });
 
   return w;
 }
 
-function gatewayOf(w: WorkspaceView, id: string) {
+export function gatewayOf(w: WorkspaceView, id: string) {
   const agent = w.agents.find((a) => a.id === String(id) && a.kind === GATEWAY_KIND);
   if (!agent?.account) throw new SettingsError(`${w.name} no tiene ese gateway.`, { status: 404 });
 

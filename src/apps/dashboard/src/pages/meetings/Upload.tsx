@@ -87,7 +87,7 @@ export function Upload({ repos, onClose }: { repos: string[]; onClose: () => voi
       <div className="scrim" onClick={(e) => e.target === e.currentTarget && close()}>
         <div className="dlg dlg-new" role="dialog" aria-modal="true" aria-labelledby="ru-t">
           <h2 id="ru-t">Subir notas de una reunión</h2>
-          <p className="help">ronin propone; nada se crea hasta que alguien lo apruebe. Las notas quedan en el runner, nunca en GitHub.</p>
+          <p className="help">Nada se crea hasta que alguien lo apruebe. Las notas quedan en el runner, nunca en GitHub.</p>
           <div className="reu-row2">
             <label className="field">
               <span>Repositorio</span>

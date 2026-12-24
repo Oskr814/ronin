@@ -24,7 +24,7 @@ export const PROJECTS_Q = {
   parent: `query RoninParentIssue($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) {
     issue(number: $number) { number title body url state subIssues(first: ${CHILDREN}) { totalCount nodes { ${CHILD} } } } } }`,
   milestone: `query RoninMilestone($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) {
-    milestone(number: $number) { number title description url state issues(first: ${CHILDREN}, orderBy: { field: CREATED_AT, direction: ASC }) { nodes { ${CHILD} } } } } }`,
+    milestone(number: $number) { number title description url state issues(first: ${CHILDREN}, orderBy: { field: CREATED_AT, direction: ASC }) { totalCount nodes { ${CHILD} } } } } }`,
   milestones: `query RoninMilestones($owner: String!, $name: String!, $query: String!, $first: Int!) { repository(owner: $owner, name: $name) {
     milestones(first: $first, query: $query, orderBy: { field: DUE_DATE, direction: DESC }) { nodes { number } } } }`,
   of: `query RoninIssueGroup($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) {
@@ -58,7 +58,7 @@ interface MilestoneNode {
   description: string | null;
   url: string;
   state: 'OPEN' | 'CLOSED';
-  issues: { nodes: ChildNode[] };
+  issues: { totalCount?: number; nodes: ChildNode[] };
 }
 
 const ISSUE_LINK = /github\.com\/([\w.-]+\/[\w.-]+)\/issues\/(\d+)/i;
@@ -183,6 +183,7 @@ export class GithubProjects implements ProjectsRead {
       open: issue.state === 'OPEN',
       url: issue.url,
       children: issue.subIssues.nodes.map(childOf(this.opts.connectionId)),
+      ...(issue.subIssues.totalCount > issue.subIssues.nodes.length ? { partial: true as const } : {}),
     };
   }
 
@@ -205,6 +206,7 @@ export class GithubProjects implements ProjectsRead {
       open: m.state === 'OPEN',
       url: m.url,
       children: m.issues.nodes.map(childOf(this.opts.connectionId)),
+      ...((m.issues.totalCount ?? 0) > m.issues.nodes.length ? { partial: true as const } : {}),
     };
   }
 

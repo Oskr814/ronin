@@ -83,7 +83,7 @@ export async function chooseFor(who: Viewer, slug: string | null, asked: Session
 
   if (asked.mode === 'change') {
     const change = changeOf(place.viewed, true);
-    if (!change.allowed) throw new DomainError(change.reason ?? 'Aquí ronin solo responde.', { status: 409 });
+    if (!change.allowed) throw new DomainError(change.reason ?? 'Aquí solo responde.', { status: 409 });
   }
 
   // Its connection (#1302): the one asked, or the one it had.
@@ -91,12 +91,14 @@ export async function chooseFor(who: Viewer, slug: string | null, asked: Session
   const had = await sessionEntry(db, entry, place.viewed.conversation, who.login);
   const runs = switched ? await entryWithConnection(db, entry, switched.agent.id) : had;
   const changes = switched !== null && switched.agent.id !== had?.agentConnectionId;
-  const [models, now] = await Promise.all([modelsOf(runs), sessionOf(db, { ...place.viewed, entry: runs }, who.login, true)]);
+  const now = await sessionOf(db, { ...place.viewed, entry: runs }, who.login, true);
   // Another connection runs at its own levels, unless a model of it comes with it.
   if (changes && asked.model === undefined) {
     now.model = '';
     now.effort = '';
   }
+  // The one it runs with too, though it's not used any more (#1353): its effort can still change.
+  const models = await modelsOf(runs, now.model);
   const model = asked.model ?? now.model;
   const chosen = models.find((m) => m.id === model);
   if (asked.model !== undefined && !chosen) throw new DomainError('Ese modelo no está disponible.');

@@ -1,6 +1,8 @@
 import { z } from 'zod';
 import type { AgentStats, AgentStep } from '../integrations/contract/agent.js';
 import type { LimitHint } from '../claude/claude-usage.js';
+import type { ActionAnswer, ActionListing } from '../actions/loopback.js';
+import type { AgentSetup } from '../agents/agent-setup/manifest.js';
 
 // What a runner on another machine and the central node say to each other
 // (#1340). The machine always calls: it opens every connection, and never
@@ -10,12 +12,14 @@ import type { LimitHint } from '../claude/claude-usage.js';
 //   POST /api/runners/pause   { paused } → RunnerOrders
 //   POST /api/runners/claim   { protocol } → { run: RemoteRun | null }
 //   POST /api/runners/runs/<id>/events  { events } → { cancel }
-//   POST /api/runners/runs/<id>/end     { outcome, files } → {}
+//   POST /api/runners/runs/<id>/end     { outcome, files, tree } → {}
+//   POST /api/runners/runs/<id>/calls   { id, name, input, tree } → {}
+//   POST /api/runners/runs/<id>/calls/<call>  {} → { answer: ActionAnswer | null }
 // All but the first with the machine's secret, as `Authorization: Bearer`.
 // A run it no longer has answers 410: the machine stops it.
 
 // Goes up when an old runner and a new central node no longer understand each other.
-export const PROTOCOL = 2;
+export const PROTOCOL = 3;
 
 export const BEAT_MS = 15_000;
 // Without a beat for this long, it's disconnected.
@@ -57,6 +61,7 @@ export const EVENTS_MS = 1_500;
 // Where the run's own directories go in its texts: each side has its own paths.
 export const OUTPUT_MARK = '{{RONIN_OUTPUT}}';
 export const CHECKOUT_MARK = '{{RONIN_CHECKOUT}}';
+export const TOOLS_MARK = '{{RONIN_TOOLS}}';
 
 // What a run may bring in or leave in its output directory, all together.
 export const MAX_FILES_BYTES = 20 * 1024 * 1024;
@@ -92,7 +97,53 @@ export interface RemoteLaunch {
   noTools: boolean;
   timeoutMs: number;
   files: RunFile[];
+  // The repo's environment (`agent.setup`), which the machine prepares once.
+  tools?: RemoteTools;
+  // Only in a run that changes the repo.
+  work?: RemoteWork;
 }
+
+export interface RemoteTools {
+  setup: AgentSetup;
+  // Changes with what the setup depends on.
+  key: string;
+  baseSha: string;
+  // How long preparing it may take.
+  timeoutMs: number;
+}
+
+// A run that writes code (#1340): it works on its branch and asks for its
+// actions, which the central node checks and does. Nothing here lets the
+// machine write to the repository.
+export interface RemoteWork {
+  branch: string;
+  // Whose commits they are.
+  author: { name: string; email: string } | null;
+  actions: ActionListing[];
+  // What its tests' services come from: the base branch, never the run's
+  // checkout, and the manifest, when ronin keeps it.
+  services: { baseSha: string; manifest: string | null };
+}
+
+// The run's checkout as it is, for the central node to have it the same:
+// its commits since the one it started from and, on top, what isn't
+// committed, in one bundle.
+export interface RunTree {
+  head: string;
+  // Null: on no branch.
+  branch: string | null;
+  // base64.
+  bundle: string;
+}
+
+export interface RemoteCall {
+  // The machine's id for it: sent again, it's the same call.
+  id: string;
+  name: string;
+  input: unknown;
+  tree: RunTree;
+}
+export type CallAnswer = ActionAnswer;
 
 // Opened when the run is handed over, for it alone; the machine keeps them in memory.
 export interface RunCredentials {
@@ -111,7 +162,18 @@ export type RemoteOutcome =
   | { kind: 'succeeded'; output: string }
   | { kind: 'timed_out' | 'login' | 'failed'; output: string; message: string }
   | { kind: 'limit'; output: string; message: string; hint: LimitHint }
-  | { kind: 'unable'; message: string };
+  // `stopped`: the machine was turned off, so it may take it later.
+  | { kind: 'unable'; message: string; stopped?: boolean };
+
+// How often a machine looks for the answer to an action.
+export const ANSWER_MS = 500;
+
+const treeSchema = z.object({
+  head: z.string().regex(/^[0-9a-f]{40,64}$/),
+  branch: z.string().min(1).max(300).nullable(),
+  bundle: z.string(),
+});
+export const callSchema = z.object({ id: z.uuid(), name: z.string().min(1).max(100), input: z.unknown(), tree: treeSchema });
 
 const text = (max: number) => z.string().transform((value) => value.slice(0, max));
 const count = z.number().min(0).optional();
@@ -159,8 +221,9 @@ export const endSchema = z.object({
         sevenDay: usageWindow,
       }),
     }),
-    z.object({ kind: z.literal('unable'), message: said.message }),
+    z.object({ kind: z.literal('unable'), message: said.message, stopped: z.boolean().optional() }),
   ]),
   files: z.array(fileSchema).max(MAX_FILES),
+  tree: treeSchema.optional(),
 });
-export type RunEnd = { outcome: RemoteOutcome; files: RunFile[] };
+export type RunEnd = { outcome: RemoteOutcome; files: RunFile[]; tree?: RunTree };
