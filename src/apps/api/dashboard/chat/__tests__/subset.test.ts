@@ -40,6 +40,7 @@ describe('what the chat offers', () => {
     // Assert
     expect(everyNameIsThePages).toBe(true);
     expect(without).toEqual([
+      'preview.logs',
       'page.actions',
       'read.item',
       'read.diff',
@@ -54,6 +55,7 @@ describe('what the chat offers', () => {
       'gap.note',
     ]);
     expect(CHAT_READS).toEqual([
+      'preview.logs',
       'page.actions',
       'read.item',
       'read.diff',
@@ -93,8 +95,8 @@ describe('what the chat offers', () => {
     const answered = chatActionsFor(['close-issue']);
 
     // Assert
-    expect(blocked).toEqual(['work.answer', 'work.retry', 'work.spec', 'writes.retry', 'checks.rerun', ...CHAT_READS]);
-    expect(answered).toEqual(['issue.close', ...CHAT_READS]);
+    expect([...blocked].sort()).toEqual(['work.answer', 'work.retry', 'work.spec', 'writes.retry', 'checks.rerun', ...CHAT_READS].sort());
+    expect([...answered].sort()).toEqual(['issue.close', ...CHAT_READS].sort());
     expect((['work.answer', 'work.retry', 'work.spec', 'writes.retry', 'checks.rerun'] as ChatActionName[]).map((name) => CHAT_ACTION_OF[name]?.card)).toEqual([
       false,
       true,

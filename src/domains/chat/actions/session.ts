@@ -1,5 +1,5 @@
 import { resolve } from 'node:path';
-import { CHAT_ACTION_OF, chatActionsFor, GAP_NOTE, isChatAction, PREVIEW_EXEC } from '@platform/actions/catalog/chat.js';
+import { CHAT_ACTION_OF, chatActionsFor, GAP_NOTE, isChatAction, PREVIEW_EXEC, PREVIEW_LOGS } from '@platform/actions/catalog/chat.js';
 import { ActionRefused, type ActionName } from '@platform/actions/catalog.js';
 import type { RunServices } from '@platform/actions/executors.js';
 import { startActionsServer, type ActionsServer } from '@platform/actions/server.js';
@@ -7,7 +7,7 @@ import { getDb, type Db } from '@platform/db/db.js';
 import { log } from '@platform/logger.js';
 import type { ChatOffer } from '../types.js';
 import { noteGap, type NewGap } from './gaps.js';
-import type { PreviewExec } from './preview.js';
+import type { PreviewExec, PreviewLogs } from './preview.js';
 import { askChatAction, decidedSince, type ChatAction, type ChatActionSpec } from './store.js';
 import { waitChatAction } from './wait.js';
 
@@ -80,6 +80,8 @@ export interface ChatActionsOptions {
   // Runs `app.exec` on the item's preview (preview.ts), in its repo's
   // context. Only an item's chat has it: without it, it's never allowed.
   execInPreview?: (asked: PreviewExec) => Promise<{ exitCode: number; output: string }>;
+  // Reads what that preview printed (`preview.logs`, #1146), as above.
+  logsOfPreview?: (asked: PreviewLogs) => Promise<{ log: string }>;
   // The services of the repository's compose (#1190), for the tests of a
   // turn in Cambiar: only a chat in the branch's workshop has them.
   services?: RunServices;
@@ -98,6 +100,7 @@ const DONE_STEPS: Record<string, string> = {
   // Up, resumed, or its data adjusted when it was up already (#1073).
   preview: 'Pidió la preview',
   'preview-stop': 'Bajó la preview',
+  'undo-change': 'Pidió deshacer el último cambio',
   // With the person's answer (#1085): a card, without one, ends on its click.
   unblock: 'Anotó tu respuesta y retomó el trabajo',
   // The workspace's (#1083): it only reads.
@@ -178,7 +181,7 @@ export async function startChatActions(opts: ChatActionsOptions): Promise<ChatAc
     ...(opts.fromRun ? { fromRun: opts.fromRun } : {}),
     onNotAllowed: async (name) => {
       // Not something ronin can't do: its preview isn't up.
-      if (name === PREVIEW_EXEC && opts.execInPreview) return;
+      if ((name === PREVIEW_EXEC && opts.execInPreview) || (name === PREVIEW_LOGS && opts.logsOfPreview)) return;
       if (rejected.has(name)) return;
       rejected.add(name);
       await keepGap({ asked: null, why: 'rejected', would: null, action: name });
@@ -204,6 +207,16 @@ export async function startChatActions(opts: ChatActionsOptions): Promise<ChatAc
         log.info(`[${opts.label}] corrió un comando en la preview de ${preview}, a pedido de ${asked.by} (código ${done.exitCode})`);
 
         return { ...done };
+      }
+
+      if (action.name === PREVIEW_LOGS) {
+        const item = asked?.offered.find((o) => o.action === PREVIEW_LOGS)?.item;
+        // tone: keep, an answer to the agent.
+        if (!asked || !item || !opts.logsOfPreview) throw new ActionRefused('la preview de esta página no está arriba');
+        const read = await opts.logsOfPreview({ item, by: asked.by, input: action.input });
+        opts.onDone?.('Leyó los logs de la preview');
+
+        return { ...read };
       }
 
       // tone: keep, an answer to the agent.

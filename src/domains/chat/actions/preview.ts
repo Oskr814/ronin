@@ -1,6 +1,7 @@
 import { ActionRefused, type ActionInput } from '@platform/actions/catalog.js';
 import { withActiveRepo, type RepoEntry } from '@platform/agents/repo-context.js';
 import { execInPreview } from '@domains/previews/preview/exec.js';
+import { logsOfPreview } from '@domains/previews/preview/logs.js';
 
 // `app.exec` in an item's chat: a command in the stack of the item's
 // preview, to read or change its data (turn a feature flag on, fix a
@@ -16,11 +17,28 @@ export interface PreviewExec {
   input: ActionInput<'app.exec'>;
 }
 
-export async function execOnItem(entry: RepoEntry, { item, by, input }: PreviewExec): Promise<{ exitCode: number; output: string }> {
+// What it printed (`preview.logs`, #1146), read where it runs too.
+export interface PreviewLogs extends Omit<PreviewExec, 'input'> {
+  input: ActionInput<'preview.logs'>;
+}
+
+function prOf(entry: RepoEntry, item: string): number {
   const at = item.lastIndexOf('#');
   const pr = Number(item.slice(at + 1));
   // tone: keep, an answer to the agent.
   if (item.slice(0, at) !== entry.productRepo || !Number.isInteger(pr)) throw new ActionRefused('esa preview no es de este repositorio');
 
+  return pr;
+}
+
+export async function execOnItem(entry: RepoEntry, { item, by, input }: PreviewExec): Promise<{ exitCode: number; output: string }> {
+  const pr = prOf(entry, item);
+
   return withActiveRepo(entry, () => execInPreview(pr, by, input));
+}
+
+export async function logsOnItem(entry: RepoEntry, { item, by, input }: PreviewLogs): Promise<{ log: string }> {
+  const pr = prOf(entry, item);
+
+  return withActiveRepo(entry, () => logsOfPreview(pr, by, input));
 }

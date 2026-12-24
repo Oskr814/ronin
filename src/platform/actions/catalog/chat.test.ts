@@ -112,6 +112,7 @@ describe("the chat's actions", () => {
     expect(offered).toEqual([
       'pr.approve',
       'pr.close',
+      'preview.logs',
       'checks.rerun',
       'page.actions',
       'read.item',
