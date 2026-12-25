@@ -193,8 +193,9 @@ export function Github({ x, data, slug }: { x: IntegrationsData; data: Data; slu
           ) : (
             <Row
               label="Conectar con un token"
-              desc={`Un PAT fine-grained ${x.personal ? 'tuyo o ' : ''}de una cuenta de servicio, en vez de la App. Se prueba contra GitHub antes de guardarlo, y vale desde ahora, sin reiniciar.`}
-              ctl={<TokenField label="Token de GitHub" placeholder="github_pat_…" data-intcodetoken disabled={!x.key} onSave={(el) => void setToken(el)} />}
+              // tone: keep (repo es el nombre del scope en GitHub)
+              desc={`Un token classic con el scope repo, ${x.personal ? 'tuyo o ' : ''}de una cuenta de servicio, en vez de la App. Se prueba contra GitHub antes de guardarlo, y vale desde ahora, sin reiniciar.`}
+              ctl={<TokenField label="Token de GitHub" placeholder="ghp_…" data-intcodetoken disabled={!x.key} onSave={(el) => void setToken(el)} />}
             />
           )}
         </div>

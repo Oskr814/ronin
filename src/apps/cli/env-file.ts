@@ -77,7 +77,8 @@ export interface Question {
 // What init asks for, in order, when the .env doesn't have it yet.
 export const QUESTIONS: Question[] = [
   { key: 'RONIN_GITHUB_LOGIN', prompt: 'Usuario de la cuenta de GitHub de ronin' },
-  { key: 'RONIN_GITHUB_TOKEN', prompt: 'Fine-grained PAT de esa cuenta' },
+  // tone: keep (repo es el nombre del scope en GitHub)
+  { key: 'RONIN_GITHUB_TOKEN', prompt: 'Token classic de esa cuenta, con el scope repo' },
   { key: 'RUNNER_ID', prompt: 'Tu usuario de GitHub (RUNNER_ID, no un hostname)' },
   { key: 'GMAIL_USER', prompt: 'Cuenta de Gmail que manda los correos' },
   { key: 'GMAIL_APP_PASSWORD', prompt: 'App password de esa cuenta' },

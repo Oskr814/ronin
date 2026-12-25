@@ -24,12 +24,12 @@ Un runner es una máquina que corre ronin para unos repositorios. Corre por cron
 
 2. **Copia la configuración:** `.env.example` a `.env`. Completa `RUNNER_ID` con tu usuario de GitHub (no un hostname) y `DATABASE_URL`, que es obligatoria (ver [La base de datos](/ronin/operar/base-de-datos/)). Los repositorios se suman después, en el tablero: en Ajustes → Workspaces, primero se crea un workspace y después se suman sus repositorios (ver la [configuración del repositorio](/ronin/referencia/repositorio/)).
 
-3. **Crea la cuenta de ronin en GitHub**, una cuenta dedicada, e invítala como colaboradora en cada repositorio. Desde esa cuenta, genera un **fine-grained PAT** (*Settings → Developer settings → Personal access tokens → Fine-grained tokens*):
-   - solo para esos repositorios;
-   - *Contents*, *Issues* y *Pull requests* en lectura y escritura;
-   - opcional, *Commit statuses* en escritura, para el check `ronin/review` mientras revisa;
-   - opcional, *Workflows* en escritura, para que ronin pueda cambiar `.github/workflows/` (en un token clásico, el scope `workflow`). Sin ese permiso, GitHub rechaza la subida y el issue queda bloqueado con el motivo;
+3. **Crea la cuenta de ronin en GitHub**, una cuenta dedicada, e invítala como colaboradora en cada repositorio. Desde esa cuenta, genera un **token *classic*** (*Settings → Developer settings → Personal access tokens → Tokens (classic)*):
+   - con el scope `repo`, que cubre el código, los issues, los pull requests, los checks y el check `ronin/review`;
+   - opcional, con el scope `workflow`, para que ronin pueda cambiar `.github/workflows/`. Sin él, GitHub rechaza la subida y el issue queda bloqueado con el motivo;
    - con vencimiento. No se renueva solo: hay que rotarlo antes de que venza.
+
+   No uses un token fine-grained: [no puede leer los checks](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens#fine-grained-personal-access-tokens-limitations) de un pull request. El *classic* alcanza todos los repositorios de su cuenta: por eso conviene que la cuenta sea solo para ronin, con acceso solo a los suyos.
 
    Completa `RONIN_GITHUB_TOKEN` y `RONIN_GITHUB_LOGIN` en `.env`.
 

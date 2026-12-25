@@ -125,7 +125,7 @@ Lo que el modo personal todavía no cubre se sigue, como el resto, en el repo pr
 ## 4. Riesgos aceptados
 
 - **ronin corre como root, con un Docker privilegiado.** Ejecutar código dentro del proceso de ronin equivale a root en la máquina. Se acepta porque los agentes, que procesan texto externo, no corren como root ni hablan con Docker; lo que se cuida es que no lleguen a hacerlo.
-- **En modo personal, con un token del dev, ronin actúa con su cuenta.** Lo que hace en GitHub lo hace él, con los permisos de ese token: un fine-grained PAT limita los repos, uno clásico no. Con una App, ronin actúa como su bot, solo en los repos donde se instaló. En GitHub no se ve a simple vista qué escribió ronin y qué el dev: lo dicen la base de ronin y, en los commits, el trailer. ronin trabaja solo lo que el dev le delega.
+- **En modo personal, con un token del dev, ronin actúa con su cuenta.** Lo que hace en GitHub lo hace él, con los permisos de ese token: uno clásico, el que hace falta para leer los checks, alcanza todos los repos de la cuenta. Con una App, ronin actúa como su bot, solo en los repos donde se instaló. En GitHub no se ve a simple vista qué escribió ronin y qué el dev: lo dicen la base de ronin y, en los commits, el trailer. ronin trabaja solo lo que el dev le delega.
 - **La inyección en el prompt no se puede impedir del todo.** Los marcadores y las instrucciones la hacen más difícil, pero un modelo puede seguir un texto externo. Por eso lo que importa es lo que el agente alcanza: sin las credenciales de ronin y con cada escritura validada en código.
 
 ## 5. El diseño de #501 contra este modelo
