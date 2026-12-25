@@ -22,6 +22,7 @@ import { log } from '@platform/logger.js';
 import { accountName } from '@platform/claude/claude-usage.js';
 import { notifyChange } from '@platform/events/changes.js';
 import { forgetWorkspaces } from '../access/workspace-scope.js';
+import { branchForNewRepo, withoutRemote } from './repo-branch.js';
 import { record, SettingsError } from './settings.js';
 import { readModelsOnConnect } from './agent-models.js';
 import type { WorkspaceRef } from '@domains/access/types.js';
@@ -147,7 +148,8 @@ export async function workspaceAgent(login: string, slug: string, body: Record<s
 // A repo added to the workspace from Ajustes (#662), and cloned in the
 // background where its entry says: `path`, or under RONIN_REPOS_DIR (the
 // repos volume in Docker). One taken out before comes back here, with its
-// works and requests, also from another workspace (#713).
+// works and requests, also from another workspace (#713), and with the
+// branch it had. A new one works from its main branch, or from `branch` (#1437).
 export async function addRepoTo(login: string, slug: string, body: Record<string, unknown>): Promise<unknown> {
   const db = needDb();
   const repo = typeof body.repo === 'string' ? body.repo.trim() : '';
@@ -156,11 +158,15 @@ export async function addRepoTo(login: string, slug: string, body: Record<string
   const dir = process.env.RONIN_REPOS_DIR;
   const path = given || (dir ? `${dir.replace(/\/+$/, '')}/${repo}/repo` : '');
   if (!path.startsWith('/')) throw new SettingsError('falta dónde clonarlo: una ruta absoluta');
-  const added = await run(() => addRepo(db, repo, slug, path, login));
+  const { branch, main, chosen } = await branchForNewRepo(slug, repo, body.branch);
+  const added = await run(() => addRepo(db, repo, slug, path, login, branch ? { ref: `origin/${branch}`, chosen } : undefined));
   notifyChange({ type: 'workspaces' });
   await record({ login, what: `${WHAT} · ${repo}`, from: added.back ? 'quitado' : 'no estaba', to: `en ${slug}` });
   void cloneIfMissing(repo, added.path).catch((error) => log.error(`repositorios: no se pudo clonar ${repo} en ${added.path}`, error));
-  return { ...((await workspacesView()) as object), added: { repo, back: added.back, path: added.path } };
+  return {
+    ...((await workspacesView()) as object),
+    added: { repo, back: added.back, path: added.path, branch: added.baseRef && withoutRemote(added.baseRef), main },
+  };
 }
 
 // A repo taken out of ronin (#662): it stays in the base, with its history,

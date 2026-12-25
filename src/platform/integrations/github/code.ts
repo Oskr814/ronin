@@ -43,7 +43,7 @@ import type { PendingReviews, Reactions, ViewedFiles } from '../contract/code-re
 import type { CiJobs, ReleasePublishing } from '../contract/code-ci.js';
 import type { GithubCodeCore } from './code/core.js';
 import { changeCommits, changeFiles, changeTexts, commitFiles, compareFiles, fileAt, listChanges, treeAt } from './code/content.js';
-import { listBranches } from './code/branches.js';
+import { defaultBranch, listBranches } from './code/branches.js';
 import { requestReview, unreachable } from './code/reach.js';
 import {
   closeChange,
@@ -182,7 +182,7 @@ export class GithubCode implements CodeIntegration, GithubCodeCore {
   // ── What the dashboard reads and writes of a pull request (code/) ──
 
   readonly listChanges: CodeIntegration['listChanges'] = (project, filter) => listChanges(this, project, filter);
-
+  readonly defaultBranch: NonNullable<CodeIntegration['defaultBranch']> = (project) => defaultBranch(this, project);
   readonly changeTexts: CodeIntegration['changeTexts'] = (project, opts) => changeTexts(this, project, opts);
   readonly listBranches: NonNullable<CodeIntegration['listBranches']> = (project, filter) => listBranches(this, project, filter);
   readonly unreachable: NonNullable<CodeIntegration['unreachable']> = (project, logins) => unreachable(this, project, logins);

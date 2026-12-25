@@ -132,7 +132,7 @@ describe.skipIf(!TEST_DATABASE_URL)('the workspaces', () => {
     const restored = await db.selectFrom('events').select('payload').where('kind', '=', 'project.restored').executeTakeFirstOrThrow();
     expect(still).toBe(`contoso/contoso ya está en ${base.name}: quítalo de allá primero`);
     expect(here).toBe('northwind/tienda ya está en este workspace');
-    expect(result).toEqual({ back: true, path: '/repos/contoso' });
+    expect(result).toEqual({ back: true, path: '/repos/contoso', baseRef: null });
     expect([base.repos, contoso.repos]).toEqual([['northwind/tienda'], ['contoso/contoso']]);
     expect(contoso.agents).toEqual([]);
     expect(works).toEqual([
@@ -263,14 +263,14 @@ describe.skipIf(!TEST_DATABASE_URL)('the workspaces', () => {
     const back = await addRepo(db, 'contoso/contoso', 'contoso', '/otra', 'carla');
     const kinds = (await db.selectFrom('events').select('kind').where('kind', 'like', 'project.%').orderBy('id').execute()).map((e) => e.kind);
 
-    expect(added).toEqual({ back: false, path: '/repos/northwind/web/repo' });
+    expect(added).toEqual({ back: false, path: '/repos/northwind/web/repo', baseRef: null });
     expect(twice).toBe('northwind/web ya está en este workspace');
     expect(left).toEqual(['northwind/tienda', 'northwind/web']);
     expect(listed).toEqual([
       ['default', ['northwind/tienda']],
       ['contoso', ['northwind/web']],
     ]);
-    expect(back).toEqual({ back: true, path: '/repos/contoso' });
+    expect(back).toEqual({ back: true, path: '/repos/contoso', baseRef: null });
     expect(kinds.slice(-3)).toEqual(['project.added', 'project.removed', 'project.restored']);
   });
 

@@ -345,8 +345,17 @@ export async function setWorkspaceAgent(db: Querier, slug: string, connectionId:
 // least an entry has (the repo and where its clone goes; the rest is set
 // in its page). A repo is in one workspace only (#713): one still in
 // another has to be taken out there first. One taken out before comes back
-// as it was, in this workspace, with its works and requests.
-export async function addRepo(db: Querier, repo: string, slug: string, path: string, by: string): Promise<{ back: boolean; path: string }> {
+// as it was, in this workspace, with its works and requests. `base` is
+// the branch it works from (#1437), without it the installation's; one that
+// comes back keeps its own, unless another was chosen.
+export async function addRepo(
+  db: Querier,
+  repo: string,
+  slug: string,
+  path: string,
+  by: string,
+  base?: { ref: string; chosen: boolean },
+): Promise<{ back: boolean; path: string; baseRef: string | null }> {
   const target = await need(db, slug);
   const project = await db
     .selectFrom('projects')
@@ -361,7 +370,12 @@ export async function addRepo(db: Querier, repo: string, slug: string, path: str
     );
   return db.transaction().execute(async (trx) => {
     if (project) {
-      await trx.updateTable('projects').set({ archived_at: null, workspace_id: target.id }).where('id', '=', project.id).execute();
+      const entry = base?.chosen ? { ...project.config, worktreeBaseRef: base.ref } : project.config;
+      await trx
+        .updateTable('projects')
+        .set({ archived_at: null, workspace_id: target.id, config: JSON.stringify(entry) })
+        .where('id', '=', project.id)
+        .execute();
       if (project.workspace_id !== target.id)
         for (const table of ['works', 'requests'] as const)
           await trx.updateTable(table).set({ workspace_id: target.id }).where('project_id', '=', project.id).execute();
@@ -370,15 +384,19 @@ export async function addRepo(db: Querier, repo: string, slug: string, path: str
         { source: SOURCE },
         { entity: { type: 'project', id: project.id }, kind: 'project.restored', payload: { by, repo, from: project.slug, to: slug } },
       );
-      return { back: true, path: String(project.config.productRepoPath ?? path) };
+      return { back: true, path: String(project.config.productRepoPath ?? path), baseRef: (entry.worktreeBaseRef as string | undefined) ?? null };
     }
     const { id } = await trx
       .insertInto('projects')
-      .values({ workspace_id: target.id, repo, config: JSON.stringify({ productRepo: repo, productRepoPath: path }) })
+      .values({
+        workspace_id: target.id,
+        repo,
+        config: JSON.stringify({ productRepo: repo, productRepoPath: path, ...(base ? { worktreeBaseRef: base.ref } : {}) }),
+      })
       .returning('id')
       .executeTakeFirstOrThrow();
     await recordEvent(trx, { source: SOURCE }, { entity: { type: 'project', id }, kind: 'project.added', payload: { by, repo, workspace: slug } });
-    return { back: false, path };
+    return { back: false, path, baseRef: base?.ref ?? null };
   });
 }
 

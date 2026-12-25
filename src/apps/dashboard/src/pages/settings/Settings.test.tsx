@@ -5,6 +5,7 @@ import type { Snapshot } from '@apps/dashboard/src/api.js';
 import type { SettingsView } from '@apps/dashboard/src/shell/hooks.js';
 import { S } from '@apps/dashboard/src/shell/state.js';
 import { resetShell, showPage, testSnapshot } from '@apps/dashboard/src/test-shell.js';
+import type { RepoBranch } from './model.js';
 import { Settings } from './Settings.js';
 
 // Invented data: a team at "acme" with two repos.
@@ -194,9 +195,11 @@ const AUTONOMY = {
 };
 
 let who: 'admin' | 'member' = 'admin';
+let branch: RepoBranch;
 const calls: Array<{ path: string; body: unknown }> = [];
 beforeEach(() => {
   calls.length = 0;
+  branch = { branch: 'develop', main: 'develop', found: true };
   vi.stubGlobal('confirm', () => true);
   vi.stubGlobal(
     'fetch',
@@ -222,7 +225,11 @@ beforeEach(() => {
       if (path.startsWith('/api/settings/workspaces/default/models')) return json(MODELS_PAGE);
       if (path === '/api/settings/workspaces/contoso/autonomy') return json(AUTONOMY);
       if (path === '/api/settings/workspaces/contoso/repos/add')
-        return json({ ...WORKSPACES, added: { repo: body.repo, back: false, path: `/repos/${body.repo}/repo` } });
+        return json({
+          ...WORKSPACES,
+          added: { repo: body.repo, back: false, path: `/repos/${body.repo}/repo`, branch: body.branch ?? 'develop', main: 'develop' },
+        });
+      if (path === '/api/settings/workspaces/contoso/repos/branches') return json({ branches: { 'acme/web': branch } });
       if (path.startsWith('/api/settings/workspaces/')) return json(WORKSPACES);
       if (path === '/api/settings/integrations/issues/github') return json(CHOSEN);
       if (path === '/api/settings/integrations/issues/remove') return json(INTEGRATIONS);
@@ -531,6 +538,34 @@ describe('Ajustes, in React', () => {
         { path: '/api/settings/workspaces/contoso/repos/add', body: { repo: 'acme/web', path: '/srv/repos/web' } },
         { path: '/api/settings/workspaces/contoso/repos/remove', body: { repo } },
       ]);
+    });
+
+    it.each([
+      [{ branch: 'develop', main: 'develop', found: true }, 'Rama principal: develop'],
+      [{ branch: 'release', main: 'develop', found: true }, 'Los pull requests van contra release, no contra la principal, develop.'],
+      [{ branch: 'main', main: 'develop', found: false }, 'La rama main no existe en el repositorio. La principal es develop.'],
+      [{ branch: 'main', main: null, found: null }, 'Rama base: main. No se pudo comprobar en el repositorio.'],
+    ])('says which branch each repo works from (#1437): %o', async (of, says) => {
+      who = 'admin';
+      branch = of;
+
+      show({ section: 'workspaces', workspace: 'contoso', integration: 'github' });
+
+      await waitFor(() => expect(document.querySelector('[data-ajwsrepo="acme/web"]')!.closest('.aj-row')!.textContent).toContain(says));
+    });
+
+    it('adds a repo with another branch than its main one, and says where its pull requests go (#1437)', async () => {
+      who = 'admin';
+      const shell = show({ section: 'workspaces', workspace: 'contoso', integration: 'github' });
+      fireEvent.change(await screen.findByLabelText('Repositorio nuevo'), { target: { value: 'acme/api' } });
+      fireEvent.change(screen.getByLabelText('Rama base'), { target: { value: 'release' } });
+
+      fireEvent.click(document.querySelector('[data-ajwsnew]')!);
+
+      await waitFor(() =>
+        expect(shell.toast).toHaveBeenCalledWith(expect.stringContaining('Los pull requests van contra release, no contra la principal, develop.')),
+      );
+      expect(calls).toEqual([{ path: '/api/settings/workspaces/contoso/repos/add', body: { repo: 'acme/api', branch: 'release' } }]);
     });
 
     it('offers no way to move a repo between workspaces (#713), nor agents to switch on its Claude page; any can be deleted once empty', async () => {
