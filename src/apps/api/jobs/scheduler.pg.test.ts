@@ -2,9 +2,10 @@ import { sql } from 'kysely';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@platform/db/db.js';
 import { TEST_DATABASE_URL, testDb } from '@platform/db/testing.js';
-import { scheduleOutbox, schedulePortalProgress, refreshSettings, scheduleTick, improveDue } from './scheduler.js';
+import { scheduleOutbox, schedulePortalProgress, refreshSettings, scheduleTick, improveDue, scheduleImprove } from './scheduler.js';
 import { enqueue } from './store.js';
 import { config } from '@platform/config/config.js';
+import type { RepoEntry } from '@platform/agents/repo-context.js';
 
 // The outbox's dispatch (#501, §7): queued when a write is due, once.
 describe.skipIf(!TEST_DATABASE_URL)('scheduleOutbox', () => {
@@ -131,5 +132,32 @@ describe.skipIf(!TEST_DATABASE_URL)('scheduleTick', () => {
 
     // Assert
     expect(whole).toBe(true);
+  });
+});
+
+// The periodic review is read and decided in Métricas: off, nobody would see it.
+describe.skipIf(!TEST_DATABASE_URL)('scheduleImprove', () => {
+  let db: Db;
+  let drop: () => Promise<void>;
+  beforeAll(async () => ({ db, drop } = await testDb()));
+
+  afterAll(async () => {
+    Object.assign(config, { metricsEnabled: false });
+    await drop();
+  });
+
+  it('queues the week of each repo only with Métricas on', async () => {
+    // Arrange
+    const monday = new Date('2026-12-21T13:00:00Z');
+    const repos = async () => [{ productRepo: 'northwind/shoppingcart' }] as RepoEntry[];
+
+    // Act
+    const off = await scheduleImprove(db, monday, repos);
+    Object.assign(config, { metricsEnabled: true });
+    const on = await scheduleImprove(db, monday, repos);
+
+    // Assert
+    expect(off).toEqual([]);
+    expect(on).toEqual(['northwind/shoppingcart']);
   });
 });

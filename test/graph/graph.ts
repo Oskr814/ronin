@@ -29,7 +29,8 @@ export const ALLOWED: Record<string, string[]> = {
   meetings: ['access', 'model', 'workspaces'],
   ordering: ['model'],
   portal: ['access', 'model', 'workspaces', 'runtime', 'knowledge', 'develop', 'spec', 'deploys'],
-  metrics: ['access', 'model', 'workspaces', 'develop'],
+  // review: what people found that ronin's review missed (#1341).
+  metrics: ['access', 'model', 'workspaces', 'develop', 'review'],
   runners: ['access', 'workspaces'],
 };
 

@@ -27,12 +27,13 @@ Al elegirla, se te asignan también los trabajos abiertos que habían quedado si
 
 Solo para administradores:
 
-- **General,** en cinco secciones:
+- **General,** en seis secciones:
   - **Tablero:** su dirección y la duración de la sesión (7 días).
   - **Portal de pedidos:** la duración de la sesión del portal (30 días), los pedidos por día de cada persona (5), cuántos de ellos puede marcar como [prioritarios](/ronin/guias/pedidos-del-portal/#pedidos-prioritarios) (1) y las horas del recordatorio (12) y del vencimiento (24) de un pedido que espera a la persona.
   - **Runner:** el runner y la cuenta de GitHub de ronin, que solo se ven.
   - **Tick:** cada cuánto corre (30 minutos) y cuántas tareas a la vez por repositorio (3).
   - **Chat:** cuántas conversaciones puede tener abiertas a la vez en toda la instalación (6, de 1 a 20). Cada una ocupa memoria del servidor. Con el tope lleno, se pausa la que lleva más tiempo quieta; si todas están respondiendo, el mensaje espera.
+  - **Experimental:** lo que está en prueba y viene apagado. Por ahora, [Métricas](/ronin/guias/metricas/).
 
   Lo demás quedó fijo en el código: el tope de una corrida (30 minutos) y de un handler de webhook (120 minutos), cuántas reviews de pull requests de personas a la vez (2) y los reintentos antes de [bloquear](/ronin/referencia/bloqueos/).
 - **Workspaces:** un workspace por equipo, con sus repositorios y sus integraciones. Cada uno aparece también debajo, en la barra lateral. Ver [Workspaces](#workspaces).
@@ -121,7 +122,7 @@ En **Workspaces → (el workspace) → Autonomía** se elige, para cada aplicaci
 Un alcance en **aprobación tácita** muestra también cuántas horas espera el pull request a que alguien lo frene antes de mergearse: 24 si no se cambian, de 1 a 168 (una semana). La espera se guarda aunque el nivel baje, y vale de nuevo si vuelve a tácita. Un pedido que ya empezó a esperar sigue con la espera que tenía.
 
 - **Junto a cada alcance:** desde cuándo tiene su nivel, quién lo puso y por qué, cuántos casos tiene y si está **Listo para subir**.
-- **Si conviene subirlo** se decide en [Métricas → Autonomía](/ronin/guias/metricas/#autonomía), que muestra qué le falta a cada alcance y los casos, cada uno con un enlace a su pedido o a su cambio.
+- **Si conviene subirlo** se decide en [Métricas → Autonomía](/ronin/guias/metricas/#autonomía), que muestra qué le falta a cada alcance y los casos, cada uno con un enlace a su pedido o a su cambio. Métricas es experimental y viene apagada; sin ella, la fila igual dice si un alcance está *Listo para subir*.
 
 Las aplicaciones salen del manifiesto que ronin guarda para cada repositorio, o, mientras no guarda uno, de su `ronin.app.json`. Hace falta la base de datos, y cada cambio queda en el Registro.
 

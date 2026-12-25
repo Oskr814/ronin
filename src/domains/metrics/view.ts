@@ -1,8 +1,11 @@
 import { log } from '@platform/logger.js';
+import { getDb } from '@platform/db/db.js';
+import { readAsks } from '@domains/review/asks/store.js';
 import { listRoninBlocks } from './blocked.js';
 import type { Period, TeamData } from './types.js';
 import { computeMetrics, PERIODS } from './compute.js';
 import { computeRequestMetrics } from './requests.js';
+import { computeMisses } from './misses.js';
 import { readTeamData, roninName } from './read.js';
 import { lastSync, metricsWorkspaces, syncWorkspace, type MetricsWorkspace } from './sync.js';
 import { listUsers } from '@domains/access/accounts.js';
@@ -63,12 +66,14 @@ export async function visibleWorkspaces(repos: string[]): Promise<MetricsWorkspa
 export async function metricsView(workspaces: MetricsWorkspace[], days: Period, slug: string | null, now = Date.now()) {
   const shown = slug ? workspaces.filter((w) => w.slug === slug) : workspaces;
   const sources = await Promise.all(shown.map((w) => freshen(w, now)));
-  const [data, blocks] = await Promise.all([
+  const repos = shown.flatMap((w) => w.repos);
+  const [data, blocks, asks] = await Promise.all([
     readTeamData(shown),
-    listRoninBlocks(shown.flatMap((w) => w.repos)).catch((error) => {
+    listRoninBlocks(repos).catch((error) => {
       log.error('métricas: no se pudieron leer los bloqueos del modelo', error);
       return [];
     }),
+    readAsks(getDb(), repos, new Date(now - days * 24 * 60 * 60_000)),
   ]);
 
   return {
@@ -76,6 +81,7 @@ export async function metricsView(workspaces: MetricsWorkspace[], days: Period, 
     workspace: slug,
     sources,
     ...computeMetrics({ data, blocks, ronin: roninName(), days, now }),
+    misses: computeMisses(asks),
   };
 }
 

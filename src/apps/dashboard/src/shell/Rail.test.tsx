@@ -25,6 +25,7 @@ const SNAP = {
   access: { admin: true, repos: [] },
   ronin: 'ronin-bot',
   portalAdmin: true,
+  metrics: true,
   pedidos: [],
   pedidosTotal: 0,
   reunionesPorRevisar: 2,

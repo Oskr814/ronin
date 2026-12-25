@@ -385,6 +385,19 @@
       "perBucket": [0, 2, 2, 2, 2, 2, 2, 2],
       "repos": ["acme/tienda", "acme/web"]
     },
+    "misses": {
+      "started": true,
+      "prs": 12,
+      "withMisses": 2,
+      "code": 2,
+      "screen": 1,
+      "others": 5,
+      "list": [
+        { "repo": "acme/tienda", "pr": 41, "kind": "code", "title": "El total no se actualiza al quitar un producto" },
+        { "repo": "acme/tienda", "pr": 41, "kind": "screen", "title": "El menú tapa el botón de guardar en el teléfono" },
+        { "repo": "acme/web", "pr": 12, "kind": "code", "title": "La lista no pide permiso para ver los montos" }
+      ]
+    },
     "ronin": {
       "share": 0.35714285714285715,
       "resolved": 5,
@@ -769,6 +782,7 @@
       "firstTry": 1
     },
     "deploys": { "count": 2, "previous": 2, "perWeek": 2, "leadMedian": 335693068, "perBucket": [0, 0, 0, 0, 0, 0, 2], "repos": ["acme/tienda", "acme/web"] },
+    "misses": { "started": true, "prs": 3, "withMisses": 0, "code": 0, "screen": 0, "others": 1, "list": [] },
     "ronin": {
       "share": 0.3333333333333333,
       "resolved": 1,

@@ -190,6 +190,34 @@ describe('Métricas → Trabajo, in React', () => {
       expect(shell.openItem).toHaveBeenCalledWith(expect.stringMatching(/^acme\/\w+#\d+$/));
     }
   });
+
+  it('lists the problems the review missed, each opening its change (#1341)', async () => {
+    // Arrange
+    show(<Work />);
+    const card = (await screen.findByRole('heading', { name: 'Lo que la review no vio' })).closest('section')!;
+
+    // Act
+    fireEvent.click(within(card).getByRole('link', { name: '#12' }));
+
+    // Assert
+    expect(card.querySelector('.mt-big')?.textContent).toBe('3 problemas encontró una persona');
+    expect([...card.querySelectorAll('.mt-legend span')].map((e) => e.textContent)).toEqual(['Se veía en el código · 2', 'Solo en la pantalla · 1']);
+    expect(within(card).getByText('de 12')).toBeTruthy();
+    expect(card.querySelectorAll('.mt-misses li')).toHaveLength(3);
+    expect(shell.openItem).toHaveBeenCalledWith('acme/web#12');
+  });
+
+  it('says so when nobody found a problem in the period', async () => {
+    // Arrange
+    show(<Work />);
+    await screen.findByText(/Últimos 30 días/);
+
+    // Act
+    fireEvent.click(screen.getByText('7 días'));
+
+    // Assert
+    expect(await screen.findByText('Nadie encontró un problema en este período. Hubo 1 pedido de otro tipo.')).toBeTruthy();
+  });
 });
 
 describe('Métricas → Suscripción, in React', () => {

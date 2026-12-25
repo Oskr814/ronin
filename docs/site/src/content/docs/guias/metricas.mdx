@@ -5,6 +5,14 @@ description: "Cómo se mueve el trabajo en un workspace, cómo se atienden los p
 
 import { Aside } from '@astrojs/starlight/components';
 
+<Aside type="caution" title="Experimental">
+Viene apagada, también al actualizar una instalación que ya la usaba. Un administrador la enciende en *Ajustes → General → Experimental*. Puede cambiar o desaparecer en una versión próxima.
+
+- **Apagada,** no aparece en el tablero y no corren los agentes que solo la alimentan: la [revisión de la semana](#propuestas-de-mejora) y la clasificación de [lo que la review no vio](#el-agente).
+- **Lo guardado no se borra:** al encenderla otra vez, el historial sigue ahí. Solo falta la clasificación de lo que se mergeó mientras estuvo apagada.
+- **Los niveles de [autonomía](/ronin/operar/ajustes/#autonomía)** funcionan igual con ella apagada.
+</Aside>
+
 **Métricas**, arriba a la izquierda en el tablero, tiene cuatro pestañas y solo la ven los administradores. Todas son del workspace en el que está el tablero, el del menú de arriba a la izquierda: para ver otro, se cambia de workspace ahí.
 
 - **Trabajo** (`/metricas`): cómo se mueve el trabajo en el workspace: cuánto entra y cuánto sale, cuánto tarda, quién lo lleva y dónde se traba.
@@ -83,6 +91,13 @@ Cada columna se ordena con un clic en su título.
   - sus pull requests aprobados sin pedido de cambios;
   - sus intentos de fix por pull request.
 - **Por qué se bloqueó:** los bloqueos del período que esperaban a una persona, agrupados por motivo. Un bloqueo sin motivo (el de un `ronin:blocked` de antes, o la etiqueta puesta a mano en Linear o JIRA) aparece como *Sin motivo registrado*, y una escritura en el tracker que falló, aparte.
+- **Lo que la review no vio:** los problemas que una persona encontró en los pull requests del agente después de su review interna, con un enlace a cada uno. *Se veía en el código* es lo que la review pudo haber visto; *Solo en la pantalla*, lo que se nota usando la aplicación. Los gustos, las ideas nuevas y las preguntas van aparte, en *Otros pedidos*.
+
+<Aside type="note" title="Cómo se cuenta lo que la review no vio">
+- **De dónde sale:** de los cambios pedidos en el tablero y de los comentarios de personas en el pull request. Cuando se mergea, un agente clasifica cada pedido, con el nivel Rápido. Si nadie pidió nada, no corre ningún agente.
+- **Desde cuándo:** cuentan los pull requests mergeados después de instalar la versión que lo trae. No se clasifica lo anterior.
+- **Su límite:** solo aparece lo que alguien encontró y pidió corregir. Un número bajo también puede querer decir que se revisó poco, y la clasificación puede equivocarse: por eso se muestra cada caso.
+</Aside>
 
 ## Pedidos
 
