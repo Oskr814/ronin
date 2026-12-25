@@ -64,7 +64,7 @@ El texto de cada [release](https://github.com/Oskr814/ronin/releases) es la list
 - **Termina con el issue,** si tiene uno: `(#123)`.
 - **Si al actualizar hay que hacer algo a mano,** el tipo lleva `!` (`feat!: …`) y la descripción dice los pasos en una sección «Al actualizar».
 
-El título se puede corregir hasta que se publica la versión que lo incluye.
+El título se puede corregir hasta que se publica la versión que lo incluye. El check `title` avisa si no sigue este formato, sin impedir el merge.
 
 ## La licencia
 
