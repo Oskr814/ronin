@@ -131,10 +131,11 @@ describe.skipIf(!TEST_DATABASE_URL)('importing from the tracker', () => {
     return { status: res.status, body: await res.json() };
   };
 
-  it('shows what it would bring, and imports every issue as it stands with its pull requests, none delegated', async () => {
+  it('shows what it would bring, and imports every issue as it stands with its open pull requests, none delegated', async () => {
     // Arrange
-    const merged = await repo.open({ branch: 'feature/ENG-1', number: 11 });
-    await repo.code.closeChange(merged, null);
+    const closed = await repo.open({ branch: 'feature/ENG-1-viejo', number: 10 });
+    await repo.code.closeChange(closed, null);
+    await repo.open({ branch: 'feature/ENG-1', number: 11 });
     await repo.open({ branch: 'ana/pagos', body: 'Closes ENG-2', number: 12 });
     await repo.open({ branch: 'ana/otro', body: 'Como en ENG-2', number: 13 });
 
@@ -164,12 +165,14 @@ describe.skipIf(!TEST_DATABASE_URL)('importing from the tracker', () => {
       { key: 'ENG-3', state: 'discarded', tracker_project_id: id },
     ]);
     expect(await linked()).toEqual([
-      ['ENG-1', '#11', 'closed', 'ana'],
+      ['ENG-1', '#11', 'open', 'ana'],
       ['ENG-2', '#12', 'open', 'ana'],
     ]);
-    // Only the open one is written to the tracker.
     const writes = await db.selectFrom('outbox').select(['operation', 'payload']).execute();
-    expect(writes.map((w) => [w.operation, (w.payload as { url: string }).url.replace(/^.*\//, '')])).toEqual([['issues.linkChange', '12']]);
+    expect(writes.map((w) => [w.operation, (w.payload as { url: string }).url.replace(/^.*\//, '')]).sort()).toEqual([
+      ['issues.linkChange', '11'],
+      ['issues.linkChange', '12'],
+    ]);
   });
 
   it('goes with what the person corrects, and refuses a pull request in two issues or one it never found', async () => {

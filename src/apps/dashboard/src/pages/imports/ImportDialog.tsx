@@ -106,7 +106,7 @@ export function ImportDialog({ what, onClose, onDone }: { what: ImportWhat; onCl
           />
           <span>
             Buscar sus {w.change.many}
-            <small>Abiertos, mergeados y cerrados. Los que se abran después se vinculan solos. Sin esto, entran solo los {w.issue.many}.</small>
+            <small>Solo los abiertos. Los que se abran después se vinculan solos. Sin esto, entran solo los {w.issue.many}.</small>
           </span>
         </label>
         {data && data.repos.length > 1 && (
@@ -163,7 +163,7 @@ export function ImportDialog({ what, onClose, onDone }: { what: ImportWhat; onCl
         )}
         {data?.cut && (
           <p className="help imp-note">
-            Se miraron los últimos {data.cut.read} {w.change.many} de {data.cut.repos.map(repoShort).join(', ')}: puede haber anteriores sin encontrar.
+            Se miraron los últimos {data.cut.read} {w.change.many} abiertos de {data.cut.repos.map(repoShort).join(', ')}: puede haber anteriores sin encontrar.
           </p>
         )}
         {error && (

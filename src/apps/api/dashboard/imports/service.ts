@@ -17,8 +17,10 @@ import { importTarget, type ImportTarget } from './target.js';
 // Importing what the tracker has and ronin doesn't (#1292): the review, with
 // the pull requests found for each issue, and the import the person confirms.
 
-// How many pull requests of each repository are read, the last changed first.
-const PRS_READ = 2000;
+// How many open pull requests of each repository are read, the last changed
+// first: one page of GitHub's. The merged and closed ones aren't looked at:
+// reading them all took most of the wait.
+const PRS_READ = 100;
 // The review and what it saves go by the same read.
 const KEPT_MS = 15 * 60_000;
 
@@ -32,7 +34,7 @@ async function readPrs(repo: string): Promise<Read> {
   const at = new Date();
   const { code, project } = await codeOf(repo);
 
-  return { at, texts: await code.changeTexts(project, { first: PRS_READ }) };
+  return { at, texts: await code.changeTexts(project, { first: PRS_READ, state: 'open' }) };
 }
 
 function prsOf(repo: string, fresh: boolean): Promise<Read> {
@@ -54,7 +56,7 @@ export const forgetImportReads = (): void => reads.clear();
 export interface ImportReview {
   issues: PlannedIssue[];
   repos: string[];
-  // The repositories with more pull requests than the ones read, and how many were.
+  // The repositories with more open pull requests than the ones read, and how many were.
   cut: { repos: string[]; read: number } | null;
 }
 

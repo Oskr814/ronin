@@ -7,6 +7,7 @@ import type {
   ChangeFiles,
   ChangeFilter,
   ChangeTexts,
+  ChangeTextsOptions,
   FileTree,
   ListedChange,
 } from '@platform/integrations/contract/code-content.js';
@@ -88,7 +89,7 @@ export async function listChanges(core: GithubCodeCore, project: ProjectRef, fil
 const TEXTS_PER_PAGE = 100;
 
 // The last changed first, until one older than `since`.
-export async function changeTexts(core: GithubCodeCore, project: ProjectRef, opts: { first: number; since?: Date }): Promise<ChangeTexts> {
+export async function changeTexts(core: GithubCodeCore, project: ProjectRef, opts: ChangeTextsOptions): Promise<ChangeTexts> {
   const repo = repoOf(project.repo);
   const changes: ChangeTexts['changes'] = [];
   let after: string | null = null;
@@ -97,6 +98,7 @@ export async function changeTexts(core: GithubCodeCore, project: ProjectRef, opt
     const data: { repository: { pullRequests: Connection<TextNode> } | null } = await core.client.graphql(CHANGE_TEXTS, {
       owner: repo.owner,
       name: repo.name,
+      states: STATES[opts.state ?? 'all'],
       first: TEXTS_PER_PAGE,
       after,
     });
