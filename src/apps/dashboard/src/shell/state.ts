@@ -95,4 +95,5 @@ export {
   readSnapshot,
   refresh,
 } from './state/reading.js';
+export { closeWhole, openWhole, wholeOf, wholeUrl, type Whole } from './state/whole.js';
 export { openPortalPath, currentItemId, itemFromPath, followPath, boot, logout } from './state/routes.js';

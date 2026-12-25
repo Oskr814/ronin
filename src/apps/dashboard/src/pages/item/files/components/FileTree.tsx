@@ -1,4 +1,4 @@
-import { Fragment } from 'react';
+import { Fragment, type ReactNode } from 'react';
 import { FILE_STATUS, type DiffThread, type pendingOf, type PrFile } from '../diff.js';
 import { byFolder } from '../folders.js';
 import { MidName } from './MidName.js';
@@ -32,6 +32,8 @@ interface Props {
   // The commits of ronin not sent yet on each file (#1028), and opening one.
   unsent?: Map<string, PrChange[]>;
   openCommit?(change: PrChange): void;
+  // All the repository's files (#1146), in the place of the ones that change.
+  repo?: { on: boolean; set(on: boolean): void; rows: ReactNode };
 }
 
 // The files on the left, by folder: what's said on each in GitHub, what's in
@@ -53,6 +55,7 @@ export function FileTree({
   setOnlyRonin,
   unsent,
   openCommit,
+  repo,
 }: Props) {
   const open = (path: string) => threads.filter((t) => t.path === path && !t.isResolved).length;
   const pendingIn = (path: string) => pending.filter((x) => x.t.path === path).length;
@@ -143,12 +146,29 @@ export function FileTree({
   return (
     <div className="ftree">
       <div className="ftop">
-        <input type="search" id="fq" placeholder="Filtrar archivos" value={filter} aria-label="Filtrar archivos" onChange={(e) => setFilter(e.target.value)} />
+        <input
+          type="search"
+          id="fq"
+          placeholder={repo?.on ? 'Buscar en el repositorio' : 'Filtrar archivos'}
+          value={filter}
+          aria-label="Filtrar archivos"
+          onChange={(e) => setFilter(e.target.value)}
+        />
         <button className="btn-s ftreex" onClick={() => setTree(!tree)}>
           Cerrar
         </button>
       </div>
-      {withRonin > 0 && (
+      {repo && (
+        <div className="tfilt" role="group" aria-label="De dónde">
+          <button type="button" aria-pressed={!repo.on} onClick={() => repo.set(false)}>
+            Cambian · {files.length}
+          </button>
+          <button type="button" aria-pressed={repo.on} onClick={() => repo.set(true)}>
+            Repositorio
+          </button>
+        </div>
+      )}
+      {withRonin > 0 && !repo?.on && (
         <div className="tfilt" role="group" aria-label="Qué archivos">
           <button type="button" aria-pressed={!only} onClick={() => setOnlyRonin(false)}>
             Todos
@@ -159,7 +179,7 @@ export function FileTree({
         </div>
       )}
       <div className="frows" id="ftrows">
-        {rows.length ? rows : <p className="none">Ningún archivo coincide.</p>}
+        {repo?.on ? repo.rows : rows.length ? rows : <p className="none">Ningún archivo coincide.</p>}
       </div>
     </div>
   );

@@ -29,6 +29,9 @@ import { FileTree } from './components/FileTree.js';
 import { ReviewButton } from './components/ReviewButton.js';
 import { Toolbar } from './components/Toolbar.js';
 import { useTree } from './components/TreeButton.js';
+import { useWhole } from './useWhole.js';
+import { RepoTree } from './components/RepoTree.js';
+import { WholeFile } from './components/WholeFile.js';
 import { inFolderOrder } from './folders.js';
 import { AskContext, usePrQuestions, useWatch } from './companion.js';
 import { unsentByFile, usePrChanges } from './changes.js';
@@ -64,6 +67,8 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
   const [exp, setExp] = useViewState<Record<string, Record<string, number>>>(`files:${key}:exp`, {});
   const [filter, setFilter] = useViewState(`files:${key}:q`, '');
   const [tree, setTree] = useTree();
+  // The tree with all the repository's files (#1146).
+  const [inRepo, setInRepo] = useViewState(`files:${key}:repo`, false);
   const [comp, setComp] = useViewState<Composing | null>(`files:${key}:comp`, null);
   const [busy, setBusy] = useViewState<string[]>(`files:${key}:busy`, []);
   const read = q.data;
@@ -108,7 +113,8 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
     fold[file.path] ?? (viewed.has(file.path) || file.status === 'removed' || (file.additions + file.deletions > BIG_DIFF_LINES && !fx.pending.has(file.path)));
   const { latest, calls } = useCardCalls();
   const nav = useFileNav({ key, data, files, cur, setCur, setTree, fold, setFold, viewed, isFolded, redraw });
-  const { go, shown, now } = nav;
+  const { shown, now } = nav;
+  const { whole, showWhole, go } = useWhole({ key, headSha: data?.headSha, nav, setTree });
   const composer = useComposer({ key, repo: v.item.repo, w, read, comp, setComp, api, files: all });
   const { setViewed, resolve, deletePending } = useThreadActions({ key, read, api, busy, setBusy, fold, setFold });
   const showMore = useShowMore(key, exp, setExp, redraw, api.failed);
@@ -133,14 +139,14 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
   keys.current = {
     // j/k: the next file or the one before.
     move(step) {
-      if (!files.length) return;
+      if (!files.length || whole) return;
       const i = files.findIndex((f) => f.path === now());
       go(files[Math.max(0, Math.min(files.length - 1, i + step))].path);
     },
     // v: the file in view goes viewed (or back), folded in place.
     viewed() {
       const at = now();
-      if (!files.length || !at || !caps.viewed) return;
+      if (!files.length || !at || !caps.viewed || whole) return;
       markViewed(at, !viewed.has(at));
     },
     // n/p: the next finding still to resolve, or the one before, its card pinned.
@@ -206,6 +212,7 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
   };
   latest.current = {
     ctx: live,
+    openWhole: (path) => showWhole({ path, sha: data.headSha }),
     toggle: (f) => setFold({ ...fold, [f.path]: !isFolded(f) }),
     setViewed: markViewed,
   };
@@ -243,44 +250,75 @@ export function Files({ v, q, review, keys }: { v: ItemPage; q: UseQueryResult<F
           onlyRonin={onlyRonin}
           setOnlyRonin={setOnlyRonin}
           unsent={unsent}
+          repo={{
+            on: inRepo,
+            set: setInRepo,
+            rows: inRepo && (
+              <RepoTree
+                item={key}
+                repo={v.item.repo}
+                sha={whole?.sha ?? data.headSha}
+                changed={all}
+                filter={filter}
+                open={whole?.path ?? null}
+                pick={(path) => showWhole({ path, sha: whole?.sha ?? data.headSha })}
+              />
+            ),
+          }}
           openCommit={(c) => chooseCommit(key, c.commitSha!, c.path ? { path: c.path, thread: changeThread(c.id) } : null)}
         />
         <div className="fdiffs" id="fdiffs" onScroll={nav.onScroll} onPointerDown={nav.onPointerDown} onWheel={nav.onWheel} onTouchMove={nav.onWheel}>
-          <Toolbar
-            item={v.item}
-            data={data}
-            files={all}
-            shown={files.length}
-            tree={tree}
-            setTree={setTree}
-            findings={fx.total}
-            seen={caps.viewed ? all.filter((f) => viewed.has(f.path)).length : null}
-            review={<ReviewButton v={v} review={review} pending={pending.length} own={review0} />}
-            arrived={arrived}
-            redraw={redraw}
-            run={run}
-          />
-          {phase === 'done' && <RunDone v={v} />}
-          <div className="fcards">
-            {files.map((f) => (
-              <FileCard
-                key={f.path}
-                ctx={ctx}
-                file={f}
-                folded={isFolded(f)}
-                seen={viewed.has(f.path)}
-                explicit={fold[f.path] !== undefined}
-                eager={f.path === shown || f.path === comp?.path}
-                pending={fx.pending.get(f.path)?.n ?? 0}
-                content={contentState(contents.get(`${key}|${f.path}`))}
-                chat={chatMark(v.item.id, f.path)}
-                calls={calls}
+          {whole ? (
+            <WholeFile
+              key={`${whole.sha}:${whole.path}`}
+              item={v.item}
+              whole={whole}
+              headSha={data.headSha}
+              change={whole.sha === data.headSha ? all.find((f) => f.path === whole.path) : undefined}
+              tree={tree}
+              setTree={setTree}
+              show={showWhole}
+              toChange={go}
+            />
+          ) : (
+            <>
+              <Toolbar
+                item={v.item}
+                data={data}
+                files={all}
+                shown={files.length}
+                tree={tree}
+                setTree={setTree}
+                findings={fx.total}
+                seen={caps.viewed ? all.filter((f) => viewed.has(f.path)).length : null}
+                review={<ReviewButton v={v} review={review} pending={pending.length} own={review0} />}
+                arrived={arrived}
+                redraw={redraw}
+                run={run}
               />
-            ))}
-          </div>
-          {notesOn && <PrCommentsBar item={v.item.id} />}
+              {phase === 'done' && <RunDone v={v} />}
+              <div className="fcards">
+                {files.map((f) => (
+                  <FileCard
+                    key={f.path}
+                    ctx={ctx}
+                    file={f}
+                    folded={isFolded(f)}
+                    seen={viewed.has(f.path)}
+                    explicit={fold[f.path] !== undefined}
+                    eager={f.path === shown || f.path === comp?.path}
+                    pending={fx.pending.get(f.path)?.n ?? 0}
+                    content={contentState(contents.get(`${key}|${f.path}`))}
+                    chat={chatMark(v.item.id, f.path)}
+                    calls={calls}
+                  />
+                ))}
+              </div>
+              {notesOn && <PrCommentsBar item={v.item.id} />}
+            </>
+          )}
         </div>
-        {!isMobile() && (
+        {!isMobile() && !whole && (
           <Rail findings={fx.all} threads={openThreads(data.threads)} go={fx.goFinding} goThread={(t) => go(t.path, undefined, `[data-thread="${t.id}"]`)} />
         )}
         <FindingPopover

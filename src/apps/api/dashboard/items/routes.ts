@@ -24,6 +24,7 @@ import { branchesRoutes } from './routes/branches.js';
 import { decisionRoutes } from './routes/decision.js';
 import { itemExplorationRoutes } from './routes/exploration.js';
 import { filesRoutes } from './routes/files.js';
+import { repoFilesRoutes } from './routes/repo-files.js';
 import { previewVarsRoutes } from './routes/preview-vars.js';
 import { presentationRoutes } from './routes/presentation.js';
 import { findingsRoutes } from './routes/findings.js';
@@ -38,6 +39,8 @@ import { MAX_BODY, NO_ITEM } from './routes/shared.js';
 //   GET  /api/search?q=                      what each workspace's tracker finds for the sidebar's search (#501)
 //   POST /api/timings                        how long a click took to show its result, as the page measured it (#368)
 //   POST /api/repos/<owner>/<repo>/issues    a new issue, as the person, and what to do with it (#100); in the workspace's tracker when it isn't GitHub
+//   GET  /api/repos/<owner>/<repo>/files?sha= every file of the repository at a commit (#1146)
+//   GET  /api/repos/<owner>/<repo>/files/content?sha=&path= one of them, whole
 //   GET  /api/items/<id>                     one item's runs (14 days)
 //   GET  /api/items/<id>/detail              its issue and PR from GitHub, with its comments and what can be asked of it (#85)
 //   GET  /api/items/<id>/files               its PR's changed files and review threads, as "Files changed" (#111)
@@ -130,6 +133,7 @@ export function boardRoutes({ wake }: { wake?: Wake } = {}) {
 
         return c.json(await runChoicesOf(repo), 200);
       })
+      .route('/', repoFilesRoutes())
   );
 }
 

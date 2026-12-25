@@ -1,3 +1,4 @@
+import type { Whole } from './whole.js';
 import type { Snapshot } from '@apps/dashboard/src/api.js';
 import type { ExplorationListRow, ExplorationRow } from '@domains/explorations/board.js';
 import { queryClient, EXPLORATIONS_KEY, S, changed } from './store.js';
@@ -44,11 +45,16 @@ export function itemPath(id: string) {
   if (!ref) return `/i/${encodeURIComponent(id)}`;
   return `/${ref[1]}/${itemById(id)?.kind === 'pr' ? 'pull' : 'issues'}/${ref[2]}`;
 }
-// Its path, with the finding open (?f=) and the tab chosen (?tab=).
-export function itemUrl(id: string) {
+// Its path, with the finding open (?f=), the tab chosen (?tab=) and the file shown whole in Archivos (whole.ts).
+export function itemUrl(id: string, { doc, whole }: { doc?: string; whole?: Whole } = { doc: S.doc[id], whole: S.whole[id] }) {
   const query = new URLSearchParams();
   if (S.ficha[id]) query.set('f', S.ficha[id]);
-  if (S.doc[id]) query.set('tab', S.doc[id]);
+  if (doc) query.set('tab', doc);
+  if (doc === 'files' && whole) {
+    query.set('file', whole.path);
+    query.set('at', whole.sha);
+    if (whole.line) query.set('line', String(whole.line));
+  }
   const search = query.toString();
   return `${itemPath(id)}${search ? `?${search}` : ''}`;
 }
