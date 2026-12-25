@@ -90,7 +90,7 @@ El nodo central las abre para cada corrida y las envía al runner, que las tiene
 - **GitHub:** con una GitHub App, un token de una hora que solo lee ese repositorio. Con un token personal se envía ese mismo, para traer el código; el agente no lo recibe. Por eso, con un token personal, lo que necesita leer un pull request sigue en el nodo central.
 
 <Aside type="caution">
-Quien controla la máquina puede ver esas credenciales mientras se usan. Quitar el runner corta las entregas, pero un token que se copió se revoca en su proveedor.
+Quien controla la máquina puede ver esas credenciales mientras se usan. Quitar el runner corta las entregas, pero un token que se copió se revoca en su proveedor. Ver [qué cuenta usar](/ronin/operar/que-cuenta-usar/).
 </Aside>
 
 En la máquina quedan una copia de cada repositorio y su entorno, para no prepararlos cada vez, y las imágenes de los servicios. Se borran con el volumen, como dice [Quitarlo](#quitarlo).

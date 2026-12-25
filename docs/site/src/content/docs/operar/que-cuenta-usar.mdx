@@ -1,0 +1,34 @@
+---
+title: "Qué cuenta de agente usar"
+description: "Cuándo alcanza con tu suscripción de Claude o de Codex y cuándo conviene una API key, según para quién trabaja ronin."
+---
+
+ronin está pensado para que cada quien lo instale en su propia máquina o servidor, con su propia cuenta, y lo use en sus propios proyectos. No incluye una cuenta, y las credenciales quedan guardadas en esa instalación.
+
+## Cuál conviene
+
+| Para qué se usa ronin | Cuenta recomendada |
+|---|---|
+| Desarrollar y dar soporte a tus propias aplicaciones, también con el [portal de pedidos](/ronin/operar/portal/) | Tu suscripción |
+| Un equipo o una empresa | Una API key de la organización |
+| Un servicio para terceros: vender desarrollo hecho con ronin u ofrecer ronin alojado | Una API key, según los términos comerciales del proveedor |
+
+La API key se conecta a través de un [gateway](/ronin/operar/gateway/), como LiteLLM. Se paga por uso, y el gateway puede ponerle un presupuesto.
+
+## Qué dice Anthropic
+
+Consultado el 25 de diciembre de 2026:
+
+- El token de `claude setup-token` es para [scripts y CI](https://code.claude.com/docs/en/authentication), con tu propia suscripción.
+- Los límites de los planes Pro, Max y Ultra suponen un [uso normal e individual](https://code.claude.com/docs/en/legal-and-compliance).
+- Quien desarrolla un producto [no puede usar esos planes en nombre de sus usuarios](https://code.claude.com/docs/en/legal-and-compliance), ni guardar o intermediar sus credenciales de Claude.ai.
+
+Para una cuenta de Codex valen los [términos de OpenAI](https://openai.com/policies/).
+
+## Lo que conviene cuidar
+
+- **Conecta solo cuentas tuyas** o de tu organización. No pegues el token de otra persona ni compartas el tuyo.
+- **Lo que piden otras personas también usa tu cuenta:** los pedidos del portal y lo que delega el equipo corren con la del workspace.
+- **Un [runner en otra máquina](/ronin/operar/runners/#las-credenciales) recibe la credencial** de cada corrida. Agrega solo máquinas tuyas o de tu organización.
+
+Esta página es una guía, no asesoría legal. Los términos cambian, y cumplirlos es responsabilidad de quien conecta la cuenta.

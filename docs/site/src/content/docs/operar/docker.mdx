@@ -84,7 +84,7 @@ Las rutas de datos las fija `compose.yml` en esos volúmenes: lo que diga `.env`
    docker compose exec ronin node dist/apps/cli/accounts.js invite <usuario> persona@gmail.com --admin
    ```
 
-4. **Conecta cada cuenta de Claude.** Los agentes corren con un token de la cuenta, no con su carpeta: cada corrida tiene su propia configuración de Claude, efímera, y la cuenta no se le presta. Saca el token, una vez por cuenta:
+4. **Conecta cada cuenta de Claude** (ver [qué cuenta usar](/ronin/operar/que-cuenta-usar/)). Los agentes corren con un token de la cuenta, no con su carpeta: cada corrida tiene su propia configuración de Claude, efímera, y la cuenta no se le presta. Saca el token, una vez por cuenta:
 
    ```bash
    docker compose exec ronin claude setup-token
