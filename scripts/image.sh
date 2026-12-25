@@ -60,6 +60,28 @@ download_version() {
   docker image inspect "$RONIN_REGISTRY:$WANTED" >/dev/null 2>&1 && return 0
   echo "ronin: descargando la versión $WANTED"
   docker pull "$RONIN_REGISTRY:$WANTED" || { echo "ronin: no se pudo descargar la versión $WANTED. Una recién publicada tarda unos minutos en estar lista." >&2; return 1; }
+  check_origin "$WANTED"
+}
+
+# What was downloaded was built by this repository's publish.yml from that
+# version's tag: neither someone else's image nor an older version under a
+# newer name. It needs a gh with `attestation` and a session; without them,
+# it says it wasn't checked.
+check_origin() {
+  local digest
+  if ! gh attestation --help >/dev/null 2>&1 || ! gh auth status --hostname github.com >/dev/null 2>&1; then
+    echo "ronin: la firma de la imagen queda sin comprobar: hace falta gh, en una versión reciente y con la sesión iniciada."
+    return 0
+  fi
+  digest="$(grep -m1 "^$RONIN_REGISTRY@" < <(docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$RONIN_REGISTRY:$1" 2>/dev/null) || true)"
+  if [ -n "$digest" ] && gh attestation verify "oci://$digest" --repo Oskr814/ronin \
+    --signer-workflow Oskr814/ronin/.github/workflows/publish.yml --source-ref "refs/tags/$1" >/dev/null; then
+    echo "ronin: la imagen es la que publicó Oskr814/ronin como $1"
+    return 0
+  fi
+  docker image rm "$RONIN_REGISTRY:$1" >/dev/null 2>&1 || true
+  echo "ronin: no se pudo comprobar que la imagen sea la versión $1 publicada por Oskr814/ronin. Se descartó." >&2
+  return 1
 }
 
 # An older ronin doesn't start on a database that a newer one changed. Said

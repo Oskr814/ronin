@@ -21,23 +21,22 @@ El workflow:
 
 1. comprueba que el tag tenga ese formato, que esté en `main` y que la versión no se haya publicado antes;
 2. construye la imagen en una máquina Intel y en una ARM, y corre en cada una `scripts/check-image.sh`: sus herramientas, la descarga de Claude Code y Codex, el navegador y las licencias;
-3. si las dos pasan, las publica con un solo tag y firma de dónde salieron.
+3. si las dos pasan, las publica con un solo tag y firma de dónde salieron;
+4. deja la release en borrador, con el instalador (`install.sh`) adjunto y firmado.
 
-La release va cuando el workflow terminó: es la que miran las instalaciones para saber cuál es la última.
+Las instalaciones ven la versión cuando se publica esa release: es la que miran para saber cuál es la última.
 
 Una versión no cambia después de publicada: para corregir algo, se publica otra. No hay `latest`, así que ninguna instalación cambia de versión sin pedirlo.
 
-## Contar qué cambió
+## Contar qué cambió y publicarla
 
-Con la imagen publicada, se crea la [release](https://github.com/Oskr814/ronin/releases) de ese tag. Lleva dos o tres líneas escritas a mano, con lo importante y los pasos que haya que hacer al actualizar, y debajo la lista de pull requests desde la versión anterior:
+El borrador está en [Releases](https://github.com/Oskr814/ronin/releases), con la lista de pull requests desde la versión anterior. Arriba de esa lista van dos o tres líneas escritas a mano, con lo importante y los pasos que haya que hacer al actualizar. Después, *Publish release*.
 
-```bash
-gh release create v2026.12.26-1 --verify-tag \
-  --notes "Lo importante de esta versión" \
-  --generate-notes --notes-start-tag v2026.12.24-1
-```
+El instalador tiene que estar adjunto antes de publicarla. Si falta, el comando de instalación deja de funcionar, porque lo toma de la última release.
 
-Sin `--notes-start-tag`, GitHub elige solo desde qué versión contar.
+### Que no se pueda cambiar después
+
+En **Settings → Releases → Enable release immutability** se bloquean los archivos y el tag de cada release al publicarla. Vale para las que se publiquen desde entonces. El título y el texto se pueden seguir corrigiendo.
 
 ## Comprobar de dónde salió
 
@@ -46,6 +45,8 @@ La atestación dice qué commit y qué workflow construyeron la imagen. Hace fal
 ```bash
 gh attestation verify oci://ghcr.io/oskr814/ronin:v2026.12.24-1 --repo Oskr814/ronin
 ```
+
+Los scripts la comprueban solos al descargar una versión, si la máquina tiene ese `gh` con la sesión iniciada. Para el instalador, ver [Comprobar el instalador](/ronin/operar/docker/#comprobar-el-instalador).
 
 ## Probar sin publicar
 

@@ -100,6 +100,7 @@ Cruzan: el equipo, los externos que prueban previews y el código de los PRs que
 
 - Las dependencias van con lockfile e integridad, y se instalan con `--frozen-lockfile`.
 - Claude Code va en una versión exacta, con el autoupdater apagado.
+- La imagen y el instalador de cada versión salen firmados de `publish.yml`. Los scripts comprueban la firma de la imagen al descargarla, si hay un `gh` que pueda; si no, lo dicen. Una guía falsa con otro script queda fuera de lo que se puede impedir: `SECURITY.md` dice cómo reconocerla.
 - CI no usa `pull_request_target` ni tiene secretos propios.
 - El plugin y las skills van dentro de la imagen y no declaran hooks ni servidores MCP. Los MCP de cada corrida se escriben por corrida, con versiones del lockfile.
 

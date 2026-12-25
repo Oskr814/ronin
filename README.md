@@ -32,7 +32,7 @@ Al terminar, abre `http://localhost:3970` y entra con `persona@gmail.com` y `dem
 El modo personal arranca con dos comandos, sin clonar el repositorio. El primero descarga la última versión, y el segundo la levanta e imprime el enlace al tablero y los pasos que faltan:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Oskr814/ronin/main/scripts/install.sh | bash -s -- ~/ronin
+curl -fsSL https://github.com/Oskr814/ronin/releases/latest/download/install.sh | bash -s -- ~/ronin
 ~/ronin/scripts/local.sh
 ```
 

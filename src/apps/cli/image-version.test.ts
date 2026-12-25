@@ -14,6 +14,7 @@ const LATEST = 'v2026.12.24-1';
 const FAKE_DOCKER = `#!/usr/bin/env bash
 echo "$*" >> "$OUT/docker"
 case "$*" in
+  "image inspect --format"*) echo ghcr.io/oskr814/ronin@sha256:abc ;;
   "image inspect"*) exit 1 ;;
   "pull"*) [ -z "$NO_PULL" ] ;;
   *"to_regclass"*) echo t ;;
@@ -59,6 +60,56 @@ function install(envFile: string, env: string | null) {
     };
   };
 }
+
+// gh with `attestation` and a session, which finds the signature or doesn't.
+const FAKE_GH = `#!/usr/bin/env bash
+echo "gh $*" >> "$OUT/docker"
+case "$*" in
+  "attestation verify"*) [ -z "$FORGED" ] ;;
+  "attestation --help") [ -z "$OLD_GH" ] ;;
+  *) echo persona ;;
+esac
+`;
+
+describe('where a downloaded image comes from', () => {
+  const version = () => {
+    const run = install('.env.personal', null);
+    writeFileSync(join(root, 'bin', 'gh'), FAKE_GH);
+
+    return run;
+  };
+
+  it('is checked by its digest against the workflow and the tag that publish it', () => {
+    const run = version();
+
+    const done = run('local.sh', []);
+
+    expect(done.code).toBe(0);
+    expect(done.docker).toContain(
+      `gh attestation verify oci://ghcr.io/oskr814/ronin@sha256:abc --repo Oskr814/ronin --signer-workflow Oskr814/ronin/.github/workflows/publish.yml --source-ref refs/tags/${LATEST}`,
+    );
+  });
+
+  it('is thrown away when it is not the published one, and nothing starts', () => {
+    const run = version();
+
+    const done = run('local.sh', [], { FORGED: '1' });
+
+    expect(done.code).toBe(1);
+    expect(done.err).toContain('Se descartó');
+    expect(done.docker).toContain(`image rm ghcr.io/oskr814/ronin:${LATEST}`);
+    expect(done.docker).not.toContain(' up -d');
+  });
+
+  it('is said not to be checked with a gh that cannot', () => {
+    const run = version();
+
+    const done = run('local.sh', [], { OLD_GH: '1' });
+
+    expect(done.code).toBe(0);
+    expect(done.out).toContain('sin comprobar');
+  });
+});
 
 describe('a new installation', () => {
   it.each([

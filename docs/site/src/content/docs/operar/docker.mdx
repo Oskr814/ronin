@@ -55,11 +55,11 @@ Las rutas de datos las fija `compose.yml` en esos volúmenes: lo que diga `.env`
 1. **Descarga ronin** en una carpeta, `ronin`:
 
    ```bash
-   curl -fsSL https://raw.githubusercontent.com/Oskr814/ronin/main/scripts/install.sh | bash
+   curl -fsSL https://github.com/Oskr814/ronin/releases/latest/download/install.sh | bash
    cd ronin
    ```
 
-   Descarga la imagen de la [última versión](https://github.com/Oskr814/ronin/releases) (unos 390 MB) y deja en la carpeta sus scripts y su compose. No hace falta clonar el repositorio. Para otra versión o carpeta: `… | bash -s -- --version v2026.12.24-1 /opt/ronin`.
+   Descarga la imagen de la [última versión](https://github.com/Oskr814/ronin/releases) (unos 390 MB) y deja en la carpeta sus scripts y su compose. No hace falta clonar el repositorio. Para otra versión o carpeta: `… | bash -s -- --version v2026.12.24-1 /opt/ronin`. Antes de correrlo se puede [comprobar](#comprobar-el-instalador).
 
 2. **Corre `scripts/init.sh`.** Te pide lo que falta en `.env`: la cuenta de ronin y su token, tu usuario (`RUNNER_ID`), el correo, las auth keys de los dos nodos y el nombre del nodo en la tailnet, la URL del tablero, el primer administrador y la URL del portal (opcional). Los secretos (`WEBHOOK_SECRET`, las sesiones del tablero y del portal, la contraseña de Postgres) los genera solo. Después pone la base al día. Los repositorios se suman en el tablero, al levantarlo (paso 3).
 
@@ -137,6 +137,23 @@ Las rutas de datos las fija `compose.yml` en esos volúmenes: lo que diga `.env`
 7. **Expón el listener público** (`SERVER_PORT`, 3939 por defecto) con tu proxy o túnel, como en [el servidor](/ronin/operar/servidor/#qué-tiene-que-ser-alcanzable). El compose lo publica en `127.0.0.1` de la máquina; `RONIN_PUBLIC_BIND` lo cambia. Si el proxy no corre en la máquina misma, sino en otro contenedor o en otra máquina, llega por la IP de la red y no por `127.0.0.1`: pon `RONIN_PUBLIC_BIND=0.0.0.0` (o esa IP).
 
 </Steps>
+
+## Comprobar el instalador
+
+El comando de instalación siempre descarga de `https://github.com/Oskr814/ronin/`. Si una guía apunta a otra dirección, no es de este repositorio. El instalador nunca pide `sudo`, una contraseña ni un token.
+
+Para comprobarlo y leerlo antes de correrlo, con una versión reciente de `gh` y la sesión iniciada:
+
+```bash
+curl -fsSLO https://github.com/Oskr814/ronin/releases/latest/download/install.sh
+gh attestation verify install.sh --repo Oskr814/ronin
+less install.sh
+bash install.sh
+```
+
+El segundo comando confirma que el archivo salió de este repositorio. Si falla, no lo corras.
+
+Con ese mismo `gh`, los scripts comprueban también la imagen de cada versión que descargan: que la haya construido este repositorio desde el tag de esa versión. Si no coincide, la descartan y no cambian nada. Sin él, dicen que quedó sin comprobar y siguen.
 
 ## El día a día
 
