@@ -112,10 +112,10 @@ Se pueden cancelar las corridas del trabajo de un issue: el plan, las partes, lo
 
 ## En modo personal
 
-Con `RONIN_MODE=personal` ([el entorno](/ronin/referencia/entorno/#en-modo-personal)) la cuenta de ronin es la tuya:
+Con `RONIN_PRESET=personal` ([el entorno](/ronin/referencia/entorno/#en-modo-personal)) la cuenta de ronin es la tuya:
 
 - **Delegar** no asigna el issue: el trabajo queda en ronin. Asignártelo en GitHub no se lo pasa a ronin.
-- **No aparecen** *Pedir un spec*, *Prototipar*, *Explorar* ni el auto-merge. *Prototipar* y *Explorar* necesitan un servidor, un spec sigue su conversación en comentarios, y el auto-merge espera una aprobación que GitHub no te deja dar en un pull request tuyo. Los pull requests de ronin los mergeas tú.
+- **No aparecen** *Pedir un spec*, *Prototipar*, *Explorar* ni el auto-merge. *Prototipar* y *Explorar* necesitan un servidor, un spec sigue su conversación en comentarios, y el auto-merge espera una aprobación que GitHub no te deja dar en un pull request tuyo. En su lugar, **Aprobar** deja la aprobación en ronin, que mergea cuando pasan los checks y su review interna ([Cómo trabaja](/ronin/operar/modo-personal/#cómo-trabaja)).
 - **Las previews** se levantan en tu máquina, en `http://preview.localhost:<puerto>`, hasta 2 arriba por workspace y 4 en total (en Ajustes → Previews): ver [Previews en modo personal](/ronin/operar/modo-personal/#previews).
 - **Nuevo issue** (el **+** de cada repositorio) ofrece *Solo crearlo* o *Delegar*, que lo crea y se lo delega en el mismo paso. No ofrece el spike ni el spec: el spike se pide después, desde **Acciones** del issue.
 

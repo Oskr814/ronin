@@ -21,7 +21,7 @@ export default defineConfig({
       customCss: ['./src/styles/ronin.css'],
       plugins: [starlightLinksValidator()],
       sidebar: [
-        { label: 'Empezar', items: ['empezar/que-es', 'empezar/instalar', 'empezar/primer-issue', 'empezar/el-tablero'] },
+        { label: 'Empezar', items: ['empezar/que-es', 'empezar/instalar', 'empezar/primer-issue', 'empezar/uso-diario'] },
         {
           label: 'Guías',
           items: [
@@ -39,6 +39,7 @@ export default defineConfig({
         {
           label: 'Referencia',
           items: [
+            'empezar/el-tablero',
             'referencia/acciones',
             'referencia/atajos',
             'referencia/bloqueos',
