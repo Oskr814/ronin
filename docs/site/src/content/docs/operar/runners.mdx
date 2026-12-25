@@ -18,7 +18,7 @@ Cada runner es de un solo workspace. Se conecta al tablero por la tailnet y no n
 - Linux, con Docker y Docker Compose. El runner levanta un Docker propio, en un contenedor con privilegios, para los servicios de las pruebas; nunca usa el de la máquina.
 - Salida a internet, para GitHub, para el agente y para descargar Claude Code de npm.
 - Tailscale, en la misma tailnet que el nodo central y con acceso al puerto del tablero.
-- Una copia del repositorio de ronin, en la misma versión que el nodo central.
+- Una copia del repositorio de ronin, para sus scripts.
 
 ## Agregar uno
 
@@ -32,7 +32,9 @@ Cada runner es de un solo workspace. Se conecta al tablero por la tailnet y no n
    scripts/runner.sh join https://<host>.<tailnet>.ts.net:8443 <código>
    ```
 
-   Construye la imagen, conecta la máquina y deja el servicio encendido, también después de reiniciarla. El código sirve una vez y vence en 15 minutos; si vence, *Detalles → Crear otro código*.
+   Descarga la última versión de ronin, conecta la máquina y deja el servicio encendido, también después de reiniciarla. El código sirve una vez y vence en 15 minutos; si vence, *Detalles → Crear otro código*.
+
+   El runner tiene que usar la misma versión que el nodo central. Si el central no corre la última, la suya va al final del comando: `… <código> v2026.12.24-1`, o `… <código> --build` si el central construye su imagen; en ese caso, las dos copias del repositorio van en el mismo commit.
 
 3. La página muestra que el runner se conectó. La primera vez, y cuando ronin cambia de versión de Claude Code, dice *Preparándose* mientras lo instala, con lo que lleva descargado: toma trabajo al terminar. Después muestra su CPU y su memoria.
 
@@ -111,6 +113,7 @@ Una corrida que ya empezó termina; no llegan otras. Son dos pausas distintas: l
 | Comando | Qué hace |
 |---|---|
 | `scripts/runner.sh status` | Dice si está conectado y si está en pausa |
+| `scripts/runner.sh update [versión]` | Pasa a la última versión, o a la que se diga |
 | `scripts/runner.sh stop` | Apaga el servicio, sin quitar el runner |
 | `scripts/runner.sh start` | Lo vuelve a encender |
 
@@ -126,4 +129,4 @@ docker compose -p ronin-runner -f compose.runner.yml down --volumes
 
 - **«Sin conexión»:** el nodo central no sabe de la máquina desde hace casi un minuto. Está apagada, suspendida o fuera de la tailnet. Cuando vuelve, se conecta sola.
 - **«Ese código no sirve»:** ya se usó o venció. Se crea otro en el tablero.
-- **«Tienen versiones de ronin que no se entienden»:** hay que actualizar la copia de ronin del lado que dice el mensaje. En el runner, después de `git pull`: `docker compose -p ronin-runner -f compose.runner.yml up -d --build`.
+- **«Tienen versiones de ronin que no se entienden»:** hay que actualizar ronin del lado que dice el mensaje. En el runner, después de `git pull`: `scripts/runner.sh update`, con la versión del nodo central si no es la última.

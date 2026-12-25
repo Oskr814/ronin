@@ -18,7 +18,9 @@
 #              network: a preview runs a PR's code, and on the dashboard's
 #              host it would get the browser's cookies for the dashboard.
 #              ronin publishes the previews through its socket.
-#   ronin      the server, the planner and the local runner (Dockerfile).
+#   ronin      the server, the planner and the local runner: a published
+#              version (RONIN_VERSION) or, without one, the image built
+#              from this checkout (scripts/image.sh, #1381).
 #   docker     ronin's own Docker (DinD): previews, prototypes and
 #              reproductions run here, never on the host's. ronin talks to it
 #              over TCP with TLS; the host's socket is never mounted.
@@ -139,7 +141,7 @@ services:
   # job.
   ronin:
     build: .
-    image: ronin:${RONIN_IMAGE_TAG:-local}
+    image: ${RONIN_VERSION:+ghcr.io/oskr814/ronin:}${RONIN_VERSION:-ronin:${RONIN_IMAGE_TAG:-local}}
     restart: unless-stopped
     command: ['api']
     network_mode: service:net
@@ -178,8 +180,8 @@ services:
   # outlasts the grace period is cut. Its network is net's too: it
   # reaches the docker daemon on localhost.
   runner:
-    # ronin's image: `docker compose build ronin` builds it for both.
-    image: ronin:${RONIN_IMAGE_TAG:-local}
+    # ronin's image, downloaded or built once for both (scripts/image.sh).
+    image: ${RONIN_VERSION:+ghcr.io/oskr814/ronin:}${RONIN_VERSION:-ronin:${RONIN_IMAGE_TAG:-local}}
     pull_policy: never
     restart: unless-stopped
     command: ['runner']
@@ -233,7 +235,7 @@ services:
   # by `up`. scripts/backup.sh and restore.sh use it too, to reach the
   # volume.
   init:
-    image: ronin:${RONIN_IMAGE_TAG:-local}
+    image: ${RONIN_VERSION:+ghcr.io/oskr814/ronin:}${RONIN_VERSION:-ronin:${RONIN_IMAGE_TAG:-local}}
     pull_policy: never
     profiles: [tools]
     entrypoint: ['ronin-entrypoint', 'init']

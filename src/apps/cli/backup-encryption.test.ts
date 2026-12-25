@@ -37,7 +37,7 @@ function install(env: string): { dir: string; run: (script: string, args: string
   root = mkdtempSync(join(tmpdir(), 'ronin-backup-'));
   const dir = join(root, 'ronin');
   mkdirSync(join(dir, 'scripts'), { recursive: true });
-  for (const script of ['backup.sh', 'restore.sh']) copyFileSync(join(SCRIPTS, script), join(dir, 'scripts', script));
+  for (const script of ['backup.sh', 'restore.sh', 'image.sh']) copyFileSync(join(SCRIPTS, script), join(dir, 'scripts', script));
   mkdirSync(join(root, 'bin'));
   writeFileSync(join(root, 'bin', 'docker'), FAKE_DOCKER);
   chmodSync(join(root, 'bin', 'docker'), 0o755);

@@ -139,7 +139,8 @@ Solo las lee `compose.yml`, en una [instalación con Docker](/ronin/operar/docke
 | `RONIN_PG_PASSWORD` | — | La contraseña de Postgres. `scripts/init.sh` la genera. |
 | `BACKUP_DIR` | `./backups` | Dónde deja sus respaldos `scripts/backup.sh`. |
 | `BACKUP_AGE_RECIPIENTS` | — | La clave pública de age (`age1…`, o varias separadas por espacios) con la que se cifran los respaldos. Sin ella, `scripts/backup.sh` no respalda. Ver [Respaldar y recuperar](/ronin/operar/respaldos/#la-clave). |
-| `RONIN_IMAGE_TAG` | `local` | El tag de la imagen que construye el compose. |
+| `RONIN_VERSION` | — | La [versión publicada](https://github.com/Oskr814/ronin/releases) que se descarga, como `v2026.12.24-1`. La ponen `scripts/init.sh` y `scripts/deploy.sh --version`. Vacía, la imagen se construye desde el repositorio. |
+| `RONIN_IMAGE_TAG` | `local` | Sin `RONIN_VERSION`, el tag de la imagen que se construye. |
 
 ## Linear
 

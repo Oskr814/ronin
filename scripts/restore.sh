@@ -11,6 +11,11 @@
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
+ENV_FILE=.env
+compose() { docker compose "$@"; }
+# shellcheck source=scripts/image.sh
+. scripts/image.sh
+
 src="" yes=false take_env=false identity="${BACKUP_AGE_IDENTITY:-}"
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -60,13 +65,14 @@ elif [ -f "$src/env$ext" ] && ! open_file "$src/env$ext" | cmp -s - .env; then
   echo "restaurar: .env es distinto del respaldo y se queda como está (--env para tomar el del respaldo)"
 fi
 
+# The version in .env, downloaded, or this checkout, built (scripts/image.sh).
 # A pinned image (RONIN_IMAGE_TAG=live-…) is the version to go back to:
 # restored as it is, not built over with this checkout's code.
 tag="${RONIN_IMAGE_TAG:-$(grep -s '^RONIN_IMAGE_TAG=' .env | cut -d= -f2- || true)}"
-if [[ "$tag" == live-* ]] && docker image inspect "ronin:$tag" >/dev/null 2>&1; then
+if [ -z "$(image_version)" ] && [[ "$tag" == live-* ]] && docker image inspect "ronin:$tag" >/dev/null 2>&1; then
   echo "restaurar: con la imagen fijada ronin:$tag, sin construir"
 else
-  docker compose build ronin
+  prepare_image ronin
 fi
 docker compose stop ronin 2>/dev/null || true
 docker compose up -d --wait postgres
