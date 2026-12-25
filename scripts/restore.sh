@@ -74,11 +74,23 @@ if [ -z "$(image_version)" ] && [[ "$tag" == live-* ]] && docker image inspect "
 else
   prepare_image ronin
 fi
-docker compose stop ronin 2>/dev/null || true
+# Nothing may write while it's replaced. The runner waits for its runs.
+echo "restaurar: frenando ronin; si hay corridas en curso, espera a que terminen (hasta 45 minutos)"
+docker compose stop ronin runner 2>/dev/null || true
 docker compose up -d --wait postgres
 
 echo "restaurar: la base"
-open_file "$src/ronin.dump$ext" | docker compose exec -T postgres pg_restore -U ronin -d ronin --clean --if-exists --no-owner --single-transaction
+# Emptied first: the backup doesn't know the tables a newer version added, and
+# one left behind breaks the next update, which creates it again. All in one
+# transaction, committed only if the backup was read whole: if anything fails,
+# the database stays as it was.
+open_file "$src/ronin.dump$ext" | docker compose exec -T -e PGOPTIONS='-c client_min_messages=warning' postgres sh -c '
+  set -o pipefail
+  {
+    echo "begin; drop schema public cascade; create schema public authorization pg_database_owner; grant usage on schema public to public; comment on schema public is '\''standard public schema'\'';"
+    pg_restore --no-owner -f - && echo "commit;"
+  } | psql -q -o /dev/null -v ON_ERROR_STOP=1 -U ronin -d ronin
+' || { echo "restaurar: no se pudo restaurar la base. Quedó como estaba, y ronin, detenido." >&2; exit 1; }
 
 echo "restaurar: los archivos"
 open_file "$src/files.tar.gz$ext" | docker compose run --rm --no-deps -T --entrypoint sh init -c 'find /data -mindepth 1 -delete && tar -xzf - -C /data'
