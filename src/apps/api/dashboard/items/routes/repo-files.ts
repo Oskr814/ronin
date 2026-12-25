@@ -6,7 +6,7 @@ import type { DashboardEnv } from '@domains/access/types.js';
 import { visibleRepos } from '@domains/access/visible.js';
 import { repoTree, wholeFile } from '../files.js';
 
-const NO_REPO = { error: 'ese repositorio no está en ronin' };
+const NO_REPO = { error: 'Ese repositorio no está en el tablero' };
 const sha = z.string().regex(/^[0-9a-f]{40}$/, 'falta el commit');
 
 // A repository's files at a commit (#1146), read only: whoever sees the
