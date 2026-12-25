@@ -60,9 +60,11 @@ services:
       # URL names the port it's published on.
       - '127.0.0.1:${RONIN_PREVIEW_PORTS:-20000-20009}:${RONIN_PREVIEW_PORTS:-20000-20009}'
 
+  # A published version (RONIN_VERSION) or the image built from this
+  # checkout (scripts/image.sh, #1381).
   ronin:
     build: .
-    image: ronin:${RONIN_IMAGE_TAG:-personal}
+    image: ${RONIN_VERSION:+ghcr.io/oskr814/ronin:}${RONIN_VERSION:-ronin:${RONIN_IMAGE_TAG:-personal}}
     restart: unless-stopped
     command: ['server']
     # Its PID 1 (#503): forwards the stop to the server, which waits for the

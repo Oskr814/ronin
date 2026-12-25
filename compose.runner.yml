@@ -7,7 +7,7 @@ services:
   # The machine's own network, to reach the central node by its Tailscale and
   # its names.
   runner:
-    image: ronin:${RONIN_IMAGE_TAG:-runner}
+    image: ${RONIN_VERSION:+ghcr.io/oskr814/ronin:}${RONIN_VERSION:-ronin:${RONIN_IMAGE_TAG:-runner}}
     build:
       context: .
     pull_policy: never

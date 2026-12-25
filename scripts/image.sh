@@ -1,0 +1,108 @@
+#!/usr/bin/env bash
+# Which image of ronin an installation runs (#1381). Sourced by the scripts
+# that start one, with `compose` and ENV_FILE already set.
+#   RONIN_VERSION in ENV_FILE   a published version, downloaded:
+#                               ghcr.io/oskr814/ronin:<version>
+#   without it                  the image built from this checkout,
+#                               ronin:<RONIN_IMAGE_TAG>
+# The compose files choose the same way. A new installation starts on the
+# last version published; one that builds its own keeps building it until
+# it's asked to change.
+RONIN_REGISTRY=ghcr.io/oskr814/ronin
+RONIN_RELEASES=https://github.com/Oskr814/ronin/releases
+
+env_value() {
+  [ -f "$ENV_FILE" ] || return 0
+  sed -n "s/^$1=//p" "$ENV_FILE" | tail -1
+}
+
+# Writes KEY=value in its place, or at the end; without a value, takes it
+# out. The new file replaces the old one whole: it has every secret of the
+# installation.
+env_write() {
+  local tmp
+  tmp="$(mktemp "$ENV_FILE.XXXXXX")"
+  if [ -f "$ENV_FILE" ]; then
+    awk -v key="$1" -v value="$2" '
+      index($0, key "=") == 1 { if (value != "" && !done) print key "=" value; done = 1; next }
+      { print }
+      END { if (value != "" && !done) print key "=" value }
+    ' "$ENV_FILE" > "$tmp"
+  else
+    printf '%s=%s\n' "$1" "$2" > "$tmp"
+  fi
+  chmod 600 "$tmp"
+  mv "$tmp" "$ENV_FILE"
+}
+
+# What compose will use: the environment wins over the file.
+image_version() { echo "${RONIN_VERSION:-$(env_value RONIN_VERSION)}"; }
+
+latest_version() {
+  local url
+  url="$(curl -fsSL --max-time "${1:-20}" -o /dev/null -w '%{url_effective}' "$RONIN_RELEASES/latest" 2>/dev/null)" || return 1
+  version_ok "${url##*/}" && echo "${url##*/}"
+}
+
+version_ok() { [[ "$1" =~ ^v[0-9]{4}\.[0-9]{2}\.[0-9]{2}-[0-9]+$ ]]; }
+
+# The version asked for, or the last one published: downloaded, and its name
+# in WANTED.
+download_version() {
+  WANTED="${1:-latest}"
+  if [ "$WANTED" = latest ] && ! WANTED="$(latest_version)"; then
+    echo "ronin: no se pudo ver cuál es la última versión en $RONIN_RELEASES. Se puede volver a intentar, o decir cuál." >&2
+    return 1
+  fi
+  version_ok "$WANTED" || { echo "ronin: «$WANTED» no es una versión: van como v2026.12.24-1. Están en $RONIN_RELEASES" >&2; return 1; }
+  docker image inspect "$RONIN_REGISTRY:$WANTED" >/dev/null 2>&1 && return 0
+  echo "ronin: descargando la versión $WANTED"
+  docker pull "$RONIN_REGISTRY:$WANTED" || { echo "ronin: no se pudo descargar la versión $WANTED. Una recién publicada tarda unos minutos en estar lista." >&2; return 1; }
+}
+
+# An older ronin doesn't start on a database that a newer one changed. Said
+# before touching what runs: every migration the database has must be in the
+# version's image.
+version_fits() {
+  local has applied known missing
+  compose up -d --no-recreate --wait postgres >/dev/null || return 1
+  has="$(compose exec -T postgres psql -U ronin -d ronin -Atc "select to_regclass('public.kysely_migration') is not null")" || return 1
+  [ "$has" = t ] || return 0
+  applied="$(compose exec -T postgres psql -U ronin -d ronin -Atc 'select name from kysely_migration')" || return 1
+  known="$(docker run --rm --entrypoint node "$RONIN_REGISTRY:$1" --input-type=module -e \
+    "const { migrations } = await import('/app/dist/platform/db/migrations/index.js'); console.log(Object.keys(migrations).join('\n'))")" || return 1
+  missing="$(grep -vxF "$known" <<< "$applied" || true)"
+  [ -z "$missing" ] && return 0
+  echo "ronin: la base es de un ronin más nuevo que $1, que no la entiende. No se cambió nada." >&2
+  echo "ronin: hace falta una versión más nueva, o restaurar un respaldo de esa versión (scripts/restore.sh)." >&2
+  return 1
+}
+
+# Goes to a published version: downloaded and checked first, and only then
+# written down. `new`: a new installation, without a database to check.
+use_version() {
+  download_version "$1" || return 1
+  [ "${2:-}" = new ] || version_fits "$WANTED" || return 1
+  env_write RONIN_VERSION "$WANTED"
+  unset RONIN_VERSION
+}
+
+# Back to the image built from this checkout.
+use_build() {
+  [ ! -f "$ENV_FILE" ] || env_write RONIN_VERSION ''
+  unset RONIN_VERSION
+}
+
+# The image this installation runs, ready to start: downloaded or built.
+# $1: the service that builds it.
+prepare_image() {
+  local version last
+  version="$(image_version)"
+  if [ -z "$version" ]; then
+    compose build "$1"
+    return
+  fi
+  download_version "$version" || return 1
+  last="$(latest_version 5)" || return 0
+  [ "$last" = "$version" ] || echo "ronin: corre la versión $version. La última publicada es $last."
+}

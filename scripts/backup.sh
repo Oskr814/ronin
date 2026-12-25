@@ -90,6 +90,8 @@ fi
 {
   echo "fecha: $(date -Iseconds)"
   echo "ronin: $(git rev-parse --short HEAD 2>/dev/null || echo desconocido)"
+  version="$(grep -s '^RONIN_VERSION=' .env | cut -d= -f2- || true)"
+  [ -z "$version" ] || echo "version: $version"
   echo "imagen: $(docker compose images -q ronin 2>/dev/null | head -1)"
 } > "$partial/manifest"
 

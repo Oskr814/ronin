@@ -5,6 +5,9 @@
 #
 #   scripts/local.sh [up]        sets it up the first time (asks only what's
 #                                missing) and starts it, or starts it again
+#   scripts/local.sh update [versión]
+#                                goes to that published version, or to the last
+#                                one, and starts it again (#1381)
 #   scripts/local.sh open        a new link to enter the dashboard
 #   scripts/local.sh logs        follows its log
 #   scripts/local.sh connections [status | use-github-issues | next]
@@ -21,6 +24,10 @@
 #                                takes it out, or without either prints it
 #   scripts/local.sh stop        stops it; what it knows stays in its volumes
 #
+# It downloads the published image of the version in .env.personal, the last
+# one the first time. With `up --build` it builds its own from this checkout,
+# and goes on so until `update`. An installation from before it downloaded
+# keeps building.
 # RONIN_PORT=<puerto> on the first start (3940 if not): kept in .env.personal.
 # The same with RONIN_PREVIEW_PORTS=<desde>-<hasta>, the previews' ports on
 # 127.0.0.1 (20000-20009 if not), if something of yours already uses those.
@@ -39,35 +46,18 @@ cd "$(dirname "$0")/.."
 ENV_FILE=.env.personal
 # --env-file: compose.local.yml takes the database password from it too.
 compose() { docker compose -f compose.local.yml --env-file "$ENV_FILE" "$@"; }
+# shellcheck source=scripts/image.sh
+. scripts/image.sh
 
 need() {
   command -v "$1" >/dev/null 2>&1 || { echo "ronin: falta $1. $2" >&2; exit 1; }
-}
-
-get_env() { [ -f "$ENV_FILE" ] && sed -n "s/^$1=//p" "$ENV_FILE" | tail -1 || true; }
-
-set_env() {
-  local tmp
-  tmp="$(mktemp "$ENV_FILE.XXXXXX")"
-  { [ -f "$ENV_FILE" ] && grep -v "^$1=" "$ENV_FILE" || true; echo "$1=$2"; } > "$tmp"
-  chmod 600 "$tmp"
-  mv "$tmp" "$ENV_FILE"
-}
-
-unset_env() {
-  [ -f "$ENV_FILE" ] && grep -q "^$1=" "$ENV_FILE" || return 0
-  local tmp
-  tmp="$(mktemp "$ENV_FILE.XXXXXX")"
-  grep -v "^$1=" "$ENV_FILE" > "$tmp" || true
-  chmod 600 "$tmp"
-  mv "$tmp" "$ENV_FILE"
 }
 
 # Who you are on GitHub: gh's account, or the one of the last time.
 owner_login() {
   local login
   login="$(gh api user -q .login 2>/dev/null || true)"
-  [[ "$login" =~ ^[A-Za-z0-9_-]+$ ]] || login="$(get_env RONIN_OWNER_LOGIN)"
+  [[ "$login" =~ ^[A-Za-z0-9_-]+$ ]] || login="$(env_value RONIN_OWNER_LOGIN)"
   [ -n "$login" ] || { echo "ronin: gh no tiene una sesión. Para entrar: gh auth login" >&2; exit 1; }
   echo "$login"
 }
@@ -109,8 +99,11 @@ print_next() {
   echo "$out" | sed 's/^/- /'
 }
 
+# $1: `--build`, or the version to go to; without it, the one it has.
 up() {
+  local image="${1:-${RONIN_VERSION:-}}"
   need docker "Instala Docker: https://docs.docker.com/get-docker/"
+  need curl "Instala curl con el gestor de paquetes de tu sistema."
   need gh "Instala la CLI de GitHub (https://cli.github.com) y entra con: gh auth login"
   docker compose version >/dev/null 2>&1 || { echo "ronin: falta Docker Compose v2 (docker compose)." >&2; exit 1; }
 
@@ -119,28 +112,36 @@ up() {
   echo "ronin: el tablero es de $login."
 
   [ -f "$ENV_FILE" ] || { (umask 077; : > "$ENV_FILE"); echo "ronin: creé $ENV_FILE (solo lo puedes leer tú)."; }
-  set_env RONIN_OWNER_LOGIN "$login"
+  env_write RONIN_OWNER_LOGIN "$login"
   # Before #501 the token was kept here: now it goes sealed in the base.
-  unset_env RONIN_GITHUB_TOKEN
+  env_write RONIN_GITHUB_TOKEN ''
   # The repos were kept here before: now they're added in Ajustes → Workspaces.
-  unset_env RONIN_PERSONAL_REPOS
+  env_write RONIN_PERSONAL_REPOS ''
   # Another port, given once (RONIN_PORT=3941 scripts/local.sh): kept, as
   # compose reads it from the file every time after.
-  [ -z "${RONIN_PORT:-}" ] || set_env RONIN_PORT "$RONIN_PORT"
+  [ -z "${RONIN_PORT:-}" ] || env_write RONIN_PORT "$RONIN_PORT"
   if [ -n "${RONIN_PREVIEW_PORTS:-}" ]; then
     [[ "$RONIN_PREVIEW_PORTS" =~ ^[0-9]+-[0-9]+$ ]] || { echo "ronin: RONIN_PREVIEW_PORTS va como desde-hasta, por ejemplo 20000-20009." >&2; exit 1; }
-    set_env RONIN_PREVIEW_PORTS "$RONIN_PREVIEW_PORTS"
+    env_write RONIN_PREVIEW_PORTS "$RONIN_PREVIEW_PORTS"
   fi
-  [ -n "$(get_env RONIN_PG_PASSWORD)" ] || set_env RONIN_PG_PASSWORD "$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')"
+  if [ "$image" = --build ]; then
+    use_build
+  elif [ -z "$(env_value RONIN_PG_PASSWORD)" ]; then
+    # The first time. RONIN_IMAGE_TAG names an image built here.
+    [ -z "$image" ] && [ -n "${RONIN_IMAGE_TAG:-$(env_value RONIN_IMAGE_TAG)}" ] || use_version "${image:-latest}" new
+  elif [ -n "$image" ]; then
+    use_version "$image"
+  fi
+  [ -n "$(env_value RONIN_PG_PASSWORD)" ] || env_write RONIN_PG_PASSWORD "$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')"
   # What opens the integrations' credentials in the base (#501): kept here,
   # never shown. Losing it is connecting GitHub and Claude again.
-  [ -n "$(get_env RONIN_CONNECTIONS_KEY)" ] || set_env RONIN_CONNECTIONS_KEY "$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')"
+  [ -n "$(env_value RONIN_CONNECTIONS_KEY)" ] || env_write RONIN_CONNECTIONS_KEY "$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')"
 
+  # The image first, so the wait is only the old one stopping.
+  prepare_image ronin
   echo "ronin: si ya estaba corriendo, espera a que terminen las corridas en curso antes de cambiar (hasta 30 minutos)."
   if [ -n "$(compose ps -q ronin 2>/dev/null)" ]; then
-    # The new image first, so the wait is only the old one stopping. While
-    # it stops, what it waits for (its drain, apps/api/jobs/stop.ts).
-    compose build ronin
+    # While it stops, what it waits for (its drain, apps/api/jobs/stop.ts).
     compose logs -f --no-log-prefix --since 1s ronin 2>/dev/null | grep --line-buffered -E 'esperando a|no queda nada' &
     local shown=$!
     compose stop ronin
@@ -148,7 +149,7 @@ up() {
     # Without it, bash says «Terminated» as if something had failed.
     wait "$shown" 2>/dev/null || true
   fi
-  compose up -d --build
+  compose up -d
   print_link
   print_next
 }
@@ -175,7 +176,13 @@ codex_login() {
 }
 
 case "${1:-up}" in
-  up) up ;;
+  up)
+    case "${2:-}" in
+      '' | --build) up "${2:-}" ;;
+      *) echo "Uso: scripts/local.sh up [--build]" >&2; exit 2 ;;
+    esac
+    ;;
+  update) up "${2:-latest}" ;;
   open) compose exec ronin node dist/apps/cli/open.js ;;
   logs) compose logs -f ronin ;;
   connections) compose exec ronin node dist/apps/cli/connections.js "${@:2}" ;;

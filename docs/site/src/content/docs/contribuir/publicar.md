@@ -5,7 +5,7 @@ description: "Un tag con la fecha construye la imagen de ronin para Intel y ARM,
 
 Una versión de ronin es una imagen de Docker en `ghcr.io/oskr814/ronin`, con el nombre de su tag: la fecha y el número de versión de ese día, como `v2026.12.24-1`. La publica el workflow [`publish.yml`](https://github.com/Oskr814/ronin/blob/main/.github/workflows/publish.yml) al subir el tag.
 
-Por ahora, una instalación sigue construyendo su imagen: ver [Docker](/ronin/operar/docker/).
+Una instalación nueva descarga la última, y pasa a otra solo cuando se le pide: ver [Docker](/ronin/operar/docker/) y [Modo personal](/ronin/operar/modo-personal/#actualizar).
 
 ## Publicarla
 
@@ -22,6 +22,8 @@ El workflow:
 1. comprueba que el tag tenga ese formato, que esté en `main` y que la versión no se haya publicado antes;
 2. construye la imagen en una máquina Intel y en una ARM, y corre en cada una `scripts/check-image.sh`: sus herramientas, la descarga de Claude Code y Codex, el navegador y las licencias;
 3. si las dos pasan, las publica con un solo tag y firma de dónde salieron.
+
+La release va cuando el workflow terminó: es la que miran las instalaciones para saber cuál es la última.
 
 Una versión no cambia después de publicada: para corregir algo, se publica otra. No hay `latest`, así que ninguna instalación cambia de versión sin pedirlo.
 

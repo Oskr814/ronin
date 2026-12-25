@@ -58,11 +58,13 @@ Las rutas de datos las fija `compose.yml` en esos volúmenes: lo que diga `.env`
    git clone https://github.com/Oskr814/ronin.git && cd ronin
    ```
 
-2. **Corre `scripts/init.sh`.** Construye la imagen y te pide lo que falta en `.env`: la cuenta de ronin y su token, tu usuario (`RUNNER_ID`), el correo, las auth keys de los dos nodos y el nombre del nodo en la tailnet, la URL del tablero, el primer administrador y la URL del portal (opcional). Los secretos (`WEBHOOK_SECRET`, las sesiones del tablero y del portal, la contraseña de Postgres) los genera solo. Después pone la base al día. Los repositorios se suman en el tablero, al levantarlo (paso 3).
+2. **Corre `scripts/init.sh`.** Descarga la [última versión](https://github.com/Oskr814/ronin/releases) (unos 390 MB) y te pide lo que falta en `.env`: la cuenta de ronin y su token, tu usuario (`RUNNER_ID`), el correo, las auth keys de los dos nodos y el nombre del nodo en la tailnet, la URL del tablero, el primer administrador y la URL del portal (opcional). Los secretos (`WEBHOOK_SECRET`, las sesiones del tablero y del portal, la contraseña de Postgres) los genera solo. Después pone la base al día. Los repositorios se suman en el tablero, al levantarlo (paso 3).
 
    ```bash
    scripts/init.sh
    ```
+
+   La versión queda fija en `.env` (`RONIN_VERSION`). Para construir la imagen desde el repositorio, en vez de descargarla: `scripts/init.sh --build`.
 
    Genera los secretos que faltan, también `RONIN_CONNECTIONS_KEY`, con la que ronin cifra en la base las credenciales de las integraciones. Se puede volver a correr: solo pregunta lo que falta. Sin preguntas, con flags:
 
@@ -154,7 +156,7 @@ Claude Code y Codex no vienen en la imagen: cada uno se descarga de npm, solo si
 
 La versión está fijada en `agents.json`, con el hash de cada descarga, y no se actualiza sola. Se guarda en el volumen `ronin-agents`, junto con la anterior, y los agentes la pueden correr, pero no cambiar.
 
-**En una máquina que no llega a npm**, se construye una imagen propia que incluye los que se usan, en otra que sí llegue:
+**En una máquina que no llega a npm**, se construye una imagen propia que incluye los que se usan, en otra que sí llegue. Va sin `RONIN_VERSION` en `.env`:
 
 ```bash
 docker compose build --build-arg AGENTS="claude codex" ronin
@@ -162,13 +164,17 @@ docker compose build --build-arg AGENTS="claude codex" ronin
 
 **Si una cuenta del agente pierde su sesión** (el token de Claude venció o se revocó, o la sesión de Codex ya no se renueva), ronin no lanza más agentes con ella: los trabajos de sus repositorios esperan, sin gastar intentos, y el tablero dice en cada uno cómo volver a iniciarla. Avisa una vez por correo a quien recibe los bloqueos. Vuelve a probar cada 30 minutos y sigue solo cuando la sesión vuelve. Para que siga en el momento: con Claude, el token nuevo pegado en Ajustes; con Codex, *Iniciar sesión* en su página de Ajustes, o, después de `codex login`, `docker compose exec ronin node dist/apps/cli/connections.js signed-in --agent codex --account <cuenta>`.
 
-**Al desplegar una versión nueva:**
+**Para actualizar a la última versión,** después de [respaldar](/ronin/operar/respaldos/):
 
 ```bash
-git pull && scripts/deploy.sh
+git pull && scripts/deploy.sh --version latest
 ```
 
-Recrea primero `ronin`, que vuelve en segundos, y después `runner`. El runner se toma su tiempo: deja de tomar trabajos y espera a que terminen los que están corriendo, con sus agentes, antes de irse. No espera a las previews: las que estén arriba se bajan con el runner viejo, y se vuelven a pedir desde el tablero. Tampoco espera a lo que un agente dejó corriendo al terminar su corrida, como un servidor de desarrollo: ronin lo cierra cuando la corrida termina. Mientras tanto, los webhooks y el tablero siguen andando y lo que llega queda en la cola para el runner nuevo. `docker compose logs -f runner` dice a cuántos procesos espera.
+`git pull` trae los scripts y el compose. `--version` descarga la imagen, comprueba que entienda la base y deja la versión en `.env`; también acepta una en particular (`--version v2026.12.24-1`). Sin `--version`, `scripts/deploy.sh` vuelve a levantar la versión que ya tiene y dice si hay una más nueva.
+
+**Una instalación sin `RONIN_VERSION`** construye la imagen desde su copia del repositorio, como antes de las versiones publicadas: para actualizarla, `git pull && scripts/deploy.sh`. Con `--version latest` pasa a descargarla, y con `--build` vuelve a construirla.
+
+El despliegue recrea primero `ronin`, que vuelve en segundos, y después `runner`. El runner se toma su tiempo: deja de tomar trabajos y espera a que terminen los que están corriendo, con sus agentes, antes de irse. No espera a las previews: las que estén arriba se bajan con el runner viejo, y se vuelven a pedir desde el tablero. Tampoco espera a lo que un agente dejó corriendo al terminar su corrida, como un servidor de desarrollo: ronin lo cierra cuando la corrida termina. Mientras tanto, los webhooks y el tablero siguen andando y lo que llega queda en la cola para el runner nuevo. `docker compose logs -f runner` dice a cuántos procesos espera.
 
 Si el cambio es solo de la API (el tablero, el portal, los webhooks), alcanza con `scripts/deploy.sh api`, que no toca la cola. `scripts/deploy.sh runner` despliega solo el runner. En `compose.yml`, la API es el servicio `ronin`.
 
@@ -203,9 +209,29 @@ ronin borra solo lo que deja, cada 6 horas:
 
 En el log de `ronin` queda una línea de lo que se borró. Esto toca solo el Docker de ronin (el servicio `docker` de `compose.yml`), nunca el de la máquina. Para ver cuánto ocupa: `docker compose exec ronin docker system df`.
 
+Las versiones descargadas quedan en el Docker de la máquina. Una que ya no se usa se borra con `docker image rm ghcr.io/oskr814/ronin:<versión>`.
+
 Construir la imagen de ronin en cada actualización también deja caché, en el Docker de la máquina, y esa no se borra sola. Para dejarla en 5 GB, sin tocar imágenes, contenedores ni volúmenes: `docker builder prune --max-used-space 5gb`. Vale para la caché de todo lo que se construye en esa máquina: lo borrado se vuelve a construir la próxima vez.
 
 ## Volver a una versión
+
+Antes de actualizar, corre `scripts/backup.sh`.
+
+**Si la versión nueva no cambió la base,** alcanza con pedir la anterior:
+
+```bash
+scripts/deploy.sh --version v2026.12.24-1
+```
+
+**Si la cambió,** ese comando lo dice y no toca nada, porque una versión vieja no entiende una base más nueva. Se vuelve con el respaldo de antes de actualizar, que trae la base, los datos y el `.env` con su versión. Lo que pasó después del respaldo se pierde:
+
+```bash
+docker compose stop ronin runner
+scripts/restore.sh backups/AAAA-MM-DD --identity ronin-respaldos.key --env
+scripts/deploy.sh
+```
+
+### Si construyes la imagen
 
 Antes de desplegar, deja a mano la versión que corre: un respaldo de la base y los datos, y un tag en su imagen de Docker.
 
@@ -287,7 +313,7 @@ Para un runner que ya corre con systemd y [la base de datos](/ronin/operar/base-
 
 2. **La URL del tablero cambia de host:** pasa a ser la del nodo `TS_HOSTNAME`. Cambia `DASHBOARD_URL`. La política de la tailnet que hoy abre `PREVIEW_PORT_RANGE` pasa al tag del [nodo de las previews](#el-nodo-de-las-previews), no al del tablero.
 
-3. **Construye la imagen** antes de la ventana, para que no la alargue: `docker compose build ronin`.
+3. **Descarga la imagen** antes de la ventana, para que no la alargue: `scripts/init.sh` ya la descargó; si no lo corriste, pon la versión en `RONIN_VERSION` y corre `docker compose pull ronin`.
 
 4. **Espera a que la cola esté quieta** (el tablero la muestra) y baja las previews activas con **Bajar la preview** en el tablero: corren en el Docker del host y no pasan. Lo que no esté pusheado en un worktree se pierde.
 
