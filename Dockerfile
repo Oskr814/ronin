@@ -89,7 +89,7 @@ COPY --from=deps /app/node_modules ./node_modules
 # --chmod: COPY keeps the checkout's modes, and one made with a umask of 077
 # left package.json for root alone: node reads it to run anything in /app, so
 # no agent could use ronin-act.
-COPY --chmod=a+rX package.json pnpm-lock.yaml ./
+COPY --chmod=a+rX package.json pnpm-lock.yaml LICENSE ./
 # Debian updates Chromium on its own, apart from Playwright: the build fails
 # if this pair can't open a page and take its picture.
 RUN node -e "require('playwright').chromium.launch({ channel: 'chromium', executablePath: process.env.RONIN_CHROMIUM }).then(async (b) => { const p = await b.newPage(); await p.setContent('<h1>ronin</h1>'); await p.screenshot(); console.log('Chromium ' + b.version()); await b.close(); }).catch((e) => { console.error(e); process.exit(1); })"

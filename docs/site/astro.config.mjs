@@ -70,7 +70,7 @@ export default defineConfig({
           ],
         },
         { label: 'Cómo funciona', collapsed: true, items: ['como-funciona/arquitectura', 'como-funciona/tick', 'como-funciona/partes', 'como-funciona/review'] },
-        { label: 'Contribuir', collapsed: true, items: ['contribuir/codigo', 'contribuir/documentacion', 'contribuir/demo'] },
+        { label: 'Contribuir', collapsed: true, items: ['contribuir/codigo', 'contribuir/documentacion', 'contribuir/demo', 'contribuir/publicar'] },
       ],
     }),
   ],

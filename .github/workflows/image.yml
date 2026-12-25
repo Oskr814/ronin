@@ -16,6 +16,7 @@ on:
       - demo/**
       - compose.demo.yml
       - scripts/demo.sh
+      - scripts/check-image.sh
       - scripts/dist-aliases.ts
       - package.json
       - pnpm-lock.yaml
@@ -42,43 +43,8 @@ jobs:
         run: bash scripts/demo.sh up
       - name: The demo works end to end
         run: bash scripts/demo.sh check
-      - name: The image's tools run
-        run: |
-          docker run --rm -i --entrypoint bash ronin:demo -s <<'EOF'
-          set -euxo pipefail
-          test "$(uname -m)" = x86_64
-          node --version
-          pnpm --version
-          # Not in the image: downloaded, checked and run (#1381).
-          node dist/apps/cli/agent-program.js claude
-          node dist/apps/cli/agent-program.js codex
-          claude --version
-          codex --version
-          gh --version
-          git --version
-          docker --version
-          docker compose version
-          docker buildx version
-          tailscale version
-          EOF
-      - name: Its Chromium opens a page
-        # The full Chromium, as src/domains/runtime/browser.ts opens it.
-        run: |
-          docker run --rm -i --entrypoint node ronin:demo --input-type=commonjs - <<'EOF'
-          const { chromium } = require('/app/node_modules/playwright');
-
-          (async () => {
-            const browser = await chromium.launch({ channel: 'chromium', executablePath: process.env.RONIN_CHROMIUM });
-            const page = await browser.newPage();
-            await page.setContent('<h1>ronin</h1>');
-            const shot = await page.screenshot();
-            console.log(`Chromium ${browser.version()}: ${await page.textContent('h1')}, ${shot.length} bytes`);
-            await browser.close();
-          })().catch((error) => {
-            console.error(error);
-            process.exit(1);
-          });
-          EOF
+      - name: Its tools, its Chromium and its licenses
+        run: bash scripts/check-image.sh ronin:demo
       - name: The demo's log
         if: failure()
         run: docker compose -p ronin-demo -f compose.demo.yml logs --tail 200

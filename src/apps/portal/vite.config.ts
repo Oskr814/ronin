@@ -16,6 +16,8 @@ export default defineConfig({
   build: {
     outDir: fileURLToPath(new URL('../../../dist/public/portal', import.meta.url)),
     emptyOutDir: true,
+    // The licenses of what goes compiled in it: the image is published (#1381).
+    license: { fileName: 'licenses.md' },
   },
   // `pnpm portal:dev`: the page on Vite, its API from a ronin server running
   // locally (`pnpm server`).

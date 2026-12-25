@@ -18,5 +18,7 @@ export default defineConfig({
   build: {
     outDir: fileURLToPath(new URL('../../../dist/public/live', import.meta.url)),
     emptyOutDir: true,
+    // The licenses of what goes compiled in it: the image is published (#1381).
+    license: { fileName: 'licenses.md' },
   },
 });
