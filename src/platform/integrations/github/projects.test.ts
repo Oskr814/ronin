@@ -54,6 +54,14 @@ function setup() {
         },
       });
     }
+    if (query === PROJECTS_Q.parentBlockers || query === PROJECTS_Q.milestoneBlockers) {
+      const of = (number: number, repo = REPO) => ({ number, repository: { nameWithOwner: repo } });
+      const nodes = [
+        { ...of(21), blockedBy: { nodes: [] } },
+        { ...of(22), blockedBy: { nodes: [of(7, 'northwind/api')] } },
+      ];
+      return answer({ repository: { group: { issues: { nodes } } } });
+    }
     if (query === PROJECTS_Q.milestones)
       return answer({ repository: { milestones: { nodes: String(vars.query).toLowerCase() === 'checkout' ? [{ number: 3 }] : [] } } });
     if (query === PROJECTS_Q.of) {
@@ -143,5 +151,19 @@ describe('GitHub projects', () => {
     expect(both?.id).toBe(`${REPO}#20`);
     expect(milestone?.id).toBe(`${REPO}/milestone/3`);
     expect(none).toBeNull();
+  });
+
+  it('says which others block each one, of a parent issue and of a milestone', async () => {
+    // Arrange
+    const projects = setup();
+    const ref = (id: string) => ({ connectionId: 'conn-gh', kind: 'project' as const, id });
+
+    // Act
+    const parent = await projects.blockers(ref(`${REPO}#20`));
+    const milestone = await projects.blockers(ref(`${REPO}/milestone/3`));
+
+    // Assert
+    expect(parent).toEqual([{ work: `${REPO}#22`, needs: 'northwind/api#7' }]);
+    expect(milestone).toEqual(parent);
   });
 });

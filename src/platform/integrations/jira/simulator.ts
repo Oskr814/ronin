@@ -30,6 +30,8 @@ interface SimIssue {
   type?: string;
   // The key of the epic it's in (#1002).
   parent?: string | null;
+  // The keys of the issues it's blocked by (#1146).
+  blockedBy?: string[];
   created: string;
   updated: string;
 }
@@ -182,6 +184,10 @@ export class JiraSimulator {
         created: i.created.replace('Z', '+0000'),
         updated: i.updated.replace('Z', '+0000'),
         project: { key: i.project },
+        issuelinks: (i.blockedBy ?? []).map((key) => ({
+          type: { name: 'Blocks', inward: 'is blocked by', outward: 'blocks' },
+          inwardIssue: { id: this.find(key)!.id, key },
+        })),
         issuetype: { id: i.type ?? '3', hierarchyLevel: TYPES.find((t) => t.id === (i.type ?? '3'))?.hierarchyLevel ?? 0 },
         ...(i.parent ? { parent: { key: i.parent, fields: { issuetype: { hierarchyLevel: 1 } } } } : {}),
       },

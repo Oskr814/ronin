@@ -1,7 +1,7 @@
 import type { ExternalRef } from '../contract/common.js';
 import { IntegrationError } from '../contract/errors.js';
 import type { ExternalWork } from '../contract/issues.js';
-import { childOf, type ExternalProject, type ProjectsRead } from '../contract/projects.js';
+import { childOf, type ExternalProject, type ProjectBlocker, type ProjectsRead } from '../contract/projects.js';
 import { adfToMarkdown } from './adf.js';
 import type { JiraClient } from './client.js';
 import { quoted, searchIssues, searchWords } from './search.js';
@@ -31,6 +31,13 @@ interface IssueType {
   id: string;
   hierarchyLevel?: number;
 }
+
+interface IssueLink {
+  type: { name?: string; inward?: string };
+  inwardIssue?: { id: string };
+}
+
+const blocks = (type: IssueLink['type']) => /^(blocks|bloquea|bloqueos?)$/i.test(type.name ?? '') || /blocked by|bloquead[oa] por/i.test(type.inward ?? '');
 
 export interface JiraProjectsOptions {
   connectionId: string;
@@ -92,6 +99,27 @@ export class JiraProjects implements ProjectsRead {
     return found;
   }
 
+  // The links of its issues that say «is blocked by»: `inwardIssue` is the
+  // one that blocks. The link type is read by its name and its words, since
+  // a site can have it in its own language.
+  async blockers(ref: ExternalRef): Promise<ProjectBlocker[]> {
+    const { key } = await this.node(ref.id);
+    const found: ProjectBlocker[] = [];
+    let token: string | undefined;
+    do {
+      const page = await searchIssues(this.opts.client, `parent = ${quoted(key)} ORDER BY created ASC`, {
+        max: CHILDREN,
+        fields: 'issuelinks',
+        ...(token ? { token } : {}),
+      });
+      for (const node of page.issues as Array<{ id: string; fields: { issuelinks?: IssueLink[] } }>)
+        for (const link of node.fields.issuelinks ?? []) if (link.inwardIssue && blocks(link.type)) found.push({ work: node.id, needs: link.inwardIssue.id });
+      token = page.isLast ? undefined : page.nextPageToken;
+    } while (token);
+
+    return found;
+  }
+
   // Its parent, when the parent is an epic (a sub-task's parent is a standard issue).
   async of(work: ExternalRef): Promise<ExternalRef | null> {
     const parent = (await this.node(work.id)).fields.parent;
@@ -113,7 +141,7 @@ export class JiraProjects implements ProjectsRead {
       stateName: node.fields.status.name,
       open: node.fields.status.statusCategory.key !== 'done',
       url,
-      children: page.issues.map((n) => childOf(this.opts.toWork(n))),
+      children: page.issues.map((n) => childOf(this.opts.toWork(n), { started: n.fields.status.statusCategory.key === 'indeterminate' })),
       ...(page.isLast ? {} : { partial: true as const }),
       ...(isMadeEpic(node) ? { madeByRonin: true as const } : {}),
     };

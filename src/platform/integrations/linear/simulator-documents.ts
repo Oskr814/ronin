@@ -53,6 +53,12 @@ interface WithProjects<P> {
 
 const WORKS_PAGE = 100;
 
+// What an issue of a project brings with it: its attachments, and the issues that block it (#1146).
+export const linksOf = (issue: { blockedBy?: string[] }, attached?: ReadonlyMap<string, unknown>) => ({
+  attachments: { nodes: [...(attached?.keys() ?? [])].map((url) => ({ url })) },
+  inverseRelations: { nodes: (issue.blockedBy ?? []).map((by) => ({ type: 'blocks', issue: { id: by } })) },
+});
+
 // A page of a project's issues, as an import reads them (#1292).
 export function projectWorks<P>(sim: WithProjects<P>, id: string, after: unknown): { data: unknown } {
   const project = sim.projects.get(id);

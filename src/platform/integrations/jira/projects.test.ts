@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { JiraClient, type JiraReply } from './client.js';
 import { JiraIssues } from './issues.js';
+import { JiraSimulator } from './simulator.js';
 
 // JIRA's epics (#954), against a JIRA that answers the few requests they
 // make: an epic with its children by JQL's `parent`, found by its key, its
@@ -127,5 +128,38 @@ describe('JIRA epics', () => {
     // Assert
     expect(of).toEqual({ connectionId: 'conn-jira', kind: 'project', id: '100', url: `${SITE}/browse/SAN-20` });
     expect(none).toBeNull();
+  });
+
+  it('says who has each one, whether it began and which others block it', async () => {
+    // Arrange
+    const sim = new JiraSimulator();
+    sim.addProject('SAN');
+    const issues = new JiraIssues({
+      connectionId: 'conn-jira',
+      client: new JiraClient(sim.transport),
+      site: SITE,
+      project: 'SAN',
+      profile: 'personal',
+      identity: null,
+    });
+    const epic = sim.createIssue('SAN', { summary: 'Pagos' });
+    epic.type = '1';
+    const [first, second] = ['Guardar los pagos', 'Listar los pagos'].map((summary) =>
+      Object.assign(sim.createIssue('SAN', { summary }), { parent: epic.key }),
+    );
+    sim.edit(first!.id, { assignee: sim.addUser('ana').id });
+    second!.blockedBy = [first!.key];
+    const ref = { connectionId: 'conn-jira', kind: 'project' as const, id: epic.id };
+
+    // Act
+    const { children } = await issues.projects.get(ref);
+    const blockers = await issues.projects.blockers(ref);
+
+    // Assert
+    expect(children.map((c) => [c.key, c.assignee, c.started])).toEqual([
+      [first!.key, 'ana', false],
+      [second!.key, null, false],
+    ]);
+    expect(blockers).toEqual([{ work: second!.id, needs: first!.id }]);
   });
 });

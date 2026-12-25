@@ -15,10 +15,12 @@ export interface SearchOptions {
   token?: string;
   // Also the issue property with ronin's key.
   withKey?: boolean;
+  // Other fields than the ones of every read.
+  fields?: string;
 }
 
 export async function searchIssues(client: JiraClient, jql: string, opts: SearchOptions): Promise<JiraSearchPage> {
-  const params = new URLSearchParams({ jql, maxResults: String(opts.max), fields: FIELDS });
+  const params = new URLSearchParams({ jql, maxResults: String(opts.max), fields: opts.fields ?? FIELDS });
   if (opts.withKey) params.set('properties', PROPERTY);
   if (opts.token) params.set('nextPageToken', opts.token);
 
