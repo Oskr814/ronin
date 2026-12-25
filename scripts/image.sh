@@ -8,6 +8,8 @@
 # The compose files choose the same way. A new installation starts on the
 # last version published; one that builds its own keeps building it until
 # it's asked to change.
+# One made with scripts/install.sh has no Dockerfile: it can't build, and its
+# compose files and scripts are those of its version, kept in VERSION.
 RONIN_REGISTRY=ghcr.io/oskr814/ronin
 RONIN_RELEASES=https://github.com/Oskr814/ronin/releases
 
@@ -89,8 +91,41 @@ use_version() {
 
 # Back to the image built from this checkout.
 use_build() {
+  if [ ! -f Dockerfile ]; then
+    echo "ronin: aquí no está el código para construir la imagen. Hace falta una copia del repositorio." >&2
+    return 1
+  fi
   [ ! -f "$ENV_FILE" ] || env_write RONIN_VERSION ''
   unset RONIN_VERSION
+}
+
+# The version a new installation starts on: the one its files came with.
+first_version() { if [ -s VERSION ]; then cat VERSION; else echo latest; fi; }
+
+# The compose files and the scripts of version $1, taken out of its image, in
+# an installation without the repository; REPLACED says they changed. Each one
+# is renamed into place, so a script that's running keeps reading its own. A
+# version from before the image had them leaves the ones there are.
+REPLACED=""
+sync_files() {
+  local new file
+  [ ! -f Dockerfile ] && [ "$(cat VERSION 2>/dev/null || true)" != "$1" ] || return 0
+  new="$(mktemp -d ./.ronin.XXXXXX)"
+  if ! docker run --rm --network none --entrypoint sh "$RONIN_REGISTRY:$1" -c '[ ! -d /app/install ] || tar -C /app/install -cf - .' > "$new.tar" \
+    || { [ -s "$new.tar" ] && ! tar -xf "$new.tar" -C "$new"; }; then
+    rm -rf "$new" "$new.tar"
+    echo "ronin: no se pudieron sacar los archivos de la versión $1. Los que hay quedan como estaban." >&2
+    return 1
+  fi
+  if [ -s "$new.tar" ]; then
+    mkdir -p scripts
+    for file in "$new"/*.yml "$new"/LICENSE; do mv -f "$file" .; done
+    for file in "$new"/scripts/*.sh; do mv -f "$file" scripts/; done
+    echo "$1" > "$new/VERSION"
+    mv -f "$new/VERSION" VERSION
+    REPLACED=yes
+  fi
+  rm -rf "$new" "$new.tar"
 }
 
 # The image this installation runs, ready to start: downloaded or built.
@@ -99,10 +134,17 @@ prepare_image() {
   local version last
   version="$(image_version)"
   if [ -z "$version" ]; then
+    if [ ! -f Dockerfile ]; then
+      echo "ronin: falta RONIN_VERSION en $ENV_FILE, la versión que se descarga. Están en $RONIN_RELEASES" >&2
+      return 1
+    fi
     compose build "$1"
     return
   fi
   download_version "$version" || return 1
+  sync_files "$version" || return 1
+  # It starts over with the new scripts, which say it.
+  [ -z "$REPLACED" ] || return 0
   last="$(latest_version 5)" || return 0
   [ "$last" = "$version" ] || echo "ronin: corre la versión $version. La última publicada es $last."
 }

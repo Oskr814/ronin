@@ -5,7 +5,7 @@ description: "ronin con Docker Compose: la imagen, Postgres, Tailscale y un Dock
 
 import { Aside, Steps } from '@astrojs/starlight/components';
 
-Con Docker Compose, ronin se instala y se recupera en pocos pasos: clonar, `scripts/init.sh` (o [restaurar un respaldo](/ronin/operar/respaldos/)) y `docker compose up -d`. Es la etapa 5 de [#235](https://github.com/Oskr814/ronin/issues/235). La [instalación a mano](/ronin/operar/instalacion/) sigue funcionando igual.
+Con Docker Compose, ronin se instala y se recupera en pocos pasos: descargarlo, `scripts/init.sh` (o [restaurar un respaldo](/ronin/operar/respaldos/)) y `docker compose up -d`. Es la etapa 5 de [#235](https://github.com/Oskr814/ronin/issues/235). La [instalación a mano](/ronin/operar/instalacion/) sigue funcionando igual.
 
 ## Qué levanta
 
@@ -52,19 +52,22 @@ Las rutas de datos las fija `compose.yml` en esos volúmenes: lo que diga `.env`
 
 <Steps>
 
-1. **Clona ronin:**
+1. **Descarga ronin** en una carpeta, `ronin`:
 
    ```bash
-   git clone https://github.com/Oskr814/ronin.git && cd ronin
+   curl -fsSL https://raw.githubusercontent.com/Oskr814/ronin/main/scripts/install.sh | bash
+   cd ronin
    ```
 
-2. **Corre `scripts/init.sh`.** Descarga la [última versión](https://github.com/Oskr814/ronin/releases) (unos 390 MB) y te pide lo que falta en `.env`: la cuenta de ronin y su token, tu usuario (`RUNNER_ID`), el correo, las auth keys de los dos nodos y el nombre del nodo en la tailnet, la URL del tablero, el primer administrador y la URL del portal (opcional). Los secretos (`WEBHOOK_SECRET`, las sesiones del tablero y del portal, la contraseña de Postgres) los genera solo. Después pone la base al día. Los repositorios se suman en el tablero, al levantarlo (paso 3).
+   Descarga la imagen de la [última versión](https://github.com/Oskr814/ronin/releases) (unos 390 MB) y deja en la carpeta sus scripts y su compose. No hace falta clonar el repositorio. Para otra versión o carpeta: `… | bash -s -- --version v2026.12.24-1 /opt/ronin`.
+
+2. **Corre `scripts/init.sh`.** Te pide lo que falta en `.env`: la cuenta de ronin y su token, tu usuario (`RUNNER_ID`), el correo, las auth keys de los dos nodos y el nombre del nodo en la tailnet, la URL del tablero, el primer administrador y la URL del portal (opcional). Los secretos (`WEBHOOK_SECRET`, las sesiones del tablero y del portal, la contraseña de Postgres) los genera solo. Después pone la base al día. Los repositorios se suman en el tablero, al levantarlo (paso 3).
 
    ```bash
    scripts/init.sh
    ```
 
-   La versión queda fija en `.env` (`RONIN_VERSION`). Para construir la imagen desde el repositorio, en vez de descargarla: `scripts/init.sh --build`.
+   La versión queda fija en `.env` (`RONIN_VERSION`). Para construir la imagen, en vez de descargarla, clona el repositorio y corre `scripts/init.sh --build`.
 
    Genera los secretos que faltan, también `RONIN_CONNECTIONS_KEY`, con la que ronin cifra en la base las credenciales de las integraciones. Se puede volver a correr: solo pregunta lo que falta. Sin preguntas, con flags:
 
@@ -156,7 +159,7 @@ Claude Code y Codex no vienen en la imagen: cada uno se descarga de npm, solo si
 
 La versión está fijada en `agents.json`, con el hash de cada descarga, y no se actualiza sola. Se guarda en el volumen `ronin-agents`, junto con la anterior, y los agentes la pueden correr, pero no cambiar.
 
-**En una máquina que no llega a npm**, se construye una imagen propia que incluye los que se usan, en otra que sí llegue. Va sin `RONIN_VERSION` en `.env`:
+**En una máquina que no llega a npm**, se construye una imagen propia que incluye los que se usan, desde una copia del repositorio y en otra que sí llegue. Va sin `RONIN_VERSION` en `.env`:
 
 ```bash
 docker compose build --build-arg AGENTS="claude codex" ronin
@@ -167,10 +170,12 @@ docker compose build --build-arg AGENTS="claude codex" ronin
 **Para actualizar a la última versión,** después de [respaldar](/ronin/operar/respaldos/):
 
 ```bash
-git pull && scripts/deploy.sh --version latest
+scripts/deploy.sh --version latest
 ```
 
-`git pull` trae los scripts y el compose. `--version` descarga la imagen, comprueba que entienda la base y deja la versión en `.env`; también acepta una en particular (`--version v2026.12.24-1`). Sin `--version`, `scripts/deploy.sh` vuelve a levantar la versión que ya tiene y dice si hay una más nueva.
+Descarga la imagen, comprueba que entienda la base, deja la versión en `.env` y cambia los scripts y el compose por los suyos. Por eso, un cambio propio va en `compose.override.yml` y no en `compose.yml`. `--version` también acepta una en particular (`--version v2026.12.24-1`). Sin `--version`, `scripts/deploy.sh` vuelve a levantar la versión que ya tiene y dice si hay una más nueva.
+
+**Si clonaste el repositorio,** los scripts y el compose son los de tu copia: corre `git pull` antes.
 
 **Una instalación sin `RONIN_VERSION`** construye la imagen desde su copia del repositorio, como antes de las versiones publicadas: para actualizarla, `git pull && scripts/deploy.sh`. Con `--version latest` pasa a descargarla, y con `--build` vuelve a construirla.
 
@@ -308,7 +313,7 @@ Para un runner que ya corre con systemd y [la base de datos](/ronin/operar/base-
 
 <Steps>
 
-1. **Prepara el `.env`** en el checkout donde va a correr el compose: copia el de la instalación vieja y súmale `TS_AUTHKEY`, `TS_HOSTNAME` y `TS_PREVIEWS_AUTHKEY` (o corre `scripts/init.sh`, que pide solo lo que falta). `RONIN_PG_PASSWORD` puede quedar la misma. Si el proxy del listener público le llegaba a la instalación vieja por la IP de la red (corre en otro contenedor o en otra máquina), súmale también `RONIN_PUBLIC_BIND=0.0.0.0`: con el valor por defecto, los webhooks y el portal dejan de llegar.
+1. **Prepara el `.env`** en la carpeta donde va a correr el compose ([Instalar](#instalar), paso 1): copia el de la instalación vieja y súmale `TS_AUTHKEY`, `TS_HOSTNAME` y `TS_PREVIEWS_AUTHKEY` (o corre `scripts/init.sh`, que pide solo lo que falta). `RONIN_PG_PASSWORD` puede quedar la misma. Si el proxy del listener público le llegaba a la instalación vieja por la IP de la red (corre en otro contenedor o en otra máquina), súmale también `RONIN_PUBLIC_BIND=0.0.0.0`: con el valor por defecto, los webhooks y el portal dejan de llegar.
 
 2. **La URL del tablero cambia de host:** pasa a ser la del nodo `TS_HOSTNAME`. Cambia `DASHBOARD_URL`. La política de la tailnet que hoy abre `PREVIEW_PORT_RANGE` pasa al tag del [nodo de las previews](#el-nodo-de-las-previews), no al del tablero.
 

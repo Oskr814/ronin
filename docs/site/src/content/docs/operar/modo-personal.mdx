@@ -14,20 +14,20 @@ El modo personal es nuevo y se está probando. Lo que no hace todavía está en 
 ## Qué hace falta
 
 - **Docker** con Docker Compose v2 (`docker compose`), en Linux o macOS.
-- **La CLI de GitHub** (`gh`), con tu sesión abierta (`gh auth login`). El asistente la usa solo para saber quién eres, el administrador del tablero: ronin no usa su token.
+- **Tu usuario de GitHub,** el del administrador del tablero. Si tienes la CLI de GitHub (`gh`) con la sesión abierta, el asistente lo toma de ahí, sin usar su token. Si no, lo pregunta.
 
 ## Arrancarlo
 
 <Steps>
 
-1. Clona ronin y corre su asistente:
+1. Instala ronin en una carpeta, `~/ronin`, y corre su asistente:
 
    ```bash
-   git clone https://github.com/Oskr814/ronin.git ~/ronin
+   curl -fsSL https://raw.githubusercontent.com/Oskr814/ronin/main/scripts/install.sh | bash -s -- ~/ronin
    ~/ronin/scripts/local.sh
    ```
 
-   Le pregunta a `gh` quién eres, descarga la [última versión](https://github.com/Oskr814/ronin/releases) (unos 390 MB) y levanta todo. Al final imprime el enlace para entrar al tablero y lo que le falta para tomar trabajo, en pasos: la primera vez, crear tu workspace.
+   El primer comando descarga la [última versión](https://github.com/Oskr814/ronin/releases) (unos 390 MB) y deja en la carpeta sus scripts y su compose. No hace falta clonar el repositorio. El segundo levanta todo. Al final imprime el enlace para entrar al tablero y lo que le falta para tomar trabajo, en pasos: la primera vez, crear tu workspace.
 
 2. Abre el enlace. Vale 10 minutos y una sola vez. Para otro: `scripts/local.sh open`; solo vale el último que se pidió. Con el enlace abierto, la sesión dura 7 días (la duración de la sesión, en Ajustes → General). Si se termina, el tablero no pide correo ni contraseña: te dice que pidas otro enlace. Entrar con un enlace cierra la sesión que tenías antes, también la de otro navegador.
 
@@ -59,13 +59,13 @@ Los demás comandos del asistente:
 ## Actualizar
 
 ```bash
-cd ~/ronin && git pull && scripts/local.sh update
+~/ronin/scripts/local.sh update
 ```
 
-`git pull` trae los scripts y el compose; `update` descarga la última versión y vuelve a levantar ronin con ella. La versión queda fija en `.env.personal` (`RONIN_VERSION`): no cambia hasta el próximo `update`, y al levantarlo ronin dice si hay una más nueva.
+Descarga la última versión, cambia los scripts y el compose por los suyos y vuelve a levantar ronin con ella. La versión queda fija en `.env.personal` (`RONIN_VERSION`): no cambia hasta el próximo `update`, y al levantarlo ronin dice si hay una más nueva.
 
 - **Volver a una anterior:** `scripts/local.sh update v2026.12.24-1`. Si la base ya es de una versión más nueva, lo dice y no cambia nada: una versión vieja no entiende una base nueva.
-- **Construir tu propia imagen,** con los cambios de tu copia del repositorio: `scripts/local.sh up --build`. Desde ahí la sigue construyendo, hasta que corras `update`.
+- **Si clonaste el repositorio,** los scripts y el compose son los de tu copia: corre `git pull` antes de `update`. Desde ahí también puedes construir tu propia imagen, con tus cambios: `scripts/local.sh up --build`. La sigue construyendo hasta que corras `update`.
 - **Una instalación de antes de las versiones publicadas** sigue construyendo su imagen. Con `update` pasa a descargarla.
 
 ## Qué levanta

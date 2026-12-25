@@ -26,13 +26,14 @@ Al terminar, abre `http://localhost:3970` y entra con `persona@gmail.com` y `dem
 
 | | Para quién | Qué hace falta |
 |---|---|---|
-| [**Modo personal**](https://oskr814.github.io/ronin/operar/modo-personal/) | Una persona, en su máquina | Docker, `gh` con la sesión iniciada y una cuenta de Claude o de Codex |
+| [**Modo personal**](https://oskr814.github.io/ronin/operar/modo-personal/) | Una persona, en su máquina | Docker y una cuenta de Claude o de Codex |
 | [**Con Docker, en un servidor**](https://oskr814.github.io/ronin/operar/docker/) | Un equipo | Una máquina Linux, Tailscale para el tablero y una cuenta de GitHub o una GitHub App para ronin |
 
-El modo personal arranca con un comando, que descarga la última versión y al final imprime el enlace al tablero y los pasos que faltan:
+El modo personal arranca con dos comandos, sin clonar el repositorio. El primero descarga la última versión, y el segundo la levanta e imprime el enlace al tablero y los pasos que faltan:
 
 ```bash
-scripts/local.sh
+curl -fsSL https://raw.githubusercontent.com/Oskr814/ronin/main/scripts/install.sh | bash -s -- ~/ronin
+~/ronin/scripts/local.sh
 ```
 
 ## Qué hace

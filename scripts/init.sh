@@ -5,7 +5,7 @@
 # what's missing is asked. Its flags go to init, e.g.
 #   scripts/init.sh --repo owner/nombre --set RUNNER_ID=persona
 # A new installation starts on the last version published (#1381), which goes
-# in .env as RONIN_VERSION. With --build, or on an installation that already
+# in .env as RONIN_VERSION; one made with scripts/install.sh, on its own. With --build, or on an installation that already
 # builds its own, the image comes from this checkout.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
@@ -29,7 +29,7 @@ fi
 if [ "$build" = true ]; then
   use_build
 elif [ -z "$(env_value RONIN_PG_PASSWORD)$(image_version)${RONIN_IMAGE_TAG:-$(env_value RONIN_IMAGE_TAG)}" ]; then
-  use_version latest new
+  use_version "$(first_version)" new
 fi
 prepare_image ronin
 docker compose run --rm init --steps env,repos ${args[@]+"${args[@]}"}
