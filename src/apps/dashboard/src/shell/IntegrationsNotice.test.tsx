@@ -10,6 +10,13 @@ import { S } from './state.js';
 const snap = (admin: boolean, integrations: unknown) =>
   testSnapshot({ access: { admin, repos: [] }, integrations, workspaces: { current: 'default', list: [] } } as never);
 
+// Its only workspace, which worked and lost those.
+const lost = (missing: string[]) => ({
+  ready: false,
+  missing,
+  workspaces: [{ slug: 'default', name: 'Northwind', repos: ['acme/tienda'], ready: false, missing, worked: true }],
+});
+
 afterEach(() => {
   cleanup();
   resetShell();
@@ -27,7 +34,7 @@ describe('the notice of the missing integrations', () => {
     vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
     const push = vi.spyOn(history, 'pushState');
 
-    showPage(<IntegrationsNotice />, { snap: snap(true, { ready: false, missing: ['issues', 'agent'] }) });
+    showPage(<IntegrationsNotice />, { snap: snap(true, lost(['issues', 'agent'])) });
     fireEvent.click(screen.getByText('Configurar'));
 
     expect(screen.getByRole('status').textContent).toBe('No se toma trabajo. Falta elegir la integración de issues y conectar un agente.Configurar');
@@ -35,22 +42,31 @@ describe('the notice of the missing integrations', () => {
     expect(push).toHaveBeenCalled();
   });
 
-  // #662: before the first workspace, the notice says to create it.
-  it('without any workspace, says to create the first one, and takes an admin to Workspaces', () => {
-    vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
+  // #1438: Hoy's card and the tour say it, not a notice of something broken.
+  it('says nothing before the first workspace, nor of one that has not worked yet', () => {
+    const fresh = { slug: 'contoso', name: 'Contoso', repos: ['acme/web'], ready: false, missing: ['agent'], worked: false };
 
-    showPage(<IntegrationsNotice />, { snap: snap(true, { ready: false, missing: ['code', 'issues', 'agent'], workspaces: [], none: true }) });
-    fireEvent.click(screen.getByText('Crear workspace'));
+    showPage(<IntegrationsNotice />, { snap: snap(true, { ready: false, missing: ['code'], workspaces: [], none: true }) });
+    const none = screen.queryByRole('status');
+    cleanup();
+    // Created, without repos yet: `workspaces` doesn't have it.
+    showPage(<IntegrationsNotice />, { snap: snap(true, { ready: false, missing: ['code'], workspaces: [], none: false }) });
+    const empty = screen.queryByRole('status');
+    cleanup();
+    showPage(<IntegrationsNotice />, { snap: snap(true, { ready: false, missing: ['agent'], workspaces: [fresh] }) });
+    const setting = screen.queryByRole('status');
+    cleanup();
+    showPage(<IntegrationsNotice />, { snap: snap(true, { ready: false, missing: ['agent'], workspaces: [{ ...fresh, worked: true }] }) });
 
-    expect(screen.getByRole('status').textContent).toContain('Todavía no hay un workspace');
-    expect([S.aj.sec, S.aj.workspace]).toEqual(['workspaces', null]);
+    expect([none, empty, setting]).toEqual([null, null, null]);
+    expect(screen.getByRole('status').textContent).toContain('No se toma trabajo. Falta conectar un agente.');
   });
 
   it("takes an admin straight to the integration's page when only that is missing", () => {
     vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
     const push = vi.spyOn(history, 'pushState');
 
-    showPage(<IntegrationsNotice />, { snap: snap(true, { ready: false, missing: ['agent'] }) });
+    showPage(<IntegrationsNotice />, { snap: snap(true, lost(['agent'])) });
     fireEvent.click(screen.getByText('Configurar'));
 
     expect([S.aj.sec, S.aj.workspace, S.aj.integration]).toEqual(['workspaces', 'default', 'claude']);
@@ -74,7 +90,7 @@ describe('the notice of the missing integrations', () => {
   });
 
   it('tells the rest whom to ask, and is not there once ronin has them all', () => {
-    showPage(<IntegrationsNotice />, { snap: snap(false, { ready: false, missing: ['issues'] }) });
+    showPage(<IntegrationsNotice />, { snap: snap(false, lost(['issues'])) });
     expect(screen.getByRole('status').textContent).toContain('Un administrador lo hace en Ajustes → Workspaces.');
     expect(screen.queryByText('Configurar')).toBeNull();
     cleanup();

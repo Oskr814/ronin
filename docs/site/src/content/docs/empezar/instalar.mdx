@@ -17,7 +17,7 @@ Esta guía instala ronin en tu máquina, para ti, y lo deja listo para tomar su 
 
 - **Linux o macOS, con Docker** encendido y Docker Compose v2. `docker compose version` tiene que responder con una versión.
 - **Una cuenta de GitHub** con acceso de escritura a un repositorio. Para probar, conviene uno chico.
-- **Una suscripción de Claude** (o [de Codex](#con-codex-en-vez-de-claude)). ronin gasta su cuota. Para una empresa, ver [qué cuenta usar](/ronin/operar/que-cuenta-usar/).
+- **Un agente:** una suscripción de Claude, una cuenta de ChatGPT con Codex o el gateway de tu equipo. ronin gasta su cuota. Para una empresa, ver [qué cuenta usar](/ronin/operar/que-cuenta-usar/).
 
 ## 1. Instalar y abrir el tablero
 
@@ -43,45 +43,46 @@ Esta guía instala ronin en tu máquina, para ti, y lo deja listo para tomar su 
 
 </Steps>
 
-Ya se ve el tablero, pero todavía no toma trabajo: falta conectarle tu código y tu agente.
+Ya se ve el tablero, pero todavía no toma trabajo: falta conectarle tu código, tus issues y un agente.
 
-## 2. Conectar GitHub y tu repositorio
+## 2. Conectar tu primer workspace
+
+Un workspace agrupa tus repositorios y sus conexiones. En **Hoy**, pulsa **Empezar**: un recorrido te lleva por las páginas y dice, en cada una, qué falta. Puedes dejarlo con **Seguir después** y retomarlo desde **Hoy** con **Continuar**.
 
 <Steps>
 
-1. En GitHub, [genera un token *classic*](https://github.com/settings/tokens/new?scopes=repo&description=ronin) con el scope `repo` marcado, y cópialo. Tiene que ser *classic*: un token fine-grained no puede leer los checks de un pull request.
+1. **El workspace.** Escribe un nombre y pulsa **Crear workspace**.
 
-2. En el tablero, abre **Ajustes → Workspaces**. En *Nuevo workspace*, escribe un nombre y pulsa **Crear workspace**. Un workspace agrupa tus repositorios y sus conexiones.
+2. **El código.** Abre **GitHub**, crea el token con el enlace de esa página y pégalo ahí. Es un token *classic* con el scope `repo`: uno fine-grained no puede leer los checks de un pull request.
 
-3. En la página del workspace, abre **GitHub** y pega el token en *Conectar con un token*.
+   Después elige tu repositorio, revisa su rama principal y pulsa **Agregar**. ronin lo clona.
 
-4. En esa misma página, en *Repositorio nuevo*, escribe tu repositorio como `owner/nombre` y pulsa **Agregar**. ronin lo clona.
+3. **Los issues.** Elige de dónde salen:
 
-5. Más abajo, en *Issues*, pulsa **Usar GitHub Issues**.
+   - **GitHub Issues:** en esa misma página, pulsa **Usar GitHub Issues**.
+   - **Linear:** pega una API key personal, elige el equipo y pulsa **Usar Linear**.
+   - **JIRA:** escribe el sitio, tu correo y un API token de Atlassian, elige el proyecto y pulsa **Usar JIRA**.
+
+4. **El agente.** Abre **Claude** o **Codex** y pulsa **Instalar**: se descarga una sola vez. Después conéctalo de una de estas formas:
+
+   - **Claude, con tu suscripción.** Pide un token en la terminal y pega en esa página el que imprime (empieza con `sk-ant-oat`):
+
+     ```bash
+     ~/ronin/scripts/local.sh claude-token
+     ```
+
+   - **Codex, con tu cuenta de ChatGPT.** Pulsa **Iniciar sesión** e ingresa en el navegador el código que muestra. Después elige un modelo para los niveles *Rápido*, *Equilibrado* y *Avanzado*.
+   - **Con un gateway.** Escribe su URL y su clave, marca los modelos que se usan y elige sus niveles. Ver [Usar un gateway](/ronin/operar/gateway/).
+
+   Si ronin reconoce los modelos por su nombre, propone uno para cada nivel: revisa y pulsa **Usar la propuesta**, o elígelos tú.
 
 </Steps>
 
 Con tu token, lo que ronin escribe en GitHub sale a tu nombre. Un token *classic* alcanza todos tus repositorios, pero ronin trabaja solo en los que agregas. Si el repositorio es de una organización que usa SSO, autoriza el token para ella en GitHub (*Configure SSO*). Si la organización no admite tokens *classic*, usa una [GitHub App](#con-una-github-app-en-vez-de-un-token).
 
-## 3. Conectar Claude
+## 3. Comprobar que está listo
 
-Claude es el agente que lee y escribe el código. Con Codex, sigue [estos pasos](#con-codex-en-vez-de-claude) en su lugar.
-
-<Steps>
-
-1. En la página del workspace, abre **Claude** y pulsa **Instalar**. Descarga Claude Code (130 MB), una sola vez.
-
-2. En la terminal, pide un token. Muestra un enlace, donde entras con tu cuenta de Claude:
-
-   ```bash
-   ~/ronin/scripts/local.sh claude-token
-   ```
-
-3. Copia el token que imprime (empieza con `sk-ant-oat`) y pégalo en esa página, en *Conexiones*.
-
-</Steps>
-
-## 4. Comprobar que está listo
+El tablero dice que tu workspace «ya toma trabajo». También se puede ver en la terminal:
 
 ```bash
 ~/ronin/scripts/local.sh connections
@@ -99,32 +100,17 @@ Si dice «Listo: ronin toma trabajo», la instalación terminó. Si no, dice qu�
 | «ya existe y no está vacía» | Ya hay algo en `~/ronin`. Si es ronin, levántalo con `~/ronin/scripts/local.sh`; si no, instálalo en otra carpeta. |
 | El enlace venció o ya se usó | `~/ronin/scripts/local.sh open` da uno nuevo. |
 | El puerto 3940 está ocupado | `RONIN_PORT=3941 ~/ronin/scripts/local.sh`. Queda guardado. |
-| El tablero dice «No se toma trabajo» | El mismo aviso dice qué falta, igual que `~/ronin/scripts/local.sh connections`. |
+| GitHub no acepta el token | La página dice por qué. Si le falta el scope, márcalo en GitHub y vuelve a conectar el mismo token. |
+| El tablero dice «No se toma trabajo» | Un workspace que funcionaba perdió una conexión. El aviso dice cuál, igual que `~/ronin/scripts/local.sh connections`. |
 | Otra cosa | `~/ronin/scripts/local.sh logs` muestra qué está pasando. |
 
-## Otras formas de conectarlo
+## Otra forma de conectar GitHub
 
-Nada de esto hace falta para empezar.
-
-### Con Codex en vez de Claude
-
-<Steps>
-
-1. En la página del workspace, abre **Codex** y pulsa **Instalar** (154 MB).
-
-2. Pulsa **Iniciar sesión** e ingresa en el navegador el código que muestra.
-
-3. En la misma página, elige un modelo para los niveles *Rápido*, *Equilibrado* y *Avanzado*. Sin ellos no toma trabajo.
-
-</Steps>
+No hace falta para empezar.
 
 ### Con una GitHub App en vez de un token
 
 Conviene para usarlo todos los días: no hay un token que renovar, y en GitHub se distingue lo que hizo ronin de lo que hiciste tú. En la página de **GitHub** del workspace, quita el token si ya lo pusiste y pulsa **Crear una GitHub App**. Ver [Con qué cuenta trabaja](/ronin/operar/modo-personal/#con-qué-cuenta-trabaja).
-
-### Con issues de Linear o JIRA
-
-Se eligen en lugar de GitHub Issues: ver [Las integraciones](/ronin/operar/ajustes/#integraciones).
 
 <Aside type="tip" title="Para el día a día">
 `~/ronin/scripts/local.sh stop` lo para, `~/ronin/scripts/local.sh` lo vuelve a levantar y `~/ronin/scripts/local.sh update` pasa a la última versión. Todos los comandos, y lo que no hace en tu máquina, están en [Modo personal](/ronin/operar/modo-personal/).

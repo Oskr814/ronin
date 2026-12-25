@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
-import { client, ok } from '@apps/dashboard/src/api.js';
+import { ApiError, client, ok } from '@apps/dashboard/src/api.js';
 import { useCommonWords, useSettingsView, useShell } from '@apps/dashboard/src/shell/hooks.js';
 import { missingText } from '@apps/dashboard/src/lib/integrations.js';
 import type { Integrations as IntegrationsData } from '@apps/dashboard/src/pages/settings/model.js';
@@ -45,16 +45,27 @@ export function useGithub(x: IntegrationsData) {
       shell.toast(`Quitaste ${what}: elige una App o un token.`);
     });
   };
-  const setToken = (el: HTMLInputElement) =>
-    change(async () => {
-      const token = el.value.trim();
-      if (!token) return;
-      el.disabled = true;
+  // Refused, it's said next to the field and what was typed stays: outside
+  // a change, which would draw the page again and forget why.
+  const [refused, setRefused] = useState<string | null>(null);
+  const setToken = async (el: HTMLInputElement) => {
+    const token = el.value.trim();
+    if (!token) return;
+
+    setRefused(null);
+    el.disabled = true;
+    try {
       const next = (await ok(client.api.settings.integrations.code.token.$post({ ...queryOf(workspace), json: { token } }))) as unknown as IntegrationsData;
       el.value = '';
       put(next);
       shell.toast(`Guardado: el código va con el token de ${next.code?.github?.login ?? 'GitHub'} desde ahora.`);
-    });
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 401) shell.unauthorized(error.message);
+      else setRefused((error as Error).message);
+    } finally {
+      el.disabled = false;
+    }
+  };
   // ronin's GitHub App (#610): the manifest, posted to GitHub by the browser.
   const [appForm, setAppForm] = useState<{ owner: string; name: string; hooks: string } | null>(null);
   const createApp = () =>
@@ -90,5 +101,5 @@ export function useGithub(x: IntegrationsData) {
     shell.toast('Probado: lo de abajo es lo que respondió recién.');
   };
 
-  return { words, busy, chooseGithub, stopIssues, removeCode, setToken, appForm, setAppForm, createApp, test };
+  return { words, busy, chooseGithub, stopIssues, removeCode, setToken, refused, appForm, setAppForm, createApp, test };
 }

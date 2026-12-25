@@ -11,10 +11,12 @@ import { useModelsPage } from '@apps/dashboard/src/pages/settings/WorkspaceModel
 import { Missing } from './Missing.js';
 import { Program } from './Program.js';
 import { usePrograms } from '@apps/dashboard/src/lib/programs/query.js';
+import { TourTip } from '@apps/dashboard/src/pages/settings/components/Tour/TourTip.js';
 import { keyOf, queryOf } from './query.js';
 import { TokenField } from '@apps/dashboard/src/pages/settings/TokenField.js';
 import { GatewayRow } from './GatewayRow.js';
 import { AddConnection } from './AddConnection.js';
+import { LevelsTip } from './LevelsTip.js';
 import { NewGatewayLevels, usePendingGateway } from './NewGatewayLevels.js';
 
 // The workspace's Claude (#1302): its connections, each one a way to run
@@ -93,6 +95,11 @@ export function Claude({ data, slug }: { d: Page; data: Data; slug: string }) {
       </p>
       {data.integrations ? <Missing x={data.integrations} /> : null}
       <Program kind="claude" />
+      {installed && !connected && !gateways.length ? (
+        <TourTip step="agent" title="Conecta Claude">
+          Con el token de tu suscripción, o con el gateway del equipo.
+        </TourTip>
+      ) : null}
       <Sec title="Conexiones">
         {locked ? (
           <Row label="Sin conexión" desc={`Se conecta después de instalar ${program.name}.`} ctl={null} />
@@ -137,6 +144,7 @@ export function Claude({ data, slug }: { d: Page; data: Data; slug: string }) {
         />
       ) : null}
       <DefaultAgent data={data} slug={slug} />
+      {installed && !added && (connected || gateways.length) ? <LevelsTip /> : null}
       {claude
         .filter((a) => a.id !== adding && a.account && levelsOf(a.account))
         .map((a) => (

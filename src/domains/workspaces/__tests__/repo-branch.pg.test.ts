@@ -23,6 +23,11 @@ vi.mock('@platform/integrations/registry/registry.js', async (original) => ({
     };
 
     return {
+      listProjects: async () => {
+        if (at.down) throw new IntegrationError('unauthorized', 'GitHub no responde');
+
+        return Object.entries(at.repos).map(([repo, { main }]) => ({ repo, defaultBranch: main }));
+      },
       defaultBranch: async ({ repo }: { repo: string }) => repoOf(repo).main,
       listBranches: async ({ repo }: { repo: string }, { query = '' }: { query?: string }) =>
         repoOf(repo)
@@ -33,7 +38,7 @@ vi.mock('@platform/integrations/registry/registry.js', async (original) => ({
 }));
 
 const { addRepoTo, addWorkspace, removeRepoFrom } = await import('../manage.js');
-const { repoBranchesView } = await import('../repo-branch.js');
+const { reachableRepos, repoBranchesView } = await import('../repo-branch.js');
 
 const REPO = 'northwind/shoppingcart';
 
@@ -110,6 +115,17 @@ describe.skipIf(!TEST_DATABASE_URL)("a repo's branch when it's added (#1437)", (
     expect(same).toMatchObject({ back: true, branch: 'release', main: 'develop' });
     expect(other).toMatchObject({ back: true, branch: 'develop' });
     expect(await savedRef()).toBe('origin/develop');
+  });
+
+  it('offers the repositories its credential reaches that are not in ronin, and none when it does not answer (#1438)', async () => {
+    await add();
+
+    const offered = await reachableRepos('northwind');
+    at.down = true;
+    const down = await reachableRepos('northwind');
+
+    expect(offered.repos).toEqual([{ repo: 'contoso/contoso', main: 'main' }]);
+    expect(down.repos).toBeNull();
   });
 
   it("says each repo's branch, and that one's doesn't exist, without changing it", async () => {

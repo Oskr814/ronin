@@ -5,6 +5,7 @@ import { missingText } from '@apps/dashboard/src/lib/integrations.js';
 import type { Integrations as IntegrationsData } from '@apps/dashboard/src/pages/settings/model.js';
 import { Row, Sec, useChange } from '@apps/dashboard/src/pages/settings/parts.js';
 import { keyOf, queryOf } from './query.js';
+import { TourTip } from '@apps/dashboard/src/pages/settings/components/Tour/TourTip.js';
 import { TrackerStates } from './TrackerStates.js';
 import { TokenField } from '@apps/dashboard/src/pages/settings/TokenField.js';
 
@@ -96,6 +97,11 @@ export function Linear({ x }: { x: IntegrationsData }) {
         workspaces que la usan, y cada uno elige su equipo. Con el equipo elegido, todos sus repositorios usan esta conexión también para los ciclos, los
         proyectos, las reuniones y las exploraciones.
       </p>
+      {current?.credential && current.check?.ok ? null : (
+        <TourTip step="issues" title="Conecta Linear">
+          Con una API key personal, de Settings → Security & access.
+        </TourTip>
+      )}
       <Sec
         title="Conexión"
         lead="Una API key personal de Linear (Settings → Security & access → API keys), de una sola organización. Se prueba contra Linear antes de guardarla. Para usar otra, quita la actual."
@@ -123,6 +129,11 @@ export function Linear({ x }: { x: IntegrationsData }) {
           <Row label="Conectar" desc="Con la key se leen los equipos a los que da acceso." ctl={keyInput} />
         )}
       </Sec>
+      {current?.check?.teams?.length && !linear.scope ? (
+        <TourTip step="issues" title="Elige el equipo">
+          De ahí salen los issues de este workspace.
+        </TourTip>
+      ) : null}
       {current?.check?.teams?.length ? (
         <Sec title="Equipo" lead="De dónde salen los issues de este workspace.">
           <Row
@@ -149,6 +160,11 @@ export function Linear({ x }: { x: IntegrationsData }) {
       ) : null}
       {linear.scope && linear.states ? (
         <TrackerStates tracker="linear" connection={linear.scope.connectionId} states={linear.states} types={[]} label={null} />
+      ) : null}
+      {linear.scope && current?.check?.ok ? (
+        <TourTip step="issues" title="Usa Linear">
+          Desde ahí se delega, y ahí se refleja cómo avanza cada issue.
+        </TourTip>
       ) : null}
       <Sec title="Issues">
         <Row

@@ -132,6 +132,12 @@ export interface MergeOptions {
   overrideRules?: boolean;
 }
 
+// A project the connection's credential reaches (#1438), to choose from.
+export interface ReachableProject {
+  repo: string;
+  defaultBranch: string;
+}
+
 // A branch of the project (#1040), as Delegar a ronin offers it to start from.
 export interface ProjectBranch {
   name: string;
@@ -176,6 +182,8 @@ export interface CodeIntegration extends Connection<CodeCapabilities>, ChangeCon
   // the integration when the change is ready. null turns it off. Same rule
   // as merge for `as`.
   setAutoMerge?(ref: ExternalRef, as: IdentityRef | null): Promise<void>;
+  // The projects its credential reaches (#1438), the latest pushed first.
+  listProjects?(): Promise<ReachableProject[]>;
   // The project's main branch (#1437), the one its changes go to unless told otherwise.
   defaultBranch?(project: ProjectRef): Promise<string>;
   // The project's branches (#1040), the latest commit first.

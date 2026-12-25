@@ -17,6 +17,7 @@ import { listRequests } from '@domains/portal/requests.js';
 import { sees } from '@domains/access/access.js';
 import type { Access } from '@domains/access/types.js';
 import { forgetWorkspaces } from '@domains/access/workspace-scope.js';
+import { firstSteps, workedSlugs, type FirstSteps } from '@domains/workspaces/first-steps.js';
 import { readiness, workspacesReadiness, type Readiness, type WorkspaceReadiness } from '@platform/integrations/registry/credentials.js';
 import { hostLoad, readTickInfo } from '@platform/agents/runs.js';
 import { explorationRows, liveRuns, prsOf } from '@domains/explorations/board.js';
@@ -68,7 +69,10 @@ async function slotsView(entries: RepoEntry[]) {
 // What each workspace still needs before ronin works in it (#501): kept
 // 10 s, since every open dashboard asks every few seconds. Null without a
 // database, where there are no workspaces.
-let readinessMemo: { at: number; value: { all: WorkspaceReadiness[]; base: Readiness; list: Array<{ slug: string; name: string }> } } | null = null;
+let readinessMemo: {
+  at: number;
+  value: { all: WorkspaceReadiness[]; base: Readiness; list: Array<{ slug: string; name: string }>; first: FirstSteps | null; worked: Set<string> };
+} | null = null;
 // After a change in Ajustes → Workspaces: the next snapshot says it.
 // The workspaces' repos too: one added or moved is in its workspace at once.
 export const forgetReadiness = () => {
@@ -81,30 +85,44 @@ export const forgetReadiness = () => {
 // the first workspace (#662) there's none (`none`), and the installation's
 // readiness says everything.
 // `list`: every workspace, for an admin's sidebar (Ajustes → Workspaces).
+// `first`: the one still being set up (#1438), for Hoy. Who isn't an admin
+// is only told that it isn't ready, not which one it is.
 async function integrations(
   repos: string[],
   admin: boolean,
-): Promise<(Readiness & { workspaces: WorkspaceReadiness[]; list: Array<{ slug: string; name: string }>; none: boolean }) | null> {
+): Promise<
+  | (Readiness & {
+      workspaces: Array<WorkspaceReadiness & { worked: boolean }>;
+      list: Array<{ slug: string; name: string }>;
+      none: boolean;
+      first: FirstSteps | null;
+    })
+  | null
+> {
   const db = getDb();
   if (!readinessMemo || Date.now() - readinessMemo.at >= 10_000) {
-    const [all, base, list] = await timed('db', () =>
+    const [all, base, list, first, worked] = await timed('db', () =>
       Promise.all([
         workspacesReadiness(db, config.connectionsKey),
         readiness(db, config.connectionsKey),
         db.selectFrom('workspaces').select(['slug', 'name']).orderBy('id').execute(),
+        firstSteps(db, config.connectionsKey),
+        workedSlugs(db),
       ]),
     );
-    readinessMemo = { at: Date.now(), value: { all, base, list } };
+    readinessMemo = { at: Date.now(), value: { all, base, list, first, worked } };
   }
 
-  const { all, base } = readinessMemo.value;
+  const { all, base, worked } = readinessMemo.value;
+  const pending = readinessMemo.value.first;
+  const first = admin ? pending : pending?.missing.length && !pending.others ? { ...pending, workspace: null, repos: [] } : null;
   const list = admin ? readinessMemo.value.list : [];
   const none = readinessMemo.value.list.length === 0;
-  if (!all.length) return { ...base, workspaces: [], list, none };
-  const workspaces = all.map((w) => ({ ...w, repos: w.repos.filter((r) => repos.includes(r)) })).filter((w) => w.repos.length);
+  if (!all.length) return { ...base, workspaces: [], list, none, first };
+  const workspaces = all.map((w) => ({ ...w, worked: worked.has(w.slug), repos: w.repos.filter((r) => repos.includes(r)) })).filter((w) => w.repos.length);
   const order = ['key', 'code', 'issues', 'agent', 'levels'];
   const missing = [...new Set(workspaces.flatMap((w) => w.missing))].sort((a, b) => order.indexOf(a) - order.indexOf(b));
-  return { ready: workspaces.every((w) => w.ready), missing, workspaces, list, none };
+  return { ready: workspaces.every((w) => w.ready), missing, workspaces, list, none, first };
 }
 
 // The tick's last run, and its slow repos among the ones the person sees.

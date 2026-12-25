@@ -28,7 +28,7 @@ export function Row({
 }: {
   label: ReactNode;
   desc?: ReactNode;
-  ctl: ReactNode;
+  ctl?: ReactNode;
   wide?: ReactNode;
   src?: ReactNode;
   sub?: boolean;

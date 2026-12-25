@@ -7,6 +7,7 @@ import { duration, RUN_STATE, runTitle } from '@apps/dashboard/src/lib/runs.js';
 import { hideTip, tip } from '@apps/dashboard/src/lib/tip.js';
 import { AttentionCard } from './Attention.js';
 import { Breakdown, CycleCard } from './Cycle.js';
+import { FirstStepsCard, useFirstSteps } from './FirstSteps.js';
 import { attention, EVERY_MS } from './model.js';
 
 const MIN = 60e3;
@@ -19,6 +20,8 @@ export function Today() {
   const shell = useShell();
   const snap = useSnapshot();
   const w = useCommonWords();
+  const first = snap.integrations?.first;
+  const firstSteps = useFirstSteps(first);
   const query = useQuery({
     queryKey: ['today'],
     queryFn: () => ok(client.api.today.$get()),
@@ -48,6 +51,15 @@ export function Today() {
       </p>
     </>
   );
+  const card = first && firstSteps.show ? <FirstStepsCard first={first} onHide={firstSteps.hide} /> : null;
+  // Nothing has run yet: the day has nothing to say.
+  if (card && !first?.others)
+    return (
+      <div className="today">
+        {head}
+        {card}
+      </div>
+    );
   if (!t)
     return (
       <div className="today">
@@ -60,6 +72,7 @@ export function Today() {
   return (
     <div className="today">
       {head}
+      {card}
       <Tiles t={t} />
       <div className={`hgrid ${cycles.length ? '' : 'one'}`}>
         <AttentionCard a={a} snap={snap} now={now} />

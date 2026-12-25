@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ApiError, client, ok } from '@apps/dashboard/src/api.js';
-import { type SettingsView, useSession, useSettingsView, useShell } from '@apps/dashboard/src/shell/hooks.js';
+import { type SettingsView, useSession, useSettingsView, useShell, useSnapshot } from '@apps/dashboard/src/shell/hooks.js';
 import { Installation, Log } from './Connections.js';
 import { WorkspaceList, WorkspacePage } from './Workspaces.js';
 import { Notifications, Profile } from './Profile.js';
@@ -11,6 +11,8 @@ import { User, Users } from './Users.js';
 import { Exploration, General, Previews } from './Values.js';
 import { useViewState } from '@apps/dashboard/src/lib/view-state.js';
 import { ChangeContext, makeChange } from './parts.js';
+import { TourProvider } from './components/Tour/TourProvider.js';
+import { setupOf, stepsOfPage } from './components/Tour/setup.js';
 import { accessKey } from './WorkspaceAccess.js';
 import type {
   Access,
@@ -59,6 +61,7 @@ export interface Data {
 export function Settings() {
   const shell = useShell();
   const session = useSession();
+  const snap = useSnapshot();
   const settingsView = useSettingsView();
   const [view] = useState(() => settingsView);
   const portalAdmin = session.portalAdmin;
@@ -181,15 +184,21 @@ export function Settings() {
     filter,
     chooseFilter,
   };
+  const setup = useMemo(
+    () => (snap.access.admin ? setupOf(view, integrations.data, workspaces.data, snap.integrations?.first) : null),
+    [snap, view, integrations.data, workspaces.data],
+  );
   let body: ReactNode;
   if (!d)
     body = error && !(error instanceof ApiError && error.status === 401) ? <p className="bad">{error.message}</p> : <div className="empty">Cargando…</div>;
   else body = <Section key={rev} d={d} data={data} />;
   return (
     <ChangeContext.Provider value={change}>
-      <div className="today aj" ref={scroller}>
-        <div className="aj-col">{body}</div>
-      </div>
+      <TourProvider setup={setup} of={stepsOfPage(view)}>
+        <div className="today aj" ref={scroller}>
+          <div className="aj-col">{body}</div>
+        </div>
+      </TourProvider>
     </ChangeContext.Provider>
   );
 }

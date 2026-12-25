@@ -10,6 +10,9 @@ import { IntegrationCards, IntegrationPage, Missing, PAGES } from './Integration
 import { onCommit, Row, Sec, SectionLink } from './parts.js';
 import type { Page, WorkspaceRow, Workspaces as WorkspacesData } from './model.js';
 import type { Data } from './Settings.js';
+import { PageTip } from './components/Tour/PageTip.js';
+import { stepsOfPage } from './components/Tour/setup.js';
+import { TourTip } from './components/Tour/TourTip.js';
 import { useWorkspaces } from './WorkspaceRepos.js';
 import { WorkspaceAccess } from './WorkspaceAccess.js';
 
@@ -34,7 +37,7 @@ export const slugOf = (name: string) =>
 function State({ w }: { w: WorkspaceRow }) {
   if (w.ready === null) return <span className="int-chip">Sin repositorios</span>;
   if (w.ready) return <span className="int-chip ok">● Toma trabajo</span>;
-  return <span className="int-chip bad">○ Falta {missingText(w.missing)}</span>;
+  return <span className={w.worked === false ? 'int-chip' : 'int-chip bad'}>○ Falta {missingText(w.missing)}</span>;
 }
 
 export function WorkspaceList({ data }: { data: Data }) {
@@ -104,6 +107,9 @@ export function WorkspaceList({ data }: { data: Data }) {
         ))}
       </div>
 
+      <TourTip step="workspace" title="Crea el workspace" closes>
+        Reúne los repositorios de un equipo. El nombre se puede cambiar después.
+      </TourTip>
       <Sec title="Nuevo workspace" lead="Empieza vacío: después se le agregan sus repositorios y se eligen sus integraciones.">
         <Row
           label="Nombre"
@@ -216,6 +222,7 @@ export function WorkspacePage({ d, data, slug, page }: { d: Page; data: Data; sl
     return (
       <>
         {crumbs}
+        <PageTip of={stepsOfPage(data.view)} />
         <h1 className="int-title">
           {integration ? <Logo name={integration.logo} title={integration.name} /> : null}
           {integration?.name ?? page}
@@ -268,6 +275,7 @@ export function WorkspacePage({ d, data, slug, page }: { d: Page; data: Data; sl
   return (
     <>
       {crumbs}
+      <PageTip of={[]} />
       <h1>{w.name}</h1>
       {tabs}
       {tab === 'acceso' ? (
@@ -283,7 +291,7 @@ export function WorkspacePage({ d, data, slug, page }: { d: Page; data: Data; sl
       ) : (
         <>
           <p className="lead">
-            Con qué se trabaja en sus repositorios, por rol. Issues, código y al menos un agente son obligatorios: hasta tener los tres, no se toma trabajo en
+            Con qué se trabaja en sus repositorios, por rol. Código, issues y al menos un agente son obligatorios: hasta tener los tres, no se toma trabajo en
             ellos. Cada integración se configura en su página.
           </p>
           {x ? (

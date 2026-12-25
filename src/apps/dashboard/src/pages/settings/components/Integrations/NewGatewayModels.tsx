@@ -2,6 +2,7 @@ import { useShell } from '@apps/dashboard/src/shell/hooks.js';
 import type { AgentModels } from '@apps/dashboard/src/pages/settings/model.js';
 import { Sec } from '@apps/dashboard/src/pages/settings/parts.js';
 import type { LevelMap } from '@apps/dashboard/src/lib/levels.js';
+import { TourTip } from '@apps/dashboard/src/pages/settings/components/Tour/TourTip.js';
 import { GatewayModels } from './GatewayModels.js';
 import { useGatewayPick } from './useGatewayPick.js';
 
@@ -32,30 +33,35 @@ export function NewGatewayModels({
   };
 
   return (
-    <Sec title={`Paso 2 de 3 · Modelos de ${name}`}>
-      <div className="aj-row">
-        <div className="wide">
-          <GatewayModels
-            list={list}
-            levels={levels}
-            exceptions={[]}
-            picked={now}
-            onPick={pick}
-            error={error}
-            head={<p className="help">El gateway tiene {list.models.length} modelos. Marca los que se usan: se pueden cambiar después.</p>}
-            actions={
-              <>
-                <button type="button" className="btn-s primary" disabled={busy || !now.size} onClick={() => void next(now)} data-gwnext>
-                  Seguir con los niveles
-                </button>
-                <button type="button" className="btn-s" disabled={busy} onClick={() => void next(new Set(list.models.map((m) => m.value)))} data-gwall>
-                  Usar todos
-                </button>
-              </>
-            }
-          />
+    <>
+      <TourTip step="agent" title="Elige los modelos">
+        Son los que se ofrecen al delegar.
+      </TourTip>
+      <Sec title={`Paso 2 de 3 · Modelos de ${name}`}>
+        <div className="aj-row">
+          <div className="wide">
+            <GatewayModels
+              list={list}
+              levels={levels}
+              exceptions={[]}
+              picked={now}
+              onPick={pick}
+              error={error}
+              head={<p className="help">El gateway tiene {list.models.length} modelos. Marca los que se usan: se pueden cambiar después.</p>}
+              actions={
+                <>
+                  <button type="button" className="btn-s primary" disabled={busy || !now.size} onClick={() => void next(now)} data-gwnext>
+                    Seguir con los niveles
+                  </button>
+                  <button type="button" className="btn-s" disabled={busy} onClick={() => void next(new Set(list.models.map((m) => m.value)))} data-gwall>
+                    Usar todos
+                  </button>
+                </>
+              }
+            />
+          </div>
         </div>
-      </div>
-    </Sec>
+      </Sec>
+    </>
   );
 }

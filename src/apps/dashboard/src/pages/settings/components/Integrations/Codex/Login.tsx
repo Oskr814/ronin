@@ -28,6 +28,9 @@ export function useCodexRead() {
         ['settings', 'codex'],
         ['settings', 'workspaces'],
         ['settings', 'integrations'],
+        // Its levels (#1438): the next thing to choose.
+        ['settings', 'models-page'],
+        ['settings', 'models'],
       ].map((queryKey) => queryClient.invalidateQueries({ queryKey })),
     );
 }

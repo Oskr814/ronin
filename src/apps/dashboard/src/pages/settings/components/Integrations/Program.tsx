@@ -4,6 +4,7 @@ import { useProgress } from '@apps/dashboard/src/lib/programs/progress.js';
 import { isGoing, usePrograms, type Program as ProgramData } from '@apps/dashboard/src/lib/programs/query.js';
 import { mb, retryText } from '@apps/dashboard/src/lib/programs/text.js';
 import { Row, Sec, useChange } from '@apps/dashboard/src/pages/settings/parts.js';
+import { TourTip } from '@apps/dashboard/src/pages/settings/components/Tour/TourTip.js';
 import { useShell } from '@apps/dashboard/src/shell/hooks.js';
 
 // An agent's program on its page (#1381), before its connections: nothing is
@@ -58,43 +59,54 @@ export function Program({ kind }: { kind: string }) {
     );
 
   return (
-    <Sec title="Instalación">
-      {isGoing(p) ? (
-        <Going p={p} onCancel={stop} />
-      ) : p.step === 'failed' ? (
-        <Row
-          label={`No se pudo instalar ${p.name}`}
-          desc={
-            <>
-              <span className="conn-crit">{p.why}</span> {retryText(p.retryAt)}
-            </>
-          }
-          ctl={start('Volver a intentar')}
-        />
-      ) : p.step === 'missing' ? (
-        <Row
-          label={`Hace falta instalar ${p.name}`}
-          desc={
-            <>
-              Versión {p.version} · {mb(p.bytes)} MB ·{' '}
-              <a href={p.page} target="_blank" rel="noreferrer">
-                Ver en npm
-              </a>
-            </>
-          }
-          ctl={start('Instalar')}
-        />
+    <>
+      {p.step === 'installed' ? null : isGoing(p) ? (
+        <TourTip step="agent" title="Se está instalando">
+          Sigue aunque salgas de esta página.
+        </TourTip>
       ) : (
-        <Row
-          label={p.name}
-          desc={
-            <>
-              <span className="ok-t">● Instalado</span> · versión {p.version}
-            </>
-          }
-          ctl={null}
-        />
+        <TourTip step="agent" title={`Instala ${p.name}`}>
+          Se descarga una sola vez.
+        </TourTip>
       )}
-    </Sec>
+      <Sec title="Instalación">
+        {isGoing(p) ? (
+          <Going p={p} onCancel={stop} />
+        ) : p.step === 'failed' ? (
+          <Row
+            label={`No se pudo instalar ${p.name}`}
+            desc={
+              <>
+                <span className="conn-crit">{p.why}</span> {retryText(p.retryAt)}
+              </>
+            }
+            ctl={start('Volver a intentar')}
+          />
+        ) : p.step === 'missing' ? (
+          <Row
+            label={`Hace falta instalar ${p.name}`}
+            desc={
+              <>
+                Versión {p.version} · {mb(p.bytes)} MB ·{' '}
+                <a href={p.page} target="_blank" rel="noreferrer">
+                  Ver en npm
+                </a>
+              </>
+            }
+            ctl={start('Instalar')}
+          />
+        ) : (
+          <Row
+            label={p.name}
+            desc={
+              <>
+                <span className="ok-t">● Instalado</span> · versión {p.version}
+              </>
+            }
+            ctl={null}
+          />
+        )}
+      </Sec>
+    </>
   );
 }

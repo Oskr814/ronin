@@ -64,6 +64,10 @@ export interface ShellActions {
   // accounts. Or the portal's accounts.
   openSettings(section: string, login?: string | null, filter?: string | null, account?: string | null, workspace?: string | null): void;
   openPortalAccounts(): void;
+  // Hoy, read again (#1438).
+  openToday(): void;
+  // The dialog of a new issue in a repo, the sidebar's +.
+  newIssue(repo: string): void;
   // A tab of Métricas.
   openMetrics(tab: 'trabajo' | 'pedidos' | 'autonomia' | 'suscripcion'): void;
   // A portal request's page, or the list of them.

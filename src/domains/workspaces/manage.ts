@@ -22,6 +22,7 @@ import { log } from '@platform/logger.js';
 import { accountName } from '@platform/claude/claude-usage.js';
 import { notifyChange } from '@platform/events/changes.js';
 import { forgetWorkspaces } from '../access/workspace-scope.js';
+import { workedSlugs } from './first-steps.js';
 import { branchForNewRepo, withoutRemote } from './repo-branch.js';
 import { record, SettingsError } from './settings.js';
 import { readModelsOnConnect } from './agent-models.js';
@@ -62,9 +63,10 @@ export async function workspaceRef(slug: string): Promise<WorkspaceRef> {
 export async function workspacesView(): Promise<unknown> {
   const db = getDb();
 
-  const [workspaces, states, agents] = await Promise.all([
+  const [workspaces, states, worked, agents] = await Promise.all([
     listWorkspaces(db),
     workspacesReadiness(db, config.connectionsKey),
+    workedSlugs(db),
     db
       .selectFrom('connections')
       .select(['id', 'name', sql<string | null>`config->>'account'`.as('account')])
@@ -78,7 +80,7 @@ export async function workspacesView(): Promise<unknown> {
     workspaces: workspaces.map((w) => {
       const state = states.find((s) => s.slug === w.slug);
       // One without repos has nothing to work on: nothing is missing yet.
-      return { ...w, ready: state?.ready ?? null, missing: state?.missing ?? [] };
+      return { ...w, ready: state?.ready ?? null, missing: state?.missing ?? [], worked: worked.has(w.slug) };
     }),
     // The installation's agents, to add to a workspace.
     agents,
@@ -91,6 +93,7 @@ export async function addWorkspace(login: string, body: Record<string, unknown>)
   const db = needDb();
   // The first one's default agent: the global Claude account (CLAUDE_CONFIG_DIR).
   await run(() => createWorkspace(db, { name: body.name, slug: body.slug }, login, { defaultAgent: accountName(config.claudeConfigDir ?? '') }));
+  notifyChange({ type: 'workspaces' });
   await record({ login, what: `${WHAT} · ${String(body.name).trim()}`, from: 'no existía', to: `creado (${String(body.slug)})` });
   return workspacesView();
 }
@@ -118,6 +121,7 @@ export async function removeWorkspace(login: string, slug: string): Promise<unkn
   const db = needDb();
   const before = (await listWorkspaces(db)).find((w) => w.slug === slug);
   await run(() => deleteWorkspace(db, slug, login));
+  notifyChange({ type: 'workspaces' });
   await record({ login, what: `${WHAT} · ${before?.name ?? slug}`, from: 'existía', to: 'borrado' });
   return workspacesView();
 }

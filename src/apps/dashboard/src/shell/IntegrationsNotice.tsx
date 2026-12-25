@@ -7,6 +7,9 @@ import { openSettings, S } from './state.js';
 // admin goes to that workspace's page from here, to the
 // integration's own page when only one is missing; the rest know whom to
 // ask. The workspace's page says it itself.
+// Only of a workspace that worked before and lost something: one still
+// being set up (#1438), also without repos yet, which `workspaces` doesn't
+// list, has its card in Hoy and its bar in Ajustes.
 
 // The integration's page when only that is missing.
 const pageOf = (missing: readonly string[]) =>
@@ -18,21 +21,14 @@ export function IntegrationsNotice() {
   if (S.page === 'ajustes' && S.aj.sec === 'workspaces' && S.aj.workspace) return null;
   const admin = Boolean(S.snap?.access.admin);
   const workspaces = state.workspaces ?? [];
-  const stopped = workspaces.filter((w) => !w.ready);
-  const named = stopped.length > 0 && workspaces.length > 1;
+  const stopped = workspaces.filter((w) => !w.ready && w.worked !== false);
   const first = stopped[0];
-  // No workspace yet (#662): the first one is created by hand.
-  const none = Boolean(state.none);
-  const go = () =>
-    none
-      ? openSettings('workspaces')
-      : first
-        ? openSettings('integraciones', pageOf(first.missing), null, null, first.slug)
-        : openSettings('integraciones', pageOf(state.missing));
+  if (!first) return null;
+  const named = workspaces.length > 1;
+  const go = () => openSettings('integraciones', pageOf(first.missing), null, null, first.slug);
 
   let text: string;
-  if (none) text = 'Todavía no hay un workspace: se crea en Ajustes → Workspaces, y sus repositorios se suman en su página de GitHub.';
-  else if (!named) text = `Falta ${missingText(state.missing)}.`;
+  if (!named) text = `Falta ${missingText(first.missing)}.`;
   else if (stopped.length === 1) text = `en ${first.name}. Falta ${missingText(first.missing)}.`;
   else text = `en ${stopped.map((w) => `${w.name} (falta ${missingText(w.missing)})`).join(' ni en ')}.`;
 
@@ -44,7 +40,7 @@ export function IntegrationsNotice() {
       </span>
       {admin ? (
         <button className="btn-s" onClick={go}>
-          {none ? 'Crear workspace' : 'Configurar'}
+          Configurar
         </button>
       ) : null}
     </div>

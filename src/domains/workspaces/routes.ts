@@ -49,7 +49,7 @@ import { agentModelsView, askAgentModels } from './agent-models.js';
 import { modelsPageView, setAgentLevel, setTaskLevel, setWorkspaceLevel } from './model-levels.js';
 import { notifyChange } from '@platform/events/changes.js';
 import { editRepo, reposView } from './repos.js';
-import { repoBranchesView } from './repo-branch.js';
+import { reachableRepos, repoBranchesView } from './repo-branch.js';
 import { saveSkillInstruction, skillsView } from './skills.js';
 import { visibleRepos } from '../access/visible.js';
 import { adminsOnly, anyObject, jsonBody, onError, onlyJson, repoParam } from '@platform/http/middleware.js';
@@ -96,6 +96,7 @@ const inWorkspace = zValidator(
 //   POST /workspaces/<slug>       { name }: renames it
 //   POST /workspaces/<slug>/delete          deletes an empty one
 //   POST /workspaces/<slug>/repos/add       { repo, path?, branch? }: a new repo of ronin's, cloned (#662), or one taken out, back
+//   GET  /workspaces/<slug>/repos/reachable the repositories its credential reaches, to add one (#1438)
 //   GET  /workspaces/<slug>/repos/branches  the branch each of its repos works from, and its main one (#1437, workspaces/repo-branch.ts)
 //   POST /workspaces/<slug>/repos/remove    { repo }: takes it out of ronin
 //   POST /workspaces/<slug>/agents          { connection, on }: an agent in or out; { connection, default: true }: the one that runs its tasks
@@ -207,6 +208,7 @@ export function settingsRoutes() {
       .post('/workspaces', workspaces, onlyJson, json(), anyObject(), async (c) => c.json(await addWorkspace(c.env.session.login, c.req.valid('json')), 200))
       .post('/workspaces/:slug/delete', workspaces, onlyJson, async (c) => c.json(await removeWorkspace(c.env.session.login, c.req.param('slug') ?? ''), 200))
       .get('/workspaces/:slug/repos/branches', workspaces, async (c) => c.json(await repoBranchesView(c.req.param('slug') ?? ''), 200))
+      .get('/workspaces/:slug/repos/reachable', workspaces, async (c) => c.json(await reachableRepos(c.req.param('slug') ?? ''), 200))
       .post('/workspaces/:slug/repos/add', workspaces, onlyJson, json(), anyObject(), async (c) =>
         c.json(await addRepoTo(c.env.session.login, c.req.param('slug') ?? '', c.req.valid('json')), 200),
       )

@@ -93,6 +93,7 @@ Una instalación puede atender a varios equipos, cada uno con su fuente de issue
 
 - **La lista** tiene una tarjeta por workspace, con sus repositorios y si toma trabajo o qué le falta. Uno sin repositorios no tiene en qué trabajar. *Configurar ›* abre su página.
 - **Nuevo workspace:** un nombre y un slug, que sale del nombre y se usa en las direcciones y en la terminal (`--workspace`). Empieza vacío, con su GitHub sin configurar: hasta darle una App o un token, no toma trabajo.
+- **Mientras se conecta** un workspace que todavía no tuvo trabajos, *Hoy* dice qué paso sigue y lleva ahí con un recorrido por estas páginas. Sin el recorrido, una barra arriba de *Ajustes* dice qué falta y permite retomarlo. El aviso rojo «No se toma trabajo» es solo para uno que ya funcionaba y perdió una conexión.
 - **Los workspaces de antes** usan el GitHub del principal hasta que alguien configura el suyo. Su página lo dice, y al quitar o cambiar ahí la App o el token pasan a tener el suyo, sin tocar el del principal. Cambiar el GitHub del principal cambia el de los que todavía lo usan.
 - **Su página** (`/ajustes/workspaces/<slug>`) tiene seis pestañas:
   - **General:** sus [integraciones](#integraciones), con lo que le falta; debajo, el nombre, que se cambia, y *Borrar*, solo si no tiene repositorios ni trabajos de antes.
@@ -102,7 +103,7 @@ Una instalación puede atender a varios equipos, cada uno con su fuente de issue
   - **Skills** (`…/skills`): qué hace ronin en cada tarea y lo que el workspace le suma. Ver [Skills](#skills).
   - **Autonomía** (`…/autonomia`): cuánta revisión necesita cada alcance de cada aplicación de sus repositorios. Ver [Autonomía](#autonomía).
 - **Sus repositorios** están en la página de su integración de código (*Código → GitHub*, `/ajustes/workspaces/<slug>/github`): cada uno con **Quitar**, y **Repositorio nuevo**. El nombre de cada uno abre su página.
-- **Un repositorio nuevo** se agrega como `owner/nombre` y se clona en segundo plano en `RONIN_REPOS_DIR/owner/nombre/repo` (en Docker, el volumen de los repositorios), con el GitHub de su workspace. Si el workspace todavía no tiene su GitHub, se clona en la primera pasada después de configurarlo. Sin esa variable, se escribe también dónde clonarlo. Su rama base es la principal que tiene en GitHub, salvo que escribas otra al agregarlo. Lo demás se configura en su página.
+- **Un repositorio nuevo** se elige de la lista de los que alcanza la credencial del workspace, o se escribe como `owner/nombre`, y se clona en segundo plano en `RONIN_REPOS_DIR/owner/nombre/repo` (en Docker, el volumen de los repositorios), con el GitHub de su workspace. Si el workspace todavía no tiene su GitHub, se clona en la primera pasada después de configurarlo. Sin esa variable, se escribe también dónde clonarlo. Su rama base es la principal que tiene en GitHub, salvo que escribas otra al agregarlo. Lo demás se configura en su página.
 - **La rama de cada repositorio** se ve en esa lista. Avisa si no es la principal, porque los pull requests van contra ella, o si ya no existe en GitHub. No cambia sola: se cambia en la página del repositorio, en *Rama base*. Uno que vuelve conserva la que tenía, salvo que escribas otra.
 - **Quitar un repositorio** hace que ronin deje de trabajar en él. Su historial, sus trabajos y su clon se quedan, y si se agrega otra vez vuelve con ellos. El último no se puede quitar.
 - **Un repositorio está en un solo workspace.** Para pasarlo a otro, se quita en el suyo y se agrega en el otro: llega con sus trabajos y pedidos, y los abiertos siguen ahí con su issue. Si todavía está en otro workspace, agregarlo dice en cuál y no lo agrega. Sus agentes son los del workspace nuevo.
@@ -175,7 +176,7 @@ Lo que se guardaba antes repositorio por repositorio sigue valiendo: un conjunto
 
 En la página de cada workspace, lo que ronin usa para trabajar en sus repositorios, en una sección por rol. **Issues, código, al menos un agente y los niveles de su agente por defecto son obligatorios:** mientras falte alguno, ronin no toma trabajo en los repositorios de ese workspace. El tick los salta y lo dice en su log, y arriba de cada página del tablero un aviso dice qué falta y, si hay más de un workspace, en cuál. Un administrador tiene el botón *Configurar*, que lleva a la página de ese workspace, directo a la integración si falta una sola, y el resto sabe a quién pedírselo.
 
-Cada sección dice si su rol está *Configurado* o *Pendiente*, y muestra las integraciones que puede tener como tarjetas, con su logo y su estado: *En uso*, *Conectado*, *Disponible*, *Falta el token*. Una tarjeta abre la página de esa integración, donde se configura. Las que llegan más adelante dicen *Próximamente* y no abren nada.
+Cada sección dice si su rol está *Configurado* o qué le falta (*Falta conectar*), y muestra las integraciones que puede tener como tarjetas, con su logo y su estado: *En uso*, *Conectado*, *Disponible*, *Falta el token*. Una tarjeta abre la página de esa integración, donde se configura. Las que llegan más adelante dicen *Próximamente* y no abren nada.
 
 | Rol | Cuántas | Integraciones |
 |---|---|---|

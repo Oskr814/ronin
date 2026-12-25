@@ -8,6 +8,7 @@ import { useModelsPage } from '@apps/dashboard/src/pages/settings/WorkspaceModel
 import { AccountLevels } from '@apps/dashboard/src/pages/settings/components/Models/AccountLevels.js';
 import { GatewayFields } from '../GatewayFields.js';
 import { GatewayRow } from '../GatewayRow.js';
+import { LevelsTip } from '../LevelsTip.js';
 import { NewGatewayLevels, usePendingGateway } from '../NewGatewayLevels.js';
 
 // The workspace's Codex through a gateway (#1302): codex with the
@@ -26,7 +27,7 @@ export function CodexGateways({ w }: { w: WorkspaceRow }) {
   const added = adding ? gateways.find((a) => a.id === adding) : undefined;
   const after = async (next: unknown) => {
     queryClient.setQueryData(['settings', 'workspaces'], next);
-    await page.refetch();
+    await Promise.all([page.refetch(), queryClient.invalidateQueries({ queryKey: ['settings', 'integrations'] })]);
   };
 
   return (
@@ -91,6 +92,7 @@ export function CodexGateways({ w }: { w: WorkspaceRow }) {
           onDone={() => setAdding(null)}
         />
       ) : null}
+      {gateways.length && !added ? <LevelsTip /> : null}
       {gateways
         .filter((a) => a.id !== adding && a.account && levelsOf(a.account))
         .map((a) => (

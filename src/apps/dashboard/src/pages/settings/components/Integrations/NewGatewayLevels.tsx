@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Row, Sec } from '@apps/dashboard/src/pages/settings/parts.js';
 import { AccountLevels } from '../Models/AccountLevels.js';
 import { useAgentModels } from '../Models/useAgentModels.js';
+import { LevelsTip } from './LevelsTip.js';
 import { NewGatewayModels } from './NewGatewayModels.js';
 
 // Pasos 2 y 3 de 3 of a new gateway (#1302): which of its models are used
@@ -50,13 +51,14 @@ export function NewGatewayLevels({
 
   return (
     <>
+      <LevelsTip />
       <Sec title={`Paso 3 de 3 · Niveles de ${name}`}>
         <Row
           label={n === 1 ? 'Se ofrece el modelo elegido' : `Se ofrecen los ${n} modelos elegidos`}
           desc="Elige cuál es cada nivel. Rápido, Equilibrado y Avanzado son obligatorios; Ultra, si queda vacío, es Avanzado."
           ctl={
             <span className="aj-ctl-row">
-              <button className="btn-s primary" disabled={missing.length > 0} onClick={onDone} data-gwlevelsdone>
+              <button className={missing.length ? 'btn-s' : 'btn-s primary'} disabled={missing.length > 0} onClick={onDone} data-gwlevelsdone>
                 Listo
               </button>
               <button className="btn-s" onClick={() => setBack(true)} data-gwback>
