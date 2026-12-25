@@ -176,6 +176,8 @@ export interface CodeIntegration extends Connection<CodeCapabilities>, ChangeCon
   // the integration when the change is ready. null turns it off. Same rule
   // as merge for `as`.
   setAutoMerge?(ref: ExternalRef, as: IdentityRef | null): Promise<void>;
+  // The project's main branch (#1437), the one its changes go to unless told otherwise.
+  defaultBranch?(project: ProjectRef): Promise<string>;
   // The project's branches (#1040), the latest commit first.
   listBranches?(project: ProjectRef, filter?: BranchFilter): Promise<ProjectBranch[]>;
   // Of these accounts, the ones a mention in the project doesn't reach

@@ -1,14 +1,18 @@
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { client, ok } from '@apps/dashboard/src/api.js';
-import { useRepoColor, useShell } from '@apps/dashboard/src/shell/hooks.js';
+import { useRepoColor, useShell, useWords } from '@apps/dashboard/src/shell/hooks.js';
 import { TRACKER_KEY } from '@apps/dashboard/src/shell/state.js';
 import { Row, Sec, useChange } from './parts.js';
-import type { Workspaces as WorkspacesData } from './model.js';
+import type { RepoBranch, Workspaces as WorkspacesData } from './model.js';
 import type { Data } from './Settings.js';
 
 // The workspaces' list as the server says it, and what changes it.
 export const KEY = ['settings', 'workspaces'];
+
+const BRANCH_HINT = 'La rama base es la principal del repositorio, si no escribes otra.';
+
+const BRANCHES_KEY = ['settings', 'repo-branches'];
 
 export function useWorkspaces() {
   const shell = useShell();
@@ -19,10 +23,36 @@ export function useWorkspaces() {
   const put = (next: WorkspacesData) => {
     queryClient.setQueryData(KEY, next);
     void queryClient.invalidateQueries({ queryKey: ['settings', 'integrations'] });
+    void queryClient.invalidateQueries({ queryKey: BRANCHES_KEY });
     // A repo added, taken out or moved changes which tracker its issues go to.
     void queryClient.invalidateQueries({ queryKey: TRACKER_KEY });
   };
   return { shell, change, put };
+}
+
+const otherThanMain = (changes: string, branch: string, main: string) => `Los ${changes} van contra ${branch}, no contra la principal, ${main}.`;
+
+// Where a repo's changes go (#1437), and what to look at if that isn't
+// its main branch or it doesn't have it.
+function BranchNote({ of, changes }: { of: RepoBranch; changes: string }) {
+  if (of.found === false)
+    return (
+      <span className="warn-t">
+        La rama {of.branch} no existe en el repositorio.{of.main ? ` La principal es ${of.main}.` : ''} Cámbiala en su configuración, en Rama base.
+      </span>
+    );
+  if (of.main && of.main !== of.branch) return <span className="warn-t">{otherThanMain(changes, of.branch, of.main)}</span>;
+  if (of.main) return <>Rama principal: {of.main}</>;
+
+  return <>Rama base: {of.branch}. No se pudo comprobar en el repositorio.</>;
+}
+
+// What the notice says of the branch of a repo just added.
+function addedBranch({ back, branch, main }: NonNullable<WorkspacesData['added']>, changes: string): string {
+  if (branch && main && branch !== main) return ` ${otherThanMain(changes, branch, main)}`;
+  if (back) return '';
+
+  return branch ? ` Los ${changes} van contra ${branch}.` : ' No se pudo leer su rama principal: revisa la rama base en su configuración.';
 }
 
 // A workspace's repos (#662), on its code integration's page: each opens
@@ -32,9 +62,15 @@ export function useWorkspaces() {
 export function WorkspaceRepos({ data, slug }: { data: Data; slug: string }) {
   const { shell, change, put } = useWorkspaces();
   const repoColor = useRepoColor();
+  const words = useWords();
   // A new repo's name and where to clone it (#662): before any early return, as every hook.
   const [newRepo, setNewRepo] = useState('');
   const [newPath, setNewPath] = useState('');
+  const [newBranch, setNewBranch] = useState('');
+  const branches = useQuery({
+    queryKey: [...BRANCHES_KEY, slug],
+    queryFn: () => ok(client.api.settings.workspaces[':slug'].repos.branches.$get({ param: { slug } })),
+  });
   const list = data.workspaces;
   const w = list?.workspaces.find((x) => x.slug === slug);
   if (!list || !w) return null;
@@ -44,15 +80,20 @@ export function WorkspaceRepos({ data, slug }: { data: Data; slug: string }) {
     change(async () => {
       const repo = newRepo.trim();
       const next = (await ok(
-        client.api.settings.workspaces[':slug'].repos.add.$post({ param, json: { repo, ...(newPath.trim() ? { path: newPath.trim() } : {}) } }),
+        client.api.settings.workspaces[':slug'].repos.add.$post({
+          param,
+          json: { repo, ...(newPath.trim() ? { path: newPath.trim() } : {}), ...(newBranch.trim() ? { branch: newBranch.trim() } : {}) },
+        }),
       )) as unknown as WorkspacesData;
       put(next);
       setNewRepo('');
       setNewPath('');
+      setNewBranch('');
+      const branch = next.added ? addedBranch(next.added, words(repo).change.many) : '';
       shell.toast(
         next.added?.back
-          ? `Listo: ${repo} vuelve a ${w.name}, con sus trabajos y pedidos.`
-          : `Listo: ${repo} está en ${w.name}. Se está clonando en ${next.added?.path ?? 'su carpeta'}; su configuración se abre desde su nombre.`,
+          ? `Listo: ${repo} vuelve a ${w.name}, con sus trabajos y pedidos.${branch}`
+          : `Listo: ${repo} está en ${w.name}. Se está clonando en ${next.added?.path ?? 'su carpeta'}; su configuración se abre desde su nombre.${branch}`,
       );
     });
   const removeRepo = (repo: string) =>
@@ -87,6 +128,7 @@ export function WorkspaceRepos({ data, slug }: { data: Data; slug: string }) {
               {repo}
             </a>
           }
+          desc={branches.data?.branches?.[repo] ? <BranchNote of={branches.data.branches[repo]} changes={words(repo).change.many} /> : null}
           ctl={
             <span className="aj-ctl-row">
               <button type="button" className="btn-s" data-ajwsremove={repo} onClick={() => void removeRepo(repo)}>
@@ -100,8 +142,8 @@ export function WorkspaceRepos({ data, slug }: { data: Data; slug: string }) {
         label="Repositorio nuevo"
         desc={
           data.workspaces?.reposDir
-            ? `owner/nombre. Se clona en ${data.workspaces.reposDir}/owner/nombre/repo.`
-            : 'owner/nombre, y dónde clonarlo en el servidor (una ruta absoluta).'
+            ? `owner/nombre. Se clona en ${data.workspaces.reposDir}/owner/nombre/repo. ${BRANCH_HINT}`
+            : `owner/nombre, y dónde clonarlo en el servidor (una ruta absoluta). ${BRANCH_HINT}`
         }
         ctl={
           <span className="aj-ctl-row">
@@ -126,6 +168,17 @@ export function WorkspaceRepos({ data, slug }: { data: Data; slug: string }) {
                 onChange={(e) => setNewPath(e.target.value)}
               />
             )}
+            <input
+              className="aj-in mono"
+              id="ajws-new-branch"
+              aria-label="Rama base"
+              placeholder="rama principal"
+              value={newBranch}
+              onChange={(e) => setNewBranch(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && newRepo.trim()) void addRepo();
+              }}
+            />
             <button type="button" className="btn-s primary" data-ajwsnew disabled={!newRepo.trim()} onClick={() => void addRepo()}>
               Agregar
             </button>

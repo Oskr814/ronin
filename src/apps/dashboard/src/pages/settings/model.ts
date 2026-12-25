@@ -127,10 +127,19 @@ export interface Workspaces {
   // After moving a repo: how many of its works are still going.
   // Where a repo added from here is cloned (#662), when the server says.
   reposDir?: string | null;
-  // After adding one: whether it was there before, and where it's cloned.
-  added?: { repo: string; back: boolean; path: string };
+  // After adding one: whether it was there before, where it's cloned, the
+  // branch it works from and its main one (#1437), null what isn't known.
+  added?: { repo: string; back: boolean; path: string; branch?: string | null; main?: string | null };
   // After connecting a gateway (#1302): its connection.
   connected?: string;
+}
+
+// The branch a repo works from (#1437), its main one, and whether it has
+// that branch: null, what its code integration didn't say.
+export interface RepoBranch {
+  branch: string;
+  main: string | null;
+  found: boolean | null;
 }
 
 export interface LinearCheck {

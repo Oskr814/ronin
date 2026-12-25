@@ -37,6 +37,13 @@ interface BranchesPage {
   repository: { refs: { nodes: BranchNode[]; pageInfo: { hasNextPage: boolean; endCursor: string | null } } } | null;
 }
 
+// The repository's main branch (#1437), whatever its name.
+export async function defaultBranch(core: GithubCodeCore, project: ProjectRef): Promise<string> {
+  const { data } = await core.client.rest<{ default_branch: string }>('GET', `/repos/${repoOf(project.repo).fullName}`);
+
+  return data.default_branch;
+}
+
 export async function listBranches(core: GithubCodeCore, project: ProjectRef, filter: BranchFilter = {}): Promise<ProjectBranch[]> {
   const repo = repoOf(project.repo);
   const first = filter.first ?? DEFAULT_FIRST;

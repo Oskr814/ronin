@@ -18,6 +18,11 @@ const at = vi.hoisted(() => ({
 vi.mock('@domains/access/team.js', async (original) => ({ ...(await original<object>()), readTeam: async () => ({ people: at.team }) }));
 // A repo added here isn't cloned.
 vi.mock('@platform/git/clone.js', () => ({ cloneIfMissing: async () => 'there' }));
+// Nor is its main branch read (#1437, repo-branch.pg.test.ts).
+vi.mock('../repo-branch.js', async (original) => ({
+  ...(await original<object>()),
+  branchForNewRepo: async () => ({ branch: null, main: null, chosen: false }),
+}));
 // Nor are an account's models asked when it's connected (#1019).
 vi.mock('@platform/workers/worker-launch.js', () => ({ launchWorker: () => undefined }));
 vi.mock('@platform/db/db.js', async (original) => ({ ...(await original<object>()), getDb: () => at.db }));

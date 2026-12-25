@@ -27,6 +27,16 @@ const branch = (name: string, at: string, pr?: { number: number; title: string }
   associatedPullRequests: { nodes: pr ? [pr] : [] },
 });
 
+describe('GithubCode.defaultBranch', () => {
+  it("gives the repository's main branch, whatever its name", async () => {
+    gh.on(`GET /repos/${REPO}`, { body: { full_name: REPO, default_branch: 'develop' } });
+
+    const branch = await code.defaultBranch(project);
+
+    expect(branch).toBe('develop');
+  });
+});
+
 describe('GithubCode.listBranches', () => {
   it('gives each branch with when its last commit was made and its open pull request, page after page, the latest first', async () => {
     gh.on('graphql BranchesList', {
