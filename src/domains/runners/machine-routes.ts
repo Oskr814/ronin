@@ -1,4 +1,5 @@
 import { Hono, type Context, type MiddlewareHandler } from 'hono';
+import { config } from '@platform/config/config.js';
 import { getDb } from '@platform/db/db.js';
 import { body, jsonBody, onError, onlyJson, type NodeEnv } from '@platform/http/middleware.js';
 import {
@@ -16,6 +17,7 @@ import {
   type RemoteEvent,
   type RunEnd,
 } from '@platform/runners/protocol.js';
+import { readUpdates } from '@platform/version/updates.js';
 import { addCall, addEvents, callAnswer, endRun } from '@platform/runners/runs.js';
 import { handOver } from './hand-over.js';
 import { beatRunner, joinRunner, machineOf, pauseFromMachine, RunnerError } from './store.js';
@@ -26,11 +28,21 @@ import { beatRunner, joinRunner, machineOf, pauseFromMachine, RunnerError } from
 
 const secretOf = (c: Context) => /^Bearer (\S+)$/.exec(c.req.header('authorization') ?? '')?.[1] ?? '';
 
+// Not while it's still changing: it may go back to the one before.
+function settledVersion(): { version?: string } {
+  const { version, updatesDir } = config;
+
+  return version && readUpdates(updatesDir).update?.state !== 'going' ? { version } : {};
+}
+
 function sameProtocol(protocol: number): void {
   if (protocol === PROTOCOL) return;
 
   const who = protocol < PROTOCOL ? 'el runner' : 'el nodo central';
-  throw new RunnerError(`El runner y el nodo central tienen versiones de ronin que no se entienden: falta actualizar ${who}.`, { status: 426 });
+  throw new RunnerError(`El runner y el nodo central tienen versiones de ronin que no se entienden: falta actualizar ${who}.`, {
+    status: 426,
+    details: settledVersion(),
+  });
 }
 
 const REMOVED = () => new RunnerError('Este runner ya no está en ronin: lo quitaron desde Ajustes.', { status: 401 });
@@ -62,11 +74,12 @@ export function machineRoutes() {
     })
     .post('/beat', onlyJson, json, body(beatSchema), async (c) => {
       const { protocol, machine } = c.req.valid('json');
-      sameProtocol(protocol);
+      // Heard also when it's too old to work: it's there, and it may be updating.
       const orders = await beatRunner(getDb(), secretOf(c), machine);
+      sameProtocol(protocol);
       if (!orders) throw REMOVED();
 
-      return c.json(orders, 200);
+      return c.json({ ...orders, ...settledVersion() }, 200);
     })
     .post('/pause', onlyJson, json, body(pauseSchema), async (c) => {
       const orders = await pauseFromMachine(getDb(), secretOf(c), c.req.valid('json').paused);

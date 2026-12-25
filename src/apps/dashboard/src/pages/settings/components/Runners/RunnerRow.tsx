@@ -3,13 +3,45 @@ import { ago, useNow } from '@ui/time.js';
 import { Row } from '@apps/dashboard/src/pages/settings/parts.js';
 import { useProgress } from '@apps/dashboard/src/lib/programs/progress.js';
 import { isGoing } from '@apps/dashboard/src/lib/programs/query.js';
-import { retryText } from '@apps/dashboard/src/lib/programs/text.js';
+import { whyNot } from '@apps/dashboard/src/shell/version/steps.js';
+import { Command } from '@apps/dashboard/src/lib/Command.js';
+import { retryText, type Going } from '@apps/dashboard/src/lib/programs/text.js';
 import type { Runner } from './query.js';
 
 const GB = 1024 ** 3;
 const gb = (bytes: number) => Math.round(bytes / GB);
 
-function State({ r, now }: { r: Runner; now: number }) {
+// Behind its central node (#1357): going to its version, or waiting to.
+function Behind({ r, central }: { r: Runner; central: string }) {
+  const { version, follows, update } = r.machine!;
+  if (!follows)
+    return (
+      <>
+        <span className="conn-warn">● Versión anterior</span> · sigue en {version}, sin actualizarse solo.
+      </>
+    );
+  if (update?.state === 'failed')
+    return (
+      <>
+        <span className="conn-crit">● Sin actualizar</span> · sigue en {version}. {whyNot(update.reason, central)} No toma trabajo. {retryText(update.retryAt)}
+      </>
+    );
+  if (update || !r.running.length)
+    return (
+      <>
+        <span className="conn-warn">● Actualizándose</span> · a {central}. Toma trabajo al terminar.
+      </>
+    );
+
+  return (
+    <>
+      <span className="conn-warn">● Por actualizarse</span> · pasa a {central} al terminar{' '}
+      {r.running.length === 1 ? '1 corrida' : `${r.running.length} corridas`}. No toma otras.
+    </>
+  );
+}
+
+function State({ r, central, now }: { r: Runner; central: string | null; now: number }) {
   if (r.state === 'waiting')
     return r.codeUntil ? (
       <span className="conn-warn">○ Esperando a la máquina</span>
@@ -26,6 +58,7 @@ function State({ r, now }: { r: Runner; now: number }) {
     );
 
   const m = r.machine;
+  if (r.behind) return <Behind r={r} central={central!} />;
   // Without its agent's program (#1381) it takes no run.
   if (m?.program?.step === 'failed')
     return (
@@ -59,9 +92,7 @@ function State({ r, now }: { r: Runner; now: number }) {
   );
 }
 
-type Preparing = NonNullable<NonNullable<Runner['machine']>['program']>;
-
-const Bar = ({ p }: { p: Preparing }) => {
+const Bar = ({ p }: { p: Going }) => {
   const { bar, amount } = useProgress(p);
 
   return (
@@ -80,12 +111,21 @@ export interface RunnerActions {
 }
 
 // A machine of the workspace: how it is, and with Detalles, the rest.
-export function RunnerRow({ r, actions }: { r: Runner; actions: RunnerActions }) {
+export function RunnerRow({ r, central, actions }: { r: Runner; central: string | null; actions: RunnerActions }) {
   const now = useNow();
   const [open, setOpen] = useState(false);
   const [removing, setRemoving] = useState(false);
   const paused = r.paused.includes('dashboard');
-  const program = r.state === 'connected' ? r.machine?.program : undefined;
+  const machine = r.state === 'connected' ? r.machine : null;
+  const program = r.behind ? undefined : machine?.program;
+  const update = r.behind ? machine?.update : undefined;
+  const byHand = r.behind && machine && !machine.follows;
+  const coming =
+    update?.state === 'going' && update.total
+      ? { step: 'installing' as const, got: update.bytes, bytes: update.total, elapsedMs: now - Date.parse(update.startedAt), quietMs: 0 }
+      : program && isGoing(program)
+        ? program
+        : null;
 
   const details = (
     <div className="runner-open" data-runnerdetails={r.id}>
@@ -149,10 +189,10 @@ export function RunnerRow({ r, actions }: { r: Runner; actions: RunnerActions })
   return (
     <Row
       label={r.name}
-      desc={<State r={r} now={now} />}
+      desc={<State r={r} central={central} now={now} />}
       ctl={
         <span className="aj-ctl-row">
-          {program?.step === 'failed' ? (
+          {program?.step === 'failed' || update?.state === 'failed' ? (
             <button className="btn-s" onClick={() => actions.install(r)}>
               Volver a intentar
             </button>
@@ -163,9 +203,15 @@ export function RunnerRow({ r, actions }: { r: Runner; actions: RunnerActions })
         </span>
       }
       wide={
-        open || (program && isGoing(program)) ? (
+        open || coming || byHand ? (
           <>
-            {program && isGoing(program) ? <Bar p={program} /> : null}
+            {coming ? <Bar p={coming} /> : null}
+            {byHand ? (
+              <div className="up-cmd">
+                <small>Para que siga la versión del nodo central, en esa máquina, desde la carpeta de la instalación:</small>
+                <Command code="scripts/updates.sh enable" />
+              </div>
+            ) : null}
             {open ? details : null}
           </>
         ) : undefined

@@ -19,7 +19,11 @@ services:
     command: ['remote-runner', 'run']
     environment:
       DOCKER_HOST: unix:///run/ronin-docker/docker.sock
+      RONIN_VERSION: ${RONIN_VERSION:-}
+      UPDATES_DIR: /updates
     volumes:
+      # Where it asks for its central node's version (scripts/updates.sh, #1357).
+      - ./updates-runner:/updates
       # The machine's credential, the copies of the repos and their environments.
       - runner-data:/data
       - runner-homes:/home

@@ -2,9 +2,21 @@ import { Command } from '@apps/dashboard/src/lib/Command.js';
 import type { Runner } from './query.js';
 
 // Step 2 of adding a runner: the command for its machine, with the code
-// that's shown only now, and whether it joined.
-export function Join({ url, code, runner, onClose }: { url: string; code: string; runner: Runner | undefined; onClose: () => void }) {
-  const command = `scripts/runner.sh join ${url} ${code}`;
+// that's shown only now and the central node's version, and whether it joined.
+export function Join({
+  url,
+  code,
+  version,
+  runner,
+  onClose,
+}: {
+  url: string;
+  code: string;
+  version: string | null;
+  runner: Runner | undefined;
+  onClose: () => void;
+}) {
+  const command = `scripts/runner.sh join ${url} ${code}${version ? ` ${version}` : ''}`;
   const joined = runner !== undefined && runner.state !== 'waiting';
 
   return (

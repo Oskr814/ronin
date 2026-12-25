@@ -69,13 +69,14 @@ export function WorkspaceRunners({ slug }: { slug: string }) {
         {data.takesRuns
           ? 'Implementan issues, revisan y arreglan cambios, y hacen el inventario de una exploración. Con cada corrida viajan sus credenciales, que quien controla la máquina puede ver.'
           : 'Por ahora se conectan y muestran su estado: todo corre todavía en el nodo central.'}
+        {data.version ? ` La versión del nodo central es la ${data.version}.` : ''}
       </p>
       <Sec title="Runners">
         {data.runners.map((r) => (
-          <RunnerRow key={r.id} r={r} actions={actions} />
+          <RunnerRow key={r.id} r={r} central={data.version} actions={actions} />
         ))}
         {added ? (
-          <Join url={data.url} code={added.code} runner={data.runners.find((r) => r.id === added.id)} onClose={() => setAdded(null)} />
+          <Join url={data.url} code={added.code} version={data.version} runner={data.runners.find((r) => r.id === added.id)} onClose={() => setAdded(null)} />
         ) : adding ? (
           <AddRunner onAdd={add} onCancel={() => setAdding(false)} />
         ) : (

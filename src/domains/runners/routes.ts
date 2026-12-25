@@ -3,6 +3,7 @@ import { config } from '@platform/config/config.js';
 import { install } from '@platform/config/reach.js';
 import { getDb } from '@platform/db/db.js';
 import { adminsOnly, anyObject, jsonBody, onError, onlyJson } from '@platform/http/middleware.js';
+import { compareVersions } from '@platform/version/releases.js';
 import type { DashboardEnv } from '@domains/access/types.js';
 import { record } from '@domains/workspaces/settings.js';
 import { addRunner, askInstall, centralRuns, listRunners, pauseRunner, removeRunner, renewCode, setCentralRuns, workspaceIdOf } from './store.js';
@@ -14,17 +15,20 @@ import type { RunnersView } from './types.js';
 //   POST /workspaces/<slug>/runners/central      { use }: how much the central node is used
 //   POST /workspaces/<slug>/runners/<id>/code    another code, while its machine hasn't joined
 //   POST /workspaces/<slug>/runners/<id>/pause   { paused }
-//   POST /workspaces/<slug>/runners/<id>/install its agent's program again, after one that failed (#1381)
+//   POST /workspaces/<slug>/runners/<id>/install tries again what failed: its agent's program (#1381), its update (#1357)
 //   POST /workspaces/<slug>/runners/<id>/remove  out, and its credential with it
 
 const WHAT = 'Workspaces';
+
+const isBehind = (version: string | undefined) => Boolean(version && config.version && compareVersions(config.version, version) > 0);
 
 async function view(workspaceId: string): Promise<RunnersView> {
   return {
     url: install().people === 'one' ? null : config.dashboard.url,
     takesRuns: config.remoteRuns,
     central: await centralRuns(getDb(), workspaceId),
-    runners: await listRunners(getDb(), workspaceId),
+    version: config.version,
+    runners: (await listRunners(getDb(), workspaceId)).map((r) => ({ ...r, behind: isBehind(r.machine?.version) })),
   };
 }
 

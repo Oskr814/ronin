@@ -1,6 +1,7 @@
 import { readFile, statfs } from 'node:fs/promises';
 import { cpus, freemem, totalmem } from 'node:os';
 import { statusOf } from '@platform/agents/program/programs.js';
+import type { Follow } from './follow.js';
 import type { MachineState } from '@platform/runners/protocol.js';
 
 // How this machine is, for the central node's beat (#1340).
@@ -39,7 +40,7 @@ const MIN_SAMPLE_MS = 250;
 let last = { at: Date.now(), ...cpuTimes() };
 
 // `cpu`: what was used since the call before.
-export async function machineState(dir: string): Promise<MachineState> {
+export async function machineState(dir: string, follow?: Follow): Promise<MachineState> {
   const short = MIN_SAMPLE_MS - (Date.now() - last.at);
   if (short > 0) await new Promise((resolve) => setTimeout(resolve, short));
 
@@ -56,5 +57,6 @@ export async function machineState(dir: string): Promise<MachineState> {
     memTotalBytes: totalmem(),
     diskFreeBytes: disk.bavail * disk.bsize,
     ...(program ? { program } : {}),
+    ...follow?.state(),
   };
 }

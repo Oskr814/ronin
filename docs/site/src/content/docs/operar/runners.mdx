@@ -30,12 +30,12 @@ Cada runner es de un solo workspace. Se conecta al tablero por la tailnet y no n
    ```bash
    curl -fsSL https://github.com/Oskr814/ronin/releases/latest/download/install.sh | bash
    cd ronin
-   scripts/runner.sh join https://<host>.<tailnet>.ts.net:8443 <código>
+   scripts/runner.sh join https://<host>.<tailnet>.ts.net:8443 <código> <versión>
    ```
 
    El último conecta la máquina y deja el servicio encendido, también después de reiniciarla. El código sirve una vez y vence en 15 minutos; si vence, *Detalles → Crear otro código*.
 
-   El runner tiene que usar la misma versión que el nodo central. Si el central no corre la última, la suya va al final del comando: `… <código> v2026.12.24-1`. Si el central construye su imagen, el runner también: con una copia del repositorio en el mismo commit y `… <código> --build`.
+   El runner tiene que usar la misma versión que el nodo central: el comando ya la lleva al final. Si el central construye su imagen, el runner también: con una copia del repositorio en el mismo commit y `… <código> --build`.
 
 3. La página muestra que el runner se conectó. La primera vez, y cuando ronin cambia de versión de Claude Code, dice *Preparándose* mientras lo instala, con lo que lleva descargado: toma trabajo al terminar. Después muestra su CPU y su memoria.
 
@@ -109,12 +109,25 @@ scripts/runner.sh resume
 
 Una corrida que ya empezó termina; no llegan otras. Son dos pausas distintas: la que se pone en la máquina solo se quita en la máquina. Así, su dueño decide cuándo se usa.
 
+## Seguir la versión del nodo central
+
+Con esto, el runner pasa solo a la versión de su nodo central cada vez que este se actualiza. Se corre una vez en la máquina, desde la carpeta de la instalación:
+
+```bash
+scripts/updates.sh enable
+```
+
+Es el mismo servicio de [actualizar con un clic](/ronin/operar/ajustes/#actualizar-con-un-clic). El runner deja de tomar trabajo, termina las corridas que tiene, se actualiza y vuelve. Nunca pasa a una versión distinta de la del central ni a una más vieja. Si falla, la página dice por qué, y se vuelve a intentar solo a los 10 minutos o antes con *Volver a intentar*. Mientras tanto no toma trabajo.
+
+Sin habilitarlo, el runner sigue trabajando en su versión mientras se entienda con el central, y la página dice que está atrasado.
+
 ## Los demás comandos
 
 | Comando | Qué hace |
 |---|---|
 | `scripts/runner.sh status` | Dice si está conectado y si está en pausa |
 | `scripts/runner.sh update [versión]` | Pasa a la última versión, o a la que se diga |
+| `scripts/updates.sh enable`, `disable` o `status` | Para que [siga la versión del nodo central](#seguir-la-versión-del-nodo-central) |
 | `scripts/runner.sh stop` | Apaga el servicio, sin quitar el runner |
 | `scripts/runner.sh start` | Lo vuelve a encender |
 

@@ -6,8 +6,10 @@
 #   scripts/updates.sh disable    takes it out
 #   scripts/updates.sh status     whether it's on
 #   scripts/updates.sh run        what the service runs: the update asked for
-# With both a server's installation and a personal one in this folder, which:
-#   … --server | --personal
+# With more than one installation in this folder, which:
+#   … --server | --personal | --runner
+# On a runner's machine (scripts/runner.sh), it goes by itself to its central
+# node's version, never to another.
 #
 # No container is given this machine's Docker. The dashboard leaves in
 # updates/inbox (updates-personal/inbox) which version, and the service, which isn't running until
@@ -20,23 +22,31 @@
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
-usage() { echo "Uso: scripts/updates.sh enable | disable | status [--server | --personal]" >&2; exit 2; }
+usage() { echo "Uso: scripts/updates.sh enable | disable | status [--server | --personal | --runner]" >&2; exit 2; }
 
 action="${1:-}"
 case "${2:-}" in
   --server) MODE=server ;;
   --personal) MODE=personal ;;
+  --runner) MODE=runner ;;
   '')
-    if [ -f .env ] && [ -f .env.personal ]; then
-      echo "ronin: aquí hay una instalación de servidor (.env) y una personal (.env.personal). Hace falta decir cuál: --server o --personal." >&2
+    MODE="$([ ! -f .env ] || echo server; [ ! -f .env.personal ] || echo personal; [ ! -f .env.runner ] || echo runner)"
+    MODE="${MODE:-server}"
+    if [[ "$MODE" == *$'\n'* ]]; then
+      echo "ronin: en esta carpeta hay más de una instalación. Hace falta decir cuál: --server (.env), --personal (.env.personal) o --runner (.env.runner)." >&2
       exit 2
     fi
-    if [ -f .env.personal ]; then MODE=personal; else MODE=server; fi
     ;;
   *) usage ;;
 esac
 
-if [ "$MODE" = personal ]; then
+# The container that has to start.
+SERVICE=ronin
+if [ "$MODE" = runner ]; then
+  ENV_FILE=.env.runner
+  SERVICE=runner
+  compose() { docker compose -p ronin-runner -f compose.runner.yml --env-file "$ENV_FILE" "$@"; }
+elif [ "$MODE" = personal ]; then
   ENV_FILE=.env.personal
   compose() { docker compose -f compose.local.yml --env-file "$ENV_FILE" "$@"; }
 else
@@ -169,7 +179,11 @@ enable() {
   rm -f "$BOX"/inbox/*
   "write_$which"
   date -u +%Y-%m-%dT%H:%M:%SZ > "$BOX/enabled"
-  echo "ronin: listo. Ya se puede actualizar con un clic, en Ajustes → Instalación."
+  if [ "$MODE" = runner ]; then
+    echo "ronin: listo. Este runner pasa solo a la versión de su nodo central, cuando no tiene corridas."
+  else
+    echo "ronin: listo. Ya se puede actualizar con un clic, en Ajustes → Instalación."
+  fi
   can_check_origin || echo "ronin: con gh en esta máquina, en una versión reciente y con la sesión iniciada, también se comprueba la firma de cada versión."
 }
 
@@ -178,18 +192,24 @@ disable() {
   which="$(manager)"
   rm -f "$BOX/enabled" "$BOX"/inbox/*
   [ -z "$which" ] || "remove_$which"
-  echo "ronin: listo. El tablero solo avisa; para actualizar: $(by_hand)"
+  echo "ronin: listo. Para actualizar: $(by_hand)"
 }
 
 status() {
   if [ -f "$BOX/enabled" ]; then
-    echo "ronin: se puede actualizar con un clic desde el tablero. Para quitarlo: scripts/updates.sh disable"
+    echo "ronin: esta instalación se actualiza cuando se lo piden $([ "$MODE" = runner ] && echo 'desde su nodo central' || echo 'desde el tablero'). Para quitarlo: scripts/updates.sh disable"
   else
-    echo "ronin: actualizar con un clic no está habilitado. Para habilitarlo: scripts/updates.sh enable"
+    echo "ronin: no está habilitado. Para habilitarlo: scripts/updates.sh enable"
   fi
 }
 
-by_hand() { if [ "$MODE" = personal ]; then echo "scripts/local.sh update"; else echo "scripts/deploy.sh --version latest"; fi; }
+by_hand() {
+  case "$MODE" in
+    personal) echo "scripts/local.sh update" ;;
+    runner) echo "scripts/runner.sh update <versión del nodo central>" ;;
+    *) echo "scripts/deploy.sh --version latest" ;;
+  esac
+}
 
 # --- The update ---
 
@@ -286,16 +306,22 @@ download() {
   fail download
 }
 
-migrations() { compose exec -T postgres psql -U ronin -d ronin -Atc 'select name from kysely_migration order by name'; }
+# A runner has no database.
+migrations() { [ "$MODE" = runner ] || compose exec -T postgres psql -U ronin -d ronin -Atc 'select name from kysely_migration order by name'; }
 
 # ronin answers, whatever it says, and still does a while later; not if it
 # keeps falling down.
 answers() {
+  # A runner listens to nobody: that it runs is all there is.
+  if [ "$MODE" = runner ]; then
+    [ "$(docker inspect -f '{{.State.Status}}' "$(compose ps -aq runner)")" = running ]
+    return
+  fi
   compose exec -T ronin node -e \
     "fetch('http://127.0.0.1:' + (process.env.SERVER_TAILNET_PORT || 3940)).then((r) => process.exit(r.status < 500 ? 0 : 1), () => process.exit(1))" \
     >/dev/null 2>&1
 }
-falls() { docker inspect -f '{{.RestartCount}}' "$(compose ps -aq ronin)"; }
+falls() { docker inspect -f '{{.RestartCount}}' "$(compose ps -aq "$SERVICE")"; }
 
 starts() {
   local before now deadline=$((SECONDS + ${RONIN_START_TIMEOUT:-300}))
@@ -311,10 +337,14 @@ starts() {
   return 1
 }
 
+forget_copy() { [ "$MODE" = runner ] || compose exec -T postgres rm -f "$COPY" || true; }
+
 # The scripts there are now, which may already be the new version's.
 start_it() {
   if [ "$MODE" = personal ]; then
     RONIN_UPDATING=1 RONIN_OWNER_LOGIN="$(env_value RONIN_OWNER_LOGIN)" bash scripts/local.sh up
+  elif [ "$MODE" = runner ]; then
+    bash scripts/runner.sh update "$(env_value RONIN_VERSION)"
   else
     bash scripts/deploy.sh api
   fi
@@ -325,8 +355,8 @@ start_it() {
 go_back() {
   local now
   echo "actualizar: $WANTED no arrancó, vuelve a $FROM" >&2
-  compose logs --no-log-prefix --tail 40 ronin >&2 || true
-  compose stop ronin || true
+  compose logs --no-log-prefix --tail 40 "$SERVICE" >&2 || true
+  compose stop "$SERVICE" || true
   now="$(migrations)" || return 1
   if [ "$now" != "$APPLIED" ]; then
     compose exec -T -e PGOPTIONS='-c client_min_messages=warning' postgres sh -c "
@@ -341,7 +371,7 @@ go_back() {
 }
 
 update() {
-  FROM="$(docker inspect -f '{{.Config.Image}}' "$(compose ps -q ronin)" 2>/dev/null || true)"
+  FROM="$(docker inspect -f '{{.Config.Image}}' "$(compose ps -q "$SERVICE")" 2>/dev/null || true)"
   FROM="${FROM#"$RONIN_REGISTRY:"}"
   version_ok "$FROM" || FROM="$(image_version)"
   step download
@@ -362,12 +392,12 @@ update() {
     ORIGIN=unchecked
   fi
 
-  step backup
+  [ "$MODE" = runner ] || step backup
   if [ "$MODE" = server ] && [ -n "$(env_value BACKUP_AGE_RECIPIENTS)" ]; then
     bash scripts/backup.sh || fail backup
   fi
   APPLIED="$(migrations)" || fail backup
-  compose exec -T postgres sh -c "umask 077; pg_dump -U ronin -Fc -f $COPY ronin" || fail backup
+  [ "$MODE" = runner ] || compose exec -T postgres sh -c "umask 077; pg_dump -U ronin -Fc -f $COPY ronin" || fail backup
 
   [ ! -f Dockerfile ] || git merge -q --ff-only FETCH_HEAD || fail code
 
@@ -381,11 +411,11 @@ update() {
   if ! start_it || ! starts; then
     if go_back; then
       BACK=true
-      compose exec -T postgres rm -f "$COPY" || true
+      forget_copy
     fi
     fail start
   fi
-  compose exec -T postgres rm -f "$COPY" || true
+  forget_copy
 
   if [ "$MODE" = server ]; then
     step runs

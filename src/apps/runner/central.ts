@@ -21,6 +21,8 @@ export class CentralError extends Error {
   constructor(
     message: string,
     readonly status: number,
+    // The central node's, when the two no longer understand each other.
+    readonly version?: string,
   ) {
     super(message);
   }
@@ -35,8 +37,8 @@ async function post<T>(url: string, path: string, body: unknown, secret?: string
     redirect: 'error',
     signal: AbortSignal.timeout(timeoutMs),
   });
-  const answer = (await res.json().catch(() => null)) as (T & { error?: string }) | null;
-  if (!res.ok || !answer) throw new CentralError(answer?.error ?? `El nodo central respondió ${res.status}.`, res.status);
+  const answer = (await res.json().catch(() => null)) as (T & { error?: string; version?: string }) | null;
+  if (!res.ok || !answer) throw new CentralError(answer?.error ?? `El nodo central respondió ${res.status}.`, res.status, answer?.version);
 
   return answer;
 }

@@ -25,7 +25,9 @@ export interface RunnersView {
   takesRuns: boolean;
   // How much the workspace uses the central node.
   central: CentralRuns;
-  runners: RunnerView[];
+  // The published version the central node runs; null, an image built on its machine.
+  version: string | null;
+  runners: Array<RunnerView & { behind: boolean }>;
 }
 
 // A code is shown once, when it's made.

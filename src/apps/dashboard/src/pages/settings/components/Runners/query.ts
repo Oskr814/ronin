@@ -17,12 +17,13 @@ export function useRunners(slug: string) {
     queryFn: () => load(slug),
     refetchInterval: (q) => {
       const runners = q.state.data?.runners ?? [];
-      if (runners.some((r) => r.state === 'connected' && r.machine?.program)) return 2_000;
+      if (runners.some((r) => r.state === 'connected' && (r.machine?.program || r.machine?.update?.state === 'going'))) return 2_000;
 
       return runners.some((r) => r.state === 'waiting' && r.codeUntil) ? 3_000 : 15_000;
     },
   });
-  const put = ({ url, takesRuns, central, runners }: RunnersData) => queryClient.setQueryData(key(slug), { url, takesRuns, central, runners });
+  const put = ({ url, takesRuns, central, version, runners }: RunnersData) =>
+    queryClient.setQueryData(key(slug), { url, takesRuns, central, version, runners });
 
   return { ...query, put };
 }
