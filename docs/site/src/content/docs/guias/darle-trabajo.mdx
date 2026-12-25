@@ -61,6 +61,16 @@ En JIRA y Linear, un issue delegado queda asignado a la persona responsable: qui
 
 En GitHub Issues el issue se asigna a la cuenta de ronin, si tiene una propia.
 
+### Retomar un issue que ya terminó o se descartó
+
+Reabrir el issue en su tracker no empieza nada solo. Con el issue abierto otra vez, su página ofrece **Retomar** en lugar de **Delegar**, y en el chat se pide igual que delegarlo. Lleva los mismos campos y la misma comprobación en el tracker.
+
+- **Si quedó un pull request abierto,** ronin sigue con ese. No se elige la rama base: es la que tenía.
+- **Si el pull request se mergeó o se cerró,** ronin empieza otro, en una rama nueva.
+- **Si el issue se dividió en partes,** sigue con las que faltan. Lo mergeado se queda, y una parte cuyo pull request se cerró sin mergear se hace de nuevo con otro número. Con todas las partes mergeadas no se puede retomar: lo que falta va en un issue nuevo.
+
+Las corridas y los pull requests de antes quedan en su historial. Si vino de un pedido del portal que ya se cerró, el pedido no se vuelve a abrir.
+
 ### Delegar lo que se conversó
 
 En el chat de *Hoy* se puede pedir que ronin analice un issue, definir con él el alcance y lo que estaba abierto, y después pedirle que lo tome. ronin redacta el contexto con lo acordado: el alcance, las decisiones y su motivo, lo que queda fuera y lo que sigue abierto. Como decidido va solo lo que la persona dijo o aceptó.

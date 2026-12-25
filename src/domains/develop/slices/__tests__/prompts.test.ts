@@ -275,6 +275,26 @@ describe('sliceTask — implementing with the skill (#257)', () => {
     expect(task.actions).toMatchObject({ push: { baseRef: 'origin/main' }, pr: { base: 'main' } });
   });
 
+  it('does not start from a slice discarded and done again: from the one before it, or the root (#1423)', async () => {
+    // Arrange
+    remoteBranchExists.mockResolvedValue(true);
+    const again = [
+      { index: 1, title: 'La pantalla', checked: false, discarded: true, prNumber: 41 },
+      { index: 2, title: 'La pantalla', checked: false, prNumber: null },
+    ];
+    const build = () => buildTask({ type: 'implement-slice', issue: githubTaskIssue(228), sliceIndex: 2, sliceTitle: 'La pantalla' });
+
+    // Act
+    slices.mockResolvedValueOnce([{ index: 0, title: 'La tabla', checked: false, prNumber: 40 }, ...again]);
+    const onOpen = await build();
+    slices.mockResolvedValueOnce([{ index: 0, title: 'La tabla', checked: true, prNumber: 40 }, ...again]);
+    const onRoot = await build();
+
+    // Assert
+    expect(onOpen.actions).toMatchObject({ headRef: 'ronin/228/slice-3', pr: { base: 'ronin/228/slice-1' } });
+    expect(onRoot.actions).toMatchObject({ headRef: 'ronin/228/slice-3', pr: { base: 'main' } });
+  });
+
   it('lets fix-issue ask in its report, never on its issue, closes it from the PR and asks for a status (#1189)', async () => {
     activeRepo.mockReturnValue({
       productRepo: 'contoso/contoso',

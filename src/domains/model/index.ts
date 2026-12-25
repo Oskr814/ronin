@@ -55,6 +55,8 @@ export {
 } from './stack.js';
 export { assignmentOf, assignWaiting } from './responsible.js';
 export { openRunIssue } from './run-issue.js';
+export { closedWorkView, delegateWork, isShownPart, shownParts } from './resume.js';
+export type { ClosedWorkView } from './resume.js';
 export { stuckWritesOf, unblockStuckWrites } from './stuck-writes.js';
 export { followImported } from './imports/follow.js';
 export { planImport } from './imports/plan.js';
@@ -80,7 +82,7 @@ export type {
   WorkPause,
 } from './types.js';
 export { recordEvent } from './work/events.js';
-export { InvalidMoveError } from './work/states.js';
+export { InvalidMoveError, isClosedWork } from './work/states.js';
 export type { Querier } from './work/types.js';
 export { modelWrites } from './writes.js';
 export {

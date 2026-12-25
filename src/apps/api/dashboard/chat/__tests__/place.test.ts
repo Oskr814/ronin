@@ -87,6 +87,21 @@ describe("an item's place in the chat", () => {
     expect(slicePr.related).toEqual([`${REPO}#21`]);
   });
 
+  it("is the issue's for one taken up again, with the pull request it had before (#1423)", () => {
+    // Arrange
+    const again = { ...work(12, [slice(1, 52)]), past: [51] };
+    const gh = github({ issues: [again], prs: [pr(52, 'ronin/12/slice-2')], prIssue: { 52: 12 } });
+
+    // Act
+    const issue = at(12, gh);
+    const change = at(52, gh);
+
+    // Assert
+    expect(issue.branch).toBe('ronin/12/slice-2');
+    expect(issue.related).toEqual([`${REPO}#52`, `${REPO}#51`]);
+    expect(change.related).toEqual([`${REPO}#12`]);
+  });
+
   it("is its own for a slice's PR without a sub-issue, also before its plan has it", () => {
     // Arrange
     const gh = github({

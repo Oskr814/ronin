@@ -148,7 +148,7 @@ export async function createTask(
 export async function taskAt(trx: Querier, repo: string, work: WorkRef, index: number) {
   const task = await trx
     .selectFrom('tasks')
-    .select(['id', 'change_id'])
+    .select(['id', 'change_id', 'state'])
     .where('work_id', '=', work.id)
     .where('position', '=', index + 1)
     .executeTakeFirst();

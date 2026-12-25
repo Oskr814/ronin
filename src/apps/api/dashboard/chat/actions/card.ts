@@ -18,7 +18,6 @@ const VERBS: Record<string, string> = {
   'close-pr': 'Cerrar',
   'to-draft': 'Volver a borrador',
   'to-ready': 'Pasar a listo para review',
-  assign: 'Delegar',
   'reply-comment': 'Responder en',
   comment: 'Comentar en',
   // A blocked work taken up again without an answer (#1085).

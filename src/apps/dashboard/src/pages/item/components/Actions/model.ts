@@ -21,6 +21,12 @@ export const PAUSES = new Set(['pause-work', 'resume-work', 'cancel-run']);
 const cancelling = (action: Action) => action.id === 'cancel-run';
 const pausing = (action: Action) => action.id === 'pause-work';
 
+// Delegar, or Retomar on one whose work had ended (#1423).
+export const verbs = (action: Action) =>
+  action.resumes ? { to: 'retomar', you: 'retomas', past: 'retomaste' } : { to: 'delegar', you: 'delegas', past: 'delegaste' };
+export const delegatedText = (action: Action) =>
+  `Listo: lo ${verbs(action).past}. ${action.resumes?.onChange ? 'Sigue con lo que quedó abierto.' : 'Empieza enseguida.'}`;
+
 export interface Asked {
   item: string;
   action: Action;
@@ -55,6 +61,15 @@ function approvedIn(tracker: string): string {
   return `El spec queda al final del issue y sus partes se arman en ${tracker}, una por sub-issue`;
 }
 
+// What's in the conversation while it's being done, when it leaves no comment.
+export function noteText(action: Action): string {
+  if (action.id === 'assign') return `Lo ${verbs(action).you}.`;
+  if (action.id === 'rerun-checks') return 'Relanzas los checks que fallaron.';
+  if (action.id === 'finish-work') return 'Lo marcas como hecho.';
+
+  return action.id === 'discard-work' ? 'Lo descartas.' : 'Lo cierras como no planeado.';
+}
+
 // What the dialog says is done, and as whom.
 export function saidText(action: Action, { me, tracker, repo, typed }: { me: string; tracker: string; pr: string; repo: string; typed: string }): string {
   if (cancelling(action)) return `Como ${me}, cortas al agente ahora y el trabajo queda pausado hasta que alguien lo reanude. No se escribe nada en ${tracker}`;
@@ -79,14 +94,14 @@ export function saidText(action: Action, { me, tracker, repo, typed }: { me: str
               : action.id === 'unblock'
                 ? `Lo pides como ${me}: el trabajo sigue, sin escribir nada en ${tracker}`
                 : action.id === 'assign'
-                  ? `Lo delegas como ${me}${action.repos && repo ? `, en ${repoShort(repo)}` : ''}: ${tracker} lo muestra delegado${typed ? ', con el contexto como comentario, a pedido tuyo' : ', sin comentario'}`
+                  ? `Lo ${verbs(action).you} como ${me}${action.repos && repo ? `, en ${repoShort(repo)}` : ''}: ${tracker} lo muestra delegado${typed ? ', con el contexto como comentario, a pedido tuyo' : ', sin comentario'}`
                   : FROM_TRACKER.has(action.id)
                     ? `Lo pides como ${me}: no se escribe nada en ${tracker}, la respuesta queda en el ítem`
                     : `Como ${me}, ${done} y ${tracker} lo muestra cerrado`
         : action.id === 'assign'
           ? typed
-            ? `Comentas en #${action.target} y lo delegas, como ${me}`
-            : `Lo delegas como ${me}, sin comentario`
+            ? `Comentas en #${action.target} y lo ${verbs(action).you}, como ${me}`
+            : `Lo ${verbs(action).you} como ${me}, sin comentario`
           : action.id === 'close-issue'
             ? typed
               ? `Comentas en #${action.target} y lo cierras como no planeado, como ${me}`
@@ -119,7 +134,7 @@ export function hintVerb(action: Action): string {
   if (cancelling(action)) return 'cancelar la corrida';
   if (PAUSES.has(action.id)) return pausing(action) ? 'pausar' : 'reanudar';
   return action.id === 'assign'
-    ? 'delegar'
+    ? verbs(action).to
     : action.id === 'link-pr'
       ? 'vincular'
       : action.id === 'replace-pr'
@@ -140,7 +155,7 @@ export function confirmLabel(action: Action): string {
   if (cancelling(action)) return 'Cancelar la corrida';
   if (PAUSES.has(action.id)) return pausing(action) ? 'Pausar' : 'Reanudar';
   return action.id === 'assign'
-    ? 'Delegar'
+    ? action.label
     : action.id === 'link-pr'
       ? 'Vincular'
       : action.id === 'replace-pr'
@@ -209,7 +224,7 @@ export function modelDoneText(
             : action.id === 'discard-work'
               ? 'Listo: lo descartaste.'
               : action.id === 'assign'
-                ? 'Listo: lo delegaste. Empieza enseguida.'
+                ? delegatedText(action)
                 : existing
                   ? 'Ya estaba pedido: está en curso.'
                   : action.id === 'spec'

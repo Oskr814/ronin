@@ -154,13 +154,18 @@ export function itemRunKeys(id: string, gh: RepoGithub | undefined): string[] {
   const work = gh?.issues.find((i) => i.id === id && i.number === undefined);
   if (work) {
     const own = issueRunKeys(gh!.repo, { id, ...(work.workId ? { workId: work.workId } : {}), slices: work.slices });
-    return [...new Set([...own, ...(work.prs ?? []).map((pr) => `${gh!.repo}#${pr}`)])];
+    return [...new Set([...own, ...[...(work.prs ?? []), ...(work.past ?? [])].map((pr) => `${gh!.repo}#${pr}`)])];
   }
   const number = Number(/#(\d+)$/.exec(id)?.[1] ?? NaN);
   if (!gh || `${gh.repo}#${number}` !== id) return [id];
   const own = gh.issues.find((i) => i.number === number);
   if (!own && !gh.openIssues.some((i) => i.number === number)) return [id];
-  return [...new Set([...issueRunKeys(gh.repo, { number, slices: own?.slices ?? [] }), ...linkedPrs(gh, number).map((pr) => `${gh.repo}#${pr}`)])];
+  return [
+    ...new Set([
+      ...issueRunKeys(gh.repo, { number, slices: own?.slices ?? [] }),
+      ...[...linkedPrs(gh, number), ...(own?.past ?? [])].map((pr) => `${gh.repo}#${pr}`),
+    ]),
+  ];
 }
 
 // How people call it: #21 of its own repo, SAN-21 as it is.
@@ -215,7 +220,7 @@ export function buildItems(repos: string[], runs: RunSummary[], github: Array<Re
       const keys = [
         ...new Set([
           ...issueRunKeys(repo, { id, ...(own?.workId ? { workId: own.workId } : {}), slices: own?.slices ?? [] }),
-          ...linked.map((n) => `${repo}#${n}`),
+          ...[...linked, ...(own?.past ?? [])].map((n) => `${repo}#${n}`),
         ]),
       ];
       for (const key of keys) seen.add(key);

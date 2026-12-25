@@ -12,17 +12,20 @@ import {
   ACTION_TIMEOUT_MS,
   CLOSES,
   confirmLabel,
+  delegatedText,
   FROM_TRACKER,
   hintVerb,
   LINKS,
   linkReady,
   modelDoneText,
+  noteText,
   previewText,
   saidText,
   SILENT,
   PAUSES,
   typedText,
   baseText,
+  verbs,
   type Asked,
 } from './components/Actions/model.js';
 import { PrPick } from './components/Actions/PrPick.js';
@@ -77,6 +80,7 @@ export function ActionDialog({
   const [base, setBase] = useState<PickedBase | null>(null);
   const [run, setRun] = useState<PickedRun | null>(null);
   const assigning = action.id === 'assign';
+  const based = assigning && !action.resumes?.onChange;
   const { check, ready, seen } = useDelegateCheck(assigning, asked.item, v.detail?.data);
   // Sent once: the dialog closes as it goes, so the page's Escape is never held up by it.
   const sent = useRef(false);
@@ -92,7 +96,7 @@ export function ActionDialog({
     Boolean(action.text?.required && !text.trim()) ||
     (LINKS.has(action.id) && !linkReady(action, linked, old)) ||
     (Boolean(action.repos) && !repo) ||
-    (assigning && !base?.valid) ||
+    (based && !base?.valid) ||
     !ready;
 
   // Optimistic (#368): the dialog closes at once, and what it writes is in
@@ -133,16 +137,7 @@ export function ActionDialog({
       ...(comments
         ? {}
         : {
-            note:
-              action.id === 'assign'
-                ? 'Lo delegas.'
-                : action.id === 'rerun-checks'
-                  ? 'Relanzas los checks que fallaron.'
-                  : action.id === 'finish-work'
-                    ? 'Lo marcas como hecho.'
-                    : action.id === 'discard-work'
-                      ? 'Lo descartas.'
-                      : 'Lo cierras como no planeado.',
+            note: noteText(action),
           }),
     });
     close();
@@ -156,7 +151,7 @@ export function ActionDialog({
       )) as { url?: string };
       shell.toast(
         action.id === 'assign'
-          ? 'Listo: lo delegaste. Empieza enseguida.'
+          ? delegatedText(action)
           : action.id === 'close-issue' || action.id === 'discard-work' || action.id === 'finish-work'
             ? `Listo: cerraste #${action.target}.`
             : action.id === 'rerun-checks'
@@ -185,7 +180,7 @@ export function ActionDialog({
         : `No se pudo: ${err.message}`;
       if (lost) void reread(asked.item);
       shell.toast(
-        `No se pudo ${action.id === 'assign' ? 'delegar' : CLOSES.has(action.id) ? 'cerrar' : action.id === 'rerun-checks' ? 'relanzar los checks' : 'comentar'} #${action.target}: ${lost ? 'no llegó la respuesta del servidor' : err.message}`,
+        `No se pudo ${action.id === 'assign' ? verbs(action).to : CLOSES.has(action.id) ? 'cerrar' : action.id === 'rerun-checks' ? 'relanzar los checks' : 'comentar'} #${action.target}: ${lost ? 'no llegó la respuesta del servidor' : err.message}`,
       );
       reopen({ ...asked, retry: { text, app, repo, error } });
     }
@@ -340,7 +335,9 @@ export function ActionDialog({
               refOf={change.ref}
             />
           )}
-          {assigning && (!action.repos || repo) && <DelegatePick item={asked.item} repo={action.repos ? repo : v.item.repo} onBase={setBase} onRun={setRun} />}
+          {assigning && (!action.repos || repo) && (
+            <DelegatePick item={asked.item} repo={action.repos ? repo : v.item.repo} based={based} onBase={setBase} onRun={setRun} />
+          )}
           {action.prs && <PrPick prs={action.prs} repo={v.item.repo} words={change} value={linked} onPick={setLinked} inputRef={pick} />}
           {action.text && (
             <label className="field">

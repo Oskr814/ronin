@@ -137,6 +137,23 @@ describe.skipIf(!TEST_DATABASE_URL)('whether an issue is still as its page showe
     expect(taken.stop).toBe('Alguien ya lo delegó');
   });
 
+  it('is taken up again once it’s open after its work ended', async () => {
+    // Arrange
+    await delegateTrackerIssue(repos.list[0]!, 'tienda', id, 'beto');
+    await db.updateTable('works').set({ state: 'discarded', closed_at: new Date() }).execute();
+    forgetOpen();
+
+    // Act
+    const { body } = await send('delegate-check', { seen });
+    const done = await send('actions', { action: 'assign', seen: body.now });
+
+    // Assert
+    expect(body).toEqual({ stop: null, changed: [], now: seen });
+    expect(done.status).toBe(200);
+    expect(await works()).toEqual(['ready']);
+    expect(wake).toHaveBeenCalledOnce();
+  });
+
   it('isn’t known without the tracker, nor said to who can’t act there', async () => {
     // Arrange
     const reader = { admin: false, repos: [{ repo: REPO, role: 'ver', perms: { acciones: false } }] } as unknown as Access;

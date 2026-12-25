@@ -32,8 +32,9 @@ describe('work states', () => {
     expect(canMoveWork('ready', 'new')).toBe(false);
   });
 
-  it('done and discarded are final and close the work', () => {
-    expect(canMoveWork('done', 'in_progress')).toBe(false);
+  it('done and discarded close the work, and only taking it up again moves it (moveWork, #1423)', () => {
+    expect(canMoveWork('done', 'in_progress')).toBe(true);
+    expect(canMoveWork('done', 'in_review')).toBe(false);
     expect(canMoveWork('discarded', 'new')).toBe(false);
     expect(isClosedWork('done')).toBe(true);
     expect(isClosedWork('discarded')).toBe(true);

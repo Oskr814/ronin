@@ -3,6 +3,7 @@ import { DomainError } from '@platform/errors.js';
 import { log } from '@platform/logger.js';
 import type { ExternalWork } from '@platform/integrations/contract/issues.js';
 import { doneOf } from '@platform/integrations/contract/projects.js';
+import { closedWorkView } from '@domains/model/resume.js';
 import { issueByNumber } from '@platform/integrations/registry/numbered-issues.js';
 import { resolveIntegration } from '@platform/integrations/registry/registry.js';
 import { expireDetails, expireWorkDetails } from '../detail.js';
@@ -27,7 +28,7 @@ export async function checkIssue(repo: string, ref: ItemRef, seen?: SeenIssue): 
 
   const work = await readNow(repo, ref);
   const now = { state: work.stateName, assignee: assigneeOf(work) };
-  const stop = doneOf(work) ? 'Se completó' : work.status === 'closed' ? 'Se cerró' : (await isDelegated(work)) ? 'Alguien ya lo delegó' : null;
+  const stop = doneOf(work) ? 'Se completó' : work.status === 'closed' ? 'Se cerró' : await takenBy(work);
   const changed = seen ? changesOf(seen, now) : [];
   // Its page shows it as it is from here on.
   if (stop || changed.length) {
@@ -57,17 +58,22 @@ async function readNow(repo: string, ref: Exclude<ItemRef, { kind: 'pr' }>): Pro
   }
 }
 
-// ronin's already: one only imported isn't (#1292); a part's issue is its spec's.
-async function isDelegated(work: ExternalWork): Promise<boolean> {
+// ronin's already: one only imported isn't (#1292), nor one that ended and
+// is open again (#1423); a part's issue is its spec's.
+async function takenBy(work: ExternalWork): Promise<string | null> {
   const row = await getDb()
     .selectFrom('external_refs')
     .leftJoin('works', (join) => join.onRef('works.id', '=', 'external_refs.entity_id').on('external_refs.entity_type', '=', 'work'))
-    .select(['external_refs.entity_type', 'works.state'])
+    .select(['external_refs.entity_type', 'external_refs.entity_id', 'works.state'])
     .where('external_refs.entity_type', 'in', ['work', 'task'])
     .where('external_refs.kind', '=', 'work')
     .where('external_refs.connection_id', '=', work.ref.connectionId)
     .where('external_refs.external_id', '=', work.ref.id)
     .executeTakeFirst();
 
-  return row !== undefined && (row.entity_type === 'task' || row.state !== 'new');
+  if (!row || row.state === 'new') return null;
+
+  const ended = row.entity_type === 'work' ? await closedWorkView(getDb(), row.entity_id) : null;
+
+  return ended ? (ended.stop ?? null) : 'Alguien ya lo delegó';
 }

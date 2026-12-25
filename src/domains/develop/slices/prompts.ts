@@ -201,8 +201,10 @@ async function buildSliceTask(task: SliceTask): Promise<PreparedTask> {
       // branch is only a leftover of a repo that doesn't delete them: a PR
       // against it would never reach the root, and nothing would move it
       // there, since the retarget runs when that one merges.
-      const landed = planned.some((s) => s.index === task.sliceIndex - 1 && s.checked);
-      let worktreeBase = landed ? rootBaseRef : baseBranchFor(task.sliceIndex, task.issue.branch, rootBaseRef);
+      // One discarded and done again as another (#1423) isn't one to start from.
+      const previous = planned.filter((s) => s.index < task.sliceIndex && !s.discarded).at(-1);
+      const from = planned.some((s) => s.index < task.sliceIndex) ? (previous ? previous.index + 1 : 0) : task.sliceIndex;
+      let worktreeBase = previous?.checked ? rootBaseRef : baseBranchFor(from, task.issue.branch, rootBaseRef);
       // baseBranchFor computes the previous slice's branch name for any
       // slice past the first, but that branch may no longer exist on origin
       // (its PR already merged with --delete-branch, and no successor was
@@ -241,8 +243,9 @@ async function buildSliceTask(task: SliceTask): Promise<PreparedTask> {
     // (domains/explorations/pr.ts's findingIssueKey) and the finding's work: the
     // agent starts from it instead of investigating again.
     case 'fix-issue': {
-      // Always slice 0 — a directly-assigned issue gets exactly one task
-      // (ModelWrites.seedTask), so unlike implement-slice
+      // A directly-assigned issue gets exactly one task
+      // (ModelWrites.seedTask), or one more each time it's taken up again
+      // from the root (resume.ts), so unlike implement-slice
       // this never needs baseBranchFor's "stack on the previous slice" logic
       // or its remote-branch-missing fallback.
       const branch = sliceBranch(task.issue.branch, task.sliceIndex);

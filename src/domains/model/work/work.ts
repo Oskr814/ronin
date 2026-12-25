@@ -20,18 +20,20 @@ export interface Moved<S> {
 export interface MoveOptions {
   // More for the event: why (a merge, a person's order), which run.
   payload?: Record<string, unknown>;
+  // A person takes up again one that had ended (resume.ts): without it, one done or discarded doesn't move.
+  resume?: true;
 }
 
 export async function moveWork(trx: Querier, ctx: EventContext, workId: string, to: WorkState, opts: MoveOptions = {}): Promise<Moved<WorkState>> {
   const row = await trx.selectFrom('works').select('state').where('id', '=', workId).forUpdate().executeTakeFirst();
   if (!row) throw new Error(`no hay un trabajo ${workId}`);
   if (row.state === to) return { from: to, to, moved: false };
-  if (!canMoveWork(row.state, to)) throw new InvalidMoveError('work', row.state, to);
+  if (!canMoveWork(row.state, to) || (isClosedWork(row.state) && !opts.resume)) throw new InvalidMoveError('work', row.state, to);
 
   const at = ctx.at ?? new Date();
   await trx
     .updateTable('works')
-    .set({ state: to, updated_at: at.toISOString(), ...(isClosedWork(to) ? { closed_at: at } : {}) })
+    .set({ state: to, updated_at: at.toISOString(), closed_at: isClosedWork(to) ? at : null })
     .where('id', '=', workId)
     .execute();
   await recordEvent(trx, ctx, { entity: { type: 'work', id: workId }, kind: 'work.state', payload: { ...opts.payload, from: row.state, to } });

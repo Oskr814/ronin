@@ -1,3 +1,4 @@
+import type { ClosedWorkView } from '@domains/model/resume.js';
 import type { ActionDraft, ItemDetail, ListedAction, RepoGithub } from '../types.js';
 
 // The actions that several kinds of item share: the writes that didn't go
@@ -174,6 +175,51 @@ export function closeWorkActions(
 // The app a spec or a spike is about, to choose one. None while the repo
 // has no manifest: they only read the repo, and go without.
 export const appChoice = (apps: string[]): { apps?: string[] } => (apps.length ? { apps } : {});
+
+export function blockedSpec(target: number | undefined, apps: string[]): ActionDraft {
+  return {
+    id: 'spec',
+    label: 'Convertir en spec',
+    command: '/spec',
+    ...(target !== undefined ? { target } : {}),
+    ...appChoice(apps),
+    help: '',
+  };
+}
+
+// An issue whose work ended and is open again (#1423): Delegar, as taking
+// it up again. Nothing when there's nothing left of its plan to do.
+// `target`, the issue's number where the dashboard comments the context.
+export function resumeActions(ended: ClosedWorkView | undefined, tracker: string, target?: number): Array<ActionDraft> {
+  if (!ended || ended.stop) return [];
+
+  const how = ended.onChange ? 'sigue con el pull request que quedó abierto' : 'lo toma enseguida, en una rama nueva';
+
+  return [
+    {
+      id: 'assign',
+      label: 'Retomar',
+      command: 'retomar',
+      ...(target !== undefined ? { target } : {}),
+      primary: true,
+      resumes: { onChange: ended.onChange !== undefined },
+      help: `Se ${ended.as === 'done' ? 'dio por hecho' : 'descartó'} y el issue está abierto otra vez: ${how}. Lo anterior queda en su historial.`,
+      text: {
+        required: false,
+        label:
+          target !== undefined
+            ? 'Contexto (opcional): queda como comentario tuyo'
+            : `Contexto (opcional): queda también como comentario en ${tracker}, con la cuenta de la conexión`,
+        placeholder: 'Por ejemplo: qué faltó la vez anterior',
+      },
+    },
+  ];
+}
+
+// What's offered of a GitHub issue nobody took, on one like that: a spec would start it over.
+export function resumedInstead(before: ActionDraft[], ended: ClosedWorkView, target: number): ActionDraft[] {
+  return [...resumeActions(ended, 'GitHub', target), ...before.filter((a) => a.id !== 'assign' && a.id !== 'spec')];
+}
 
 // An issue of another tracker that ronin doesn't have yet (#699), as a
 // GitHub issue nobody took: delegated, or a spec or an exploration asked,

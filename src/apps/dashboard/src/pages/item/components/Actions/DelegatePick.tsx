@@ -8,17 +8,20 @@ export type { PickedBase, PickedRun };
 export function DelegatePick({
   item,
   repo,
+  based = true,
   onBase,
   onRun,
 }: {
   item: string;
   repo: string;
+  // It starts from a branch: one that goes on with its open pull request doesn't (#1423).
+  based?: boolean;
   onBase: (base: PickedBase) => void;
   onRun: (run: PickedRun | null) => void;
 }) {
   return (
     <>
-      <BaseBranchPick item={item} repo={repo} onPick={onBase} />
+      {based && <BaseBranchPick item={item} repo={repo} onPick={onBase} />}
       <RunPick item={item} repo={repo} onPick={onRun} />
     </>
   );
