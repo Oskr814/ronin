@@ -121,12 +121,13 @@ export function describeChangeContent({ h, open }: CodeContext): void {
     await expectIntegrationError(code().treeAt(h().project, '0'.repeat(40)), 'not_found');
   });
 
-  it('lee lo que dice cada cambio en cualquier estado, el último primero, hasta el tope', async () => {
+  it('lee lo que dice cada cambio en cualquier estado, o solo los abiertos, el último primero, hasta el tope', async () => {
     const first = await open({ title: 'Uno PROJ-1' });
     const second = await open({ title: 'Dos', body: 'Closes PROJ-2' });
     await code().closeChange(first.ref, null);
 
     const all = await code().changeTexts(h().project, { first: 100 });
+    const onlyOpen = await code().changeTexts(h().project, { first: 100, state: 'open' });
     const one = await code().changeTexts(h().project, { first: 1 });
     const later = await code().changeTexts(h().project, { first: 100, since: new Date(Date.now() + 3_600_000 * 24 * 365 * 50) });
 
@@ -134,6 +135,8 @@ export function describeChangeContent({ h, open }: CodeContext): void {
     expect(of(first.branch)).toMatchObject({ title: 'Uno PROJ-1', state: 'closed' });
     expect(of(second.branch)).toMatchObject({ title: 'Dos', state: 'open' });
     expect(of(second.branch)!.body).toContain('Closes PROJ-2');
+    expect(onlyOpen.changes.every((c) => c.state === 'open')).toBe(true);
+    expect(onlyOpen.changes.map((c) => c.branch)).toContain(second.branch);
     expect(one).toMatchObject({ more: true });
     expect(one.changes).toHaveLength(1);
     expect(later).toEqual({ changes: [], more: false });

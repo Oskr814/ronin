@@ -5,6 +5,7 @@ import type {
   ChangeFiles,
   ChangeFilter,
   ChangeTexts,
+  ChangeTextsOptions,
   FileTree,
   ListedChange,
 } from '@platform/integrations/contract/code-content.js';
@@ -51,11 +52,11 @@ export function listChanges(fake: FakeCode, project: ProjectRef, filter: ChangeF
     .map((c) => ({ ...fake.view(c), closes: closesOf(c), mergeCommitSha: c.mergeCommitSha }));
 }
 
-// The last changed first, in any state.
-export function changeTexts(fake: FakeCode, project: ProjectRef, opts: { first: number; since?: Date }): ChangeTexts {
+// The last changed first, in any state or only the open ones.
+export function changeTexts(fake: FakeCode, project: ProjectRef, opts: ChangeTextsOptions): ChangeTexts {
   fake.failures.check('changeTexts');
   const all = [...fake.changes.values()]
-    .filter((c) => c.repo === project.repo && (!opts.since || c.updatedAt >= opts.since))
+    .filter((c) => c.repo === project.repo && (!opts.since || c.updatedAt >= opts.since) && (!opts.state || fake.view(c).state === opts.state))
     .sort((a, b) => b.seq - a.seq)
     .map((c) => {
       const { number, title, body, branch, url, state, draft, headSha, author, createdAt, updatedAt } = fake.view(c);

@@ -209,10 +209,12 @@ operation('ChangesList', (ctx) => {
   return { repository: { pullRequests: { ...page, nodes } } };
 });
 
-// What each says of itself, in any state (#1292).
+// What each says of itself, in the states asked for, or in any (#1292).
 operation('ChangeTexts', (ctx) => {
+  const states = Array.isArray(ctx.variables.states) ? (ctx.variables.states as string[]) : null;
   const pulls = [...ctx.sim.repo(repoOf(ctx)).items.values()]
     .filter((i): i is Pull => i.pull !== null)
+    .filter((i) => !states || states.includes(i.pull.merged ? 'MERGED' : i.state.toUpperCase()))
     .sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime() || b.number - a.number);
   const page = connection(pulls, ctx);
 
