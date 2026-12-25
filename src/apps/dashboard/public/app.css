@@ -613,6 +613,174 @@ a {
 .wss [aria-checked='true'] .check {
   visibility: visible;
 }
+/* A new version (#1357): a badge on the workspace, its notice, and its place in the menu. */
+.up-av,
+.up-item,
+.up-pop {
+  --tone: var(--run);
+}
+.up-av.many,
+.up-item.many,
+.up-pop.many {
+  --tone: var(--warn);
+}
+.up-av {
+  position: relative;
+  flex: none;
+}
+.up-badge {
+  position: absolute;
+  top: -8px;
+  right: -8px;
+  display: grid;
+  place-items: center;
+  width: 13px;
+  height: 13px;
+  box-sizing: content-box;
+  border: 2px solid var(--side);
+  border-radius: 50%;
+  background: var(--tone);
+  overflow: hidden;
+}
+.up-av .up-badge svg {
+  width: 9px;
+  height: 9px;
+  fill: none;
+  stroke: var(--side);
+  stroke-width: 4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.up-av.enters .up-badge {
+  animation: up-land 0.5s 0.4s cubic-bezier(0.3, 1.7, 0.5, 1) both;
+}
+.up-av.enters .up-badge svg {
+  animation: up-drop 0.35s 0.65s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@keyframes up-land {
+  from {
+    transform: scale(0);
+  }
+}
+@keyframes up-drop {
+  from {
+    transform: translateY(-100%);
+  }
+}
+.up-pop {
+  position: absolute;
+  z-index: 30;
+  left: var(--s-3);
+  top: calc(100% + var(--s-1));
+  width: min(290px, calc(100vw - var(--s-5)));
+  padding: var(--s-4);
+  background: var(--raise);
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+  transform-origin: 30px -8px;
+  animation: up-out 0.28s cubic-bezier(0.2, 0.9, 0.3, 1.15);
+}
+.up-pop::before {
+  content: '';
+  position: absolute;
+  left: 22px;
+  top: -6px;
+  width: 10px;
+  height: 10px;
+  background: inherit;
+  border: 1px solid var(--rule);
+  border-right: 0;
+  border-bottom: 0;
+  transform: rotate(45deg);
+}
+.up-pop b {
+  font-size: 14px;
+  font-weight: 600;
+}
+.up-pop p {
+  margin: var(--s-1) 0 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--ink-2);
+}
+@keyframes up-out {
+  from {
+    opacity: 0;
+    transform: scale(0.85) translateY(-6px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .up-pop,
+  .up-av.enters .up-badge,
+  .up-av.enters .up-badge svg {
+    animation: none;
+  }
+}
+.up-acts {
+  display: flex;
+  gap: var(--s-2);
+  margin-top: var(--s-4);
+}
+.wsm .up-item {
+  padding-block: var(--s-2);
+}
+.up-item .lbl {
+  display: grid;
+  gap: 2px;
+  line-height: 1.25;
+}
+.up-item .lbl > span {
+  font-weight: 500;
+}
+.up-item small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.up-down {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: var(--tone);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+/* Instalación → Versión. */
+.up-notes {
+  margin-bottom: var(--s-3);
+  font-size: 13.5px;
+  color: var(--ink-2);
+}
+.up-notes p {
+  margin: 0 0 var(--s-2);
+}
+.up-notes ul {
+  display: grid;
+  gap: var(--s-1);
+  margin: 0;
+  padding-left: var(--s-4);
+}
+.up-notes .up-list {
+  padding: 0;
+  list-style: none;
+}
+.up-list li {
+  display: grid;
+  grid-template-columns: 116px minmax(0, 1fr);
+  gap: var(--s-2);
+}
+.up-list b {
+  font-weight: 500;
+  color: var(--ink);
+}
+.up-cmd small {
+  display: block;
+  margin-bottom: var(--s-1);
+  font-size: 12.5px;
+  color: var(--muted);
+}
 @media (max-width: 720px) {
   .wss {
     left: var(--s-2);

@@ -2052,6 +2052,8 @@ Cada repo vive en la base (#662), en la `config` de su proyecto: lo que se cambi
 
 #### 19.7 Instalación (antes Conexiones)
 
+**Versión** (#1357): la que corre (`RONIN_VERSION`), las más nuevas y el comando que instala la última. `platform/version/` lee las releases de este repositorio sin credenciales, una vez al día y con _Comprobar ahora_, y las guarda en el proceso de la API, que se reinicia con cada actualización. Lo que trae cada una sale de los títulos de sus pull requests: los `feat`, cuántos `fix` y los que llevan `!`, que piden pasos a mano. Solo la ven los administradores: una insignia en el workspace, un aviso que sale de ella una vez por persona y versión (`seen_versions`) y una sección en su menú. Desde cinco pendientes cambian de color. Una imagen construida en la máquina no tiene con qué compararse: dice cuál es la última publicada.
+
 Lo que ronin necesita de `.env` y no es una integración (#501): `RONIN_CONNECTIONS_KEY`, el secreto de los webhooks y las firmas de sesión. Solo si cada una está, nunca su valor. El token de GitHub y las cuentas de Claude pasaron a las integraciones de cada workspace (19.13, 19.14). El correo (`GMAIL_USER`, `GMAIL_APP_PASSWORD`) es de la instalación y está acá, en _Avisos_, con _Mandar prueba_.
 
 #### 19.8 Registro
@@ -2071,6 +2073,7 @@ Cada cambio en Ajustes, del perfil propio a un repo, queda en el registro: la ta
 | `GET\|POST /api/settings/users[/<login>[/remove]]`, `GET\|POST /api/settings/workspaces/<slug>/access`        | admins | el equipo y el _Acceso_ de cada workspace (19.3)                                                                            |
 | `GET /api/settings/repos`, `POST /api/settings/repos/<owner>/<repo>`                                          | admins | los repos (19.6)                                                                                                            |
 | `GET /api/settings/connections`, `POST /api/settings/connections/mail`                                        | admins | 19.7                                                                                                                        |
+| `GET /api/version`, `POST /api/version/check`, `POST /api/version/seen`                                       | admins | la versión y las más nuevas (19.7); `seen`, `{ version }`: la persona ya la vio                                              |
 | `GET /api/settings/accounts`                                                                                  | admins | cada cuenta con su plan, que sale de la cuenta (19.11)                                                                      |
 | `GET /api/settings/log`                                                                                       | admins | 19.8                                                                                                                        |
 | `GET /api/settings/integrations`, `POST …/issues/github`, `…/issues/remove`, `…/code/token`                   | admins | las de un workspace, `?workspace=<slug>` (19.13)                                                                            |

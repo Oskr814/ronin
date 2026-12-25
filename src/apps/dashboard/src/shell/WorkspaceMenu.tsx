@@ -1,5 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { changed, logout, openSettings, S, toggleRail } from './state.js';
+import { VersionBadge } from './version/VersionBadge.js';
+import { VersionItem } from './version/VersionItem.js';
+import { VersionPopover } from './version/VersionPopover.js';
+import { useVersionNotice } from './version/notice.js';
 import { currentWorkspace, enterWorkspace, initials, workspaceColor, workspaceList, type WorkspaceOption } from './workspace.js';
 
 // Top left of the sidebar (#708): the workspace the dashboard is in, and
@@ -32,11 +36,12 @@ export function WorkspaceMenu() {
   const [sub, setSub] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const leaving = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const snap = S.snap!;
+  const notice = useVersionNotice(open);
+  const snap = S.snap;
   const list = workspaceList();
   // Before the first workspace (#662), the installation's name.
   const current = currentWorkspace() ?? { slug: '', name: 'ronin', repos: [] };
-  const admin = Boolean(snap.access?.admin);
+  const admin = Boolean(snap?.access?.admin);
   const dark = document.documentElement.dataset.theme !== 'light';
 
   const stay = () => {
@@ -76,6 +81,9 @@ export function WorkspaceMenu() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
+  // Drawn on its own when the version is read, also as the session ends.
+  if (!snap) return null;
+
   const act = (fn: () => void) => () => {
     close();
     fn();
@@ -83,8 +91,17 @@ export function WorkspaceMenu() {
 
   return (
     <div className="brand" ref={box}>
-      <button className="ws-trigger" id="ws-trigger" aria-haspopup="menu" aria-expanded={open} onClick={() => (open ? close() : setOpen(true))}>
-        <Avatar w={current} />
+      <button
+        className="ws-trigger"
+        id="ws-trigger"
+        aria-label={notice.text ? `${current.name}: ${notice.text}` : undefined}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => (open ? close() : setOpen(true))}
+      >
+        <VersionBadge enters={notice.fresh}>
+          <Avatar w={current} />
+        </VersionBadge>
         <b>{current.name}</b>
         <svg className="chev" viewBox="0 0 24 24" aria-hidden="true">
           <path d="m6 9 6 6 6-6" />
@@ -103,6 +120,7 @@ export function WorkspaceMenu() {
       >
         «
       </button>
+      {notice.out ? <VersionPopover box={box} onSeen={notice.seen} /> : null}
       {open ? (
         <div className="wsm" role="menu" aria-label="Workspace y cuenta">
           <div className="who">
@@ -114,6 +132,7 @@ export function WorkspaceMenu() {
               {admin ? <small>Administrador</small> : null}
             </div>
           </div>
+          <VersionItem go={act(() => openSettings('instalacion'))} />
           <hr />
           <button role="menuitem" onClick={act(() => openSettings('perfil'))}>
             <span className="lbl">Preferencias</span>
