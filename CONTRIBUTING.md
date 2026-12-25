@@ -49,10 +49,22 @@ Están en [`AGENTS.md`](AGENTS.md), que siguen igual las personas y los agentes.
 - Sale de una rama de tu fork y va contra `main`.
 - Resuelve una sola cosa y se puede revisar en minutos. Si es grande, se divide en partes.
 - La descripción dice qué cambia, qué conviene revisar y cómo se verificó, también lo que quedó sin probar.
+- El título es la línea que se lee en la release: ver [El título](#el-título).
 - **Si lo escribió un agente, está bien:** revísalo antes de abrirlo. Respondes tú por el cambio.
 - El CI de un colaborador externo arranca cuando alguien lo aprueba, así que puede tardar.
 
 Para mergear hacen falta los checks en verde y la aprobación de quien mantiene el repositorio.
+
+### El título
+
+El texto de cada [release](https://github.com/Oskr814/ronin/releases) es la lista de pull requests que genera GitHub, sin nada escrito a mano. Por eso el título tiene que entenderse solo, sin abrir el pull request:
+
+- **Empieza con el tipo:** `feat:` algo nuevo, `fix:` un arreglo, `docs:` la documentación, `chore:` lo demás.
+- **Dice qué cambia para quien usa ronin,** no qué se tocó en el código. «fix: restaurar un respaldo no deja tablas de otra versión», no «fix: cambiar restore.sh».
+- **Termina con el issue,** si tiene uno: `(#123)`.
+- **Si al actualizar hay que hacer algo a mano,** el tipo lleva `!` (`feat!: …`) y la descripción dice los pasos en una sección «Al actualizar».
+
+El título se puede corregir hasta que se publica la versión que lo incluye.
 
 ## La licencia
 

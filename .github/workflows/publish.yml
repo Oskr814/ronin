@@ -129,8 +129,9 @@ jobs:
           subject-digest: ${{ steps.tag.outputs.digest }}
           push-to-registry: true
 
-  # The release, as a draft, with the installer inside: whoever keeps the
-  # repository writes what changed and publishes it. An installation only
+  # The release, as a draft, with the installer inside. Its text is GitHub's
+  # list of pull requests (CONTRIBUTING.md); whoever keeps the repository
+  # publishes it. An installation only
   # sees it then. The installer goes attached before that: with immutable
   # releases, nothing can be added later.
   release:
@@ -155,4 +156,4 @@ jobs:
           last="$(gh release view --json tagName -q .tagName 2> /dev/null || true)"
           gh release create "$GITHUB_REF_NAME" scripts/install.sh --draft --verify-tag --title "$GITHUB_REF_NAME" \
             --generate-notes ${last:+--notes-start-tag "$last"}
-          echo "Falta escribir qué cambió y publicarla: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases" >> "$GITHUB_STEP_SUMMARY"
+          echo "Falta publicar la release: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases" >> "$GITHUB_STEP_SUMMARY"
