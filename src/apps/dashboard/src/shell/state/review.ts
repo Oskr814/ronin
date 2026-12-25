@@ -25,7 +25,7 @@ export function movePr(step: 1 | -1) {
     const i = listed[((at < 0 ? (step > 0 ? -1 : 0) : at) + step * k + listed.length * k) % listed.length];
     if (awaitsDecision(i) && !here(i)) return void select(i.id);
   }
-  toast(`Ningún otro ${commonWordsOfSnap().change.one} de ronin espera una decisión.`);
+  toast(`Ningún otro ${commonWordsOfSnap().change.one} del agente espera una decisión.`);
 }
 
 // An approval or a request for changes shows on the PR's chips at once,

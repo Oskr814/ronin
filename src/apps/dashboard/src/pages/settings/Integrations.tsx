@@ -35,7 +35,7 @@ export function IntegrationPage({ d, data, slug, page }: { d: Page; data: Data; 
   if (!x.db)
     return (
       <p className="lead">
-        Las integraciones viven en la base de datos: sin <code>DATABASE_URL</code>, ronin trabaja con lo de <code>.env</code>, como antes.
+        Las integraciones viven en la base de datos: sin <code>DATABASE_URL</code>, se trabaja con lo de <code>.env</code>, como antes.
       </p>
     );
   if (page === 'github') return <Github x={x} data={data} slug={slug} />;
@@ -43,5 +43,5 @@ export function IntegrationPage({ d, data, slug, page }: { d: Page; data: Data; 
   if (page === 'codex') return <Codex d={d} data={data} slug={slug} />;
   if (page === 'linear') return <Linear x={x} />;
   if (page === 'jira') return <Jira x={x} />;
-  return <p className="bad">Esa integración no está en ronin.</p>;
+  return <p className="bad">Esa integración no existe.</p>;
 }

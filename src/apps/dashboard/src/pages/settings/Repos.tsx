@@ -29,8 +29,8 @@ export function RepoList({ data }: { data: Data }) {
     <>
       <h1>Repositorios</h1>
       <p className="lead">
-        Los repositorios que supervisa ronin, guardados en la base de datos. Lo que se cambia aquí se revisa con las mismas reglas de siempre y queda en el
-        registro de Ajustes. Un repositorio se suma en Ajustes → Workspaces.
+        Los repositorios supervisados, guardados en la base de datos. Lo que se cambia aquí se revisa con las mismas reglas de siempre y queda en el registro de
+        Ajustes. Un repositorio se suma en Ajustes → Workspaces.
       </p>
       <div className="aj-card">
         <table className="aj-tbl">
@@ -112,7 +112,7 @@ export function Repo({ data, repo, workspace }: { data: Data; repo: string; work
     return (
       <>
         {crumbs}
-        <p className="bad">Ese repositorio no está entre los de ronin.</p>
+        <p className="bad">Ese repositorio no está entre los del tablero.</p>
       </>
     );
   const [owner, name] = repo.split('/');
@@ -149,7 +149,7 @@ export function Repo({ data, repo, workspace }: { data: Data; repo: string; work
         ) : null}
         <Row
           label="Rama base"
-          desc="De donde sale cada rama de ronin. Vacío: la de .env."
+          desc="De donde sale cada rama de trabajo. Vacío: la de .env."
           ctl={
             <input
               className="aj-in mono"
@@ -265,25 +265,25 @@ export function Repo({ data, repo, workspace }: { data: Data; repo: string; work
       </Sec>
       <Sec title="Merge">
         <Row
-          label={`Auto-merge en los ${w.change.many} de ronin`}
-          desc={`Los ${w.change.many} que ronin abre para un issue salen con el auto-merge activado y se mergean apenas un dev los aprueba y CI está en verde. Desactivarlo en uno desde el tablero lo deja para mergear a mano. Apagado: solo los que alguien active desde el tablero.`}
+          label={`Auto-merge en los ${w.change.many} del agente`}
+          desc={`Los ${w.change.many} que el agente abre para un issue salen con el auto-merge activado y se mergean apenas un dev los aprueba y CI está en verde. Desactivarlo en uno desde el tablero lo deja para mergear a mano. Apagado: solo los que alguien active desde el tablero.`}
           ctl={
             <Switch
               on={r.autoMerge}
               data-ajautomerge=""
-              label={`Auto-merge en los ${w.change.many} de ronin`}
+              label={`Auto-merge en los ${w.change.many} del agente`}
               onToggle={() => void save({ autoMerge: !r.autoMerge })}
             />
           }
         />
         <Row
-          label={`Mergear como administrador lo aprobado en ronin`}
-          desc={`En el modo personal, un ${w.change.one} tuyo se aprueba en ronin, porque GitHub no deja aprobar el propio. Si el repositorio exige una aprobación en GitHub para mergear, ronin lo mergea como administrador. Solo funciona si tu cuenta administra el repositorio; si no, el merge queda frenado y ronin dice por qué.`}
+          label="Mergear como administrador lo aprobado en el tablero"
+          desc={`En el modo personal, un ${w.change.one} tuyo se aprueba en el tablero, porque GitHub no deja aprobar el propio. Si el repositorio exige una aprobación en GitHub para mergear, se mergea como administrador. Solo funciona si tu cuenta administra el repositorio; si no, el merge queda frenado y el tablero dice por qué.`}
           ctl={
             <Switch
               on={r.mergeAsAdmin}
               data-ajmergeasadmin=""
-              label="Mergear como administrador lo aprobado en ronin"
+              label="Mergear como administrador lo aprobado en el tablero"
               onToggle={() => void save({ mergeAsAdmin: !r.mergeAsAdmin })}
             />
           }

@@ -107,6 +107,7 @@ export function notesRequest(login: string, asked: Array<Note & { commentId: num
   });
 
   return [
+    // tone: keep (lo lee el agente)
     `${login} dejó en Archivos, en su review de GitHub, ${asked.length === 1 ? 'este pedido' : 'estos pedidos'} para ronin. Responde cada uno en su hilo, con pr.reply y el id de su comentario: una pregunta, con la respuesta, sin cambiar código si no hace falta; un cambio, hazlo y di en el hilo qué cambiaste.`,
     ...items,
   ].join('\n\n');

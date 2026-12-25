@@ -24,7 +24,7 @@ import { anyObject, jsonBody, onError, onlyJson } from '@platform/http/middlewar
 //   GET  /<owner>/<repo>/<app>/inventory   the app's functions and their coverage (inventory.yml)
 //   POST /<owner>/<repo>/<app>/run         explore it now: { maxFunctions, hours, tonight } (Explorar ahora), as whoever is logged in
 
-const MISSING = { error: 'ningún repositorio de ronin explora esa aplicación' };
+const MISSING = { error: 'ninguno de los repositorios explora esa aplicación' };
 
 // The repo, if the session sees it and it explores the app.
 async function exploring(access: Access, owner: string, name: string, app: string) {

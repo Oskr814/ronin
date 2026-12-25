@@ -59,9 +59,9 @@ export function TrackerStates({
       shell.toast(`Listo: ${count} estados leídos de ${NAMES[tracker]}.`);
     });
   const reset = () => {
-    if (!confirm(`¿Volver a los estados que ronin elige por las categorías de ${NAMES[tracker]}?`)) return;
+    if (!confirm(`¿Volver a los estados que se eligen solos por las categorías de ${NAMES[tracker]}?`)) return;
 
-    void save(null, `Listo: los estados son los que ronin elige por las categorías de ${NAMES[tracker]}.`);
+    void save(null, `Listo: los estados son los que se eligen solos por las categorías de ${NAMES[tracker]}.`);
   };
 
   const used = new Set(Object.values(map).flat());
@@ -70,11 +70,11 @@ export function TrackerStates({
   return (
     <Sec
       title="Estados"
-      lead={`A qué estados de ${NAMES[tracker]} lleva ronin un issue cuando cambia el estado de su trabajo. Si ya está en uno de los de su fila, no lo mueve; si no, lo pasa al destino o, si su flujo no llega ahí, al primero de la fila al que llegue. Un estado de ${NAMES[tracker]} puede estar en varias filas.`}
+      lead={`A qué estados de ${NAMES[tracker]} pasa un issue cuando cambia el estado de su trabajo. Si ya está en uno de los de su fila, no lo mueve; si no, lo pasa al destino o, si su flujo no llega ahí, al primero de la fila al que llegue. Un estado de ${NAMES[tracker]} puede estar en varias filas.`}
     >
       <div className="ts-bar">
         <span>
-          {states.statuses.length} estados, leídos {ago(states.readAt)}.{states.map ? null : ' Los elige ronin por su categoría.'}
+          {states.statuses.length} estados, leídos {ago(states.readAt)}.{states.map ? null : ' Se eligen solos por su categoría.'}
           <span className="ts-legend">
             <span>
               <i className="ts-dot new" />
@@ -102,7 +102,7 @@ export function TrackerStates({
       <table className="aj-tbl ts-tbl">
         <thead>
           <tr>
-            <th>Estado de ronin</th>
+            <th>Estado del trabajo</th>
             <th>Estados de {NAMES[tracker]} (el primero es el destino)</th>
           </tr>
         </thead>
@@ -125,7 +125,7 @@ export function TrackerStates({
                         dest={i === 0}
                         many={ids.length > 1}
                         onDest={() =>
-                          i > 0 && edit(r.id, [id, ...ids.filter((x) => x !== id)], `Guardado: ronin lleva a ${byId.get(id)!.name} lo que pasa a ${r.name}.`)
+                          i > 0 && edit(r.id, [id, ...ids.filter((x) => x !== id)], `Guardado: lo que pasa a ${r.name} va a ${byId.get(id)!.name}.`)
                         }
                         onRemove={() =>
                           edit(
@@ -159,7 +159,7 @@ export function TrackerStates({
       </table>
       {unused.length ? (
         <div className="ts-free">
-          Sin estado de ronin: ronin nunca mueve un issue a estos, y si una persona lo deja en uno, ronin lo saca de ahí cuando cambia su estado.
+          Sin estado del trabajo: ningún issue pasa solo a estos, y si una persona lo deja en uno, sale de ahí cuando cambia el estado de su trabajo.
           <div className="ts-chips">
             {unused.map((s) => (
               <span key={s.id} className="ts-chip">
@@ -178,7 +178,7 @@ function Chip({ status, dest, many, onDest, onRemove }: { status: TrackerStatus;
   return (
     <span className={dest ? 'ts-chip dest' : 'ts-chip'} title={status.types ? `Lo usan: ${list(status.types)}` : undefined}>
       <i className={`ts-dot ${status.category}`} />
-      <button className="mk" title={dest ? 'Destino: ronin mueve el issue aquí' : 'Hacer destino'} onClick={onDest}>
+      <button className="mk" title={dest ? 'Destino: el issue pasa aquí' : 'Hacer destino'} onClick={onDest}>
         {status.name}
       </button>
       {dest && many ? <span className="tag">destino</span> : null}

@@ -53,7 +53,7 @@ export function AttentionCard({ a, snap, now }: { a: Attention; snap: Snapshot; 
               ),
             )
           : none}
-        <div className="ag">{capital(common.change.many)} de ronin que esperan tu review o tu merge, el que más espera primero</div>
+        <div className="ag">{capital(common.change.many)} del agente que esperan tu review o tu merge, el que más espera primero</div>
         {a.review.length
           ? shownReview.map((i) =>
               row(

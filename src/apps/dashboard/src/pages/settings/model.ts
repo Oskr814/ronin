@@ -385,10 +385,10 @@ export const settings = (words: Words): Record<string, [string, string, string]>
   'portal.sessionDays': ['Duración de la sesión del portal', 'Las sesiones que ya están abiertas no cambian.', 'días'],
   'portal.remindHours': [
     'Recordatorio de un pedido en espera',
-    'Si la persona no responde, le llega un correo a estas horas del último mensaje de ronin. Igual o mayor que el vencimiento: no hay recordatorio.',
+    'Si la persona no responde, le llega un correo a estas horas del último mensaje que recibió. Igual o mayor que el vencimiento: no hay recordatorio.',
     'horas',
   ],
-  'portal.expireHours': ['Vencimiento de un pedido en espera', 'Sin respuesta, el pedido se cancela solo a estas horas del último mensaje de ronin.', 'horas'],
+  'portal.expireHours': ['Vencimiento de un pedido en espera', 'Sin respuesta, el pedido se cancela solo a estas horas del último mensaje.', 'horas'],
   'tick.intervalMinutes': [
     'Cada cuánto corre el tick',
     'La conciliación de todos los repositorios, contada desde la hora en punto (30: a las :00 y a las :30). Solo con la base de datos: sin ella, la frecuencia la decide el cron.',
@@ -433,14 +433,14 @@ export const settings = (words: Words): Record<string, [string, string, string]>
 export const events = (words: Words) =>
   [
     ['pedido-equipo', 'Pedido para el equipo', `Un pedido o un error del portal que pasa al equipo, con su ${words.issue.one}.`],
-    ['pedido-revisar', 'Pedido para revisar', `${capital(words.change.the)} que ronin abrió para un pedido espera la aprobación de alguien.`],
+    ['pedido-revisar', 'Pedido para revisar', `${capital(words.change.the)} que el agente abrió para un pedido espera la aprobación de alguien.`],
     [
       'pedido-prioritario',
       'Pedido prioritario',
       'Alguien aprobó un pedido como prioritario y espera que un dev decida. A quien recibe «Pedido para revisar» ya le llega, marcado como prioritario.',
     ],
-    ['reunion', 'Propuestas de una reunión', 'ronin terminó de leer unas notas y hay propuestas para aprobar.'],
-    ['bloqueo', 'Bloqueos', `${capital(words.issue.a)} o ${words.change.a} de ronin necesita a alguien (docs/BLOCKING.md).`],
+    ['reunion', 'Propuestas de una reunión', 'Se terminaron de leer unas notas y hay propuestas para aprobar.'],
+    ['bloqueo', 'Bloqueos', `${capital(words.issue.a)} o ${words.change.a} del agente necesita a alguien (docs/BLOCKING.md).`],
   ] as const;
 // What a member does in a workspace (#713), never more than GitHub gives.
 export const ROLES = {

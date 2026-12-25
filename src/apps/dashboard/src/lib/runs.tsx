@@ -246,7 +246,7 @@ export function Ending({ summary }: { summary: { state: string; durationMs?: num
     case 'cut':
       return (
         <div className="end crit">
-          <b>Se cortó:</b> el proceso de ronin terminó sin cerrar la corrida.
+          <b>Se cortó:</b> el proceso terminó sin cerrar la corrida.
         </div>
       );
     case 'error':

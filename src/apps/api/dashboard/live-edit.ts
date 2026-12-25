@@ -102,5 +102,6 @@ export function liveRoutes() {
 function page(text: string): string {
   const safe = text.replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]!);
 
+  // tone: keep (el título de la pestaña)
   return `<!doctype html><meta charset="utf-8"><title>ronin</title><body style="font:15px system-ui;padding:32px">${safe}</body>`;
 }

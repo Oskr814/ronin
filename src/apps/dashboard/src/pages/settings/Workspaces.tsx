@@ -283,7 +283,7 @@ export function WorkspacePage({ d, data, slug, page }: { d: Page; data: Data; sl
       ) : (
         <>
           <p className="lead">
-            Con qué trabaja ronin en sus repositorios, por rol. Issues, código y al menos un agente son obligatorios: hasta tener los tres, no toma trabajo en
+            Con qué se trabaja en sus repositorios, por rol. Issues, código y al menos un agente son obligatorios: hasta tener los tres, no se toma trabajo en
             ellos. Cada integración se configura en su página.
           </p>
           {x ? (

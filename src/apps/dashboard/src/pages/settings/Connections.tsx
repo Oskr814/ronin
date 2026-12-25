@@ -37,7 +37,7 @@ export function Installation({ data }: { data: Data }) {
     <>
       <h1>Instalación</h1>
       <p className="lead">
-        Lo que ronin necesita de <code>.env</code> del servidor: aquí solo se ve si está. Con qué trabaja cada equipo (GitHub, Claude) está en su{' '}
+        Lo que la instalación necesita de <code>.env</code> del servidor: aquí solo se ve si está. Con qué trabaja cada equipo (GitHub, Claude) está en su{' '}
         <SectionLink to="workspaces">workspace</SectionLink>.
       </p>
       <Sec title="Credenciales">
@@ -53,11 +53,11 @@ export function Installation({ data }: { data: Data }) {
       </Sec>
       <Sec
         title="Avisos"
-        lead="Opcional: el remitente de todos los correos de ronin, al equipo y al portal, en todos los workspaces. Sin él, los bloqueos se ven solo en el tablero."
+        lead="Opcional: el remitente de todos los correos, al equipo y al portal, en todos los workspaces. Sin él, los bloqueos se ven solo en el tablero."
       >
         <Row
           label="Gmail"
-          desc="La cuenta con la que ronin manda los correos."
+          desc="La cuenta con la que salen los correos."
           ctl={<span className="aj-ro">{c.mail?.user || 'Sin configurar'}</span>}
           src={
             <>

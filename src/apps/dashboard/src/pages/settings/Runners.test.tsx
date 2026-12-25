@@ -154,6 +154,6 @@ describe('the runners of a workspace', () => {
 
     show();
 
-    expect(await screen.findByText('En el modo personal, ronin corre todo en esta máquina.')).toBeTruthy();
+    expect(await screen.findByText('En el modo personal, todo corre en esta máquina.')).toBeTruthy();
   });
 });

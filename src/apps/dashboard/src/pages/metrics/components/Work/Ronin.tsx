@@ -22,7 +22,7 @@ export function Ronin({ m, words }: { m: Metrics; words: Words }) {
         <div className="mt-legend">
           <span>
             <i style={{ background: 'var(--hanko)' }} />
-            ronin · {r.resolved}
+            El agente · {r.resolved}
           </span>
           <span>
             <i style={{ background: 'var(--run)', opacity: '.6' }} />
@@ -30,7 +30,7 @@ export function Ronin({ m, words }: { m: Metrics; words: Words }) {
           </span>
         </div>
         <div className="mt-facts">
-          <Fact label="Resolución, ronin" value={duration(r.resolutionMedian)} />
+          <Fact label="Resolución, el agente" value={duration(r.resolutionMedian)} />
           <Fact label="Resolución, personas" value={duration(r.peopleResolutionMedian)} />
         </div>
       </section>

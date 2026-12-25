@@ -54,8 +54,8 @@ function Status({ agent, state, list }: { agent: Agent; state: GatewayState | un
   if (state.state === 'out')
     return (
       <>
-        <span className="conn-crit">● Sin cuota</span> · el gateway rechazó una llamada por su límite. Las tareas que la usan esperan; ronin vuelve a probar
-        cada 30 min.
+        <span className="conn-crit">● Sin cuota</span> · el gateway rechazó una llamada por su límite. Las tareas que la usan esperan; se vuelve a probar cada
+        30 min.
       </>
     );
   if (state.state === 'down')
@@ -72,7 +72,7 @@ function Status({ agent, state, list }: { agent: Agent; state: GatewayState | un
     <>
       {low ? <span className="conn-warn">● Queda poco presupuesto</span> : <span className="ok-t">● Conectada</span>} ·{' '}
       <span className="conn-meta">{meta}</span>
-      {state.budget ? null : ' · ronin no ve su presupuesto: el límite se nota cuando el gateway rechaza una llamada.'}
+      {state.budget ? null : ' · su presupuesto no se puede leer: el límite se nota cuando el gateway rechaza una llamada.'}
     </>
   );
 }
@@ -237,9 +237,7 @@ export function GatewayRow({
             head={
               <div>
                 <b>Modelos de {agent.name}</b>
-                <p className="help">
-                  El chat, Delegar a ronin y los niveles ofrecen solo los marcados.{list.chosen ? '' : ' Todavía nadie eligió: se usan todos.'}
-                </p>
+                <p className="help">El chat, Delegar y los niveles ofrecen solo los marcados.{list.chosen ? '' : ' Todavía nadie eligió: se usan todos.'}</p>
               </div>
             }
             actions={

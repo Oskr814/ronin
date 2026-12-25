@@ -106,7 +106,7 @@ export function Now({ d }: { d: Detail }) {
           'waiting',
           k,
           `${capital(pr(d.pr))} se mergea con el CI en verde`,
-          desc(`${deployed} eligió aprobarlo y desplegarlo, y ronin lo aprobó a su nombre. Al mergear, ${who} recibe “listo”.`),
+          desc(`${deployed} eligió aprobarlo y desplegarlo, y se aprobó a su nombre. Al mergear, ${who} recibe “listo”.`),
           open(d.pr, `Abrir ${pr(d.pr)}`),
         );
       if (d.pr)
@@ -132,22 +132,22 @@ export function Now({ d }: { d: Detail }) {
       return card(
         'waiting',
         k,
-        `Espera a ${who}: ronin le preguntó algo`,
+        `Espera a ${who}: tiene una pregunta por responder`,
         desc(`Le escribió ${ago(d.messages.at(-1)?.at)} y le avisó por correo. Lleva ${d.questions} de 3 preguntas.`),
       );
     case 'answered':
-      return card('', k, `ronin le respondió a ${who}`, desc('Puede seguir escribiendo si necesita algo más.'));
+      return card('', k, `Ya se le respondió a ${who}`, desc('Puede seguir escribiendo si necesita algo más.'));
     case 'interviewing':
       return card(
         'waiting',
         k,
         `Espera a ${who}: las preguntas de la entrevista`,
         desc(
-          `Es para el equipo. ronin le dejó preguntas ${ago(d.messages.at(-1)?.at)} para que el issue llegue con las decisiones tomadas, y le avisó por correo. Ronda ${d.interview?.rounds ?? 1} de 2. Si no responde, el pedido puede pasarse al equipo sin las respuestas.`,
+          `Es para el equipo. Se le dejaron preguntas ${ago(d.messages.at(-1)?.at)} para que el issue llegue con las decisiones tomadas, y se le avisó por correo. Ronda ${d.interview?.rounds ?? 1} de 2. Si no responde, el pedido puede pasarse al equipo sin las respuestas.`,
         ),
       );
     case 'confirming':
-      return card('waiting', k, `Espera a ${who}: confirmar lo que entendió ronin`, desc('Al confirmarlo pasa al equipo, con sus respuestas y el resumen.'));
+      return card('waiting', k, `Espera a ${who}: confirmar lo que se entendió`, desc('Al confirmarlo pasa al equipo, con sus respuestas y el resumen.'));
     case 'proposed': {
       const left = 3 - d.prototypes.length - d.proposals;
       // A proposal in words only (#409): since ronin's last message.
@@ -169,9 +169,7 @@ export function Now({ d }: { d: Detail }) {
           'waiting',
           k,
           `${capital(pr(d.pr))} se mergea con el CI en verde`,
-          desc(
-            `${deployed} eligió aprobarlo y desplegarlo, y ronin lo aprobó a su nombre. Al mergear, ${who} recibe “listo, sale en la próxima actualización”.`,
-          ),
+          desc(`${deployed} eligió aprobarlo y desplegarlo, y se aprobó a su nombre. Al mergear, ${who} recibe “listo, sale en la próxima actualización”.`),
           open(d.pr, `Abrir ${pr(d.pr)}`),
         );
       if (d.pr)

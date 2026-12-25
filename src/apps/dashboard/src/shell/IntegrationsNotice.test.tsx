@@ -30,7 +30,7 @@ describe('the notice of the missing integrations', () => {
     showPage(<IntegrationsNotice />, { snap: snap(true, { ready: false, missing: ['issues', 'agent'] }) });
     fireEvent.click(screen.getByText('Configurar'));
 
-    expect(screen.getByRole('status').textContent).toBe('ronin no toma trabajo. Falta elegir la integración de issues y conectar un agente.Configurar');
+    expect(screen.getByRole('status').textContent).toBe('No se toma trabajo. Falta elegir la integración de issues y conectar un agente.Configurar');
     expect([S.aj.sec, S.aj.workspace]).toEqual(['workspaces', 'default']);
     expect(push).toHaveBeenCalled();
   });
@@ -68,7 +68,7 @@ describe('the notice of the missing integrations', () => {
     showPage(<IntegrationsNotice />, { snap: snap(true, { ready: false, missing: ['agent'], workspaces }) });
     fireEvent.click(screen.getByText('Configurar'));
 
-    expect(screen.getByRole('status').textContent).toBe('ronin no toma trabajo en Contoso. Falta conectar un agente.Configurar');
+    expect(screen.getByRole('status').textContent).toBe('No se toma trabajo en Contoso. Falta conectar un agente.Configurar');
     expect([S.aj.workspace, S.aj.integration]).toEqual(['contoso', 'claude']);
     expect(push).toHaveBeenLastCalledWith(null, '', '/ajustes/workspaces/contoso/claude');
   });

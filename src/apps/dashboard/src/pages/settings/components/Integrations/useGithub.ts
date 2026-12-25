@@ -25,20 +25,20 @@ export function useGithub(x: IntegrationsData) {
       put(next);
       shell.toast(
         next.ready
-          ? 'Listo: los issues son los de GitHub Issues. ronin toma trabajo desde el próximo tick.'
+          ? 'Listo: los issues son los de GitHub Issues. Se toma trabajo desde el próximo tick.'
           : `Listo: los issues son los de GitHub Issues. Falta todavía ${missingText(next.missing)}.`,
       );
     });
   const stopIssues = () =>
     change(async () => {
-      if (!confirm('¿Dejar de usar GitHub Issues? ronin no toma trabajo hasta que se elija otra integración de issues.')) return;
+      if (!confirm('¿Dejar de usar GitHub Issues? No se toma trabajo hasta que se elija otra integración de issues.')) return;
       put((await ok(client.api.settings.integrations.issues.remove.$post(queryOf(workspace)))) as unknown as IntegrationsData);
-      shell.toast('Listo: sin integración de issues, ronin no toma trabajo.');
+      shell.toast('Listo: sin integración de issues, no se toma trabajo.');
     });
   // Neither App nor token (#610): to choose again.
   const removeCode = () => {
     const what = x.code?.app ? `la GitHub App ${x.code.app.slug}` : x.code?.credential ? 'el token' : 'la App sin instalar';
-    if (!confirm(`¿Quitar ${what}? ronin deja de trabajar en GitHub hasta que tenga una App o un token.`)) return;
+    if (!confirm(`¿Quitar ${what}? Se deja de trabajar en GitHub hasta que haya una App o un token.`)) return;
     void change(async () => {
       const next = (await ok(client.api.settings.integrations.code.remove.$post(queryOf(workspace)))) as unknown as IntegrationsData;
       put(next);
@@ -79,7 +79,7 @@ export function useGithub(x: IntegrationsData) {
     const back = new URLSearchParams(location.search);
     const outcome = back.get('app');
     if (!outcome) return;
-    if (outcome === 'instalada') shell.toast(`Listo: ronin trabaja en GitHub como su App desde ahora.`);
+    if (outcome === 'instalada') shell.toast(`Listo: desde ahora se trabaja en GitHub como la App.`);
     else shell.toast(`No se pudo terminar la GitHub App: ${back.get('motivo') ?? 'GitHub no respondió'}`);
     history.replaceState(null, '', location.pathname);
   }, [shell]);

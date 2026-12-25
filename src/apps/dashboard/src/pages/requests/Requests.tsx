@@ -37,7 +37,7 @@ export function Requests() {
     <>
       <h1>Portal de pedidos</h1>
       <p className="lead">
-        Lo que la gente pide desde el portal y en qué va cada pedido: la conversación, lo que hizo ronin, y el issue y {common.change.the} cuando los hay.
+        Lo que la gente pide desde el portal y en qué va cada pedido: la conversación, lo que se hizo, y el issue y {common.change.the} cuando los hay.
       </p>
       <PortalTabs />
     </>

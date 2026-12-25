@@ -40,9 +40,9 @@ describe('ManifestCard', () => {
 
     fireEvent.click(screen.getAllByRole('button', { name: 'Ver' })[0]);
 
-    expect(screen.getByText(/lo que ronin aprendió/)).toBeTruthy();
+    expect(screen.getByText(/lo que se aprendió/)).toBeTruthy();
     expect(screen.getByText(/ronin, .*: Construye con pnpm --filter/)).toBeTruthy();
-    expect(screen.getByText(/ronin usa el suyo/)).toBeTruthy();
+    expect(screen.getByText(/se usa el guardado/)).toBeTruthy();
     expect((screen.getByLabelText('ronin.app.json') as HTMLTextAreaElement).readOnly).toBe(true);
     expect((screen.getByLabelText('ronin.app.json') as HTMLTextAreaElement).value).toBe(STORED.text);
   });
@@ -71,7 +71,7 @@ describe('ManifestCard', () => {
   it("edits ronin's, and keeps the box open with the error when it doesn't save", async () => {
     const { shell } = showPage(<ManifestCard r={repo({ own: null, stored: STORED })} />);
     fireEvent.click(screen.getByRole('button', { name: 'Editar' }));
-    const box = screen.getByLabelText('ronin.app.json guardado en ronin') as HTMLTextAreaElement;
+    const box = screen.getByLabelText('ronin.app.json guardado') as HTMLTextAreaElement;
     answer = { status: 400, body: { error: 'ronin.app.json debe tener `apps` con al menos una aplicación' } };
 
     fireEvent.change(box, { target: { value: '{"apps": {}}' } });
@@ -91,7 +91,7 @@ describe('ManifestCard', () => {
 
     await waitFor(() => expect(shell.toast).toHaveBeenCalledWith('Guardado. El repositorio ya tiene aplicaciones.'));
     expect(String((posts[0] as { appManifest: string }).appManifest)).toContain('"apps"');
-    expect(screen.queryByLabelText('ronin.app.json guardado en ronin')).toBeNull();
+    expect(screen.queryByLabelText('ronin.app.json guardado')).toBeNull();
   });
 
   it("takes ronin's out", async () => {

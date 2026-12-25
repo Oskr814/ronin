@@ -55,7 +55,7 @@ export function Account({ c, now, workspace }: { c: SubscriptionAccount; now: nu
                 se reinicia en <b>{left(Date.parse(w.resetsAt) - now)}</b>
               </>,
             )
-          : tile('Esta semana', '—', 'Sin mediciones esta semana: ronin no corrió con esta cuenta.')}
+          : tile('Esta semana', '—', 'Sin mediciones esta semana: no hubo corridas con esta cuenta.')}
         {!w
           ? tile('Proyección', '—', '')
           : exhausts

@@ -57,7 +57,7 @@ export function NewIssue() {
           <h2 id="ni-t">Nuevo issue en {repoShort(n.repo)}</h2>
           <p className="help">
             {tracker ? (
-              `Se crea en ${tracker} con la cuenta de su integración, con tu nombre en la descripción, y queda en ronin como un trabajo del workspace.`
+              `Se crea en ${tracker} con la cuenta de su integración, con tu nombre en la descripción, y queda en el tablero como un trabajo del workspace.`
             ) : (
               <>
                 Se crea en GitHub a tu nombre ({S.snap?.me ?? ''}).

@@ -21,7 +21,7 @@ const catalog = (words: Words): Array<{ role: RoleKey; title: string; lead: stri
   {
     role: 'issues',
     title: 'Issues',
-    lead: 'Una, obligatoria: de dónde salen los issues que ronin trabaja. Se elige a mano, también en una instalación que ya existía.',
+    lead: 'Una, obligatoria: de dónde salen los issues que se trabajan. Se elige a mano, también en una instalación que ya existía.',
     cards: [
       { id: 'github', name: 'GitHub Issues', logo: 'github', page: 'github' },
       { id: 'linear', name: 'Linear', logo: 'linear', page: 'linear' },

@@ -75,7 +75,7 @@ Cada columna se ordena con un clic en su título.
 
   Un repositorio que no publica releases no aparece aquí.
 
-## ronin
+## El agente
 
 - **Parte del trabajo:** qué parte de los issues resueltos fueron de ronin, y su tiempo de resolución comparado con el de las personas.
 - **Sin ayuda:**
@@ -133,10 +133,10 @@ La página responde tres preguntas:
 - **¿Listo para menos revisión?** Una tarjeta por aplicación y alcance con su nivel y lo que le falta, de todo el historial y no solo del período. Un cambio que no cae en ninguna aplicación del `ronin.app.json` (por ejemplo, uno que solo toca la API) no puede tener nivel: no aparece aquí, solo en lo que se mergeó.
   - **Casos:** cuántos cambios de ese alcance se mergearon. Hacen falta 15.
   - **Salieron como se propuso:** cuántos no salieron más grandes que lo estimado ni tocaron archivos o zonas que la [propuesta técnica](/ronin/guias/pedidos-del-portal/#cómo-avanza-un-pedido) no nombraba. Hace falta 90 %.
-  - **El dev decidió lo que ronin habría hecho:** solo en sombra, cuántas decisiones coincidieron y cuántas esperan todavía a un dev. Hacen falta 15 y 90 %.
+  - **El dev decidió lo que el agente habría hecho:** solo en sombra, cuántas decisiones coincidieron y cuántas esperan todavía a un dev. Hacen falta 15 y 90 %.
   - **Los casos que no cuentan a favor,** cada uno con un enlace a su pedido o a su cambio y el motivo.
   - **Cambiar el nivel en Ajustes ›** lleva a la página donde se cambia.
-- **¿ronin estima bien el tamaño?** Por aplicación, en el período: cuántos pedidos y trabajos tenían una estimación, cuántos salieron más grandes (el error que cuesta, porque se habría revisado menos) y cuántos se salieron de la propuesta, con la tabla de lo estimado contra lo que salió.
+- **¿Se estima bien el tamaño?** Por aplicación, en el período: cuántos pedidos y trabajos tenían una estimación, cuántos salieron más grandes (el error que cuesta, porque se habría revisado menos) y cuántos se salieron de la propuesta, con la tabla de lo estimado contra lo que salió.
 - **Lo que se mergeó:** cada cambio con su pedido, qué era, su alcance, la estimación cuando era distinta, y por qué. Un clic en el número abre el cambio o el pedido.
 
 ### Cuánta revisión necesita cada alcance
@@ -170,7 +170,7 @@ Cada lunes desde las 12:00 UTC, ronin revisa la semana de cada repositorio. Mira
 
 - **Lineamiento:** un cambio a `DESIGN.md`, `ARCHITECTURE.md` o `AGENTS.md` del producto. **Abrir un issue** lo deja en el repositorio del producto con el texto propuesto, el porqué y los casos, para que el equipo lo revise o se lo delegue a ronin.
 - **Indicación para una skill:** algo de cómo trabaja ronin en ese workspace. **Sumar a la skill** la agrega como una versión nueva de sus [indicaciones](/ronin/operar/ajustes/#skills).
-- **Cambio a ronin:** algo de ronin mismo, escrito sin datos del producto porque el repositorio de ronin es público. **Marcar como aplicada** solo lo registra: el cambio se hace a mano.
+- **Cambio a la herramienta:** algo de ronin mismo, escrito sin datos del producto porque el repositorio de ronin es público. **Marcar como aplicada** solo lo registra: el cambio se hace a mano.
 
 Nada cambia sin que alguien lo aplique. Cada decisión queda en Ajustes → Registro.
 

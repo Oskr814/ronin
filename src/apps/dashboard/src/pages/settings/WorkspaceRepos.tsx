@@ -51,7 +51,7 @@ export function WorkspaceRepos({ data, slug }: { data: Data; slug: string }) {
       setNewPath('');
       shell.toast(
         next.added?.back
-          ? `Listo: ${repo} vuelve a ronin en ${w.name}, con sus trabajos y pedidos.`
+          ? `Listo: ${repo} vuelve a ${w.name}, con sus trabajos y pedidos.`
           : `Listo: ${repo} está en ${w.name}. Se está clonando en ${next.added?.path ?? 'su carpeta'}; su configuración se abre desde su nombre.`,
       );
     });
@@ -59,12 +59,12 @@ export function WorkspaceRepos({ data, slug }: { data: Data; slug: string }) {
     change(async () => {
       if (
         !confirm(
-          `¿Quitar ${repo} de ronin? Deja de trabajar en él. Su historial y su clon se quedan: si lo agregas otra vez, aquí o en otro workspace, vuelve con sus trabajos y pedidos.`,
+          `¿Quitar ${repo} de ${w.name}? Se deja de trabajar en él. Su historial y su clon se quedan: si lo agregas otra vez, aquí o en otro workspace, vuelve con sus trabajos y pedidos.`,
         )
       )
         return;
       put((await ok(client.api.settings.workspaces[':slug'].repos.remove.$post({ param, json: { repo } }))) as unknown as WorkspacesData);
-      shell.toast(`Listo: ${repo} ya no está en ronin.`);
+      shell.toast(`Listo: ${repo} ya no está en ${w.name}.`);
     });
   return (
     <Sec

@@ -71,7 +71,7 @@ export function AccountLevels({
       title={title ?? `Niveles de ${name ?? `${agent} · ${account}`}`}
       lead={
         missing.length
-          ? `Falta elegir el modelo de ${missing.map((l) => LEVEL_NAME[l]).join(', ')}: hasta entonces, esas tareas corren con el tamaño que ronin trae.`
+          ? `Falta elegir el modelo de ${missing.map((l) => LEVEL_NAME[l]).join(', ')}: hasta entonces, esas tareas corren con el tamaño de fábrica.`
           : 'Qué modelo es cada nivel en esta cuenta. Cambiar uno cambia todas las tareas de ese nivel, en cada workspace que la usa.'
       }
     >

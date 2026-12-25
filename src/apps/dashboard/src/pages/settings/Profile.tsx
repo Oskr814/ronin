@@ -26,7 +26,7 @@ export function Profile({ d }: { d: Page }) {
   return (
     <>
       <h1>Perfil</h1>
-      <p className="lead">Cómo te ve ronin. Tu usuario viene de GitHub.</p>
+      <p className="lead">Cómo apareces en el tablero. Tu usuario viene de GitHub.</p>
       <Sec title="Tú">
         <Row
           label={<span className="aj-me">{d.me.login}</span>}
@@ -35,7 +35,7 @@ export function Profile({ d }: { d: Page }) {
         />
         <Row
           label="Nombre"
-          desc="Con el que apareces en los correos y en lo que ronin propone."
+          desc="Con el que apareces en los correos y en lo que se propone."
           ctl={
             <input
               className="aj-in"
@@ -114,7 +114,7 @@ function Access() {
     );
 
   return (
-    <Sec title="Tu acceso" lead="Los repositorios en los que tienes un rol en ronin. Lo cambia un administrador en el Acceso de cada workspace.">
+    <Sec title="Tu acceso" lead="Los repositorios en los que tienes un rol. Lo cambia un administrador en el Acceso de cada workspace.">
       {access.repos.map((r) => (
         <Row
           key={r.repo}
@@ -149,7 +149,7 @@ export function Notifications({ d }: { d: Page }) {
     <>
       <h1>Notificaciones</h1>
       <p className="lead">
-        Qué te avisa ronin, repositorio por repositorio. Lo eliges tú: nadie más lo cambia.{' '}
+        Qué se te avisa, repositorio por repositorio. Lo eliges tú: nadie más lo cambia.{' '}
         {email ? (
           <>
             Llegan a <b>{email}</b>.
@@ -229,7 +229,7 @@ function MyAccounts() {
       const { cuentas: next } = (await ok(client.api.settings['my-accounts'].github.$post({ json: { token } }))) as { cuentas: MyAccount[] };
       el.value = '';
       queryClient.setQueryData(KEY, next);
-      shell.toast('Listo: ronin actúa como tú en GitHub con esa cuenta desde ahora.');
+      shell.toast('Listo: lo que hagas desde el tablero sale en GitHub con esa cuenta desde ahora.');
     });
   const disconnect = () =>
     change(async () => {
@@ -241,7 +241,7 @@ function MyAccounts() {
   return (
     <Sec
       title="Mis cuentas"
-      lead="Tu propia cuenta en cada integración, con un token tuyo, cifrado en la base. Con ella ronin aprueba, mergea y comenta a tu nombre desde el tablero."
+      lead="Tu propia cuenta en cada integración, con un token tuyo, cifrado en la base. Con ella se aprueba, se mergea y se comenta a tu nombre desde el tablero."
     >
       <Row
         label="GitHub"

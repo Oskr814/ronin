@@ -39,7 +39,7 @@ export function IntegrationsNotice() {
   return (
     <div className="int-notice" role="status">
       <span>
-        <b>ronin no toma trabajo{named ? '' : '.'}</b> {text}
+        <b>No se toma trabajo{named ? '' : '.'}</b> {text}
         {admin ? '' : ' Un administrador lo hace en Ajustes → Workspaces.'}
       </span>
       {admin ? (

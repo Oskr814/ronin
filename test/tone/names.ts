@@ -14,12 +14,14 @@ const clean = (text: string) =>
   text
     .replace(/<!--[\s\S]*?-->/g, ' ')
     .replace(/`[^`]*`/g, ' ')
+    .replace(/\bdocker compose exec ronin\b/g, ' ')
     .replace(/https?:\/\/\S+/g, ' ');
 
 const isLog = (node: ts.Node): boolean => ts.isCallExpression(node) && /^log\.\w+$/.test(node.expression.getText());
 
-export function namesIn(text: string): string[] {
-  const source = ts.createSourceFile('x.tsx', text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+// A .ts read as .tsx takes `<Type>(…)` for a tag, and the code after it for its text.
+export function namesIn(text: string, tsx = true): string[] {
+  const source = ts.createSourceFile(tsx ? 'x.tsx' : 'x.ts', text, ts.ScriptTarget.Latest, true, tsx ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
   const lines = text.split('\n');
   const found: string[] = [];
 
@@ -43,4 +45,4 @@ export function namesIn(text: string): string[] {
   return found;
 }
 
-export const namesInFile = (path: string) => namesIn(readFileSync(path, 'utf8'));
+export const namesInFile = (path: string) => namesIn(readFileSync(path, 'utf8'), path.endsWith('.tsx'));

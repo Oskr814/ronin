@@ -98,7 +98,7 @@ export function GatewayFields({
           placeholder={editing ? 'La misma de antes' : 'sk-…'}
           data-gwkey
         />
-        <small>La que pide el gateway. ronin la guarda cifrada y no la vuelve a mostrar.</small>
+        <small>La que pide el gateway. Se guarda cifrada y no se vuelve a mostrar.</small>
       </label>
       {error ? (
         <div className="conn-err" role="alert">

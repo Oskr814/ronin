@@ -34,7 +34,7 @@ export async function commentOnIssueAs(login: string, repo: string, number: numb
 export async function editIssueAs(login: string, repo: string, number: number, edit: WorkEdit): Promise<{ url: string }> {
   const { numbered, as } = await writer(login, repo);
   const { issues } = numbered;
-  if (!issues.editAs) throw new IntegrationError('unsupported', `Los issues de ${repo} no se editan desde ronin.`);
+  if (!issues.editAs) throw new IntegrationError('unsupported', `Los issues de ${repo} no se editan desde el tablero.`);
 
   const ref = numbered.ref(number);
   const { url, body } = await issues.get(ref);

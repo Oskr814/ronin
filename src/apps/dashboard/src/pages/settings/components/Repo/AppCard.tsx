@@ -95,7 +95,7 @@ export function AppCard({ a, r, w, save }: { a: RepoApp; r: Repo; w: Words; save
       />
       <Row
         label="Exploración"
-        desc={`ronin la usa como un QA y propone mejoras en ${w.change.the} de exploración. Aparece en Exploraciones, con «Explorar ahora».`}
+        desc={`Un agente la usa como un QA y propone mejoras en ${w.change.the} de exploración. Aparece en Exploraciones, con «Explorar ahora».`}
         ctl={<Switch on={a.explore} data-ajapp={a.id} data-f="explore" label={`Explorar ${a.id}`} onToggle={() => void toggle('explore', a.explore)} />}
       />
       {a.explore ? (

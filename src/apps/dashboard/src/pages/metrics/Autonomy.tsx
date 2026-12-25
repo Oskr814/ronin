@@ -21,7 +21,7 @@ import { repoIn, useMetricsWorkspace } from './workspace.js';
 // is set in Ajustes → Workspaces → Autonomía.
 
 const EVERY_MS = 5 * 60_000;
-const PROPOSAL_KIND: Record<string, string> = { guideline: 'Lineamiento', instruction: 'Indicación para una skill', ronin: 'Cambio a ronin' };
+const PROPOSAL_KIND: Record<string, string> = { guideline: 'Lineamiento', instruction: 'Indicación para una skill', ronin: 'Cambio a la herramienta' };
 
 export function Autonomy() {
   const shell = useShell();
@@ -58,7 +58,7 @@ export function Autonomy() {
             ? 'Listo: el issue quedó abierto en el repositorio del producto.'
             : proposal.kind === 'instruction'
               ? `Listo: ${proposal.result ?? 'quedó en la skill'}.`
-              : 'Marcada como aplicada: el cambio a ronin se hace a mano.',
+              : 'Marcada como aplicada: el cambio a la herramienta se hace a mano.',
       );
       await queryClient.invalidateQueries({ queryKey: ['metrics-autonomy'] });
     } catch (e) {
@@ -93,7 +93,7 @@ export function Autonomy() {
   const head = (
     <Head
       tab="autonomia"
-      lead={`Si ronin puede trabajar con menos revisión en cada alcance de cada aplicación de ${workspace?.name ?? 'el workspace'}: cuántos casos tiene, si salieron como se propuso y si el equipo decidió lo que ronin habría hecho. El nivel se cambia en los ajustes del workspace.`}
+      lead={`Si se puede trabajar con menos revisión en cada alcance de cada aplicación de ${workspace?.name ?? 'el workspace'}: cuántos casos tiene, si salieron como se propuso y si el equipo decidió lo que el agente habría hecho. El nivel se cambia en los ajustes del workspace.`}
       filters={filters}
     />
   );
@@ -111,7 +111,7 @@ export function Autonomy() {
     return (
       <div className="today mt">
         {head}
-        <div className="empty">Sin base de datos, ronin no guarda el resultado de cada cambio.</div>
+        <div className="empty">Sin base de datos, no se guarda el resultado de cada cambio.</div>
       </div>
     );
   }
@@ -129,11 +129,11 @@ export function Autonomy() {
 
       <h2 className="mt-sect">¿Listo para menos revisión?</h2>
       <p className="mt-sub mt-sect-lead">
-        Cada alcance se juzga con sus propios casos, de todo el historial y no solo del período. ronin marca «Listo para subir» cuando se cumple todo; el nivel
-        lo sube una persona.
+        Cada alcance se juzga con sus propios casos, de todo el historial y no solo del período. Dice «Listo para subir» cuando se cumple todo; el nivel lo sube
+        una persona.
       </p>
       {shown.every((r) => !r.readiness.length) ? (
-        <div className="empty">Todavía no hay casos: cada {w.change.one} de ronin que se mergea suma uno a su alcance.</div>
+        <div className="empty">Todavía no hay casos: cada {w.change.one} del agente que se mergea suma uno a su alcance.</div>
       ) : (
         shown
           .filter((r) => r.readiness.length)
@@ -151,10 +151,10 @@ export function Autonomy() {
 
       {estimated.length ? (
         <>
-          <h2 className="mt-sect">¿ronin estima bien el tamaño?</h2>
+          <h2 className="mt-sect">¿Se estima bien el tamaño?</h2>
           <p className="mt-sub mt-sect-lead">
-            Antes de escribir el código, ronin estima el alcance de cada pedido del portal. Aquí se compara con lo que salió en el diff, en el período. Lo que
-            importa es lo que salió más grande: ahí se habría revisado menos de lo necesario.
+            Antes de escribir el código, el agente estima el alcance de cada pedido del portal. Aquí se compara con lo que salió en el diff, en el período. Lo
+            que importa es lo que salió más grande: ahí se habría revisado menos de lo necesario.
           </p>
           <div className="mt-g2">
             {estimated.map((a) => (
@@ -180,7 +180,7 @@ export function Autonomy() {
                   empty="Sin estimaciones."
                 />
                 <div className="mt-sub">
-                  Cada fila es lo que ronin estimó; cada columna, lo que salió. Lo que queda a la derecha de la diagonal salió más grande.
+                  Cada fila es lo que se estimó; cada columna, lo que salió. Lo que queda a la derecha de la diagonal salió más grande.
                 </div>
               </section>
             ))}
@@ -228,8 +228,8 @@ export function Autonomy() {
           </ul>
         ) : (
           <div className="m">
-            Sin propuestas abiertas. Cada lunes, ronin revisa la semana de cada repositorio y, si encuentra un patrón en lo que se decidió, propone un
-            lineamiento, una indicación para una skill o un cambio a ronin.
+            Sin propuestas abiertas. Cada lunes se revisa la semana de cada repositorio y, si aparece un patrón en lo que se decidió, se propone un lineamiento,
+            una indicación para una skill o un cambio a la herramienta.
           </div>
         )}
       </section>
@@ -255,7 +255,7 @@ export function Autonomy() {
             ) || '—',
             ago(o.mergedAt, now),
           ])}
-          empty={`Todavía no hay ${w.change.many} de ronin mergeados en este período.`}
+          empty={`Todavía no hay ${w.change.many} del agente mergeados en este período.`}
         />
         <div className="mt-sub">El alcance lo dan reglas sobre los archivos del diff y las zonas de ARCHITECTURE.md del producto.</div>
       </section>

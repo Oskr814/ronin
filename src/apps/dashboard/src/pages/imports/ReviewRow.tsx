@@ -27,7 +27,7 @@ export function ReviewRow({
 }) {
   const shown = issue.prs.filter((p) => p.repo === pick.repo);
   const elsewhere = issue.prs.length - shown.length;
-  const notes = [shortKey(issue.key), issue.state, ...(issue.inRonin ? ['ya está en ronin'] : [])];
+  const notes = [shortKey(issue.key), issue.state, ...(issue.inRonin ? ['ya está en el tablero'] : [])];
 
   return (
     <tr className={unresolved.length ? 'odd' : ''}>

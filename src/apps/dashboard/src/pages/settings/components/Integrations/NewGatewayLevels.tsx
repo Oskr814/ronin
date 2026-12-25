@@ -53,7 +53,7 @@ export function NewGatewayLevels({
       <Sec title={`Paso 3 de 3 · Niveles de ${name}`}>
         <Row
           label={n === 1 ? 'Se ofrece el modelo elegido' : `Se ofrecen los ${n} modelos elegidos`}
-          desc="Elige cuál es cada nivel de ronin. Rápido, Equilibrado y Avanzado son obligatorios; Ultra, si queda vacío, es Avanzado."
+          desc="Elige cuál es cada nivel. Rápido, Equilibrado y Avanzado son obligatorios; Ultra, si queda vacío, es Avanzado."
           ctl={
             <span className="aj-ctl-row">
               <button className="btn-s primary" disabled={missing.length > 0} onClick={onDone} data-gwlevelsdone>

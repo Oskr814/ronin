@@ -46,14 +46,14 @@ export function Github({ x, data, slug }: { x: IntegrationsData; data: Data; slu
         </h2>
         <div className="aj-card">
           <Row
-            label="Identidad de ronin"
+            label="Identidad en GitHub"
             desc={
               code?.app
-                ? `La GitHub App ${code.app.slug}: lo que escribe ronin aparece como ${code.app.slug}[bot].`
+                ? `La GitHub App ${code.app.slug}: lo que escribe el agente aparece como ${code.app.slug}[bot].`
                 : code?.identity?.kind === 'service'
-                  ? `Una cuenta de servicio, ${code.identity.login}: lo que escribe ronin aparece a su nombre.`
+                  ? `Una cuenta de servicio, ${code.identity.login}: lo que escribe el agente aparece a su nombre.`
                   : code?.identity?.kind === 'person'
-                    ? `La cuenta de una persona, ${code.identity.login}: lo que escribe ronin sale a su nombre.`
+                    ? `La cuenta de una persona, ${code.identity.login}: lo que escribe el agente sale a su nombre.`
                     : github?.login
                       ? `La cuenta ${github.login}.`
                       : 'Una GitHub App o una cuenta de servicio, con acceso a los repositorios.'
@@ -72,9 +72,9 @@ export function Github({ x, data, slug }: { x: IntegrationsData; data: Data; slu
           ) : null}
           {code?.identity?.kind === 'person' && code.people === 'many' ? (
             <p className="aj-note warn" data-intperson>
-              Es la cuenta de {code.identity.person ? `una persona del equipo (${code.identity.person})` : 'una persona'}: lo que ronin escribe sale a su
-              nombre, y esa persona no puede aprobar los {words.change.many} que abre ronin. Con más de una persona, la identidad de ronin es una GitHub App o
-              una cuenta de servicio: quita el token y elige una GitHub App o el token de una cuenta propia de ronin.
+              Es la cuenta de {code.identity.person ? `una persona del equipo (${code.identity.person})` : 'una persona'}: lo que escribe el agente sale a su
+              nombre, y esa persona no puede aprobar los {words.change.many} que abre el agente. Con más de una persona, la identidad es una GitHub App o una
+              cuenta de servicio: quita el token y elige una GitHub App o el token de una cuenta solo para esto.
             </p>
           ) : null}
           {github?.rate ? (
@@ -91,7 +91,7 @@ export function Github({ x, data, slug }: { x: IntegrationsData; data: Data; slu
           {code?.app ? (
             <Row
               label="Instalación"
-              desc="Los repositorios donde trabaja ronin son los de la instalación de la App. Se cambian en GitHub."
+              desc="Los repositorios donde se trabaja son los de la instalación de la App. Se cambian en GitHub."
               ctl={
                 <div className="aj-inline">
                   <a className="btn-s" href={`${code.app.url}/installations/new`} target="_blank" rel="noopener">
@@ -107,7 +107,7 @@ export function Github({ x, data, slug }: { x: IntegrationsData; data: Data; slu
           {code?.pendingApp ? (
             <Row
               label="Falta instalarla"
-              desc={`La App ${code.pendingApp.slug} ya está creada: falta instalarla en los repositorios. Al volver, ronin trabaja como ella.`}
+              desc={`La App ${code.pendingApp.slug} ya está creada: falta instalarla en los repositorios. Al volver, ya se trabaja como ella.`}
               ctl={
                 <div className="aj-inline">
                   <a className="btn-s primary" href={code.pendingApp.install}>
@@ -136,11 +136,11 @@ export function Github({ x, data, slug }: { x: IntegrationsData; data: Data; slu
                 <label className="field">
                   <span>Nombre de la App</span>
                   <input className="aj-in" maxLength={34} value={appForm.name} onChange={(e) => setAppForm({ ...appForm, name: e.target.value })} />
-                  <small>Lo que escribe ronin aparece como este nombre con [bot].</small>
+                  <small>Lo que escribe el agente aparece como este nombre con [bot].</small>
                 </label>
                 {x.webhooks === false ? null : (
                   <label className="field wide">
-                    <span>Dirección pública de ronin</span>
+                    <span>Dirección pública de la instalación</span>
                     <input
                       className="aj-in mono"
                       placeholder="https://ronin.example.com"
@@ -183,7 +183,7 @@ export function Github({ x, data, slug }: { x: IntegrationsData; data: Data; slu
           {code?.app || code?.pendingApp ? null : code?.credential ? (
             <Row
               label="Token"
-              desc="El de la cuenta con la que trabaja ronin. Para cambiarlo, o pasar a una GitHub App, quítalo y elige de nuevo."
+              desc="El de la cuenta con la que se trabaja. Para cambiarlo, o pasar a una GitHub App, quítalo y elige de nuevo."
               ctl={
                 <button className="btn-s" data-intcoderemove disabled={!x.key} onClick={removeCode}>
                   Quitar el token
@@ -193,7 +193,7 @@ export function Github({ x, data, slug }: { x: IntegrationsData; data: Data; slu
           ) : (
             <Row
               label="Conectar con un token"
-              desc={`Un PAT fine-grained ${x.personal ? 'tuyo o ' : ''}de una cuenta de ronin, en vez de la App. Se prueba contra GitHub antes de guardarlo, y vale desde ahora, sin reiniciar.`}
+              desc={`Un PAT fine-grained ${x.personal ? 'tuyo o ' : ''}de una cuenta de servicio, en vez de la App. Se prueba contra GitHub antes de guardarlo, y vale desde ahora, sin reiniciar.`}
               ctl={<TokenField label="Token de GitHub" placeholder="github_pat_…" data-intcodetoken disabled={!x.key} onSave={(el) => void setToken(el)} />}
             />
           )}
@@ -211,7 +211,7 @@ export function Github({ x, data, slug }: { x: IntegrationsData; data: Data; slu
               <Row label="Alcance" desc="Los repositorios del workspace." ctl={<span className="aj-ro">{repos}</span>} />
               <Row
                 label="Dejar de usar"
-                desc="Sin integración de issues, ronin no toma trabajo hasta que se elija otra."
+                desc="Sin integración de issues, no se toma trabajo hasta que se elija otra."
                 ctl={
                   <button className="btn-s" data-intissuesremove onClick={() => void stopIssues()}>
                     Dejar de usar
@@ -226,7 +226,7 @@ export function Github({ x, data, slug }: { x: IntegrationsData; data: Data; slu
                 x.issues
                   ? `Los issues vienen de ${x.issues.name}: para usar los de GitHub, primero hay que dejar de usar esa.`
                   : x.options.github
-                    ? 'Los issues de los repositorios del código, con la misma conexión de GitHub. ronin no la elige solo.'
+                    ? 'Los issues de los repositorios del código, con la misma conexión de GitHub. No se elige sola.'
                     : 'Hace falta que el código sea de GitHub, con su credencial.'
               }
               ctl={

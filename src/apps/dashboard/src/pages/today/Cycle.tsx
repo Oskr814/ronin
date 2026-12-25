@@ -231,7 +231,7 @@ export function Breakdown({ c }: { c: Cycle }) {
         )}
         {open.length > 0 && (
           <p className="note">
-            ronin tiene {ronin} de los {open.length} issues que faltan del ciclo.
+            El agente tiene {ronin} de los {open.length} issues que faltan del ciclo.
           </p>
         )}
       </div>

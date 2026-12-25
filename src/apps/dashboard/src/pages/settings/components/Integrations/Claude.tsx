@@ -120,7 +120,7 @@ export function Claude({ data, slug }: { d: Page; data: Data; slug: string }) {
         {gateways.map((a) => (
           <GatewayRow key={a.id} slug={slug} agent={a} after={after} adding={a.id === adding} />
         ))}
-        {claude.length || locked ? null : <Row label="Sin conexiones" desc="Sin una conexión de Claude, ronin no corre sus tareas con Claude." ctl={null} />}
+        {claude.length || locked ? null : <Row label="Sin conexiones" desc="Sin una conexión de Claude, ninguna tarea corre con Claude." ctl={null} />}
         {installed ? <AddConnection slug={slug} token={!mine} after={after} onAdded={setAdding} start={!claude.length} /> : null}
       </Sec>
       {added?.account ? (

@@ -97,7 +97,7 @@ export function doneRule(p: Pick<Project, 'tracker' | 'trackerName' | 'kind'>, w
   if (p.tracker === 'github')
     return `Completado es ${p.kind === 'parent' ? 'un sub-issue cerrado' : `${w.issue.a} cerrado`} como completado. Los cerrados como «no planeado» no cuentan. Se lee de GitHub en cada tick.`;
 
-  return `Completado es lo que ${p.trackerName} da por terminado, lo haya hecho ronin o no. Se lee de ${p.trackerName} en cada tick.`;
+  return `Completado es lo que ${p.trackerName} da por terminado, lo haya hecho el agente o no. Se lee de ${p.trackerName} en cada tick.`;
 }
 
 // What a click on a checkbox leaves marked. With Shift, from the last one
