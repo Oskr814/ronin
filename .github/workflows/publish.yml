@@ -128,3 +128,31 @@ jobs:
           subject-name: ${{ env.IMAGE }}
           subject-digest: ${{ steps.tag.outputs.digest }}
           push-to-registry: true
+
+  # The release, as a draft, with the installer inside: whoever keeps the
+  # repository writes what changed and publishes it. An installation only
+  # sees it then. The installer goes attached before that: with immutable
+  # releases, nothing can be added later.
+  release:
+    if: github.event_name == 'push'
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      # By its commit (v4.2.2), as above.
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8
+        with:
+          subject-path: scripts/install.sh
+      - name: The draft, with the pull requests since the last one
+        run: |
+          last="$(gh release view --json tagName -q .tagName 2> /dev/null || true)"
+          gh release create "$GITHUB_REF_NAME" scripts/install.sh --draft --verify-tag --title "$GITHUB_REF_NAME" \
+            --generate-notes ${last:+--notes-start-tag "$last"}
+          echo "Falta escribir qué cambió y publicarla: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases" >> "$GITHUB_STEP_SUMMARY"

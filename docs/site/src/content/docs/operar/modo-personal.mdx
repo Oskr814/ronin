@@ -23,11 +23,11 @@ El modo personal es nuevo y se está probando. Lo que no hace todavía está en 
 1. Instala ronin en una carpeta, `~/ronin`, y corre su asistente:
 
    ```bash
-   curl -fsSL https://raw.githubusercontent.com/Oskr814/ronin/main/scripts/install.sh | bash -s -- ~/ronin
+   curl -fsSL https://github.com/Oskr814/ronin/releases/latest/download/install.sh | bash -s -- ~/ronin
    ~/ronin/scripts/local.sh
    ```
 
-   El primer comando descarga la [última versión](https://github.com/Oskr814/ronin/releases) (unos 390 MB) y deja en la carpeta sus scripts y su compose. No hace falta clonar el repositorio. El segundo levanta todo. Al final imprime el enlace para entrar al tablero y lo que le falta para tomar trabajo, en pasos: la primera vez, crear tu workspace.
+   El primer comando descarga la [última versión](https://github.com/Oskr814/ronin/releases) (unos 390 MB) y deja en la carpeta sus scripts y su compose. No hace falta clonar el repositorio, y se puede [comprobar antes de correrlo](/ronin/operar/docker/#comprobar-el-instalador). El segundo levanta todo. Al final imprime el enlace para entrar al tablero y lo que le falta para tomar trabajo, en pasos: la primera vez, crear tu workspace.
 
 2. Abre el enlace. Vale 10 minutos y una sola vez. Para otro: `scripts/local.sh open`; solo vale el último que se pidió. Con el enlace abierto, la sesión dura 7 días (la duración de la sesión, en Ajustes → General). Si se termina, el tablero no pide correo ni contraseña: te dice que pidas otro enlace. Entrar con un enlace cierra la sesión que tenías antes, también la de otro navegador.
 

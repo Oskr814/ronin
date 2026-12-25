@@ -16,6 +16,7 @@ const OLD = 'v2026.12.24-1';
 const FAKE_DOCKER = `#!/usr/bin/env bash
 echo "$*" >> "$OUT"
 case "$*" in
+  "image inspect --format"*) echo ghcr.io/oskr814/ronin@sha256:abc ;;
   "image inspect"*) exit 1 ;;
   "run "*"--entrypoint tar"*${OLD}*) exit 2 ;;
   "run "*"--entrypoint tar"*) tar -C "$FILES" -cf - . ;;
@@ -99,6 +100,28 @@ describe('scripts/install.sh', () => {
     expect(done.code).toBe(1);
     expect(done.err).toContain(says);
     expect(existsSync(dir)).toBe(false);
+  });
+});
+
+describe('the image scripts/install.sh downloads', () => {
+  it('leaves nothing behind when its signature is not the published one', () => {
+    writeFileSync(join(root, 'bin', 'gh'), '#!/usr/bin/env bash\n[ "$2" != verify ]\n');
+
+    const done = install();
+
+    expect(done.code).toBe(1);
+    expect(done.err).toContain('Se descartó');
+    expect(done.docker).toContain(`image rm ghcr.io/oskr814/ronin:${LATEST}`);
+    expect(existsSync(dir)).toBe(false);
+  });
+
+  it('is checked the same way as by the rest of the scripts', () => {
+    const verify = (file: string) =>
+      readFileSync(join(ROOT, 'scripts', file), 'utf8')
+        .match(/gh attestation verify[^>]*/)![0]
+        .replaceAll('$1', '$2');
+
+    expect(verify('install.sh')).toBe(verify('image.sh'));
   });
 });
 

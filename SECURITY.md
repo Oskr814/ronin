@@ -18,6 +18,14 @@ ronin lo mantiene una persona, sin un plazo de respuesta garantizado. El reporte
 
 No hay recompensas.
 
+## Instalar desde el origen
+
+- El instalador se descarga solo de `https://github.com/Oskr814/ronin/`. Una guía que apunta a otra dirección no es de este repositorio, aunque el comando se parezca.
+- Nunca pide `sudo`, una contraseña ni un token.
+- Se puede [comprobar antes de correrlo](https://oskr814.github.io/ronin/operar/docker/#comprobar-el-instalador): cada release lo lleva firmado.
+
+Si encuentras una guía o una copia que se hace pasar por ronin, repórtala por el mismo formulario.
+
 ## Versiones con soporte
 
 Solo `main`. Los arreglos no se llevan a versiones anteriores.
