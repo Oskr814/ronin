@@ -110,7 +110,7 @@ Para usarlo todos los días conviene la App: no hay un token que cambiar cuando 
 | **A nombre de quién escribe** | La cuenta del token: la tuya, o una de ronin | El bot de la App |
 | **Cuánto dura** | Hasta la fecha que le pongas; al vencer se cambia a mano | Se renueva sola |
 
-- **El token** es un fine-grained PAT, solo para los repositorios que le des a ronin, con los [permisos de la instalación](/ronin/operar/instalacion/). El que da `gh auth token` también se puede pegar, pero alcanza a todos tus repositorios y puede vencer en unas horas.
+- **El token** es uno *classic*, con el scope `repo`: un fine-grained no puede leer los checks de un pull request. Alcanza todos los repositorios de su cuenta, aunque ronin trabaja solo en los que agregas; para limitarlo, usa la App. El que da `gh auth token` también se puede pegar, pero puede vencer en unas horas.
 - **La App** se crea sin dirección pública, porque aquí no hay webhooks.
 - **Con la App, o con el token de una cuenta de ronin,** lo que tú apruebas, mergeas o comentas desde el tablero sale de tu cuenta: conéctala en **Ajustes → Perfil → Mis cuentas**.
 

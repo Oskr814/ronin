@@ -49,7 +49,7 @@ Ya se ve el tablero, pero todavía no toma trabajo: falta conectarle tu código 
 
 <Steps>
 
-1. En GitHub, [genera un token fine-grained](https://github.com/settings/personal-access-tokens/new) solo para el repositorio que vas a usar, con *Contents*, *Issues* y *Pull requests* en lectura y escritura. Cópialo.
+1. En GitHub, [genera un token *classic*](https://github.com/settings/tokens/new?scopes=repo&description=ronin) con el scope `repo` marcado, y cópialo. Tiene que ser *classic*: un token fine-grained no puede leer los checks de un pull request.
 
 2. En el tablero, abre **Ajustes → Workspaces**. En *Nuevo workspace*, escribe un nombre y pulsa **Crear workspace**. Un workspace agrupa tus repositorios y sus conexiones.
 
@@ -61,7 +61,7 @@ Ya se ve el tablero, pero todavía no toma trabajo: falta conectarle tu código 
 
 </Steps>
 
-Con tu token, lo que ronin escribe en GitHub sale a tu nombre.
+Con tu token, lo que ronin escribe en GitHub sale a tu nombre. Un token *classic* alcanza todos tus repositorios, pero ronin trabaja solo en los que agregas. Si el repositorio es de una organización que usa SSO, autoriza el token para ella en GitHub (*Configure SSO*). Si la organización no admite tokens *classic*, usa una [GitHub App](#con-una-github-app-en-vez-de-un-token).
 
 ## 3. Conectar Claude
 
