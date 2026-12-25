@@ -184,7 +184,7 @@ docker compose build --build-arg AGENTS="claude codex" ronin
 
 **Si una cuenta del agente pierde su sesión** (el token de Claude venció o se revocó, o la sesión de Codex ya no se renueva), ronin no lanza más agentes con ella: los trabajos de sus repositorios esperan, sin gastar intentos, y el tablero dice en cada uno cómo volver a iniciarla. Avisa una vez por correo a quien recibe los bloqueos. Vuelve a probar cada 30 minutos y sigue solo cuando la sesión vuelve. Para que siga en el momento: con Claude, el token nuevo pegado en Ajustes; con Codex, *Iniciar sesión* en su página de Ajustes, o, después de `codex login`, `docker compose exec ronin node dist/apps/cli/connections.js signed-in --agent codex --account <cuenta>`.
 
-El tablero [avisa cuando hay una versión nueva](/ronin/operar/ajustes/#la-versión) y dice qué trae.
+El tablero [avisa cuando hay una versión nueva](/ronin/operar/ajustes/#la-versión) y dice qué trae. También puede [actualizar con un clic](/ronin/operar/ajustes/#actualizar-con-un-clic), si se habilita en la máquina.
 
 **Para actualizar a la última versión,** después de [respaldar](/ronin/operar/respaldos/):
 

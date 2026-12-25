@@ -37,6 +37,9 @@ env_write() {
   mv "$tmp" "$ENV_FILE"
 }
 
+# Each installation's own, as its file: .env's is updates, .env.personal's updates-personal.
+updates_folder() { local kind="${ENV_FILE#.env}"; echo "updates${kind/./-}"; }
+
 # What compose will use: the environment wins over the file.
 image_version() { echo "${RONIN_VERSION:-$(env_value RONIN_VERSION)}"; }
 
@@ -67,9 +70,11 @@ download_version() {
 # version's tag: neither someone else's image nor an older version under a
 # newer name. It needs a gh with `attestation` and a session; without them,
 # it says it wasn't checked.
+can_check_origin() { gh attestation --help >/dev/null 2>&1 && gh auth status --hostname github.com >/dev/null 2>&1; }
+
 check_origin() {
   local digest
-  if ! gh attestation --help >/dev/null 2>&1 || ! gh auth status --hostname github.com >/dev/null 2>&1; then
+  if ! can_check_origin; then
     echo "ronin: la firma de la imagen queda sin comprobar: hace falta gh, en una versión reciente y con la sesión iniciada."
     return 0
   fi
@@ -154,6 +159,9 @@ sync_files() {
 # $1: the service that builds it.
 prepare_image() {
   local version last
+  # What the dashboard asks to update with (scripts/updates.sh): made here, or
+  # Docker makes it, as root.
+  mkdir -p "$(updates_folder)/inbox" 2>/dev/null || true
   version="$(image_version)"
   if [ -z "$version" ]; then
     if [ ! -f Dockerfile ]; then

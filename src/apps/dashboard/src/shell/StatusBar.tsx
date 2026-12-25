@@ -6,6 +6,8 @@ import { loginLost, outTitle } from './quota-text.js';
 import { BarMenu } from './status/BarMenu.js';
 import { Previews } from './status/Previews.js';
 import { Runner } from './status/Runner.js';
+import { useVersionPolling } from './version/query.js';
+import { UpdateFoot, useUpdateFoot } from './version/UpdateFoot.js';
 import { slowTickText } from './status/slow-tick.js';
 
 // The status bar: each Claude and Codex account's quota, the runner's machine, the
@@ -74,12 +76,15 @@ function HostMeter({ host }: { host: HostLoad | null | undefined }) {
 }
 
 export function StatusBar() {
+  useVersionPolling();
+  const foot = useUpdateFoot();
   const snap = S.snap!;
   const { slots, queue, tick } = snap.runner;
   const tickAge = tick.lastTickAt ? Date.now() - Date.parse(tick.lastTickAt) : null;
   const badGithub = snap.github.filter((g) => g.error);
   return (
-    <footer className="bar-s" id="statusbar">
+    <footer className={foot ? 'bar-s up-on' : 'bar-s'} id="statusbar">
+      {foot ? <UpdateFoot update={foot} /> : null}
       {snap.usage.map((usage) => (
         <UsageMeter key={usage.account} usage={usage} quota={(snap.quotas ?? []).find((q) => q.kind === 'claude' && q.name === usage.account)} />
       ))}

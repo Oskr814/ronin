@@ -37,6 +37,13 @@ describe.skipIf(!TEST_DATABASE_URL)('the version routes', () => {
     expect(luis.seen).toBeNull();
   });
 
+  it('updates only to a pending version', async () => {
+    const done = await call('/update', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ version: 'v2026.12.26-1' }) });
+
+    expect(done.status).toBe(409);
+    expect((await done.json()).error).toBe('Esa versión no está entre las pendientes.');
+  });
+
   it('is only for admins, and takes only a version', async () => {
     const member = await call('/', undefined, 'beto', false);
     const other = await seen('cualquier cosa');

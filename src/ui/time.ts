@@ -10,7 +10,7 @@ export function short(ms: number): string {
   const h = Math.floor(m / 60);
   return h < 24 ? `${h}h` : `${Math.floor(h / 24)}d`;
 }
-export const ago = (iso: string | null | undefined, now = Date.now()) => (iso ? `hace ${short(now - Date.parse(iso))}` : '');
+export const ago = (iso: string | null | undefined, now = Date.now()) => (iso ? `hace ${short(now - Date.parse(iso)).replace('recién', 'un momento')}` : '');
 
 // The time now, again every half minute: what "hace…" is counted from.
 export function useNow(): number {

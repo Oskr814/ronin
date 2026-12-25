@@ -60,6 +60,9 @@ export const config = {
   // The published version that runs (#1381); null, an image built on the
   // machine. The scripts write it in .env.
   version: (process.env.RONIN_VERSION ?? '').trim() || null,
+  // Where an update is asked for (scripts/updates.sh, #1357), shared with the
+  // machine; null without one.
+  updatesDir: (process.env.UPDATES_DIR ?? '').trim() || null,
   // What the installation reaches and how it works (#617, install.ts).
   install,
   // Fine-grained PAT de la cuenta de GitHub dedicada `ronin`, invitada como

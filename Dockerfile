@@ -127,7 +127,7 @@ COPY --chmod=a+rX .env.example ./
 # compose files and its scripts, always those of its version (scripts/install.sh).
 COPY --chmod=a+rX compose.yml compose.local.yml compose.runner.yml LICENSE ./install/
 COPY --chmod=755 scripts/image.sh scripts/init.sh scripts/local.sh scripts/deploy.sh scripts/runner.sh scripts/backup.sh \
-  scripts/restore.sh scripts/init-webhooks.sh scripts/repos-list.sh ./install/scripts/
+  scripts/restore.sh scripts/init-webhooks.sh scripts/repos-list.sh scripts/updates.sh ./install/scripts/
 COPY --chmod=755 docker/entrypoint.sh /usr/local/bin/ronin-entrypoint
 # The demo (#1018, compose.demo.yml): its entrypoint, its seed and the
 # scripted claude's lines (bin/scripted-claude is in bin/ above).

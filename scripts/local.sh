@@ -155,6 +155,8 @@ up() {
     wait "$shown" 2>/dev/null || true
   fi
   compose up -d
+  # From the dashboard (scripts/updates.sh), nobody reads them.
+  [ -z "${RONIN_UPDATING:-}" ] || return 0
   print_link
   print_next
 }

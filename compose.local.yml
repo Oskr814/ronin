@@ -24,6 +24,7 @@ x-ronin-env: &ronin-env
   RONIN_DATA_DIR: /data
   RONIN_REPOS_DIR: /repos
   RONIN_LOGS_DIR: /data/logs
+  UPDATES_DIR: /updates
   LOCAL_STATE_PATH: /data/.ronin-state.json
   SETTINGS_DATA_DIR: /data/settings-data
   KNOWLEDGE_DATA_DIR: /data/knowledge
@@ -85,6 +86,8 @@ services:
       # The agents' programs, which ronin installs (#1381).
       - ronin-agents:/agents
       - docker-certs-client:/certs/client:ro
+      # Where the dashboard asks for an update (scripts/updates.sh, #1357).
+      - ./updates-personal:/updates
     depends_on:
       postgres:
         condition: service_healthy
