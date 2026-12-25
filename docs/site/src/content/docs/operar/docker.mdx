@@ -226,7 +226,6 @@ scripts/deploy.sh --version v2026.12.24-1
 **Si la cambió,** ese comando lo dice y no toca nada, porque una versión vieja no entiende una base más nueva. Se vuelve con el respaldo de antes de actualizar, que trae la base, los datos y el `.env` con su versión. Lo que pasó después del respaldo se pierde:
 
 ```bash
-docker compose stop ronin runner
 scripts/restore.sh backups/AAAA-MM-DD --identity ronin-respaldos.key --env
 scripts/deploy.sh
 ```

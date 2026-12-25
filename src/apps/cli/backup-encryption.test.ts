@@ -20,32 +20,37 @@ const hasAge = (() => {
 // What each `docker compose …` prints, or where it writes what it reads.
 const FAKE_DOCKER = `#!/usr/bin/env bash
 args="$*"
+echo "$args" >> "$OUT/../docker"
 case "$args" in
   "compose ps -q postgres") echo pg ;;
   *"pg_dump"*) printf 'LA-BASE' ;;
   *"-czf - -C /data ."*) printf 'LOS-ARCHIVOS' ;;
   *"images -q ronin"*) echo img ;;
-  *"pg_restore"*) cat > "$OUT/base" ;;
+  *"pg_restore"*) bash -c "\${@: -1}" ;;
   *"tar -xzf - -C /data"*) cat > "$OUT/archivos" ;;
 esac
 `;
+const FAKE_PG_RESTORE = '#!/usr/bin/env bash\ncat\n[ -z "$BROKEN" ]\n';
+const FAKE_PSQL = '#!/usr/bin/env bash\ncat > "$OUT/base"\n';
 
 let root: string;
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 
-function install(env: string): { dir: string; run: (script: string, args: string[]) => string } {
+function install(env: string): { dir: string; run: (script: string, args: string[], extra?: Record<string, string>) => string } {
   root = mkdtempSync(join(tmpdir(), 'ronin-backup-'));
   const dir = join(root, 'ronin');
   mkdirSync(join(dir, 'scripts'), { recursive: true });
   for (const script of ['backup.sh', 'restore.sh', 'image.sh']) copyFileSync(join(SCRIPTS, script), join(dir, 'scripts', script));
   mkdirSync(join(root, 'bin'));
-  writeFileSync(join(root, 'bin', 'docker'), FAKE_DOCKER);
-  chmodSync(join(root, 'bin', 'docker'), 0o755);
+  for (const [name, text] of Object.entries({ docker: FAKE_DOCKER, pg_restore: FAKE_PG_RESTORE, psql: FAKE_PSQL })) {
+    writeFileSync(join(root, 'bin', name), text);
+    chmodSync(join(root, 'bin', name), 0o755);
+  }
   mkdirSync(join(root, 'out'));
   writeFileSync(join(dir, '.env'), env);
-  const run = (script: string, args: string[]) =>
+  const run = (script: string, args: string[], extra: Record<string, string> = {}) =>
     execFileSync('bash', [join(dir, 'scripts', script), ...args], {
-      env: { ...process.env, PATH: `${join(root, 'bin')}:${process.env.PATH}`, OUT: join(root, 'out') },
+      env: { ...process.env, PATH: `${join(root, 'bin')}:${process.env.PATH}`, OUT: join(root, 'out'), ...extra },
       encoding: 'utf8',
       stdio: 'pipe',
     });
@@ -68,10 +73,25 @@ describe.skipIf(!hasAge)('encrypted backups', () => {
 
     expect(files).toEqual(['env.age', 'files.tar.gz.age', 'manifest', 'ronin.dump.age']);
     expect(everything).not.toMatch(/LA-BASE|LOS-ARCHIVOS|SECRETO/);
-    expect(readFileSync(join(root, 'out', 'base'), 'utf8')).toBe('LA-BASE');
+    expect(readFileSync(join(root, 'out', 'base'), 'utf8')).toMatch(/^begin; drop schema public cascade;.*\nLA-BASEcommit;\n$/);
+    expect(readFileSync(join(root, 'docker'), 'utf8')).toMatch(/stop ronin runner\n[^]*pg_restore/);
     expect(readFileSync(join(root, 'out', 'archivos'), 'utf8')).toBe('LOS-ARCHIVOS');
     expect(readFileSync(join(dir, '.env'), 'utf8')).toContain('SECRETO=si');
     rmSync(join(key, '..'), { recursive: true, force: true });
+  });
+
+  it("doesn't commit the database, nor touch the files, when the backup can't be read whole", () => {
+    const { run } = install('OTRA=1\n');
+    const old = join(root, 'viejo');
+    mkdirSync(old);
+    writeFileSync(join(old, 'ronin.dump'), 'LA-BASE');
+    writeFileSync(join(old, 'files.tar.gz'), 'LOS-ARCHIVOS');
+
+    const restore = () => run('restore.sh', [old, '--yes'], { BROKEN: '1' });
+
+    expect(restore).toThrow(/Quedó como estaba/);
+    expect(readFileSync(join(root, 'out', 'base'), 'utf8')).not.toContain('commit');
+    expect(readdirSync(join(root, 'out'))).toEqual(['base']);
   });
 
   it('refuses to back up without a key to encrypt for', () => {
