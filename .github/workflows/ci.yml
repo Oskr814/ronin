@@ -1,18 +1,68 @@
 name: CI
 
+# Each part runs only when the change can break it (scripts/ci-scope.sh):
+# nothing for the documentation, and the frontend's or the backend's tests in
+# full only when that side changed. `test` is the check that main requires.
 on:
   pull_request:
   push:
-    branches: [main, roadmap]
+    branches: [main]
 
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # On main each commit has its own: one doesn't stop the previous one's.
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+permissions:
+  contents: read
+
+# The repository variable CI_RUNNER says which runner, by its label; without it, GitHub's.
 jobs:
-  # The repository variable CI_RUNNER says which runner, by its label; without it, GitHub's.
-  test:
+  scope:
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 5
+    outputs:
+      format: ${{ steps.scope.outputs.format }}
+      code: ${{ steps.scope.outputs.code }}
+      backend: ${{ steps.scope.outputs.backend }}
+      frontend: ${{ steps.scope.outputs.frontend }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The commit and its first parent: main, both in a pull request's
+          # merge commit and in one merged with squash.
+          fetch-depth: 2
+      - id: scope
+        run: |
+          set -o pipefail
+          git diff --name-only --no-renames HEAD^1 HEAD | bash scripts/ci-scope.sh | tee -a "$GITHUB_OUTPUT"
+
+  check:
+    needs: scope
+    if: needs.scope.outputs.format == 'true' || needs.scope.outputs.code == 'true'
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.33.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm format --check
+      - if: needs.scope.outputs.code == 'true'
+        run: pnpm typecheck
+      - if: needs.scope.outputs.code == 'true'
+        run: pnpm lint
+
+  backend:
+    needs: scope
+    if: needs.scope.outputs.code == 'true'
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 20
     # The tests that need a real Postgres (src/platform/db/testing.ts).
     services:
       postgres:
@@ -32,6 +82,8 @@ jobs:
       TEST_DATABASE_URL: postgres://ronin:ronin@localhost:5432/ronin_test
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
       - uses: pnpm/action-setup@v4
         with:
           version: 10.33.0
@@ -40,13 +92,61 @@ jobs:
           node-version: 26
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm format --check
-      - run: pnpm typecheck
-      - run: pnpm lint
-      - run: pnpm test
+      - if: needs.scope.outputs.backend == 'all'
+        run: pnpm test src/apps/api src/apps/cli src/apps/runner src/domains src/platform test/
+      - if: needs.scope.outputs.backend == 'related'
+        run: pnpm test --changed HEAD^1 src/apps/api src/apps/cli src/apps/runner src/domains src/platform
+      # The ones that read every file: the tone, the buttons, the sizes.
+      - if: needs.scope.outputs.backend == 'related'
+        run: pnpm test test/
+
+  frontend:
+    needs: scope
+    if: needs.scope.outputs.code == 'true'
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.33.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # Without scripts/test.sh: none of these needs a database.
+      - if: needs.scope.outputs.frontend == 'all'
+        run: pnpm exec vitest run src/apps/dashboard src/apps/portal src/apps/live src/ui
+      - if: needs.scope.outputs.frontend == 'related'
+        run: pnpm exec vitest run --changed HEAD^1 src/apps/dashboard src/apps/portal src/apps/live src/ui
+      # The server's too.
       - run: pnpm build
       # The targets of docs/PERFORMANCE.md (#504): what the dashboard weighs
       # to open, and its build in Chromium against a made-up API.
-      - run: pnpm perf --bundle --budget
-      - run: pnpm exec playwright install --with-deps chromium
-      - run: pnpm perf --fixed --runs 3 --screens 60 --budget
+      - if: needs.scope.outputs.frontend == 'all'
+        run: pnpm perf --bundle --budget
+      - if: needs.scope.outputs.frontend == 'all'
+        run: pnpm exec playwright install --with-deps chromium
+      - if: needs.scope.outputs.frontend == 'all'
+        run: pnpm perf --fixed --runs 3 --screens 60 --budget
+
+  # Always runs: a check that's required and skipped by its workflow would
+  # leave the pull request waiting. One that didn't have to run is fine; one
+  # that failed or was cancelled isn't.
+  test:
+    needs: [scope, check, backend, frontend]
+    if: always()
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 5
+    env:
+      SCOPE: ${{ needs.scope.result }}
+      RESULTS: ${{ join(needs.*.result, ' ') }}
+    steps:
+      - name: What had to run passed
+        run: |
+          echo "$RESULTS"
+          [ "$SCOPE" = success ]
+          for result in $RESULTS; do [ "$result" = success ] || [ "$result" = skipped ]; done

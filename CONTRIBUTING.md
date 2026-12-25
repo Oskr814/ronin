@@ -32,7 +32,7 @@ pnpm test        # levanta un Postgres descartable con Docker
 pnpm build
 ```
 
-El CI corre lo mismo en cada pull request. Mientras trabajas, `pnpm test <archivo o carpeta>` corre solo esa parte.
+El CI corre de eso lo que el cambio puede romper: nada si solo cambia la documentación, y todos los tests de la interfaz (`src/ui` y las aplicaciones web) o los del servidor solo si cambia esa parte. De la otra corren los que usan algo de lo que cambió. Lo decide `scripts/ci-scope.sh`. Mientras trabajas, `pnpm test <archivo o carpeta>` corre solo esa parte.
 
 ## Las convenciones
 
