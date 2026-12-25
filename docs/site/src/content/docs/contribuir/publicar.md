@@ -36,7 +36,7 @@ El instalador tiene que estar adjunto antes de publicarla. Si falta, el comando 
 
 ### Que no se pueda cambiar después
 
-En **Settings → Releases → Enable release immutability** se bloquean los archivos y el tag de cada release al publicarla. Vale para las que se publiquen desde entonces. El título y el texto se pueden seguir corrigiendo.
+En **Settings → General**, en la sección *Releases*, *Enable release immutability* bloquea los archivos y el tag de cada release al publicarla. Vale para las que se publiquen desde entonces. El título y el texto se pueden seguir corrigiendo.
 
 ## Comprobar de dónde salió
 
