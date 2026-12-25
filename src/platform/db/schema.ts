@@ -429,6 +429,12 @@ export interface LiveRequestsTable {
   ended_at: MaybeStamp;
 }
 
+// The last version each person was told about (0130, #1357).
+export interface SeenVersionsTable {
+  login: string;
+  version: string;
+}
+
 export interface FollowsTable {
   login: string;
   item: string;
@@ -1451,6 +1457,7 @@ export interface Database {
   chat_gaps: ChatGapsTable;
   spec_sessions: SpecSessionsTable;
   follows: FollowsTable;
+  seen_versions: SeenVersionsTable;
   spec_messages: SpecMessagesTable;
   staged_changes: StagedChangesTable;
   spec_prototypes: SpecPrototypesTable;

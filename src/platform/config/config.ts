@@ -57,6 +57,9 @@ export const config = {
   // The preset it was installed with, personal or team: what reads it
   // reads one of the settings below instead (#617).
   mode,
+  // The published version that runs (#1381); null, an image built on the
+  // machine. The scripts write it in .env.
+  version: (process.env.RONIN_VERSION ?? '').trim() || null,
   // What the installation reaches and how it works (#617, install.ts).
   install,
   // Fine-grained PAT de la cuenta de GitHub dedicada `ronin`, invitada como

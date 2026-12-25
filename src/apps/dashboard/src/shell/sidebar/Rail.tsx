@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { ProjectIcon, projectItems } from '@apps/dashboard/src/lib/projects.js';
 import { capital } from '@apps/dashboard/src/lib/words.js';
 import { AJ_SECTIONS, goHome, openProject, openSettings, repoShort, S, select, toggleRail } from '../state.js';
+import { VersionBadge } from '../version/VersionBadge.js';
 import { currentWorkspace, initials, workspaceColor } from '../workspace.js';
 import { ajSections } from './AjNav.js';
 import { ItemMark } from './ItemRow.js';
@@ -90,9 +91,11 @@ export function Rail() {
   return (
     <div className="rail-col">
       <button type="button" title={`${UNFOLD} ([)`} aria-label={`${workspace.name}: ${UNFOLD.toLowerCase()}`} onClick={toggleRail}>
-        <span className="ws-av" style={{ background: workspaceColor(workspace.slug) }} aria-hidden="true">
-          {initials(workspace.name)}
-        </span>
+        <VersionBadge>
+          <span className="ws-av" style={{ background: workspaceColor(workspace.slug) }} aria-hidden="true">
+            {initials(workspace.name)}
+          </span>
+        </VersionBadge>
       </button>
       <div className="rail-list">
         {S.page === 'ajustes' ? (

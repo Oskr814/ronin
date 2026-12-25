@@ -20,6 +20,7 @@ import { liveRoutes } from '@apps/api/dashboard/live-edit.js';
 import { chatRoutes } from '@apps/api/dashboard/chat/routes.js';
 import { specRoutes } from '@apps/api/dashboard/spec.js';
 import { specLiveRoutes } from '@apps/api/dashboard/spec-live.js';
+import { versionRoutes } from '@apps/api/dashboard/version.js';
 import { followsRoutes } from '@apps/api/dashboard/follows/routes.js';
 import { importsRoutes } from '@apps/api/dashboard/imports/routes.js';
 import { projectsRoutes } from '@apps/api/dashboard/projects/routes.js';
@@ -69,6 +70,7 @@ export const dashboardApp = new Hono<DashboardEnv>()
   .route('/api/chat', chatRoutes({ wake }))
   .route('/api/spec', specRoutes())
   .route('/api/spec', specLiveRoutes())
+  .route('/api/version', versionRoutes())
   .route('/api/follows', followsRoutes())
   .route('/api/projects', projectsRoutes({ wake }))
   .route('/api/imports', importsRoutes())

@@ -36,6 +36,7 @@ import { prepareInstallation } from '@domains/model/installation.js';
 import { bootCredentials, watchGithubToken } from '@platform/integrations/registry/boot.js';
 import { enqueue } from './jobs/store.js';
 import { startPrograms } from './programs.js';
+import { watchReleases } from '@platform/version/watch.js';
 import { startRunner, type WorkerJob } from './jobs/runner.js';
 import { startScheduler } from './jobs/scheduler.js';
 import { drainOnSignals } from './jobs/stop.js';
@@ -80,6 +81,7 @@ eventHub()?.subscribe(applyLiveEvent);
 startCallCounter(db);
 // Without waiting for it: the dashboard opens and says how it goes.
 const programs = startPrograms(db);
+watchReleases();
 // The job queue (#235, stage 3): the scheduler queues the tick at its
 // times, and the local runner starts every job — the tick and the
 // webhooks' handlers — in its own process. Cron isn't needed anymore.
