@@ -79,6 +79,7 @@ const TYPE: Record<string, string> = {
   'meeting-read': 'Lectura de reunión',
   'order-issues': 'Orden de los issues',
   'chat-summary': 'Resumen de un chat',
+  'review-asks': 'Lo que la review no vio',
   'present-pr': 'Analizar el cambio',
   'present-answer': 'Pregunta de la presentación',
   'pr-question': 'Pregunta sobre las líneas',

@@ -11,6 +11,7 @@ import { Delta } from './components/Delta.js';
 import { Download } from './components/Download.js';
 import { Health } from './components/Work/Health.js';
 import { Histogram } from './components/Work/Histogram.js';
+import { Misses } from './components/Work/Misses.js';
 import { Movement } from './components/Work/Movement.js';
 import { People } from './components/Work/People.js';
 import { Ronin } from './components/Work/Ronin.js';
@@ -244,6 +245,7 @@ export function Work() {
       <Health m={m} words={words} />
       <h2 className="mt-sect">El agente</h2>
       <Ronin m={m} words={words} />
+      <Misses m={m} words={words} />
     </div>
   );
 }

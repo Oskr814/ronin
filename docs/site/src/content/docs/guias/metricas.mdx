@@ -83,6 +83,13 @@ Cada columna se ordena con un clic en su título.
   - sus pull requests aprobados sin pedido de cambios;
   - sus intentos de fix por pull request.
 - **Por qué se bloqueó:** los bloqueos del período que esperaban a una persona, agrupados por motivo. Un bloqueo sin motivo (el de un `ronin:blocked` de antes, o la etiqueta puesta a mano en Linear o JIRA) aparece como *Sin motivo registrado*, y una escritura en el tracker que falló, aparte.
+- **Lo que la review no vio:** los problemas que una persona encontró en los pull requests del agente después de su review interna, con un enlace a cada uno. *Se veía en el código* es lo que la review pudo haber visto; *Solo en la pantalla*, lo que se nota usando la aplicación. Los gustos, las ideas nuevas y las preguntas van aparte, en *Otros pedidos*.
+
+<Aside type="note" title="Cómo se cuenta lo que la review no vio">
+- **De dónde sale:** de los cambios pedidos en el tablero y de los comentarios de personas en el pull request. Cuando se mergea, un agente clasifica cada pedido, con el nivel Rápido. Si nadie pidió nada, no corre ningún agente.
+- **Desde cuándo:** cuentan los pull requests mergeados después de instalar la versión que lo trae. No se clasifica lo anterior.
+- **Su límite:** solo aparece lo que alguien encontró y pidió corregir. Un número bajo también puede querer decir que se revisó poco, y la clasificación puede equivocarse: por eso se muestra cada caso.
+</Aside>
 
 ## Pedidos
 

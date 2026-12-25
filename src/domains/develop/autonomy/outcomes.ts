@@ -75,7 +75,8 @@ export async function recordOutcome(db: Db, o: Outcome): Promise<void> {
   };
   await db
     .insertInto('work_outcomes')
-    .values(row)
+    // What people asked of it is read once merged (domains/review/asks, #1341).
+    .values({ ...row, asks_state: 'pending' })
     .onConflict((oc) => oc.columns(['repo', 'pr']).doUpdateSet({ ...row, recorded_at: sql`now()` }))
     .execute();
 }

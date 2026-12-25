@@ -105,6 +105,8 @@ export const TASK_TYPES = [
   // The chat with ronin (#1079): what each person's session runs with until they choose another.
   'chat',
   'chat-summary',
+  // What people asked on a merged pull request, for Métricas (#1341).
+  'review-asks',
 ];
 
 export interface SettingsFile {
