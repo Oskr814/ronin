@@ -56,6 +56,7 @@ export default defineConfig({
             'operar/docker',
             'operar/modo-personal',
             'operar/instalacion',
+            'operar/que-cuenta-usar',
             'operar/respaldos',
             'operar/servidor',
             'operar/tablero',
