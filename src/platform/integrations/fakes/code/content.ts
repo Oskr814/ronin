@@ -1,5 +1,13 @@
 import type { ProjectRef, Review } from '@platform/integrations/contract/code.js';
-import type { ChangeCommit, ChangedFile, ChangeFiles, ChangeFilter, ChangeTexts, ListedChange } from '@platform/integrations/contract/code-content.js';
+import type {
+  ChangeCommit,
+  ChangedFile,
+  ChangeFiles,
+  ChangeFilter,
+  ChangeTexts,
+  FileTree,
+  ListedChange,
+} from '@platform/integrations/contract/code-content.js';
 import { IntegrationError } from '@platform/integrations/contract/errors.js';
 import type { FakeCode } from '../code.js';
 import { treeDiff } from '../diff.js';
@@ -107,7 +115,17 @@ export function compareFiles(fake: FakeCode, project: ProjectRef, from: string, 
   return treeDiff(commitOf(fake, project, from).tree, commitOf(fake, project, to).tree);
 }
 
+export function treeAt(fake: FakeCode, project: ProjectRef, sha: string): FileTree {
+  fake.failures.check('treeAt');
+
+  const files = [...commitOf(fake, project, sha).tree].map(([path, text]) => ({ path, size: Buffer.byteLength(text) }));
+
+  return { files: files.sort((a, b) => (a.path < b.path ? -1 : 1)), more: false };
+}
+
 export function fileAt(fake: FakeCode, project: ProjectRef, sha: string, path: string): string {
+  fake.failures.check('fileAt');
+
   const text = commitOf(fake, project, sha).tree.get(path);
   if (text === undefined) throw new IntegrationError('not_found', `${path} no está en ${sha}`);
 

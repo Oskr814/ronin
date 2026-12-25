@@ -310,6 +310,8 @@ export async function select(id: string, kind: 'issue' | 'pr' = 'issue') {
   if (host) {
     S.doc[host] = S.doc[id] ?? 'pr';
     delete S.doc[id];
+    if (S.whole[id]) S.whole[host] = S.whole[id];
+    delete S.whole[id];
     id = host;
   }
   // An item of another workspace (a link, a search): into that one first,

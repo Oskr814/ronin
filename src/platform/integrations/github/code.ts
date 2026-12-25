@@ -42,7 +42,7 @@ import type { ActivityRead, ChangeActivity, Release } from '../contract/activity
 import type { PendingReviews, Reactions, ViewedFiles } from '../contract/code-review.js';
 import type { CiJobs, ReleasePublishing } from '../contract/code-ci.js';
 import type { GithubCodeCore } from './code/core.js';
-import { changeCommits, changeFiles, changeTexts, commitFiles, compareFiles, fileAt, listChanges } from './code/content.js';
+import { changeCommits, changeFiles, changeTexts, commitFiles, compareFiles, fileAt, listChanges, treeAt } from './code/content.js';
 import { listBranches } from './code/branches.js';
 import { requestReview, unreachable } from './code/reach.js';
 import {
@@ -191,6 +191,7 @@ export class GithubCode implements CodeIntegration, GithubCodeCore {
   readonly commitFiles: CodeIntegration['commitFiles'] = (project, sha) => commitFiles(this, project, sha);
   readonly compareFiles: CodeIntegration['compareFiles'] = (project, from, to) => compareFiles(this, project, from, to);
   readonly fileAt: CodeIntegration['fileAt'] = (project, sha, path) => fileAt(this, project, sha, path);
+  readonly treeAt: CodeIntegration['treeAt'] = (project, sha) => treeAt(this, project, sha);
   readonly discussion: CodeIntegration['discussion'] = (ref) => discussion(this, ref);
   readonly threads: CodeIntegration['threads'] = (ref) => threads(this, ref);
   readonly threadOf: CodeIntegration['threadOf'] = (ref, comment) => threadOfComment(this, ref, comment);

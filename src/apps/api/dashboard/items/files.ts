@@ -1,7 +1,9 @@
 import { config } from '@platform/config/config.js';
 import type { RepoEntry } from '@platform/agents/repo-context.js';
+import { DomainError } from '@platform/errors.js';
 import { ReadCache } from '@platform/cache/read-cache.js';
 import type { IdentityRef } from '@platform/integrations/contract/common.js';
+import type { FileTree } from '@platform/integrations/contract/code-content.js';
 import type { PendingReview } from '@platform/integrations/contract/code-review.js';
 import { IntegrationError } from '@platform/integrations/contract/errors.js';
 import { codeOf, personIdentity, type RepoCode } from '@platform/integrations/registry/code-of.js';
@@ -172,7 +174,46 @@ export function fileContent(entry: RepoEntry, sha: string, path: string): Promis
   return reading;
 }
 
+// Every file of the repository at a commit (#1146), kept as the texts are.
+const MAX_TREES = 20;
+const trees = new Map<string, Promise<FileTree>>();
+
+export function repoTree(entry: RepoEntry, sha: string): Promise<FileTree> {
+  const key = `${entry.productRepo}@${sha}`;
+  const known = trees.get(key);
+  trees.delete(key);
+  const reading =
+    known ??
+    codeOf(entry.productRepo)
+      .then((repo) => repo.code.treeAt(repo.project, sha))
+      .catch((error) => {
+        trees.delete(key);
+        throw error;
+      });
+  trees.set(key, reading);
+  while (trees.size > MAX_TREES) trees.delete(trees.keys().next().value!);
+
+  return reading;
+}
+
+// One of them as the page shows it: its text, or why it has none. What's too
+// big isn't downloaded, when the tree says its size.
+export type WholeFile = { text: string } | { text: null; why: 'binary' | 'large' };
+
+export async function wholeFile(entry: RepoEntry, sha: string, path: string): Promise<WholeFile> {
+  const { files, more } = await repoTree(entry, sha);
+  const file = files.find((f) => f.path === path);
+  if (!file && !more) throw new DomainError('El archivo no está en ese commit', { status: 404 });
+  if (file?.size && file.size > MAX_CONTENT_BYTES) return { text: null, why: 'large' };
+
+  const text = await fileContent(entry, sha, path);
+  if (text === null) return { text, why: 'large' };
+
+  return text.includes('\0') ? { text: null, why: 'binary' } : { text };
+}
+
 export function resetFilesCache(): void {
+  trees.clear();
   cache.clear();
   mine.clear();
   contents.clear();

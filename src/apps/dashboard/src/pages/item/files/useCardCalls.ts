@@ -19,6 +19,7 @@ export function useCardCalls() {
       deletePending: (id) => now().ctx.deletePending(id),
       showMore: (path, at, more) => now().ctx.showMore(path, at, more),
       suggest: () => now().ctx.suggest(),
+      openWhole: (path) => now().openWhole(path),
       toggle: (file) => now().toggle(file),
       setViewed: (path, on) => now().setViewed(path, on),
     };

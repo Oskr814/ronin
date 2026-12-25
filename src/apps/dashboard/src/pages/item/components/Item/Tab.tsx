@@ -2,6 +2,7 @@ import { specOwnFiles } from '@apps/dashboard/src/lib/item.js';
 import { Suspense, useEffect, type MutableRefObject } from 'react';
 import { useQueryClient, type UseQueryResult } from '@tanstack/react-query';
 import { Skeleton } from '@apps/dashboard/src/lib/runs.js';
+import { wholeOf } from '@apps/dashboard/src/shell/state.js';
 import { lazyNamed } from '@apps/dashboard/src/shell/lazy.js';
 import { DocPage } from '@apps/dashboard/src/pages/item/Doc.js';
 import type { FichaKeys } from '@apps/dashboard/src/pages/item/Fichas.js';
@@ -98,17 +99,19 @@ export function Tab({
       <Skeleton kind="list" />
     </div>
   );
+  const changes = (
+    <Suspense key="files" fallback={loading}>
+      <Files v={v} q={files} review={review} keys={keys} />
+    </Suspense>
+  );
+  // A file shown whole (#1146) goes first: its address may arrive while something else is shown.
   if (cur === 'spec') body = <SpecDraft item={v.item} parts={<Slices item={v.item} />} />;
+  else if (cur === 'files' && wholeOf(v.item.id) && d.pr) body = changes;
   else if (cur === 'files' && run.shown) body = <RunFiles v={v} prCount={d.pr ? (v.files.data?.count ?? d.pr.changedFiles ?? null) : null} />;
   else if (cur === 'files' && ((!d.pr && v.item.spec) || specOwnFiles(v.item, d))) body = <SpecFiles item={v.item} run={runOption} />;
   else if (cur === 'files' && source === 'live') body = <LiveFiles item={v.item} prCount={v.files.data?.count ?? d.pr?.changedFiles ?? null} />;
   else if (cur === 'files' && commit && commits.data) body = <CommitFiles item={v.item} view={commits.data} refName={commit} />;
-  else if (cur === 'files')
-    body = (
-      <Suspense key={cur} fallback={loading}>
-        <Files v={v} q={files} review={review} keys={keys} />
-      </Suspense>
-    );
+  else if (cur === 'files') body = changes;
   else if (cur === 'fichas')
     body = (
       <Suspense key={cur} fallback={loading}>

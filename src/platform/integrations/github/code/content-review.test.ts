@@ -133,6 +133,29 @@ describe('GithubCode: lo que trae un pull request', () => {
     await expectIntegrationError(code.fileAt(project, sha, 'src'), 'not_found');
     await expectIntegrationError(code.fileAt(project, sha, 'nada.ts'), 'not_found');
   });
+
+  it('una ruta que sale del repositorio no se pide a GitHub', async () => {
+    for (const path of ['../../otro/contents/.env', 'src/../../x', './a.ts', 'src//a.ts', ''])
+      await expectIntegrationError(code.fileAt(project, 'a'.repeat(40), path), 'not_found');
+  });
+
+  it('lee los archivos de un commit sin carpetas ni submódulos, y dice si GitHub los cortó', async () => {
+    const sha = 'a'.repeat(40);
+    gh.on(`GET /repos/${REPO}/git/trees/${sha}?recursive=1`, {
+      body: {
+        truncated: true,
+        tree: [
+          { path: 'src', type: 'tree' },
+          { path: 'src/cart.ts', type: 'blob', size: 12 },
+          { path: 'vendor/lib', type: 'commit' },
+        ],
+      },
+    });
+
+    const tree = await code.treeAt(project, sha);
+
+    expect(tree).toEqual({ files: [{ path: 'src/cart.ts', size: 12 }], more: true });
+  });
 });
 
 describe('GithubCode: la conversación de un pull request', () => {

@@ -40,6 +40,23 @@ route('GET', `${REPO}/contents/(.+)`, (ctx) => {
   return { body: contentJson(fullName, ref, entry, ctx.api) };
 });
 
+route('GET', `${REPO}/git/trees/([^/]+)`, (ctx) => {
+  const { git, fullName } = gitOf(ctx);
+  const tree = git.treeAt(fullName, ctx.params[2]!);
+  if (!tree) throw new SimHttpError(404, 'Not Found');
+
+  // Without `recursive`, only what's at the root.
+  const entries = ctx.query.get('recursive') ? tree.entries : tree.entries.filter((e) => !e.path.includes('/'));
+
+  return {
+    body: {
+      sha: tree.sha,
+      truncated: false,
+      tree: entries.map((e) => (e.type === 'dir' ? { path: e.path, type: 'tree', sha: e.sha } : { path: e.path, type: 'blob', sha: e.sha, size: e.size })),
+    },
+  };
+});
+
 route('GET', `${REPO}/pulls/(\\d+)/files`, (ctx) => {
   const { git, fullName, from, to } = pullRange(ctx);
 

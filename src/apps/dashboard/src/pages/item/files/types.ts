@@ -91,6 +91,8 @@ export type ComposerT = ComponentType<{ ctx: FilesCtx; file: PrFile | null }>;
 // What a card calls: the tab's, plus its own fold and "viewed".
 export type CardCalls = Pick<FilesCtx, 'setComp' | 'openComposer' | 'focus' | 'send' | 'resolve' | 'deletePending' | 'showMore' | 'suggest'> & {
   askRonin: () => Promise<void>;
+  // The file whole, at the pull request's head (#1146).
+  openWhole(path: string): void;
   toggle(file: PrFile): void;
   setViewed(path: string, on: boolean): void;
 };
@@ -98,6 +100,8 @@ export type CardCalls = Pick<FilesCtx, 'setComp' | 'openComposer' | 'focus' | 's
 // What's true now for the cards' calls (#504).
 export interface Latest {
   ctx: FilesCtx;
+  // The file whole, at the pull request's head (#1146).
+  openWhole(path: string): void;
   toggle(file: PrFile): void;
   setViewed(path: string, on: boolean): void;
 }

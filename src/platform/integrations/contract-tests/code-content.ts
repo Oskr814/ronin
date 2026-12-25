@@ -108,6 +108,19 @@ export function describeChangeContent({ h, open }: CodeContext): void {
     await expectIntegrationError(code().fileAt(h().project, sha, 'docs/no-existe.md'), 'not_found');
   });
 
+  it('da todos los archivos de un commit, sin las carpetas, y not_found si el commit no está', async () => {
+    const { sha } = await open({ files: { 'docs/guías/uso.md': 'ñ\n', 'src/a.ts': 'uno\n' } });
+
+    const tree = await code().treeAt(h().project, sha);
+
+    const size = (path: string) => tree.files.find((f) => f.path === path)?.size;
+    expect(tree.more).toBe(false);
+    expect(size('docs/guías/uso.md')).toBe(3);
+    expect(size('src/a.ts')).toBe(4);
+    expect(size('docs')).toBeUndefined();
+    await expectIntegrationError(code().treeAt(h().project, '0'.repeat(40)), 'not_found');
+  });
+
   it('lee lo que dice cada cambio en cualquier estado, el último primero, hasta el tope', async () => {
     const first = await open({ title: 'Uno PROJ-1' });
     const second = await open({ title: 'Dos', body: 'Closes PROJ-2' });
