@@ -211,7 +211,7 @@ Con `--cpu 4`, abrir el tablero pasa de 524 a 517 ms, y la mayor tarea de 145 a 
 | Archivos: la mayor tarea | ≤ 200 ms | ✗ 1,11 s | ninguna de más de 50 ms |
 | Recorrer Archivos, 60 pantallas: la mayor tarea | ≤ 200 ms | 118 ms | ninguna de más de 50 ms |
 
-Con CPU 1×, 3 corridas. El CI los corre en cada PR, después de `pnpm build`: `pnpm perf --bundle --budget` y `pnpm perf --fixed --runs 3 --screens 60 --budget`.
+Con CPU 1×, 3 corridas. El CI los corre en cada PR que cambia la interfaz, después de `pnpm build`: `pnpm perf --bundle --budget` y `pnpm perf --fixed --runs 3 --screens 60 --budget`.
 
 ## Lo que sigue
 
