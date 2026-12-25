@@ -52,7 +52,7 @@ Algunas necesitan la instalación en un servidor: ver [Qué no hace el modo pers
 
 - **Los agentes ejecutan código.** Corren aislados dentro de los contenedores de ronin, y lo que escriben en GitHub pasa por acciones que ronin valida. El [modelo de amenazas](docs/SECURITY-MODEL.md) cuenta qué se protege y qué riesgos se aceptan.
 - **Gasta la cuota** de tu cuenta de Claude o de Codex. Con tu suscripción, úsalo en tus propios proyectos; para una empresa o un servicio a terceros, conviene una API key ([qué cuenta usar](https://oskr814.github.io/ronin/operar/que-cuenta-usar/)).
-- **Está en desarrollo activo** y todavía no publica versiones: se instala desde `main`.
+- **Está en desarrollo activo.** Cada [versión](https://github.com/Oskr814/ronin/releases) publica su imagen, pero por ahora la instalación construye la suya desde el repositorio.
 
 Una vulnerabilidad se reporta [en privado](SECURITY.md), nunca en un issue.
 

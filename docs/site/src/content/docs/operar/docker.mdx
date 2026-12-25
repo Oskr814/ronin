@@ -207,13 +207,14 @@ Construir la imagen de ronin en cada actualización también deja caché, en el 
 
 ## Volver a una versión
 
-Antes de desplegar, deja a mano la versión que corre: un respaldo de la base y los datos, y un tag en su imagen y en su commit.
+Antes de desplegar, deja a mano la versión que corre: un respaldo de la base y los datos, y un tag en su imagen de Docker.
 
 ```bash
 scripts/backup.sh
 docker tag ronin:local ronin:live-AAAA-MM-DD
-git tag -a live-AAAA-MM-DD -m "La versión en vivo" && git push origin live-AAAA-MM-DD
 ```
+
+El respaldo anota en su `manifest` el commit del checkout, en la línea `ronin:`. En Git no hace falta un tag: ahí son solo para las [versiones publicadas](/ronin/contribuir/publicar/).
 
 Para que la instalación siga en esa versión, fíjala en `.env` con `RONIN_IMAGE_TAG=live-AAAA-MM-DD`. Con una imagen fijada, `scripts/deploy.sh` no construye encima (sería perder la versión de volver atrás) y `scripts/restore.sh` restaura con esa imagen. Para desplegar otra versión, pon un tag nuevo en `RONIN_IMAGE_TAG`, por ejemplo el commit, y `scripts/deploy.sh`.
 
@@ -238,7 +239,7 @@ Para que la instalación siga en esa versión, fíjala en `.env` con `RONIN_IMAG
 
 </Steps>
 
-El checkout puede quedar en el tag (`git checkout live-AAAA-MM-DD`), para que los scripts y el `compose.yml` sean los de esa versión.
+El checkout puede quedar en el commit que dice el `manifest` del respaldo (`git checkout <commit>`), para que los scripts y el `compose.yml` sean los de esa versión.
 
 ## Previews y prototipos
 

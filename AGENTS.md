@@ -27,7 +27,7 @@ Ningún agente actualiza ni toca la instalación en vivo de ronin, aunque se mer
 
 Lo nuevo se prueba en el entorno de prueba (#507), con su propia base, sus volúmenes y su repositorio de juguete, nunca contra los repositorios de producto.
 
-Se despliega solo si quien mantiene el repositorio lo pide explícitamente en la conversación, y antes se respalda y se etiqueta la versión que corre, para poder volver atrás (ver [Volver a una versión](https://oskr814.github.io/ronin/operar/docker/#volver-a-una-versión)). Mergear un pull request no es pedir un despliegue.
+Se despliega solo si quien mantiene el repositorio lo pide explícitamente en la conversación, y antes se respalda y se etiqueta la imagen que corre, para poder volver atrás (ver [Volver a una versión](https://oskr814.github.io/ronin/operar/docker/#volver-a-una-versión)). Mergear un pull request no es pedir un despliegue. En Git, los tags son solo las versiones publicadas (`v2026.12.24-1`): un despliegue no crea ninguno.
 
 ## Una sola rama
 
