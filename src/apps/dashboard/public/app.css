@@ -624,6 +624,10 @@ a {
 .up-pop.many {
   --tone: var(--warn);
 }
+.up-av.failed,
+.up-item.failed {
+  --tone: var(--crit);
+}
 .up-av {
   position: relative;
   flex: none;
@@ -656,6 +660,9 @@ a {
 }
 .up-av.enters .up-badge svg {
   animation: up-drop 0.35s 0.65s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.up-av.going .up-badge svg {
+  animation: spin 0.9s linear infinite;
 }
 @keyframes up-land {
   from {
@@ -713,8 +720,13 @@ a {
 @media (prefers-reduced-motion: reduce) {
   .up-pop,
   .up-av.enters .up-badge,
-  .up-av.enters .up-badge svg {
+  .up-av.enters .up-badge svg,
+  .up-av.going .up-badge svg,
+  .up-spin {
     animation: none;
+  }
+  .up-fill i {
+    transition: none;
   }
 }
 .up-acts {
@@ -747,7 +759,133 @@ a {
   stroke-linecap: round;
   stroke-linejoin: round;
 }
+.up-mark {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-right: var(--s-1);
+  border-radius: 50%;
+  background: var(--tone);
+}
+.up-spin {
+  display: inline-block;
+  flex: none;
+  box-sizing: border-box;
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--rule);
+  border-top-color: var(--run);
+  border-radius: 50%;
+  animation: spin 0.9s linear infinite;
+}
+/* An update going, in the status bar: on a phone, instead of the rest. */
+.bar-s .up-foot {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  flex: none;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+.up-foot b {
+  font-weight: 500;
+  color: var(--ink);
+}
+.up-foot em {
+  min-width: 4ch;
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+}
+.up-foot.done b::before {
+  content: '';
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: var(--s-2);
+  border-radius: 50%;
+  background: var(--ok);
+}
+.up-fill {
+  width: 96px;
+  height: 5px;
+  border-radius: 3px;
+  background: var(--hover);
+  overflow: hidden;
+}
+.up-fill i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--run);
+  transform-origin: left;
+  transition: transform 1s linear;
+}
+@media (max-width: 1100px) {
+  .bar-s.up-on .host {
+    display: none;
+  }
+}
+@media (max-width: 760px) {
+  .bar-s.up-on > :not(.up-foot) {
+    display: none;
+  }
+  .bar-s .up-foot {
+    flex: 1;
+    min-height: 36px;
+  }
+  .up-foot .up-what {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    text-align: left;
+  }
+  .up-fill {
+    width: 56px;
+  }
+}
 /* Instalación → Versión. */
+.up-steps {
+  display: grid;
+  gap: var(--s-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13.5px;
+  color: var(--muted);
+}
+.up-steps li {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) auto;
+  gap: var(--s-2);
+  align-items: center;
+}
+.up-steps li > i {
+  display: grid;
+  place-items: center;
+  height: 20px;
+  font-style: normal;
+}
+.up-steps li.now {
+  color: var(--ink);
+}
+.up-steps li.done i {
+  color: var(--ok);
+}
+.up-steps .in-bar {
+  grid-column: 2 / -1;
+}
+.up-notes small {
+  display: block;
+  margin-top: var(--s-3);
+  font-size: 12.5px;
+  color: var(--muted);
+}
 .up-notes {
   margin-bottom: var(--s-3);
   font-size: 13.5px;

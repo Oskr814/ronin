@@ -11,15 +11,39 @@ const HOUR = 60 * 60_000;
 
 export type VersionData = Awaited<ReturnType<typeof load>>;
 export type Release = VersionData['pending'][number];
+export type Update = NonNullable<VersionData['update']>;
 
 // From this many on, the notice says it with another color.
 const MANY = 5;
 
-export function useVersion() {
-  const { data } = useQuery({ queryKey: KEY, queryFn: load, enabled: Boolean(S.snap?.access?.admin), staleTime: HOUR, refetchInterval: HOUR });
-  const pending = data?.pending ?? [];
+// A failed one is said until there's another version, or it's installed.
+function shown(data: VersionData | undefined): Update | null {
+  const update = data?.update;
+  if (!update || update.state === 'canceled') return null;
+  if (update.state !== 'failed') return update;
 
-  return { data, pending, next: pending[0]?.version ?? null, many: pending.length >= MANY };
+  const matters = update.version === data.pending[0]?.version || (update.reason === 'runner' && update.version === data.installed);
+
+  return matters ? update : null;
+}
+
+const options = () => ({ queryKey: KEY, queryFn: load, enabled: Boolean(S.snap?.access?.admin), staleTime: HOUR });
+
+export function useVersion() {
+  const { data } = useQuery(options());
+  const pending = data?.pending ?? [];
+  const update = shown(data);
+  const next = pending[0]?.version ?? null;
+  const kind: 'new' | 'going' | 'failed' | null = update?.state === 'going' || update?.state === 'failed' ? update.state : next ? 'new' : null;
+
+  return { data, pending, next, update, kind, many: kind === 'new' && pending.length >= MANY };
+}
+
+// Asked for again while an update goes, also while the server is down
+// halfway through it: from one place only, the status bar.
+export function useVersionPolling(): void {
+  const every = (data: VersionData | undefined) => (data?.update?.state === 'going' ? 1_000 : data?.oneClick ? 60_000 : HOUR);
+  useQuery({ ...options(), refetchInterval: (query) => every(query.state.data) });
 }
 
 const put = async (sent: Promise<VersionData>) => {
@@ -30,6 +54,8 @@ const put = async (sent: Promise<VersionData>) => {
 };
 
 export const checkVersion = () => put(ok(client.api.version.check.$post()));
+export const startUpdate = (version: string) => put(ok(client.api.version.update.$post({ json: { version } })));
+export const cancelUpdate = () => put(ok(client.api.version.cancel.$post()));
 
 // Told at once, whatever the server takes to write it down.
 export function versionSeen(version: string): void {

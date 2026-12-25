@@ -57,11 +57,34 @@ El servidor pregunta a GitHub una vez al día si se publicó una [versión](http
 
 - **Una insignia** sobre el workspace, arriba a la izquierda, y de ella un aviso, una sola vez por persona y versión.
 - ***Actualización disponible*,** en el menú del workspace.
-- **En *Ajustes → Instalación → Versión*,** qué trae y el comando que la instala, con *Copiar*. Si una versión pide pasos a mano, lo dice ahí, con el enlace. *Comprobar ahora* pregunta en el momento.
+- **En *Ajustes → Instalación → Versión*,** qué trae y cómo se instala: con *Actualizar*, si está habilitado, o con el comando, que tiene *Copiar*. Si una versión pide pasos a mano, lo dice ahí, con el enlace. *Comprobar ahora* pregunta en el momento.
 
 Con cinco o más sin instalar, la insignia cambia de color y se cuenta cuántas son. Se pasa directo a la última.
 
-El tablero no actualiza nada por su cuenta: el comando se corre en la máquina. Una imagen construida desde el repositorio no recibe avisos; su página dice cuál es la última publicada.
+Nada se actualiza sin que una persona lo pida. Una imagen construida desde el repositorio no recibe avisos; su página dice cuál es la última publicada.
+
+### Actualizar con un clic
+
+Está apagado hasta que alguien lo habilita en la máquina de la instalación, desde su carpeta:
+
+```bash
+scripts/updates.sh enable
+```
+
+Agrega un servicio del sistema (systemd en Linux, launchd en macOS) que corre con tu usuario, sin `sudo`, y solo cuando el tablero le pide una actualización. Ningún contenedor recibe acceso al Docker de la máquina: el tablero deja la versión en `updates/`, y el servicio comprueba que esté publicada y sea más nueva que la instalada. `scripts/updates.sh status` dice si está habilitado y `disable` lo quita.
+
+*Actualizar* hace los pasos de siempre, y el tablero muestra por cuál va:
+
+1. **Descargar** la versión. Hasta aquí se puede cancelar.
+2. **Comprobar el origen:** con `gh` en la máquina, en una versión reciente y con la sesión iniciada, la firma de la imagen. Sin él, sigue y lo dice.
+3. **Respaldar la base:** una copia para poder volver atrás, que se borra al terminar. En un servidor con [respaldos](/ronin/operar/respaldos/) configurados, hace además el del día.
+4. **Reiniciar el tablero,** que se corta unos segundos, y **terminar las corridas en curso** antes de cambiar el runner. En modo personal es un solo proceso: primero terminan las corridas y después se reinicia.
+
+Si la versión nueva no arranca, la instalación vuelve sola a la anterior. Si la nueva ya había cambiado la base, la base también vuelve a la copia, y se pierde lo que pasó en esos minutos. El detalle queda en `updates.log`, en la carpeta de la instalación.
+
+- **Si clonaste el repositorio,** el servicio también lo pone al día: tiene que estar en `main` y sin cambios propios.
+- **En macOS,** la instalación no puede estar en Documentos, Escritorio ni Descargas: el sistema no deja que un servicio las lea.
+- **Sin systemd ni launchd,** queda el aviso con el comando.
 
 ## Workspaces
 

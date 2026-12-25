@@ -9,9 +9,9 @@ import { useVersion, versionSeen } from './query.js';
 const AFTER_BADGE_MS = 1_000;
 
 export function useVersionNotice(menuOpen: boolean) {
-  const { data, pending, next, many } = useVersion();
+  const { data, next, kind } = useVersion();
   const [out, setOut] = useState(false);
-  const fresh = Boolean(next && data?.seen !== next);
+  const fresh = Boolean(kind === 'new' && data?.seen !== next);
   const told = menuOpen || (S.page === 'ajustes' && S.aj.sec === 'instalacion');
 
   useEffect(() => {
@@ -27,6 +27,5 @@ export function useVersionNotice(menuOpen: boolean) {
     fresh,
     out: out && fresh && !told,
     seen: () => next && versionSeen(next),
-    text: !next ? null : many ? `${pending.length} actualizaciones pendientes` : 'Actualización disponible',
   };
 }

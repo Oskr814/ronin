@@ -1,30 +1,15 @@
 import { useState } from 'react';
-import { Command } from '@apps/dashboard/src/lib/Command.js';
+import { Row, Sec } from '@apps/dashboard/src/pages/settings/parts.js';
 import { useShell } from '@apps/dashboard/src/shell/hooks.js';
 import { checkVersion, dayOf, daysAgo, useVersion, type VersionData } from '@apps/dashboard/src/shell/version/query.js';
+import { failureOf } from '@apps/dashboard/src/shell/version/steps.js';
 import { ago, useNow } from '@ui/time.js';
-import { Row, Sec } from '@apps/dashboard/src/pages/settings/parts.js';
+import { Going } from './Going.js';
 import { Notes, PendingNotes } from './Notes.js';
+import { ByHand, Install, Notice, OneClick, UpdateButton } from './Update.js';
 
 // Instalación → Versión (#1357): the one that runs, what the newer ones
-// bring, and the command that installs them on its machine.
-
-function Update({ data }: { data: VersionData }) {
-  return (
-    <div className="up-cmd">
-      <small>
-        {data.server ? (
-          <>
-            En el servidor, desde la carpeta de la instalación y después de respaldar (<code>scripts/backup.sh</code>):
-          </>
-        ) : (
-          'En esta máquina, desde la carpeta de la instalación:'
-        )}
-      </small>
-      <Command code={data.command} />
-    </div>
-  );
-}
+// bring, and how they're installed: with one click or by hand.
 
 function Check({ data }: { data: VersionData }) {
   const shell = useShell();
@@ -46,67 +31,100 @@ function Check({ data }: { data: VersionData }) {
   );
 }
 
-export function Version() {
-  const { data, pending, next, many } = useVersion();
-  const now = useNow();
-  if (!data?.pending) return null;
+function Built({ data }: { data: VersionData }) {
+  return (
+    <Row
+      label="Construida en esta máquina"
+      desc={data.latest ? `Última versión publicada: ${data.latest}` : 'No es una versión publicada.'}
+      ctl={<Check data={data} />}
+      wide={data.latest ? <ByHand data={data} /> : null}
+    />
+  );
+}
 
+const DAY_MS = 24 * 60 * 60_000;
+
+function UpToDate({ data }: { data: VersionData }) {
+  const now = useNow();
+  const { update, installed, checkedAt } = data;
+  const recent = update?.state === 'done' && update.version === installed && now - Date.parse(update.at) < DAY_MS ? update : null;
+  const since = recent
+    ? `actualizado ${ago(recent.at, now)}${recent.by ? ` por ${recent.by}` : ''}`
+    : checkedAt
+      ? `comprobado ${ago(checkedAt, now)}`
+      : 'sin comprobar todavía';
+
+  return (
+    <Row
+      label={
+        <>
+          <span className="ok-t">●</span> {checkedAt ? 'Al día' : installed}
+        </>
+      }
+      desc={`${checkedAt ? `${installed} · ` : ''}${since}${data.failed ? ' · la última vez no se pudo' : ''}`}
+      ctl={<Check data={data} />}
+    />
+  );
+}
+
+function Pending({ data }: { data: VersionData }) {
+  const { pending, many } = useVersion();
   const [last] = pending;
-  const github = last ? (
-    <a className="btn-s" href={last.url} target="_blank" rel="noreferrer">
-      Ver en GitHub
-    </a>
-  ) : null;
-  const checked = data.checkedAt ? `comprobado ${ago(data.checkedAt, now)}` : 'sin comprobar todavía';
+
+  return (
+    <Row
+      label={
+        many ? (
+          <>
+            <span className="conn-warn">●</span> {pending.length} actualizaciones pendientes
+          </>
+        ) : (
+          `Versión nueva: ${last.version}`
+        )
+      }
+      desc={many ? `Tienes ${data.installed}, de ${daysAgo(dayOf(data.installed!))}` : `Publicada ${daysAgo(last.publishedAt)} · tienes ${data.installed}`}
+      ctl={<Notice data={data} release={last} />}
+      wide={
+        <>
+          {many ? <PendingNotes pending={pending} /> : <Notes pending={pending} />}
+          <Install data={data} release={last} />
+        </>
+      }
+    />
+  );
+}
+
+function Now({ data }: { data: VersionData }) {
+  const { kind, update } = useVersion();
+  if (kind === 'going') return <Going update={update!} installed={data.installed} server={data.server} />;
+  if (kind === 'failed') {
+    const runner = update!.reason === 'runner';
+
+    return (
+      <Row
+        label={`No se pudo actualizar a ${update!.version}`}
+        desc={
+          <>
+            {failureOf(update!, data)} El detalle está en la carpeta de la instalación, en <code>updates.log</code>.
+          </>
+        }
+        ctl={data.oneClick && !runner ? <UpdateButton version={update!.version}>Volver a intentar</UpdateButton> : null}
+      />
+    );
+  }
+  if (!data.installed) return <Built data={data} />;
+
+  return kind === 'new' ? <Pending data={data} /> : <UpToDate data={data} />;
+}
+
+export function Version() {
+  const { data } = useVersion();
+  if (!data?.pending) return null;
 
   return (
     <Sec title="Versión">
-      {!data.installed ? (
-        <Row
-          label="Construida en esta máquina"
-          desc={data.latest ? `Última versión publicada: ${data.latest}` : 'No es una versión publicada.'}
-          ctl={<Check data={data} />}
-          wide={data.latest ? <Update data={data} /> : null}
-        />
-      ) : !next ? (
-        <Row
-          label={
-            <>
-              <span className="ok-t">●</span> {data.checkedAt ? 'Al día' : data.installed}
-            </>
-          }
-          desc={`${data.checkedAt ? `${data.installed} · ` : ''}${checked}${data.failed ? ' · la última vez no se pudo' : ''}`}
-          ctl={<Check data={data} />}
-        />
-      ) : many ? (
-        <Row
-          label={
-            <>
-              <span className="conn-warn">●</span> {pending.length} actualizaciones pendientes
-            </>
-          }
-          desc={`Tienes ${data.installed}, de ${daysAgo(dayOf(data.installed))}`}
-          ctl={github}
-          wide={
-            <>
-              <PendingNotes pending={pending} />
-              <Update data={data} />
-            </>
-          }
-        />
-      ) : (
-        <Row
-          label={`Versión nueva: ${next}`}
-          desc={`Publicada ${daysAgo(last.publishedAt)} · tienes ${data.installed}`}
-          ctl={github}
-          wide={
-            <>
-              <Notes pending={pending} />
-              <Update data={data} />
-            </>
-          }
-        />
-      )}
+      <Now data={data} />
+      <OneClick data={data} />
     </Sec>
   );
 }

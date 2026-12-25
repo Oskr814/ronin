@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { changed, logout, openSettings, S, toggleRail } from './state.js';
 import { VersionBadge } from './version/VersionBadge.js';
-import { VersionItem } from './version/VersionItem.js';
+import { useVersionText, VersionItem } from './version/VersionItem.js';
 import { VersionPopover } from './version/VersionPopover.js';
 import { useVersionNotice } from './version/notice.js';
 import { currentWorkspace, enterWorkspace, initials, workspaceColor, workspaceList, type WorkspaceOption } from './workspace.js';
@@ -37,6 +37,7 @@ export function WorkspaceMenu() {
   const box = useRef<HTMLDivElement>(null);
   const leaving = useRef<ReturnType<typeof setTimeout> | null>(null);
   const notice = useVersionNotice(open);
+  const says = useVersionText();
   const snap = S.snap;
   const list = workspaceList();
   // Before the first workspace (#662), the installation's name.
@@ -94,7 +95,7 @@ export function WorkspaceMenu() {
       <button
         className="ws-trigger"
         id="ws-trigger"
-        aria-label={notice.text ? `${current.name}: ${notice.text}` : undefined}
+        aria-label={says ? `${current.name}: ${says.title}` : undefined}
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => (open ? close() : setOpen(true))}
