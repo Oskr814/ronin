@@ -7,6 +7,7 @@ import type { EventContext, Querier } from '@domains/model/work/types.js';
 import { recordEvent } from '@domains/model/work/events.js';
 import { moveWork } from '@domains/model/work/work.js';
 import { BLOCK_CLOSED_OUTSIDE, BLOCK_LABELED, GITHUB_KEY, NON_STOPPING_BLOCK_REASONS, refOfTarget } from './keys.js';
+import { heldByGroup } from './groups/held.js';
 import type { WorkTarget, TickWork, WorkingWork } from './types.js';
 import { reflectWork } from './reflect.js';
 
@@ -97,12 +98,14 @@ export async function workingWorks(db: Querier, repo: string, opts: { blocked?: 
 // The issues delegated to ronin and not started yet (#503; from the
 // dashboard in every mode since B5c): their works are ready, without a
 // block that stops them. A spec's tracking issue is ready only for a moment,
-// before the tick that made it starts it: never one of these.
+// before the tick that made it starts it: never one of these. One delegated
+// with others waits for its turn (groups/held.ts, #1146).
 export async function delegatedIssues(db: Querier, repo: string): Promise<TickWork[]> {
   const rows = await trackerWorkRefs(db, repo)
     .select(['works.title', 'works.key as workKey', 'external_refs.connection_id as connectionId', 'external_refs.url'])
     .where('works.state', '=', 'ready')
     .where('works.origin', '!=', 'spec')
+    .where(({ not }) => not(heldByGroup))
     .where(({ not, exists, selectFrom }) =>
       not(
         exists(

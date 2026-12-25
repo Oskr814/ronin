@@ -96,6 +96,8 @@ export interface PreparedTask {
   // It only needs the repo at its commit and what's in its output directory,
   // or its actions: it may run on another machine (#1340, remote-run.ts).
   remote?: boolean;
+  // How long it may take, when it's less than any other run (#1146): someone waits on it.
+  maxDurationMs?: number;
   // What the agent would read with `gh`, for a machine where it has none.
   withoutGithub?: () => Promise<string>;
   // A conversation's run (#841): it resumes the agent's session `resume`

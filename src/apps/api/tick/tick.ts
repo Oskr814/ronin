@@ -26,6 +26,7 @@ import { sweepPortalRequests } from '@domains/portal/launch.js';
 import { sweepPortalSessions } from '@domains/portal/sessions.js';
 import { expirePortalRequests } from '@domains/portal/expire.js';
 import { sweepMeetings } from '@domains/meetings/launch.js';
+import { sweepOrders } from '@domains/ordering/launch.js';
 import { sweepMeetingSessions } from '@domains/meetings/sessions.js';
 import { sweepOldPresentations } from '@domains/review/present/cleanup.js';
 import { closeChangesOfClosed, keepWantedChanges } from '@domains/review/companion/launch.js';
@@ -390,6 +391,8 @@ export async function tick(opts: { repo?: string } = {}): Promise<void> {
   await sweepPortalSessions().catch((error) => log.error('portal: no se pudieron borrar las sesiones de los pedidos terminados', error));
   // Meetings (#62) still to read whose worker died, likewise.
   await sweepMeetings().catch((error) => log.error('reuniones: no se pudieron revisar las reuniones por leer', error));
+  // The order of issues delegated together (#1146), likewise.
+  await sweepOrders().catch((error) => log.error('orden: no se pudieron revisar los grupos por ordenar', error));
   await sweepMeetingSessions().catch((error) => log.error('reuniones: no se pudieron borrar las sesiones de las reuniones terminadas', error));
   // The chat's attachments (#1079), once their conversation goes 90 days unused.
   await sweepChatFiles(getDb())

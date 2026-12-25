@@ -5,6 +5,7 @@ import type { WorkPause } from '@domains/model/types.js';
 import { stagedPhaseOfRow } from '@domains/model/staged.js';
 import { assignmentOf } from '@domains/model/responsible.js';
 import { INTEGRATION_NAMES } from '@platform/integrations/registry/vocabulary.js';
+import { waitsOfWorks } from '@domains/model/groups/store.js';
 import type { IssueView, SliceIssue, UnassignedView } from './types.js';
 
 // ronin's works of a repo, for the dashboard (#501, plan B's B5): from the
@@ -72,7 +73,8 @@ export async function modelWorks(db: Db, repo: string): Promise<IssueView[]> {
   if (!works.length) return [];
   const ids = works.map((w) => w.id);
 
-  const [refs, blocks, tasks, loose, ended] = await Promise.all([
+  const [waits, refs, blocks, tasks, loose, ended] = await Promise.all([
+    waitsOfWorks(db, repo),
     db
       .selectFrom('external_refs')
       .select(['entity_id', 'connection_id', 'external_id', 'url'])
@@ -214,6 +216,7 @@ export async function modelWorks(db: Db, repo: string): Promise<IssueView[]> {
         status: blockOf.has(work.id) ? 'blocked' : work.state === 'in_progress' || work.state === 'in_review' ? 'in-progress' : 'other',
         ...(paused ? { paused } : {}),
         ...unassignedOf(work),
+        ...(waits.has(String(work.id)) ? { waits: waits.get(String(work.id))! } : {}),
         ...(block?.detail ? { block: { reason: block.detail, url: ref?.url ?? '', at: new Date(block.created_at).toISOString() } } : {}),
         slices,
         ...(prs.length ? { prs } : {}),

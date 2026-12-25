@@ -38,6 +38,8 @@ const BY_KIND: Record<string, PriorityLevel> = {
   'idle-commands': 'person',
   'fix-findings': 'person',
   'portal-request': 'person',
+  // Nothing of what was delegated starts before it (#1146).
+  'order-issues': 'person',
   'external-review': 'review',
   issue: 'work',
   spike: 'work',

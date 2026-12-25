@@ -19,6 +19,12 @@ export interface ProjectIssueView {
   open: boolean;
   done: boolean;
   inRonin: boolean;
+  // Someone handed it to ronin: one only imported isn't (#1292); and the repo of ronin's work of it.
+  delegated: boolean;
+  repo: string | null;
+  // Who has it in the tracker, and whether it began there; null, nobody or not known.
+  assignee: string | null;
+  started: boolean;
   changes: ProjectChange[];
 }
 
@@ -99,6 +105,7 @@ export async function projectViews(db: Db, projects: Array<StoredProject & { fol
           (c) => parts.get(`${p.connectionId}|${c.ref.id}`),
         ).map((c) => {
           const part = parts.get(`${p.connectionId}|${c.ref.id}`);
+          const work = refs.get(`${p.connectionId}|${c.ref.id}`);
 
           return {
             item: workItemId(c.key, where.slug),
@@ -108,7 +115,11 @@ export async function projectViews(db: Db, projects: Array<StoredProject & { fol
             state: c.stateName,
             open: c.open,
             done: c.done,
-            inRonin: Boolean(part) || refs.has(`${p.connectionId}|${c.ref.id}`),
+            inRonin: Boolean(part) || work !== undefined,
+            delegated: Boolean(part) || (work !== undefined && work.state !== 'new'),
+            repo: work?.repo ?? null,
+            assignee: c.assignee ?? null,
+            started: c.started ?? false,
             // A part's PR is linked in the tracker to its spec's issue: ronin's model says which is its.
             changes: c.changes.length || !part?.change ? c.changes : [part.change],
           };
@@ -198,18 +209,20 @@ async function partsOf(db: Db, projects: StoredProject[]): Promise<Map<string, P
   );
 }
 
-// Which of their issues are works of ronin's: `<connection>|<external id>`.
-async function roninWorks(db: Db, projects: StoredProject[]): Promise<Set<string>> {
+// Which of their issues are works of ronin's, `<connection>|<external id>`: their state, and their repo.
+async function roninWorks(db: Db, projects: StoredProject[]): Promise<Map<string, { state: string; repo: string | null }>> {
   const ids = [...new Set(projects.flatMap((p) => p.children.map((c) => c.ref.id)))];
-  if (!ids.length) return new Set();
+  if (!ids.length) return new Map();
   const rows = await db
     .selectFrom('external_refs')
-    .select(['connection_id', 'external_id'])
+    .innerJoin('works', 'works.id', 'external_refs.entity_id')
+    .leftJoin('projects', 'projects.id', 'works.project_id')
+    .select(['external_refs.connection_id', 'external_refs.external_id', 'works.state', 'projects.repo'])
     .where('entity_type', '=', 'work')
     .where('kind', '=', 'work')
     .where('connection_id', 'in', [...new Set(projects.map((p) => p.connectionId))])
     .where('external_id', 'in', ids)
     .execute();
 
-  return new Set(rows.map((r) => `${r.connection_id}|${r.external_id}`));
+  return new Map(rows.map((r) => [`${r.connection_id}|${r.external_id}`, { state: r.state, repo: r.repo }]));
 }

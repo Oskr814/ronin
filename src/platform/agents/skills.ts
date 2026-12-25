@@ -39,6 +39,7 @@ export const TASK_SKILL: Record<string, string> = {
   'portal-reproduce': 'reproduce-error',
   'write-update': 'write-update',
   'meeting-read': 'read-meeting',
+  'order-issues': 'order-issues',
   'pr-question': 'present-pr',
   improve: 'improve',
   'live-edit': 'live-edit',
@@ -54,7 +55,7 @@ export const ALL_RUNS = '*';
 // How the dashboard groups them: by the flow they're part of.
 export const SKILL_FLOWS: Array<[string, string[]]> = [
   ['Pedidos del portal', ['read-request', 'prototype', 'reproduce-error']],
-  ['Issues', ['plan-slices', 'implement', 'write-spec', 'spec-prototype', 'spike', 'fix-ci', 'resolve-conflicts', 'open-issue']],
+  ['Issues', ['order-issues', 'plan-slices', 'implement', 'write-spec', 'spec-prototype', 'spike', 'fix-ci', 'resolve-conflicts', 'open-issue']],
   ['Reviews', ['review-pr', 'fix-findings', 'present-pr']],
   ['Previews y exploración', ['prepare-data', 'app-manifest', 'live-edit', 'explore']],
   ['Lo demás', ['write-update', 'read-meeting', 'code-knowledge', 'improve']],

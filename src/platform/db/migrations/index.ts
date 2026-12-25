@@ -127,6 +127,7 @@ import * as m0125 from './0125_task_covers.js';
 import * as m0126 from './0126_chosen_models.js';
 import * as m0127 from './0127_run_changes.js';
 import * as m0128 from './0128_users_jira.js';
+import * as m0129 from './0129_work_groups.js';
 
 // Every migration, in order, by name. Listed here rather than read from the
 // folder: they're compiled into dist like the rest, and a missing one is a
@@ -261,4 +262,5 @@ export const migrations: Record<string, Migration> = {
   '0126_chosen_models': m0126,
   '0127_run_changes': m0127,
   '0128_users_jira': m0128,
+  '0129_work_groups': m0129,
 };

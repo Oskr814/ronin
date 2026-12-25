@@ -1213,6 +1213,40 @@ export interface TrackerProjectsTable {
   completed_at: ColumnType<Date | null, string | null | undefined, string | null>;
 }
 
+// Issues delegated together (0129, #1146), and what each one waits for.
+export interface WorkGroupsTable {
+  id: Generated<number>;
+  tracker_project_id: string;
+  repo: string;
+  asked_by: string;
+  said: ColumnType<string, string | undefined, string>;
+  state: 'reading' | 'ready' | 'failed';
+  preview: ColumnType<boolean, boolean | undefined, boolean>;
+  error: ColumnType<string | null, string | null | undefined, string | null>;
+  worker: ColumnType<unknown, string | null | undefined, string | null>;
+  created_at: Created;
+  updated_at: Stamp;
+}
+
+export interface WorkGroupItemsTable {
+  group_id: number;
+  connection_id: string;
+  external_id: string;
+  key: string;
+}
+
+export interface WorkWaitsTable {
+  group_id: number;
+  external_id: string;
+  needs_external_id: string;
+  needs_key: string;
+  why: string;
+  source: 'tracker' | 'read' | 'person';
+  against: ColumnType<string | null, string | null | undefined, string | null>;
+  skipped_at: ColumnType<Date | null, string | null | undefined, string | null>;
+  skipped_by: ColumnType<string | null, string | null | undefined, string | null>;
+}
+
 export interface WorkProjectChecksTable {
   work_id: string;
   checked_at: Stamp;
@@ -1456,6 +1490,9 @@ export interface Database {
   metrics_items: MetricsItemsTable;
   tracker_projects: TrackerProjectsTable;
   work_project_checks: WorkProjectChecksTable;
+  work_groups: WorkGroupsTable;
+  work_group_items: WorkGroupItemsTable;
+  work_waits: WorkWaitsTable;
   pr_flags: PrFlagsTable;
   // A repository's pull requests and issues as the dashboard lists them (0113, #1293).
   repo_reads: RepoReadsTable;
