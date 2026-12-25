@@ -21,7 +21,7 @@ export default defineConfig({
       customCss: ['./src/styles/ronin.css'],
       plugins: [starlightLinksValidator()],
       sidebar: [
-        { label: 'Empezar', items: ['empezar/que-es', 'empezar/primer-issue', 'empezar/el-tablero'] },
+        { label: 'Empezar', items: ['empezar/que-es', 'empezar/instalar', 'empezar/primer-issue', 'empezar/el-tablero'] },
         {
           label: 'Guías',
           items: [

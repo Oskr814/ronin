@@ -3,7 +3,7 @@ title: "Modo personal"
 description: "ronin en tu máquina, para ti, con un token de GitHub o una GitHub App y tu cuenta de Claude: sin servidor ni webhooks."
 ---
 
-import { Aside, Steps } from '@astrojs/starlight/components';
+import { Aside } from '@astrojs/starlight/components';
 
 En modo personal, ronin corre en tu máquina y trabaja solo para ti, con tu cuenta de Claude y el token o la GitHub App que elijas. No hace falta nada de lo que pide un servidor: ni cuentas para el tablero, ni webhooks con su túnel, ni la tailnet, ni el correo. Es [#503](https://github.com/Oskr814/ronin/issues/503). Para un equipo, sigue la [instalación con Docker](/ronin/operar/docker/), que no cambia.
 
@@ -18,32 +18,20 @@ El modo personal es nuevo y se está probando. Lo que no hace todavía está en 
 
 ## Arrancarlo
 
-<Steps>
+```bash
+curl -fsSL https://github.com/Oskr814/ronin/releases/latest/download/install.sh | bash -s -- ~/ronin
+~/ronin/scripts/local.sh
+```
 
-1. Instala ronin en una carpeta, `~/ronin`, y corre su asistente:
+[Instalar ronin](/ronin/empezar/instalar/) lo cuenta paso a paso, desde estos comandos hasta conectar GitHub y tu agente. Lo que conviene saber además:
 
-   ```bash
-   curl -fsSL https://github.com/Oskr814/ronin/releases/latest/download/install.sh | bash -s -- ~/ronin
-   ~/ronin/scripts/local.sh
-   ```
+- **El instalador** descarga la [última versión](https://github.com/Oskr814/ronin/releases) (unos 390 MB) y deja en la carpeta sus scripts y su compose. Se puede [comprobar antes de correrlo](/ronin/operar/docker/#comprobar-el-instalador).
+- **El enlace al tablero** vale 10 minutos y una sola vez, y solo vale el último que se pidió. Con él abierto, la sesión dura 7 días (la duración de la sesión, en Ajustes → General). Si se termina, el tablero no pide correo ni contraseña: te dice que pidas otro enlace. Entrar con un enlace cierra la sesión que tenías antes, también la de otro navegador.
+- **Los issues no se eligen solos:** hasta que elijas GitHub Issues u otra integración, ronin no toma trabajo ([Las integraciones](/ronin/referencia/entorno/#las-integraciones)). Desde la terminal, `scripts/local.sh connections use-github-issues`.
+- **Qué falta para trabajar:** `scripts/local.sh connections` lo dice, y `scripts/local.sh connections next`, solo los pasos. Con más de un workspace, `--workspace <slug>` elige cuál, y `next` dice los de cada uno.
+- **Para darle trabajo,** abre un issue en el tablero y elige **Delegar**. Si ya existía en GitHub, primero elige **Importar**, que lo trae a ronin sin empezar nada ([Acciones en modo personal](/ronin/referencia/acciones/#en-modo-personal)). Para uno que todavía no existe, el **+** de cada repositorio en la barra lateral lo crea y, si eliges **Delegar**, se lo pasa en el mismo paso.
 
-   El primer comando descarga la [última versión](https://github.com/Oskr814/ronin/releases) (unos 390 MB) y deja en la carpeta sus scripts y su compose. No hace falta clonar el repositorio, y se puede [comprobar antes de correrlo](/ronin/operar/docker/#comprobar-el-instalador). El segundo levanta todo. Al final imprime el enlace para entrar al tablero y lo que le falta para tomar trabajo, en pasos: la primera vez, crear tu workspace.
-
-2. Abre el enlace. Vale 10 minutos y una sola vez. Para otro: `scripts/local.sh open`; solo vale el último que se pidió. Con el enlace abierto, la sesión dura 7 días (la duración de la sesión, en Ajustes → General). Si se termina, el tablero no pide correo ni contraseña: te dice que pidas otro enlace. Entrar con un enlace cierra la sesión que tenías antes, también la de otro navegador.
-
-3. La primera vez, crea tu workspace en **Ajustes → Workspaces** (*Nuevo workspace*).
-
-4. En la página de **GitHub** del workspace, pega un token o crea una GitHub App ([cuál conviene](#con-qué-cuenta-trabaja)). Después, suma ahí mismo tus repositorios (`owner/nombre`), en *Repositorio nuevo*: ronin los clona al sumarlos.
-
-5. Suma tu cuenta de Claude: en el tablero, **Ajustes → Workspaces**, en tu workspace → **Claude**, pulsa *Instalar*, que descarga Claude Code (130 MB, una sola vez). Después saca el token con `scripts/local.sh claude-token` y pega el token en el tablero, en **Ajustes → Workspaces**, en tu workspace → **Claude**, en la cuenta `default`. Con Codex en vez de Claude: en tu workspace → **Codex**, *Iniciar sesión*, o `scripts/local.sh codex-login`. Ver [qué cuenta usar](/ronin/operar/que-cuenta-usar/).
-
-6. Elige GitHub Issues como la integración de issues: en el tablero, **Ajustes → Workspaces**, en tu workspace → **GitHub → Usar GitHub Issues**, o `scripts/local.sh connections use-github-issues`. ronin no la elige solo, y hasta entonces no toma trabajo ([Las integraciones](/ronin/referencia/entorno/#las-integraciones)). `scripts/local.sh connections` dice qué falta, y `scripts/local.sh connections next`, solo los pasos. Con más de un workspace, `--workspace <slug>` elige cuál, y `next` dice los de cada uno.
-
-7. Para darle trabajo, abre un issue en el tablero y elige **Delegar**. Si ya existía en GitHub, primero elige **Importar**, que lo trae a ronin sin empezar nada ([Acciones en modo personal](/ronin/referencia/acciones/#en-modo-personal)). Para uno que todavía no existe, el **+** de cada repositorio en la barra lateral lo crea y, si eliges **Delegar**, se lo pasa en el mismo paso.
-
-</Steps>
-
-Los demás comandos del asistente:
+Los comandos del asistente:
 
 | Comando | Qué hace |
 |---|---|

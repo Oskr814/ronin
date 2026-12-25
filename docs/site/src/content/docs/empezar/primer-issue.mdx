@@ -5,7 +5,11 @@ description: "De un issue en GitHub a un pull request mergeado, paso a paso."
 
 import { Aside, Steps } from '@astrojs/starlight/components';
 
-Lo más corto para ver a ronin trabajar: un issue chico y concreto en un repositorio que ronin ya supervisa.
+Lo más corto para ver a ronin trabajar: un issue chico y concreto.
+
+<Aside type="note" title="Antes, la instalación">
+Hace falta un ronin instalado, con un repositorio y un agente conectados. Si todavía no lo tienes, empieza por [Instalar ronin](/ronin/empezar/instalar/).
+</Aside>
 
 <Steps>
 
@@ -16,11 +20,11 @@ Lo más corto para ver a ronin trabajar: un issue chico y concreto en un reposit
    y un doble clic crea el cliente dos veces. Debería deshabilitarse hasta que responda.
    ```
 
-2. **Delégaselo** con **Delegar**, en la cabecera de su ficha en el [tablero](/ronin/empezar/el-tablero/). Asignarlo a `ronin-agent` en GitHub no se lo pasa.
+2. **Delégaselo** con **Delegar**, en la cabecera de su ficha en el [tablero](/ronin/empezar/el-tablero/). Si el issue ya existía en GitHub y la cabecera ofrece **Importar**, impórtalo primero: lo trae a ronin sin empezar nada. Asignarlo a `ronin-agent` en GitHub no se lo pasa.
 
 3. **Espera a que lo tome.** Llega en segundos: el tablero lo muestra en curso. Mientras trabaja, el tablero muestra la corrida en vivo.
 
-4. **Si pregunta, respóndele en el issue.** Cuando le falta información, comenta exactamente qué necesita, lo bloquea en el tablero y te avisa por email. Respóndele y destrábalo: ver [Cuándo se bloquea](/ronin/referencia/bloqueos/).
+4. **Si pregunta, respóndele en el tablero.** Cuando le falta información, bloquea el issue y muestra sus preguntas en la ficha, con respuestas sugeridas. **Mandar** las envía y ronin sigue. También avisa por email a quien lo eligió, si la instalación tiene correo; el [modo personal](/ronin/operar/modo-personal/) no tiene. Ver [Cuándo se bloquea](/ronin/referencia/bloqueos/).
 
 5. **Revisa el pull request.** Llega con `Closes #<n>` y una descripción corta, por secciones: qué entrega, qué hay para revisar, lo que dejó fuera y cómo se verificó. Si tiene una aplicación con `ronin.app.json`, pide una [preview](/ronin/guias/probar-con-preview/) para probarlo.
 
