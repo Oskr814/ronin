@@ -28,9 +28,11 @@ Las instalaciones ven la versión cuando se publica esa release: es la que miran
 
 Una versión no cambia después de publicada: para corregir algo, se publica otra. No hay `latest`, así que ninguna instalación cambia de versión sin pedirlo.
 
-## Contar qué cambió y publicarla
+## Publicar la release
 
-El borrador está en [Releases](https://github.com/Oskr814/ronin/releases), con la lista de pull requests desde la versión anterior. Arriba de esa lista van dos o tres líneas escritas a mano, con lo importante y los pasos que haya que hacer al actualizar. Después, *Publish release*.
+El borrador está en [Releases](https://github.com/Oskr814/ronin/releases), con su texto listo: la lista de pull requests desde la versión anterior, que genera GitHub. No se le agrega nada a mano. Se revisa que esté el instalador, y *Publish release*.
+
+Cada línea es el título de un pull request, y por eso los títulos siguen [una regla](https://github.com/Oskr814/ronin/blob/main/CONTRIBUTING.md#el-título). Uno con `!` (`feat!: …`) pide hacer algo al actualizar, y sus pasos están en ese pull request.
 
 El instalador tiene que estar adjunto antes de publicarla. Si falta, el comando de instalación deja de funcionar, porque lo toma de la última release.
 
