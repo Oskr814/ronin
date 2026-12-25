@@ -1,6 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
+import { withoutElk } from './without-elk.js';
 
 // The dashboard (#65): index.html, which Vite fills in with the JS it
 // builds, public/ as is (app.css, theme.js, the fonts), and src/ (the shell
@@ -12,7 +13,7 @@ import { defineConfig } from 'vite';
 // dist/public/dashboard, which the server serves (apps/api/http/static.ts).
 export default defineConfig({
   root: fileURLToPath(new URL('.', import.meta.url)),
-  plugins: [react()],
+  plugins: [react(), withoutElk()],
   // The @apps/… @domains/… @platform/… @ui/… aliases, from tsconfig.json (#310).
   resolve: { tsconfigPaths: true },
   build: {
