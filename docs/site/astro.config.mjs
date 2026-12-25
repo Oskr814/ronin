@@ -21,7 +21,7 @@ export default defineConfig({
       customCss: ['./src/styles/ronin.css'],
       plugins: [starlightLinksValidator()],
       sidebar: [
-        { label: 'Empezar', items: ['empezar/que-es', 'empezar/primer-issue', 'empezar/el-tablero'] },
+        { label: 'Empezar', items: ['empezar/que-es', 'empezar/instalar', 'empezar/primer-issue', 'empezar/uso-diario'] },
         {
           label: 'Guías',
           items: [
@@ -37,8 +37,19 @@ export default defineConfig({
           ],
         },
         {
+          label: 'Configurar',
+          items: ['operar/ajustes', 'operar/que-cuenta-usar', 'operar/modo-personal', 'operar/linear', 'operar/gateway'],
+        },
+        {
+          label: 'En un servidor',
+          collapsed: true,
+          items: ['operar/docker', 'operar/tablero', 'operar/servidor', 'operar/portal', 'operar/runners', 'operar/instalacion'],
+        },
+        { label: 'Mantener', collapsed: true, items: ['operar/respaldos', 'operar/base-de-datos', 'operar/problemas'] },
+        {
           label: 'Referencia',
           items: [
+            'empezar/el-tablero',
             'referencia/acciones',
             'referencia/atajos',
             'referencia/bloqueos',
@@ -47,26 +58,6 @@ export default defineConfig({
             'referencia/app-json',
             'referencia/lineamientos',
             'referencia/entorno',
-          ],
-        },
-        {
-          label: 'Operar un runner',
-          collapsed: true,
-          items: [
-            'operar/docker',
-            'operar/modo-personal',
-            'operar/instalacion',
-            'operar/que-cuenta-usar',
-            'operar/respaldos',
-            'operar/servidor',
-            'operar/tablero',
-            'operar/portal',
-            'operar/ajustes',
-            'operar/base-de-datos',
-            'operar/linear',
-            'operar/gateway',
-            'operar/runners',
-            'operar/problemas',
           ],
         },
         { label: 'Cómo funciona', collapsed: true, items: ['como-funciona/arquitectura', 'como-funciona/tick', 'como-funciona/partes', 'como-funciona/review'] },

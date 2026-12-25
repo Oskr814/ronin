@@ -1,33 +1,59 @@
 ---
 title: "Tu primer issue"
-description: "De un issue en GitHub a un pull request mergeado, paso a paso."
+description: "De un issue chico a un pull request mergeado, paso a paso."
 ---
 
 import { Aside, Steps } from '@astrojs/starlight/components';
 
-Lo más corto para ver a ronin trabajar: un issue chico y concreto en un repositorio que ronin ya supervisa.
+Con ronin [instalado](/ronin/empezar/instalar/), lo que sigue es verlo trabajar: le delegas un cambio chico y terminas con un pull request para aprobar.
+
+## 1. Crear el issue y delegarlo
 
 <Steps>
 
-1. **Escribe el issue** como se lo escribirías a alguien del equipo: qué pasa, qué esperabas y, si es un bug, cómo reproducirlo. Cuanto más concreto, menos preguntas.
+1. En la barra lateral del tablero, pulsa el **+** de tu repositorio.
+
+2. Escribe un cambio chico y concreto. Si no se te ocurre uno, este sirve en casi cualquier repositorio:
 
    ```md
-   El botón «Guardar» del formulario de clientes queda habilitado mientras se envía,
-   y un doble clic crea el cliente dos veces. Debería deshabilitarse hasta que responda.
+   Título: Explicar en el README cómo correr el proyecto
+
+   El README no dice cómo levantar el proyecto en una máquina nueva.
+   Agregar una sección corta con los requisitos, cómo instalar las
+   dependencias y el comando para correrlo. No cambiar nada más.
    ```
 
-2. **Delégaselo** con **Delegar**, en la cabecera de su ficha en el [tablero](/ronin/empezar/el-tablero/). Asignarlo a `ronin-agent` en GitHub no se lo pasa.
-
-3. **Espera a que lo tome.** Llega en segundos: el tablero lo muestra en curso. Mientras trabaja, el tablero muestra la corrida en vivo.
-
-4. **Si pregunta, respóndele en el issue.** Cuando le falta información, comenta exactamente qué necesita, lo bloquea en el tablero y te avisa por email. Respóndele y destrábalo: ver [Cuándo se bloquea](/ronin/referencia/bloqueos/).
-
-5. **Revisa el pull request.** Llega con `Closes #<n>` y una descripción corta, por secciones: qué entrega, qué hay para revisar, lo que dejó fuera y cómo se verificó. Si tiene una aplicación con `ronin.app.json`, pide una [preview](/ronin/guias/probar-con-preview/) para probarlo.
-
-6. **Decide:** apruébalo, pídele un ajuste o ciérralo. Ver [Decidir un pull request](/ronin/guias/decidir-un-pr/). Aprobado y en verde, se mergea solo y el issue se cierra.
+3. En *Después de crearlo*, elige **Delegar** y pulsa **Crear y delegar**.
 
 </Steps>
 
-<Aside type="tip">
-Si no sabes bien cómo plantearlo, antes de delegarlo puedes pedirle desde el tablero que investigue (*Investigar*), que te muestre el cambio en capturas (*Prototipar*) o conversar con él un spec (*Pedir un spec*, en Acciones del tablero). Ver [Darle forma antes de delegarlo](/ronin/guias/darle-trabajo/#darle-forma-antes-de-delegarlo).
+¿Ya tienes el issue en GitHub? Búscalo en la barra lateral, ábrelo, pulsa **Importar** si la cabecera lo ofrece y después **Delegar**. Asignarlo en GitHub no se lo pasa a ronin.
+
+## 2. Seguir el trabajo
+
+El issue aparece en curso. Al abrirlo se ve qué está haciendo el agente: leer el código, hacer el cambio, probarlo y revisarlo antes de abrir el pull request.
+
+**Si le falta información, se detiene y pregunta.** El issue queda con un punto rojo, y sus preguntas aparecen en la ficha con respuestas sugeridas. Elige o escribe la tuya y pulsa **Mandar**: ronin sigue con ella.
+
+## 3. Revisar el pull request
+
+Cuando está listo, *Hoy* lo muestra en **Necesitan tu atención**. Ábrelo y mira:
+
+- **La descripción:** qué entrega, qué conviene revisar y cómo se verificó.
+- **La pestaña *Archivos*:** el cambio, línea por línea.
+
+## 4. Decidir
+
+| Lo que quieres | Qué hacer |
+|---|---|
+| Está bien | **Aprobar**. ronin lo mergea cuando pasan los checks y su review interna, y el issue se cierra. |
+| Falta un ajuste | Pídelo en el chat de la derecha, en el modo **Cambiar**. Después, en *Archivos*, envía los cambios que dejó. |
+| No era eso | Cierra el pull request, desde el chip **Abierto ▾**. |
+
+Ese es el ciclo completo.
+
+**Lo que sigue: [Lo básico del tablero](/ronin/empezar/uso-diario/),** para el trabajo de todos los días.
+
+<Aside type="tip" title="Un buen issue">
+Cuenta qué pasa, qué se espera y, si es un error, cómo reproducirlo. Un issue que toca una sola cosa da un pull request fácil de revisar.
 </Aside>

@@ -1,0 +1,131 @@
+---
+title: "Instalar ronin"
+description: "De cero a un ronin listo para tomar trabajo en tu máquina, paso a paso."
+---
+
+import { Aside, Steps } from '@astrojs/starlight/components';
+
+Esta guía instala ronin en tu máquina, para ti, y lo deja listo para tomar su primer issue. Es el [modo personal](/ronin/operar/modo-personal/), la forma más corta de empezar: no pide servidor, dominio ni correo.
+
+| Lo que buscas | Por dónde empezar |
+|---|---|
+| Usarlo en tus repositorios, en tu máquina | Esta guía |
+| Que lo use un equipo, en un servidor Linux | [Instalar con Docker](/ronin/operar/docker/) |
+| Solo verlo, con datos inventados y sin cuentas | [La demo](/ronin/contribuir/demo/) |
+
+## Antes de empezar
+
+- **Linux o macOS, con Docker** encendido y Docker Compose v2. `docker compose version` tiene que responder con una versión.
+- **Una cuenta de GitHub** con acceso de escritura a un repositorio. Para probar, conviene uno chico.
+- **Una suscripción de Claude** (o [de Codex](#con-codex-en-vez-de-claude)). ronin gasta su cuota. Para una empresa, ver [qué cuenta usar](/ronin/operar/que-cuenta-usar/).
+
+## 1. Instalar y abrir el tablero
+
+<Steps>
+
+1. Descarga ronin en la carpeta `~/ronin`. Son unos 390 MB, y no hace falta clonar el repositorio:
+
+   ```bash
+   curl -fsSL https://github.com/Oskr814/ronin/releases/latest/download/install.sh | bash -s -- ~/ronin
+   ```
+
+2. Levántalo. Si no puede saber cuál es tu usuario de GitHub, lo pregunta:
+
+   ```bash
+   ~/ronin/scripts/local.sh
+   ```
+
+3. Abre en el navegador el enlace que imprime al final. Vale 10 minutos y una sola vez; para pedir otro:
+
+   ```bash
+   ~/ronin/scripts/local.sh open
+   ```
+
+</Steps>
+
+Ya se ve el tablero, pero todavía no toma trabajo: falta conectarle tu código y tu agente.
+
+## 2. Conectar GitHub y tu repositorio
+
+<Steps>
+
+1. En GitHub, [genera un token fine-grained](https://github.com/settings/personal-access-tokens/new) solo para el repositorio que vas a usar, con *Contents*, *Issues* y *Pull requests* en lectura y escritura. Cópialo.
+
+2. En el tablero, abre **Ajustes → Workspaces**. En *Nuevo workspace*, escribe un nombre y pulsa **Crear workspace**. Un workspace agrupa tus repositorios y sus conexiones.
+
+3. En la página del workspace, abre **GitHub** y pega el token en *Conectar con un token*.
+
+4. En esa misma página, en *Repositorio nuevo*, escribe tu repositorio como `owner/nombre` y pulsa **Agregar**. ronin lo clona.
+
+5. Más abajo, en *Issues*, pulsa **Usar GitHub Issues**.
+
+</Steps>
+
+Con tu token, lo que ronin escribe en GitHub sale a tu nombre.
+
+## 3. Conectar Claude
+
+Claude es el agente que lee y escribe el código. Con Codex, sigue [estos pasos](#con-codex-en-vez-de-claude) en su lugar.
+
+<Steps>
+
+1. En la página del workspace, abre **Claude** y pulsa **Instalar**. Descarga Claude Code (130 MB), una sola vez.
+
+2. En la terminal, pide un token. Muestra un enlace, donde entras con tu cuenta de Claude:
+
+   ```bash
+   ~/ronin/scripts/local.sh claude-token
+   ```
+
+3. Copia el token que imprime (empieza con `sk-ant-oat`) y pégalo en esa página, en *Conexiones*.
+
+</Steps>
+
+## 4. Comprobar que está listo
+
+```bash
+~/ronin/scripts/local.sh connections
+```
+
+Si dice «Listo: ronin toma trabajo», la instalación terminó. Si no, dice qué falta y dónde se completa.
+
+**Lo que sigue: [Tu primer issue](/ronin/empezar/primer-issue/).**
+
+## Si algo no sale
+
+| Qué pasa | Qué hacer |
+|---|---|
+| «Docker no responde» | Abre Docker y vuelve a correr el comando. En Linux, tu usuario necesita permiso para usarlo. |
+| «ya existe y no está vacía» | Ya hay algo en `~/ronin`. Si es ronin, levántalo con `~/ronin/scripts/local.sh`; si no, instálalo en otra carpeta. |
+| El enlace venció o ya se usó | `~/ronin/scripts/local.sh open` da uno nuevo. |
+| El puerto 3940 está ocupado | `RONIN_PORT=3941 ~/ronin/scripts/local.sh`. Queda guardado. |
+| El tablero dice «No se toma trabajo» | El mismo aviso dice qué falta, igual que `~/ronin/scripts/local.sh connections`. |
+| Otra cosa | `~/ronin/scripts/local.sh logs` muestra qué está pasando. |
+
+## Otras formas de conectarlo
+
+Nada de esto hace falta para empezar.
+
+### Con Codex en vez de Claude
+
+<Steps>
+
+1. En la página del workspace, abre **Codex** y pulsa **Instalar** (154 MB).
+
+2. Pulsa **Iniciar sesión** e ingresa en el navegador el código que muestra.
+
+3. En la misma página, elige un modelo para los niveles *Rápido*, *Equilibrado* y *Avanzado*. Sin ellos no toma trabajo.
+
+</Steps>
+
+### Con una GitHub App en vez de un token
+
+Conviene para usarlo todos los días: no hay un token que renovar, y en GitHub se distingue lo que hizo ronin de lo que hiciste tú. En la página de **GitHub** del workspace, quita el token si ya lo pusiste y pulsa **Crear una GitHub App**. Ver [Con qué cuenta trabaja](/ronin/operar/modo-personal/#con-qué-cuenta-trabaja).
+
+### Con issues de Linear o JIRA
+
+Se eligen en lugar de GitHub Issues: ver [Las integraciones](/ronin/operar/ajustes/#integraciones).
+
+<Aside type="tip" title="Para el día a día">
+`~/ronin/scripts/local.sh stop` lo para, `~/ronin/scripts/local.sh` lo vuelve a levantar y `~/ronin/scripts/local.sh update` pasa a la última versión. Todos los comandos, y lo que no hace en tu máquina, están en [Modo personal](/ronin/operar/modo-personal/).
+</Aside>

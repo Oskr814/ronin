@@ -8,11 +8,32 @@ Corre en tu máquina o en tu servidor, con Claude Code o Codex y tu propia cuent
 
 ![El tablero de ronin con un pull request listo para revisar: qué entrega, qué conviene mirar y cómo se verificó](docs/site/src/assets/capturas/pr-descripcion.png)
 
-**[Documentación](https://oskr814.github.io/ronin/)** · [Qué es ronin](https://oskr814.github.io/ronin/empezar/que-es/) · [Tu primer issue](https://oskr814.github.io/ronin/empezar/primer-issue/) · [Contribuir](CONTRIBUTING.md)
+**[Documentación](https://oskr814.github.io/ronin/)** · [Qué es ronin](https://oskr814.github.io/ronin/empezar/que-es/) · [Instalar](https://oskr814.github.io/ronin/empezar/instalar/) · [Tu primer issue](https://oskr814.github.io/ronin/empezar/primer-issue/) · [Contribuir](CONTRIBUTING.md)
 
-## Probarlo en unos minutos
+## Instalarlo
 
-La demo es un ronin completo con un GitHub simulado, un agente con guion y datos inventados. No pide cuentas ni credenciales. Hace falta Docker, Node.js 26 y pnpm 10:
+En tu máquina, con Linux o macOS. Hace falta Docker encendido, una cuenta de GitHub y una suscripción de Claude o de Codex. No hay que clonar el repositorio:
+
+```bash
+curl -fsSL https://github.com/Oskr814/ronin/releases/latest/download/install.sh | bash -s -- ~/ronin
+~/ronin/scripts/local.sh
+```
+
+El primer comando descarga la última versión. El segundo la levanta e imprime el enlace al tablero. Ahí faltan tres cosas, en **Ajustes → Workspaces**:
+
+1. **Crear un workspace.**
+2. **Conectar GitHub,** sumar un repositorio y elegir GitHub Issues.
+3. **Conectar Claude o Codex.**
+
+`~/ronin/scripts/local.sh connections` dice si está listo o qué falta. Después, abre un issue en el tablero y elige **Delegar**.
+
+**[La guía paso a paso](https://oskr814.github.io/ronin/empezar/instalar/)** explica cada parte y qué hacer si algo no sale.
+
+**Para un equipo,** ronin se instala en un servidor Linux, con Tailscale para el tablero y una cuenta de GitHub o una GitHub App propia: ver [Instalar con Docker](https://oskr814.github.io/ronin/operar/docker/).
+
+## Ver la demo, sin cuentas
+
+La demo es un ronin completo con un GitHub simulado, un agente con guion y datos inventados. No pide cuentas ni credenciales. Sirve para conocerlo o para contribuir, y no hace falta para instalarlo. Pide Docker, Node.js 26 y pnpm 10:
 
 ```bash
 git clone https://github.com/Oskr814/ronin.git && cd ronin
@@ -21,20 +42,6 @@ pnpm demo up     # construye la imagen; la primera vez tarda unos minutos
 ```
 
 Al terminar, abre `http://localhost:3970` y entra con `persona@gmail.com` y `demo-admin-1234`. `pnpm demo down` la borra. Ver [La demo](https://oskr814.github.io/ronin/contribuir/demo/).
-
-## Usarlo en tus repositorios
-
-| | Para quién | Qué hace falta |
-|---|---|---|
-| [**Modo personal**](https://oskr814.github.io/ronin/operar/modo-personal/) | Una persona, en su máquina | Docker y una cuenta de Claude o de Codex |
-| [**Con Docker, en un servidor**](https://oskr814.github.io/ronin/operar/docker/) | Un equipo | Una máquina Linux, Tailscale para el tablero y una cuenta de GitHub o una GitHub App para ronin |
-
-El modo personal arranca con dos comandos, sin clonar el repositorio. El primero descarga la última versión, y el segundo la levanta e imprime el enlace al tablero y los pasos que faltan:
-
-```bash
-curl -fsSL https://github.com/Oskr814/ronin/releases/latest/download/install.sh | bash -s -- ~/ronin
-~/ronin/scripts/local.sh
-```
 
 ## Qué hace
 

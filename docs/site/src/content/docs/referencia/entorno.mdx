@@ -50,7 +50,7 @@ Con `RONIN_PRESET=personal` ronin trabaja para una persona, con el token o la Gi
 - **El tablero**, sin cuentas: en `http://ronin.localhost:<SERVER_TAILNET_PORT>`, con un enlace de un solo uso ([Entrar en modo personal](/ronin/operar/tablero/#en-modo-personal)).
 
 - **Solo lo que delegaste:** ronin no toma issues por asignado ni lee órdenes en comentarios. Se delega desde el tablero ([Acciones en modo personal](/ronin/referencia/acciones/#en-modo-personal)), y tú eres el responsable de cada trabajo.
-- **Sin** reviews de pull requests de otros, specs, exploraciones, portal, despliegues ni Linear.
+- **Sin** reviews de pull requests de otros, specs, prototipos, exploraciones, portal ni despliegues. Los issues pueden venir de Linear o de JIRA.
 - **Las previews, en `127.0.0.1`:** ronin publica cada una con un proxy propio en vez de `tailscale serve`, en `http://preview.localhost:<puerto>`. `compose.local.yml` fija `PREVIEW_PORT_RANGE` en el rango que publica (`RONIN_PREVIEW_PORTS`, `20000-20009`). Cuántas arriba a la vez, por workspace y en total, lo dicen los ajustes de [Ajustes → Previews](/ronin/operar/ajustes/#administración) (2 y 4 si no se cambian). `TAILSCALE_PREVIEWS_SOCKET` no se usa ([Previews en modo personal](/ronin/operar/modo-personal/#previews)).
 - **Con un token tuyo, lo que escribe ronin sale de tu cuenta** y no lleva firma. Cada commit de un agente termina con la línea `Ronin-Run: <id>`.
 

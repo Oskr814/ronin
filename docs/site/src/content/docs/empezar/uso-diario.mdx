@@ -1,0 +1,52 @@
+---
+title: "Lo básico del tablero"
+description: "Lo que se usa todos los días: ver qué te espera, delegar, responder, pedir cambios y aprobar."
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+El tablero es donde se le pide todo a ronin. Esta página cuenta lo que se usa todos los días; cada detalle está en [El tablero, en detalle](/ronin/empezar/el-tablero/).
+
+![Hoy en el tablero: a la izquierda los issues, en el centro lo que necesita tu atención y a la derecha el chat](../../../assets/capturas/hoy.png)
+
+- **A la izquierda,** tus repositorios con sus issues, y el buscador.
+- **En el centro,** lo que tengas abierto. Al entrar, *Hoy*.
+- **A la derecha,** el chat con ronin.
+
+## Empezar por lo que te espera
+
+En *Hoy*, **Necesitan tu atención** junta lo que está esperando una respuesta o una decisión tuya. Cada fila abre su ficha, y el botón principal de la cabecera es el paso que sigue: **Delegar**, **Destrabar**, **Aprobar**.
+
+## Saber cómo va cada issue
+
+| En la barra lateral | Qué significa | Qué hacer |
+|---|---|---|
+| Un círculo que gira | Un agente está trabajando | Nada. Al abrirlo se ve en vivo |
+| Punto rojo | Bloqueado: necesita algo tuyo | Abrirlo y responder |
+| Punto amarillo | Su pull request espera una review | Abrirlo y decidir |
+
+## Lo que más se hace
+
+| Para | Dónde |
+|---|---|
+| Crear un issue y delegarlo | El **+** del repositorio |
+| Delegar uno que ya existe | **Delegar**, en su ficha. Si la cabecera ofrece **Importar**, eso va primero |
+| Responder una pregunta | En la ficha del issue, y **Mandar** |
+| Entender un cambio | En el chat, en el modo **Preguntar**: no toca el código |
+| Pedir un ajuste | En el chat, en el modo **Cambiar**, con el pull request abierto. Los cambios se envían desde *Archivos* |
+| Aprobar | **Aprobar**, en la cabecera del pull request |
+| Detener el trabajo | **Acciones**, en la ficha del issue |
+
+El chat sabe qué ficha está abierta, así que se le puede escribir «¿por qué cambiaste esto?» sin explicar de qué se habla.
+
+## Cuando quieras más
+
+- **Probar un cambio antes de aprobarlo:** [Probar con preview](/ronin/guias/probar-con-preview/).
+- **Comentar líneas y pedir cambios sobre ellas:** [Revisar un pull request](/ronin/guias/revisar-un-pr/).
+- **Agregar contexto, elegir el modelo o partir de otra rama:** [Darle trabajo](/ronin/guias/darle-trabajo/).
+- **Conectar otro repositorio, Linear o JIRA:** [Ajustes](/ronin/operar/ajustes/).
+- **Usarlo con tu equipo:** [Instalar con Docker](/ronin/operar/docker/).
+
+<Aside type="note">
+Los specs, los prototipos, las exploraciones y el portal necesitan la instalación en un servidor. Ver [Qué no hace el modo personal](/ronin/operar/modo-personal/#qué-no-hace).
+</Aside>
