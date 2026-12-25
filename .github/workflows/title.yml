@@ -1,0 +1,36 @@
+name: Title
+
+# Whether a pull request's title can go in the release as it is
+# (CONTRIBUTING.md, «El título»). It only says so: main doesn't require it,
+# so a red one doesn't stop the merge.
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+
+concurrency:
+  group: title-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  title:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: The title says what changes
+        # By the environment: anyone writes them, and they'd be run otherwise.
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+          BODY: ${{ github.event.pull_request.body }}
+        run: |
+          guide="Ver CONTRIBUTING.md, «El título»: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/main/CONTRIBUTING.md"
+          if ! [[ "$TITLE" =~ ^(feat|fix|docs|chore)(\([^\)]+\))?(!)?:\ [^\ ] ]]; then
+            echo "::error title=El título no sigue el formato::Empieza con feat:, fix:, docs: o chore:, y dice qué cambia. $guide"
+            exit 1
+          fi
+
+          if [ -n "${BASH_REMATCH[3]}" ] && ! grep -q '^## Al actualizar' <<< "$BODY"; then
+            echo "::error title=Faltan los pasos para actualizar::Con «!» en el título, la descripción los dice en una sección «Al actualizar». $guide"
+            exit 1
+          fi
