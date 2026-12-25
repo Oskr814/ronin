@@ -409,6 +409,9 @@ export interface IssueView {
   paused?: WorkPause;
   // Its issue has no assignee in the tracker (#1371).
   unassigned?: UnassignedView;
+  // Delegated with others (#1146): the keys it waits for before it starts,
+  // or none while their order is worked out.
+  waits?: string[];
   // Why it's blocked, from the model's open block: what the dashboard shows
   // when the repo's state has no record of it.
   block?: { reason: string; url: string; at: string };

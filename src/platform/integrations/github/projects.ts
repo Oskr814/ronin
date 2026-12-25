@@ -1,7 +1,7 @@
 import type { ProjectRef } from '../contract/code.js';
 import type { ExternalRef } from '../contract/common.js';
 import { IntegrationError } from '../contract/errors.js';
-import type { ExternalProject, ProjectChange, ProjectChild, ProjectsRead } from '../contract/projects.js';
+import type { ExternalProject, ProjectBlocker, ProjectChange, ProjectChild, ProjectsRead } from '../contract/projects.js';
 import type { ExternalWork } from '../contract/issues.js';
 import type { GithubClient } from './client.js';
 import { parseKey, repoOf, type Repo, type RestIssue } from './shared.js';
@@ -17,10 +17,16 @@ import { parseKey, repoOf, type Repo, type RestIssue } from './shared.js';
 // `owner/repo/milestone/3` (no key: GitHub shows only its name).
 
 const CHILDREN = 100;
-const CHILD = `number title url state stateReason repository { nameWithOwner }
+const CHILD = `number title url state stateReason assignees(first: 1) { nodes { login } } repository { nameWithOwner }
   closedByPullRequestsReferences(first: 5, includeClosedPrs: true) { nodes { number url state isDraft author { login } } }`;
 
+const BLOCKED = 'number repository { nameWithOwner } blockedBy(first: 20) { nodes { number repository { nameWithOwner } } }';
+
 export const PROJECTS_Q = {
+  parentBlockers: `query RoninParentBlockers($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) {
+    group: issue(number: $number) { issues: subIssues(first: ${CHILDREN}) { nodes { ${BLOCKED} } } } } }`,
+  milestoneBlockers: `query RoninMilestoneBlockers($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) {
+    group: milestone(number: $number) { issues(first: ${CHILDREN}, orderBy: { field: CREATED_AT, direction: ASC }) { nodes { ${BLOCKED} } } } } }`,
   parent: `query RoninParentIssue($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) {
     issue(number: $number) { number title body url state subIssues(first: ${CHILDREN}) { totalCount nodes { ${CHILD} } } } } }`,
   milestone: `query RoninMilestone($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) {
@@ -37,6 +43,7 @@ interface ChildNode {
   url: string;
   state: 'OPEN' | 'CLOSED';
   stateReason: string | null;
+  assignees?: { nodes: Array<{ login: string }> };
   repository: { nameWithOwner: string };
   closedByPullRequestsReferences?: {
     nodes: Array<{ number: number; url: string; state: 'OPEN' | 'CLOSED' | 'MERGED'; isDraft: boolean; author: { login: string } | null }>;
@@ -142,6 +149,24 @@ export class GithubProjects implements ProjectsRead {
         const own = ISSUE_LINK.exec(i.html_url)?.[1];
         return own ? [this.opts.toWork(repoOf(own), i)] : [];
       });
+  }
+
+  async blockers(ref: ExternalRef): Promise<ProjectBlocker[]> {
+    const milestone = MILESTONE_ID.exec(ref.id);
+    const key = milestone ? null : parseKey(ref.id);
+    if (!milestone && !key) throw new IntegrationError('not_found', `GitHub: ${ref.id} no es un issue padre ni un milestone`);
+    const repo = this.repo(milestone ? milestone[1]! : key!.repo.fullName);
+    type Issue = { number: number; repository: { nameWithOwner: string } };
+    const data = await this.opts.client.graphql<{
+      repository: { group: { issues: { nodes: Array<Issue & { blockedBy: { nodes: Issue[] } }> } } | null } | null;
+    }>(milestone ? PROJECTS_Q.milestoneBlockers : PROJECTS_Q.parentBlockers, {
+      owner: repo.owner,
+      name: repo.name,
+      number: milestone ? Number(milestone[2]) : key!.number,
+    });
+    const idOf = (i: Issue) => `${i.repository.nameWithOwner}#${i.number}`;
+
+    return (data.repository?.group?.issues.nodes ?? []).flatMap((i) => i.blockedBy.nodes.map((by) => ({ work: idOf(i), needs: idOf(by) })));
   }
 
   async of(work: ExternalRef): Promise<ExternalRef | null> {
@@ -257,5 +282,6 @@ const childOf =
         state: pr.state === 'MERGED' ? 'merged' : pr.state === 'CLOSED' ? 'closed' : pr.isDraft ? 'draft' : 'open',
         author: pr.author?.login ?? null,
       })),
+      assignee: n.assignees?.nodes[0]?.login ?? null,
     };
   };

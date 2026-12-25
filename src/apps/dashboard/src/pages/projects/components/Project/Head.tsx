@@ -9,7 +9,7 @@ import { changesShown, type ProjectPage } from './model.js';
 // A project's head (#954): what it is in its tracker («Épico de JIRA»), its
 // title and its key, its state there, how many of its issues are done and
 // how many have a change open. One made for a spec (#1141) goes to its issue.
-export function Head({ p, onImported }: { p: ProjectPage; onImported: () => void }) {
+export function Head({ p, marking, onImported }: { p: ProjectPage; marking: boolean; onImported: () => void }) {
   const repoColor = useRepoColor();
   const session = useSession();
   // Some of its issues aren't ronin's yet (#1292).
@@ -19,7 +19,7 @@ export function Head({ p, onImported }: { p: ProjectPage; onImported: () => void
   const itemOf = (id: string) => snap.items.find((i) => i.id === id);
   const done = p.issues.filter((i) => i.done).length;
   const withChange = p.issues.filter((i) => changesShown(i, itemOf(i.item)).some((c) => c.state === 'open' || c.state === 'draft')).length;
-  const running = p.issues.filter((i) => itemOf(i.item)?.status === 'running');
+  const running = p.issues.filter((i) => itemOf(i.item)?.status === 'running' || i.now === 'running');
   return (
     <div className="head">
       <div className="crumb">
@@ -39,7 +39,7 @@ export function Head({ p, onImported }: { p: ProjectPage; onImported: () => void
         </h1>
         {missing && session.can(p.repo, 'acciones') ? (
           <div className="actions">
-            <ImportButton what={{ item: p.id, name: p.title, repo: p.repo, tracker: p.trackerName }} onDone={onImported} />
+            <ImportButton quiet={marking} what={{ item: p.id, name: p.title, repo: p.repo, tracker: p.trackerName }} onDone={onImported} />
           </div>
         ) : null}
       </div>
@@ -51,11 +51,15 @@ export function Head({ p, onImported }: { p: ProjectPage; onImported: () => void
             del spec {shortKey(s.key)}
           </button>
         ))}
-        {running.map((i) => (
-          <span key={i.item} className="chip run">
-            En curso: {shortKey(i.key)}
-          </span>
-        ))}
+        {running.length > 2 ? (
+          <span className="chip run">{running.length} en curso</span>
+        ) : (
+          running.map((i) => (
+            <span key={i.item} className="chip run">
+              En curso: {shortKey(i.key)}
+            </span>
+          ))
+        )}
         <span>
           <span className="ring-c">
             <ProgressRing done={done} total={p.issues.length} />

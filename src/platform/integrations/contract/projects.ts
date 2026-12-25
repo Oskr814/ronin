@@ -33,6 +33,18 @@ export interface ProjectChild {
   // closed as completed. Canceled and «not planned» don't count.
   done: boolean;
   changes: ProjectChange[];
+  // Who has it, as the tracker names them, and whether someone began it (a
+  // state of its «in progress» kind; GitHub's issues don't say). Missing in
+  // what was read before they were (#1146).
+  assignee?: string | null;
+  started?: boolean;
+}
+
+// An issue its tracker says is blocked by another: JIRA's «is blocked by»,
+// Linear's «blocked by», GitHub's «blocked by». By their ids there.
+export interface ProjectBlocker {
+  work: string;
+  needs: string;
 }
 
 export interface ExternalProject {
@@ -63,6 +75,9 @@ export interface ProjectsRead {
   // All of its issues whole, open and closed (#1292): what an import brings.
   // `get` gives only the first ones, without their description.
   works(ref: ExternalRef): Promise<ExternalWork[]>;
+  // Which of its issues wait for another, whatever project that one is in
+  // (#1146): asked for when they're delegated, not on every read.
+  blockers(ref: ExternalRef): Promise<ProjectBlocker[]>;
   // The project one of its works is in: null when it's in none.
   of(work: ExternalRef): Promise<ExternalRef | null>;
 }
@@ -70,7 +85,7 @@ export interface ProjectsRead {
 // Finished as the tracker says it: closed as completed.
 export const doneOf = (work: Pick<ExternalWork, 'status' | 'closedReason'>): boolean => work.status === 'closed' && work.closedReason === 'completed';
 
-export function childOf(work: ExternalWork, changes: ProjectChange[] = []): ProjectChild {
+export function childOf(work: ExternalWork, { changes = [], started }: { changes?: ProjectChange[]; started?: boolean } = {}): ProjectChild {
   return {
     ref: work.ref,
     key: work.key,
@@ -80,6 +95,8 @@ export function childOf(work: ExternalWork, changes: ProjectChange[] = []): Proj
     open: work.status === 'open',
     done: doneOf(work),
     changes,
+    assignee: work.assignee?.login ?? null,
+    ...(started === undefined ? {} : { started }),
   };
 }
 

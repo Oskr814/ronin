@@ -280,7 +280,9 @@ describe.skipIf(!TEST_DATABASE_URL)('the own model', () => {
     const finishedProjects = await import('./migrations/0124_finished_projects.js');
     const taskCovers = await import('./migrations/0125_task_covers.js');
     const runChanges = await import('./migrations/0127_run_changes.js');
+    const workGroups = await import('./migrations/0129_work_groups.js');
 
+    await changingSchema(() => workGroups.down(db as never));
     await changingSchema(() => runChanges.down(db as never));
     await changingSchema(() => taskCovers.down(db as never));
     await changingSchema(() => finishedProjects.down(db as never));

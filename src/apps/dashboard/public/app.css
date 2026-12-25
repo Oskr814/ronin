@@ -14446,6 +14446,433 @@ select.cv-pill {
   color: var(--muted);
   text-decoration: line-through;
 }
+.proj-t .prs i {
+  font-style: normal;
+  color: var(--muted);
+}
+/* The title takes what the others don't need. */
+.proj-t .ti {
+  width: 100%;
+}
+/* Its row, as a tracker's list: key, title, who has it and its state. */
+.proj-t tbody tr {
+  height: 52px;
+}
+.proj-t .key {
+  color: var(--muted);
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+.proj-t .meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--s-3);
+  margin: 2px 0 0;
+  padding: 0;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--muted);
+}
+.proj-t .meta.only-m {
+  display: none;
+}
+.pline {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-1);
+  white-space: nowrap;
+}
+.pline .dot {
+  margin: 0;
+}
+.pline .dot.live {
+  margin: 0 -1px;
+}
+.needs {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--s-2);
+}
+.needs svg {
+  width: 12px;
+  height: 12px;
+  margin-right: -2px;
+  fill: none;
+  stroke: var(--run);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.needs .link {
+  position: relative;
+  font-size: inherit;
+  color: var(--ink-2);
+}
+/* A finger's worth around the key. */
+.needs .link::after {
+  content: '';
+  position: absolute;
+  inset: -9px -3px;
+}
+.pson {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  font-size: 13px;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+.pson .av {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: 1px solid var(--rule);
+  font-size: 9.5px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+.pson.none {
+  color: var(--muted);
+}
+.pson.none .av {
+  border-style: dashed;
+  background: none;
+  color: var(--faint);
+}
+/* Only the face where there's no room for the name. */
+@media (max-width: 1499px) {
+  .proj-t .who {
+    width: 46px;
+  }
+  .proj-t th.who span,
+  .pson .nm {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+@media (max-width: 760px) {
+  .proj-t .meta.only-m {
+    display: flex;
+  }
+  .proj-t .st .only-m {
+    display: block;
+    margin: var(--s-1) 0 0 var(--s-1);
+  }
+}
+/* Each cell in the middle of its row, whatever the title takes. */
+.proj-t td {
+  vertical-align: middle;
+}
+/* A table, not a text to read: as wide as there's room for. */
+.page.proj-w {
+  max-width: 1280px;
+}
+.proj-w > .m {
+  max-width: 84ch;
+}
+.proj-t th {
+  white-space: nowrap;
+}
+@media (max-width: 760px) {
+  .proj-t .prs i {
+    display: none;
+  }
+}
+@media (min-width: 1500px) {
+  .proj-t .ti {
+    width: 64%;
+  }
+}
+/* Marking its pending issues to delegate them at once. */
+.proj-t .mk {
+  width: 36px;
+  padding: 0;
+}
+.proj-t .mk label {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  min-height: 40px;
+  cursor: pointer;
+}
+.proj-t .mk label:has(:disabled) {
+  cursor: default;
+}
+.proj-t .mk .reu-chk:disabled {
+  cursor: default;
+  opacity: 0.35;
+}
+.proj-t tr.on td {
+  background: var(--hover);
+}
+.proj-t .chip {
+  white-space: nowrap;
+}
+.proj-t .prs {
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+.proj-t .prs .ghi {
+  margin: 0 2px 0 0;
+}
+.proj-t .prs .old {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+.mk-some {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 var(--s-2);
+  margin-bottom: var(--s-2);
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.mk-bar {
+  background: var(--side);
+  backdrop-filter: none;
+}
+/* Over the status bar, which stays at the foot of a phone's page. */
+@media (max-width: 760px) {
+  .mk-bar {
+    bottom: 34px;
+  }
+  .shell:has(.mk-bar) > .chat-open {
+    display: none;
+  }
+}
+@media (max-width: 760px) and (pointer: coarse) {
+  .mk-bar {
+    bottom: 36px;
+  }
+}
+/* The order of what's delegated together (OrderMap): its steps down a line. */
+.dg-repo {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink);
+}
+.dlg .dg-row {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--s-3);
+}
+/* Its buttons stay in sight, however long it gets. */
+.dg-epic .foot-d {
+  position: sticky;
+  bottom: calc(-1 * var(--s-5));
+  z-index: 2;
+  margin: var(--s-4) calc(-1 * var(--s-5)) calc(-1 * var(--s-5));
+  padding: var(--s-3) var(--s-5);
+  background: var(--raise);
+  border-top: 1px solid var(--rule);
+}
+.ofield {
+  margin-bottom: var(--s-4);
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+.ofield .h {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 28px;
+}
+.ofield .link {
+  min-height: 28px;
+}
+.ofield .link:disabled {
+  visibility: hidden;
+}
+.ofield .box {
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  background: var(--panel);
+}
+.ofield .box > p,
+.ofield .box > small,
+.ofield .box > div {
+  margin: 0;
+  padding: var(--s-3) var(--s-3) var(--s-2);
+}
+.ofield .box > div {
+  padding-top: 0;
+}
+.ofield .shape {
+  color: var(--ink);
+  font-weight: 500;
+}
+.ofield .old {
+  opacity: 0.45;
+}
+.ofield .box > small {
+  display: block;
+  padding-top: var(--s-1);
+  color: var(--muted);
+}
+.dlg .ofield textarea {
+  display: block;
+  border: 0;
+  border-top: 1px solid var(--rule);
+  border-radius: 0 0 6px 6px;
+  padding: var(--s-2) var(--s-3);
+}
+.ofield .dot,
+.onote .dot {
+  display: inline-block;
+  margin: 0 var(--s-1) 0 0;
+}
+.omap ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.omap .g {
+  position: relative;
+}
+.omap svg {
+  position: absolute;
+  inset: 0 auto 0 0;
+  pointer-events: none;
+}
+.omap path {
+  fill: none;
+  stroke: var(--faint);
+  stroke-width: 1.5;
+}
+.omap path.lit {
+  stroke: var(--run);
+}
+.omap circle {
+  fill: var(--panel);
+  stroke: var(--muted);
+  stroke-width: 1.5;
+}
+.omap circle.go {
+  fill: var(--run);
+  stroke: var(--run);
+}
+.omap circle.out {
+  stroke-dasharray: 2 2;
+}
+.omap li,
+.omap path,
+.omap circle {
+  transition: opacity 0.12s;
+}
+.omap .dim {
+  opacity: 0.3;
+}
+.omap .row {
+  display: block;
+  width: 100%;
+  padding: var(--s-2);
+  border-radius: 6px;
+  text-align: left;
+}
+.omap .row:hover {
+  background: var(--hover);
+}
+.omap .t {
+  display: block;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--ink);
+}
+/* One line each, so the drawing stays short: whole when it's opened. */
+.omap .t:not(.all) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (max-width: 760px) {
+  .omap .t:not(.all) {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+  }
+}
+.omap small {
+  display: block;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+.omap small.x {
+  padding: 0 var(--s-2) var(--s-1);
+  color: var(--warn);
+}
+.omap .why-w {
+  padding: 0 var(--s-2) var(--s-2);
+}
+.omap .why-w b {
+  font-weight: 500;
+  color: var(--ink-2);
+}
+.omap .link {
+  min-height: 24px;
+  font-size: 12px;
+}
+.omap .loose {
+  margin-top: var(--s-2);
+  padding: var(--s-2) var(--s-2) 0;
+  border-top: 1px solid var(--rule);
+}
+.omap .loose:first-child {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.omap .loose li {
+  padding: var(--s-1) 0;
+}
+.dg-epic {
+  width: min(600px, 100%);
+}
+.onote {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-3);
+  margin-bottom: var(--s-3);
+  padding: var(--s-2) var(--s-3);
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  background: var(--panel);
+  font-size: 13px;
+}
+.onote > div:not(.b) {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+.onote small {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+}
+.onote .line {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.onote .b {
+  display: flex;
+  gap: var(--s-2);
+}
+@media (pointer: coarse) {
+  .omap .link,
+  .ofield .link {
+    min-height: 36px;
+  }
+}
 /* A workspace's Codex (#1019): the login's code, and one row per window of its plan. */
 .cx-code {
   display: flex;

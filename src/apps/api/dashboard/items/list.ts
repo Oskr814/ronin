@@ -163,6 +163,9 @@ export function itemRunKeys(id: string, gh: RepoGithub | undefined): string[] {
   return [...new Set([...issueRunKeys(gh.repo, { number, slices: own?.slices ?? [] }), ...linkedPrs(gh, number).map((pr) => `${gh.repo}#${pr}`)])];
 }
 
+// How people call it: #21 of its own repo, SAN-21 as it is.
+const numberOf = (key: string) => key.replace(/^.*(#\d+)$/, '$1');
+
 const newestFirst = (a: RunSummary, b: RunSummary) => b.startedAt.localeCompare(a.startedAt);
 
 function runStatus(runs: RunSummary[]): RunState {
@@ -255,6 +258,7 @@ export function buildItems(repos: string[], runs: RunSummary[], github: Array<Re
       else if (!running && !blocked) {
         if (tracked) note = movingPr ? prNote(movingPr) : staged ? 'en curso' : nextSlice ? `por arrancar la parte ${nextSlice.index + 1}` : 'en curso';
         else if (movingPr) note = prNote(movingPr);
+        else if (own?.waits) note = own.waits.length ? `espera a ${own.waits.map(numberOf).join(', ')}` : 'por ordenar';
       }
       items.push({
         id,

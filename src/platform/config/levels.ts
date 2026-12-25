@@ -56,6 +56,8 @@ export const RONIN_TASK_LEVELS: Record<string, Level> = {
   'preview-app-manifest': 'balanced',
   'write-update': 'balanced',
   'meeting-read': 'balanced',
+  // Measured with made-up epics (#1146): right, and in under half a minute.
+  'order-issues': 'balanced',
 };
 
 // What a level runs with in an account that hasn't mapped it: ronin's

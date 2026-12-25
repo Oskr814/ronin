@@ -21,6 +21,12 @@ const issue = (n: number, fields: Record<string, unknown> = {}) => ({
   open: true,
   done: false,
   inRonin: false,
+  delegated: false,
+  repo: null,
+  assignee: null as string | null,
+  started: false,
+  now: null,
+  waits: [] as unknown[],
   changes: [] as unknown[],
   ...fields,
 });
@@ -44,12 +50,17 @@ const PROJECT = {
     issue(21, { state: 'Finalizada', open: false, done: true }),
     issue(22, {
       state: 'En curso',
+      started: true,
       inRonin: true,
+      delegated: true,
+      assignee: 'Ana Torres',
       changes: [{ url: 'https://github.com/acme/tienda/pull/48', number: 48, state: 'open', author: 'ronin-bot' }],
     }),
     issue(23),
   ],
   specs: [] as unknown[],
+  slots: 3,
+  order: null as unknown,
 };
 // The project made for a spec (#1141): its parts are its issues, and the spec's own issue isn't one.
 const SPEC_PROJECT = {
@@ -193,13 +204,12 @@ describe('Project', () => {
     expect(document.querySelector('.head .state')?.textContent).toContain('1 / 3 completados');
     expect(document.querySelector('.head .state')?.textContent).toContain('1 con pull request abierto');
     const rows = [...document.querySelectorAll('.proj-t tbody tr')].map((r) => [...r.querySelectorAll('td')].map((td) => td.textContent));
-    // The first cell says its last two columns too, which a phone doesn't show.
+    // The last ones are said under the title too, for a phone.
     expect(rows).toEqual([
-      ['Issue cerrado como completadoPaso 21SAN-21 · sin delegar', 'Finalizada', 'sin pull request', 'sin delegar'],
-      ['Issue abiertoPaso 22SAN-22 · #48 · delegado', 'En curso', 'Pull request abierto#48 de ronin-bot', 'delegado'],
-      ['Issue abiertoPaso 23SAN-23 · sin delegar', 'Por hacer', 'sin pull request', 'sin delegar'],
+      ['', 'Issue cerrado como completadoSAN-21', 'Paso 21SAN-21', 'Sin asignar', 'FinalizadaSin asignar'],
+      ['', 'Issue abiertoSAN-22', 'Paso 22SAN-22Pull request abierto#48', 'ATAna Torres', 'En cursoATAna Torres'],
+      ['', 'Issue abiertoSAN-23', 'Paso 23SAN-23', 'Sin asignar', 'Por hacerSin asignar'],
     ]);
-    expect(document.querySelector('.proj-t .only-m')?.textContent).toBe(' · sin delegar');
   });
 
   it('shows its description in its own tab', async () => {

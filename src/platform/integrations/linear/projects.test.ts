@@ -101,4 +101,25 @@ describe('Linear projects', () => {
     expect(of).toMatchObject({ connectionId: 'conn-linear', kind: 'project', id: project.id });
     expect(none).toBeNull();
   });
+
+  it('says who has each one, whether it began and which others block it', async () => {
+    // Arrange
+    const { issues, project, kid, sim } = setup();
+    const first = kid('Guardar la dirección', 'started');
+    const second = kid('Validar el stock');
+    sim.editIssue(first.id, { assigneeId: sim.addUser('ana').id });
+    sim.issues.get(second.id)!.blockedBy = [first.id];
+    const ref = { connectionId: 'conn-linear', kind: 'project' as const, id: project.id };
+
+    // Act
+    const { children } = await issues.projects.get(ref);
+    const blockers = await issues.projects.blockers(ref);
+
+    // Assert
+    expect(children.map((c) => [c.assignee, c.started])).toEqual([
+      ['ana', true],
+      [null, false],
+    ]);
+    expect(blockers).toEqual([{ work: second.id, needs: first.id }]);
+  });
 });

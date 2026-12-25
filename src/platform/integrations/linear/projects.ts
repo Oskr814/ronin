@@ -1,7 +1,7 @@
 import type { ExternalRef } from '../contract/common.js';
 import { IntegrationError } from '../contract/errors.js';
 import type { ExternalWork } from '../contract/issues.js';
-import { childOf, pullNumberOf, type ExternalProject, type ProjectChange, type ProjectsRead } from '../contract/projects.js';
+import { childOf, pullNumberOf, type ExternalProject, type ProjectBlocker, type ProjectChange, type ProjectsRead } from '../contract/projects.js';
 import { madeForSpec } from '../github/shared.js';
 import type { LinearClient } from './client.js';
 import type { LinearIssueNode } from './queries.js';
@@ -23,6 +23,9 @@ export const PROJECTS_Q = {
     team(id: $team) { projects(first: $first, filter: { name: { containsIgnoreCase: $name } }) { nodes { ${PROJECT_FIELDS} } } } }`,
   works: `query RoninProjectWorks($id: String!, $after: String) { project(id: $id) {
     issues(first: 100, after: $after, includeArchived: false) { nodes { ${ISSUE_FIELDS} } pageInfo { hasNextPage endCursor } } } }`,
+  blockers: `query RoninProjectBlockers($id: String!, $after: String) { project(id: $id) {
+    issues(first: 100, after: $after, includeArchived: false) { nodes { id inverseRelations(first: 20) { nodes { type issue { id } } } }
+      pageInfo { hasNextPage endCursor } } } }`,
   of: 'query RoninIssueProject($id: String!) { issue(id: $id) { project { id url } } }',
 };
 
@@ -97,6 +100,26 @@ export class LinearProjects implements ProjectsRead {
     return found;
   }
 
+  // A relation of type «blocks» goes from the issue that blocks: the ones
+  // that arrive at an issue are its inverse ones.
+  async blockers(ref: ExternalRef): Promise<ProjectBlocker[]> {
+    type Node = { id: string; inverseRelations: { nodes: Array<{ type: string; issue: { id: string } }> } };
+    type Read = { project: { issues: { nodes: Node[]; pageInfo: { hasNextPage: boolean; endCursor: string | null } } } | null };
+    const found: ProjectBlocker[] = [];
+    let after: string | null = null;
+    do {
+      const data: Read = await this.opts.client.request<Read>('RoninProjectBlockers', PROJECTS_Q.blockers, { id: ref.id, after });
+      if (!data.project) throw new IntegrationError('not_found', `Linear: no hay un proyecto ${ref.id}`);
+
+      const { nodes, pageInfo } = data.project.issues;
+      for (const node of nodes)
+        for (const relation of node.inverseRelations.nodes) if (relation.type === 'blocks') found.push({ work: node.id, needs: relation.issue.id });
+      after = pageInfo.hasNextPage ? pageInfo.endCursor : null;
+    } while (after);
+
+    return found;
+  }
+
   async of(work: ExternalRef): Promise<ExternalRef | null> {
     const data = await this.opts.client.request<{ issue: { project: { id: string; url: string } | null } | null }>('RoninIssueProject', PROJECTS_Q.of, {
       id: work.id,
@@ -119,7 +142,12 @@ export class LinearProjects implements ProjectsRead {
       stateName: p.status?.name ?? '',
       open: type !== 'completed' && type !== 'canceled',
       url: p.url,
-      children: p.issues.nodes.map((n) => childOf(this.opts.toWork({ ...n, labels: n.labels ?? { nodes: [] } }), changesOf(n.attachments?.nodes ?? []))),
+      children: p.issues.nodes.map((n) =>
+        childOf(this.opts.toWork({ ...n, labels: n.labels ?? { nodes: [] } }), {
+          changes: changesOf(n.attachments?.nodes ?? []),
+          started: n.state.type === 'started',
+        }),
+      ),
       ...(p.issues.pageInfo?.hasNextPage ? { partial: true as const } : {}),
       ...(madeForSpec(p.content) ? { madeByRonin: true as const } : {}),
     };

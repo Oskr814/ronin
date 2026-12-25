@@ -199,6 +199,7 @@ async function runPrepared(task: AgentTask, preparedTask: PreparedTask, as: Agen
     sealed,
     appPath,
     conversation,
+    maxDurationMs,
     ...prepared
   } = preparedTask;
   // What was asked of ronin on this issue or PR from the tablero, and what
@@ -350,6 +351,7 @@ async function runPrepared(task: AgentTask, preparedTask: PreparedTask, as: Agen
         needs: { sealed: true, actions: server !== null, plugins: true },
         model,
         effort,
+        ...(maxDurationMs ? { maxDurationMs } : {}),
         ...(agentsFile ? { subagentsFile: agentsFile } : {}),
         ...(mcpConfigFile ? { mcpConfigFile } : {}),
         // ronin's skills, in every run: each task's behavior is its skill

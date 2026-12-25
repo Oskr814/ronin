@@ -61,6 +61,30 @@ ronin lo delega cuando se lo pides, y la tarjeta **Delegar** muestra entero el c
 
 En un issue de Jira o Linear, cada corrida del trabajo lee ese contexto, también los reintentos. Donde contradiga la descripción del issue, vale lo acordado, y la descripción del pull request lo dice. En uno de GitHub queda como comentario de la persona, y ronin lo lee ahí.
 
+### Delegar varios de un épico
+
+En la página de un épico, un proyecto o un milestone, cada issue por hacer tiene una casilla. Con **Shift** se marca un rango. Las que no se pueden marcar dicen por qué al pasar el mouse: el issue ya está completado, ya está delegado o tiene un pull request abierto. Al pie queda **Delegar 5 issues**, con cuántos empiezan de una vez.
+
+Al abrir el diálogo, ronin vuelve a leer los issues en el tracker. Los que cambiaron desde que se cargó la página (se cerraron, pasaron a otro estado, cambiaron de persona o alguien los delegó) quedan fuera, con el motivo. Si el tracker no responde, no se delega ninguno. Lo mismo se comprueba otra vez al confirmar. Un cambio en el título o la descripción no los deja fuera.
+
+El repositorio, la rama base, el modelo y el contexto son los mismos para todos. Cada issue es un trabajo aparte, con su pull request.
+
+**El orden.** Antes de empezar, ronin revisa juntos los issues delegados y decide cuál necesita a otro:
+
+1. Primero vale lo que dice el tracker: los issues marcados como bloqueados por otro del mismo épico.
+2. Después, un agente de solo lectura lee lo que pide cada uno y el código. Cuenta como dependencia que uno necesite lo que otro va a crear; tocar los mismos archivos no.
+3. Si ya conoces alguna, escríbela en **Orden** («SAN-21 va antes que SAN-24»). Se respeta, salvo que diga lo contrario que el tracker, y la revisión busca además las que falten. Si encuentra algo que la contradice, lo dice junto a la dependencia.
+
+**Ver antes de delegar** muestra el orden sin delegar nada; al delegar los mismos issues se usa ese y no se revisa otra vez. Con un solo issue no hay revisión: solo cuenta lo que dice el tracker.
+
+Mientras se revisa no empieza ninguno. Después, los que no esperan a nadie empiezan, y cada uno de los demás **empieza cuando se mergea el pull request del que necesita**, o cuando el tracker lo da por completado. Si el que necesita se descarta, sigue esperando hasta que alguien diga lo contrario. La página del épico, la barra lateral y la página del issue dicen a cuál espera («espera a SAN-21»).
+
+- **Ver el orden** muestra las dependencias y el porqué de cada una. Ahí, **Empezar sin esperar** suelta un issue.
+- **Si la revisión falla** o pasa de 3 minutos, la página lo dice y no empieza ninguno. **Volver a intentar** la repite; **Empezar sin orden** los empieza todos, también los que el tracker marca como bloqueados.
+- **Sin cuota,** la revisión espera a que vuelva, como cualquier corrida.
+
+El orden se decide una vez, al delegar. Si al trabajar en un issue se descubre que le falta otro, no pasa a esperarlo solo.
+
 ### Partir de otra rama
 
 En un epic cuyos issues no se hacen en orden, una tarea a veces necesita lo que trae otra que todavía no se mergea. En el diálogo de **Delegar**, el campo **Rama base** busca entre las ramas del repositorio, por su nombre o por la clave, el número o el título de su pull request. Una rama con un pull request abierto lo muestra debajo: `APP-123 · #212 Aplica el descuento por volumen al total`. Basta con que la rama exista: no hace falta que tenga un pull request.

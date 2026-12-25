@@ -70,7 +70,7 @@ export const dashboardApp = new Hono<DashboardEnv>()
   .route('/api/spec', specRoutes())
   .route('/api/spec', specLiveRoutes())
   .route('/api/follows', followsRoutes())
-  .route('/api/projects', projectsRoutes())
+  .route('/api/projects', projectsRoutes({ wake }))
   .route('/api/imports', importsRoutes())
   .route('/api/items', itemsRoutes({ wake }))
   .route('/api', boardRoutes({ wake }));

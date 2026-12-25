@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { LinearReply, LinearTransport, LinearUpload } from './client.js';
 import type { LinearStateType } from './queries.js';
 import { cycleOp } from './simulator-cycles.js';
-import { documentOp, projectWorks, type SimDocument, type SimProject } from './simulator-documents.js';
+import { documentOp, linksOf, projectWorks, type SimDocument, type SimProject } from './simulator-documents.js';
 
 // A Linear in memory, for the issues contract battery and the adapter's own
 // tests (#501, §10): one organization with its teams, states, labels,
@@ -24,6 +24,7 @@ interface SimIssue {
   cycleId?: string | null;
   // The issue it's a sub-issue of (#1002).
   parentId?: string | null;
+  blockedBy?: string[];
   // Who opened it: the API key's owner through issueCreate; nobody known otherwise.
   creatorId?: string | null;
   createdAt: string;
@@ -225,7 +226,7 @@ export class LinearSimulator {
       url: this.projectUrl(p),
       status: status ? { name: status.name, type: status.type } : null,
       issues: {
-        nodes: issues.map((i) => ({ ...this.node(i), attachments: { nodes: [...(this.attachments.get(i.id)?.keys() ?? [])].map((url) => ({ url })) } })),
+        nodes: issues.map((i) => ({ ...this.node(i), ...linksOf(i, this.attachments.get(i.id)) })),
       },
     };
   }
@@ -389,6 +390,7 @@ export class LinearSimulator {
         return reply(200, { data: { project: project ? this.projectNode(project) : null } });
       }
       case 'RoninProjectWorks':
+      case 'RoninProjectBlockers':
         return reply(200, projectWorks(this, id, vars.after));
       case 'RoninProjects': {
         if (!this.teams.has(vars.team as string)) return reply(200, { data: { team: null } });

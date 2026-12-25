@@ -97,6 +97,8 @@ export const TASK_TYPES = [
   'issue-prototype',
   'spec-prototype',
   'meeting-read',
+  // The order of several issues delegated together (#1146).
+  'order-issues',
   'pr-question',
   'improve',
   'live-edit',

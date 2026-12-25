@@ -7,12 +7,12 @@ const ImportDialog = lazyNamed(() => import('./ImportDialog.js'), 'ImportDialog'
 
 // Importar (#1292), in the head of what its tracker has and ronin doesn't:
 // an issue, or a project with issues ronin doesn't have. `onDone` reads its page again.
-export function ImportButton({ what, onDone }: { what: ImportWhat; onDone: () => void }) {
+export function ImportButton({ what, quiet = false, onDone }: { what: ImportWhat; quiet?: boolean; onDone: () => void }) {
   const [open, setOpen] = useState(false);
 
   return (
     <>
-      <button className="btn-s primary" onClick={() => setOpen(true)}>
+      <button className={`btn-s${quiet ? '' : ' primary'}`} onClick={() => setOpen(true)}>
         Importar
       </button>
       {open &&
