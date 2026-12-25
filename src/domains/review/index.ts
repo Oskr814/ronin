@@ -19,6 +19,8 @@ export { BUILD_COMMANDS, commitAsked, markChanges, settleChanges } from './compa
 export { changeReply, hookText } from './companion/prompts.js';
 export { MAX_PR_QUOTE, listPrQuestions, stampCompanion } from './companion/store.js';
 export type { ChangeActionKind, ChangesView, PrChange, PrQuestion, SendHow } from './companion/types.js';
+export { sweepAsks } from './asks/read.js';
+export { readAsks, type AsksRead } from './asks/store.js';
 export { setReviewStatus } from './code.js';
 export { findPrsNeedingReview } from './external.js';
 export { ownPrGeneralComments } from './general.js';

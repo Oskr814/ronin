@@ -12889,6 +12889,33 @@ html.ws-change .bar-s {
   font-size: 12px;
   color: var(--warn);
 }
+.mt-misses .mt-miss-why.screen {
+  color: var(--muted);
+}
+.mt-seen {
+  margin-top: var(--s-3);
+}
+.mt-seen-g {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.55fr);
+  gap: var(--s-5);
+}
+.mt-seen .mt-ready-sub {
+  margin-top: 0;
+}
+@media (max-width: 760px) {
+  .mt-seen-g {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--s-3);
+  }
+  .mt-seen .mt-misses {
+    gap: 0;
+  }
+  .mt-seen .mt-misses li {
+    padding: var(--s-2) 0;
+    border-top: 1px solid var(--rule);
+  }
+}
 .aj-levels {
   margin: 0;
   padding: var(--s-3) var(--s-4);

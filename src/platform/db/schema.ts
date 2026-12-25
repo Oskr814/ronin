@@ -317,6 +317,19 @@ export interface WorkOutcomesTable {
   files: number;
   merged_at: ColumnType<Date, string, string>;
   recorded_at: ColumnType<Date, string | undefined, string>;
+  // Whether what people asked of it was read (review_asks); null, merged before that was kept.
+  asks_state: ColumnType<string | null, string | null | undefined, string | null>;
+}
+
+// What people asked to change on a merged pull request of ronin's, and
+// whether its review missed it (domains/review/asks, #1341).
+export interface ReviewAsksTable {
+  repo: string;
+  pr: number;
+  n: number;
+  kind: string;
+  title: ColumnType<string, string | undefined, string>;
+  created_at: ColumnType<Date, string | undefined, string>;
 }
 
 // The autonomy of each change of a work (domains/develop/autonomy/changes.ts, #839).
@@ -1435,6 +1448,7 @@ export interface Database {
   commands: CommandsTable;
   finding_decisions: FindingDecisionsTable;
   work_outcomes: WorkOutcomesTable;
+  review_asks: ReviewAsksTable;
   change_autonomy: ChangeAutonomyTable;
   change_releases: ChangeReleasesTable;
   autonomy_levels: AutonomyLevelsTable;

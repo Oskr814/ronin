@@ -46,6 +46,8 @@ export const RONIN_TASK_LEVELS: Record<string, Level> = {
   'spec-prototype': 'fast',
   // What was said in a part that closed, in a few lines (#1209).
   'chat-summary': 'fast',
+  // Which of what people asked was a problem (#1341): a few lines to sort.
+  'review-asks': 'fast',
   // The chat (#1079): each person may choose another for theirs.
   chat: 'balanced',
   'explore-inventory': 'balanced',

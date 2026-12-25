@@ -29,6 +29,7 @@ import { sweepMeetings } from '@domains/meetings/launch.js';
 import { sweepOrders } from '@domains/ordering/launch.js';
 import { sweepMeetingSessions } from '@domains/meetings/sessions.js';
 import { sweepOldPresentations } from '@domains/review/present/cleanup.js';
+import { sweepAsks } from '@domains/review/asks/read.js';
 import { closeChangesOfClosed, keepWantedChanges } from '@domains/review/companion/launch.js';
 import { sweepAutoMerge, sweepOwnApproved } from '@domains/develop/auto-merge.js';
 import { concurrencyFor, config } from '@platform/config/config.js';
@@ -203,6 +204,7 @@ async function tickRepo(scope: Scope | undefined, measurement: Measurement): Pro
       await sweepSpecs(db).catch((error) => log.error('specs: no se pudieron retomar las conversaciones que esperaban', error));
       await sweepChats(db, branchOfConversation).catch((error) => log.error('chat: no se pudieron retomar las conversaciones que esperaban', error));
       await sweepParts(db).catch((error) => log.error('chat: no se pudieron cerrar las conversaciones de las partes mergeadas', error));
+      if (!scope) await sweepAsks(db).catch((error) => log.error('review: no se pudo leer lo que se pidió en los pull requests mergeados', error));
       if (!scope) await sweepChatDirs(db).catch((error) => log.error('chat: no se pudo borrar lo que dejaron las conversaciones sin uso', error));
       // The trackers' projects (#954): read again on each pass, not on each event.
       if (!scope) {

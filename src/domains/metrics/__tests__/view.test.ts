@@ -10,6 +10,8 @@ vi.mock('../sync.js', () => ({
 }));
 vi.mock('../read.js', () => ({ readTeamData: async () => ({ issues: [], prs: [], releases: [] }), roninName: () => 'ronin-bot' }));
 vi.mock('../blocked.js', () => ({ listRoninBlocks: async () => [] }));
+vi.mock('@platform/db/db.js', () => ({ getDb: () => ({}) }));
+vi.mock('@domains/review/asks/store.js', () => ({ readAsks: async () => ({ started: false, prs: 0, asks: [] }) }));
 
 const { metricsView, parsePeriod, resetMetricsCache } = await import('../view.js');
 

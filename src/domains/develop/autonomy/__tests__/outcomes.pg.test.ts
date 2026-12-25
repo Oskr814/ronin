@@ -41,4 +41,16 @@ describe.skipIf(!TEST_DATABASE_URL)('work_outcomes (#739)', () => {
     expect(recent.map((o) => o.pr)).toEqual([12]);
     expect(await listOutcomes(db, { repos: [] })).toEqual([]);
   });
+
+  it('leaves what people asked to be read, once per PR (#1341)', async () => {
+    const stateOf = async (pr: number) => (await db.selectFrom('work_outcomes').select('asks_state').where('pr', '=', pr).executeTakeFirstOrThrow()).asks_state;
+    await recordOutcome(db, { ...outcome, pr: 20 });
+    const first = await stateOf(20);
+    await db.updateTable('work_outcomes').set({ asks_state: 'read' }).where('pr', '=', 20).execute();
+
+    await recordOutcome(db, { ...outcome, pr: 20, source: 'portal', requestNumber: 9 });
+
+    expect(first).toBe('pending');
+    expect(await stateOf(20)).toBe('read');
+  });
 });
