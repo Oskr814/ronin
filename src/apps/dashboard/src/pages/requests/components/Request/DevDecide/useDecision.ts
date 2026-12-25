@@ -55,7 +55,7 @@ export function useDecision(d: Detail, item: string | null | undefined, f: Facts
           : kind === 'redirect'
             ? `La propuesta de P-${d.number} se rehace con tu enfoque; ${who} la ve antes de que vuelva a decidirse.`
             : kind === 'deploy'
-              ? `Aprobaste P-${d.number}: ronin lo hace, aprueba ${w.change.the} a tu nombre y lo mergea con el CI en verde.`
+              ? `Aprobaste P-${d.number}: se hace, ${w.change.the} se aprueba a tu nombre y se mergea con el CI en verde.`
               : `Aprobaste P-${d.number}: se hace y ${w.change.the} espera la aprobación de un dev.`,
       );
     } catch (e) {

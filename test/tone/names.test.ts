@@ -1,6 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { namesIn, namesInFile } from './names.js';
 
@@ -38,10 +37,7 @@ const WRITERS = [
 ];
 
 // The dashboard doesn't name ronin (#1357): it says what happens, or names the
-// thing. The texts from before the rule are counted by file in
-// names-baseline.json: none may gain one, and each leaves the list at zero.
-const BASELINE = JSON.parse(readFileSync(join(import.meta.dirname, 'names-baseline.json'), 'utf8')) as Record<string, number>;
-
+// thing. A text nobody reads there, or a name, carries `// tone: keep`.
 function dashboardNames(): Record<string, string[]> {
   const listed = execFileSync('git', ['ls-files', '--', 'src/apps/dashboard/src', 'src/apps/live/src', 'src/ui', 'src/apps/api/dashboard'], {
     cwd: ROOT,
@@ -52,33 +48,11 @@ function dashboardNames(): Record<string, string[]> {
   return Object.fromEntries(files.map((f) => [f, namesInFile(resolve(ROOT, f))] as const).filter(([, names]) => names.length > 0));
 }
 
-// ronin as the subject of a continuous or a waiting state: none is left, and
-// none comes back in a file the baseline still lists. Ajustes is apart.
-const UNDER_WAY = /(?<![\w/.:@-])ronin (lo |la |los |las |te )?(está|trabaja|trabajando|responde|respondiendo)\b|(en cola|esperando|espera) (para|a) ronin\b/i;
-
 describe('what the dashboard says', () => {
-  const names = dashboardNames();
+  it('does not name ronin', () => {
+    const named = Object.entries(dashboardNames()).flatMap(([file, found]) => found.map((text) => `${file}:${text}`));
 
-  it('does not name ronin, or no more than before the rule', () => {
-    const grew = Object.entries(names)
-      .filter(([file, found]) => found.length > (BASELINE[file] ?? 0))
-      .map(([file, found]) => `${file} (${found.length}, eran ${BASELINE[file] ?? 0}):\n  ${found.join('\n  ')}`);
-
-    expect(grew, 'El tablero no nombra a ronin: va en tercera persona o en impersonal (AGENTS.md, «El tono»).').toEqual([]);
-  });
-
-  it('leaves the baseline once a file names it no more', () => {
-    const clean = Object.keys(BASELINE).filter((file) => !(file in names));
-
-    expect(clean, 'Ya no nombran a ronin: sácalos de test/tone/names-baseline.json.').toEqual([]);
-  });
-
-  it('does not name it in what is under way', () => {
-    const named = Object.entries(names)
-      .filter(([file]) => !file.includes('/pages/settings/'))
-      .flatMap(([file, found]) => found.filter((text) => UNDER_WAY.test(text)).map((text) => `${file}:${text}`));
-
-    expect(named, 'Un estado en curso dice qué pasa, sin nombrar a ronin (AGENTS.md, «El tono»).').toEqual([]);
+    expect(named, 'El tablero no nombra a ronin: va en tercera persona o en impersonal (AGENTS.md, «El tono»).').toEqual([]);
   });
 });
 

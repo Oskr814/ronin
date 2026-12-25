@@ -18,7 +18,7 @@ export function Exploration({ repo, app }: { repo: string; app: string }) {
   if (!r)
     return (
       <div className="today pd">
-        <p className="bad">Ningún repositorio de ronin explora la aplicación {app}.</p>
+        <p className="bad">Ninguno de los repositorios explora la aplicación {app}.</p>
       </div>
     );
   return (

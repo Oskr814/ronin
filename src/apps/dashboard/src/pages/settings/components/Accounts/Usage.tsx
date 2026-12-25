@@ -71,7 +71,7 @@ export function UsageRow({ c }: { c: Account }) {
     <>
       <b className="bad">Sin cuota hasta {when(q.resetAt)}</b>
       {q.window ? ` (se agotó ${q.window === 'seven_day' ? 'la semana' : 'la ventana de 5 h'})` : ''}
-      {q.resetEstimated ? ', cuando ronin vuelve a probar' : ''} ·{' '}
+      {q.resetEstimated ? ', cuando se vuelve a probar' : ''} ·{' '}
     </>
   ) : null;
   const now = !u ? (
@@ -95,8 +95,8 @@ export function UsageRow({ c }: { c: Account }) {
       label="Uso ahora"
       desc={
         u
-          ? `Lo que dijo la última corrida de ronin, ${ago(u.measuredAt)}. Cuenta todo lo que usa la cuenta, no solo ronin.`
-          : 'Aparece con la primera corrida de ronin en esta cuenta.'
+          ? `Lo que dijo la última corrida, ${ago(u.measuredAt)}. Cuenta todo lo que usa la cuenta, no solo las corridas.`
+          : 'Aparece con la primera corrida en esta cuenta.'
       }
       ctl={
         q ? (

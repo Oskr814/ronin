@@ -68,8 +68,8 @@ export function ReadyCard({ repo, x, titles, workspace }: { repo: string; x: Rea
       />
       {shadow ? (
         <Check
-          label="El dev decidió lo que ronin habría hecho"
-          desc={`En sombra, ronin anota si lo habría hecho solo y lo compara con lo que decidió el dev. Hacen falta ${READY_CASES} decisiones y 90 %.${
+          label="El dev decidió lo que el agente habría hecho"
+          desc={`En sombra, el agente anota si lo habría hecho solo y lo compara con lo que decidió el dev. Hacen falta ${READY_CASES} decisiones y 90 %.${
             x.shadowPending ? ` ${x.shadowPending === 1 ? 'Uno espera' : `${x.shadowPending} esperan`} la decisión de un dev.` : ''
           }`}
           met={shadowOk}

@@ -73,7 +73,7 @@ const AUTONOMY = {
           shadowPending: 6,
           misses: [
             { pr: 40, request: 7, why: 'tocó lo que la propuesta no nombraba: Table.tsx' },
-            { request: 8, why: 'el dev decidió distinto de lo que ronin habría hecho' },
+            { request: 8, why: 'el dev decidió distinto de lo que el agente habría hecho' },
           ],
           ready: false,
         },
@@ -301,7 +301,7 @@ describe('Métricas → Autonomía, in React (#739)', () => {
     fireEvent.click(within(a1 as HTMLElement).getByText('P-8'));
     expect(shell.openRequest).toHaveBeenCalledWith(8);
     // The estimate against the diff, and what merged, each opening its change.
-    expect(screen.getByText('¿ronin estima bien el tamaño?')).toBeTruthy();
+    expect(screen.getByText('¿Se estima bien el tamaño?')).toBeTruthy();
     expect(screen.getAllByText('El total en negrita').length).toBeGreaterThan(1);
     fireEvent.click(screen.getAllByText('#40')[0]);
     expect(shell.openItem).toHaveBeenCalledWith('acme/tienda#40');

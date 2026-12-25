@@ -557,7 +557,7 @@ describe('Ajustes, in React', () => {
 
       // Assert
       expect(screen.getByText(/Hoy es Equilibrado · sonnet · medium/)).toBeTruthy();
-      expect(document.querySelector('[data-ajexception="chat|claude"]')!.textContent).toContain('de ronin');
+      expect(document.querySelector('[data-ajexception="chat|claude"]')!.textContent).toContain('de fábrica');
       await waitFor(() =>
         expect(calls).toEqual([
           { path: '/api/settings/workspaces/default/models', body: { level: 'advanced' } },
@@ -754,7 +754,7 @@ describe('Ajustes, in React', () => {
 
       fireEvent.click(screen.getByText('Usar GitHub Issues'));
 
-      await waitFor(() => expect(shell.toast).toHaveBeenCalledWith('Listo: los issues son los de GitHub Issues. ronin toma trabajo desde el próximo tick.'));
+      await waitFor(() => expect(shell.toast).toHaveBeenCalledWith('Listo: los issues son los de GitHub Issues. Se toma trabajo desde el próximo tick.'));
       expect(calls).toEqual([{ path: '/api/settings/integrations/issues/github?workspace=default', body: {} }]);
       expect(await screen.findByText('● En uso')).toBeTruthy();
       expect(screen.queryByText(/Falta elegir la integración de issues/)).toBeNull();
@@ -815,7 +815,7 @@ describe('Ajustes, in React', () => {
 
       expect(screen.getByLabelText('Token de GitHub')).toBeTruthy();
       expect((screen.getByLabelText(/Nombre de la App/) as HTMLInputElement).value).toMatch(/^ronin-.+/);
-      expect(screen.queryByText('Dirección pública de ronin')).toBeNull();
+      expect(screen.queryByText('Dirección pública de la instalación')).toBeNull();
       expect((screen.getByText('Crear la App en GitHub') as HTMLButtonElement).disabled).toBe(false);
     });
 

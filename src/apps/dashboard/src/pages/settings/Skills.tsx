@@ -25,10 +25,10 @@ export function WorkspaceSkills({ slug }: { slug: string }) {
   return (
     <>
       <p className="lead">
-        Lo que hace ronin en cada tarea lo dice su skill, que viene con ronin y se actualiza con cada versión. Aquí se ve qué hace cada una y se le pueden sumar
-        indicaciones de este workspace: van al final de la skill en cada corrida, y cada cambio queda como una versión nueva, que se puede volver a usar.
+        Lo que se hace en cada tarea lo dice su skill, que viene con la instalación y se actualiza con cada versión. Aquí se ve qué hace cada una y se le pueden
+        sumar indicaciones de este workspace: van al final de la skill en cada corrida, y cada cambio queda como una versión nueva, que se puede volver a usar.
       </p>
-      <Sec title="Para todas las corridas" lead="Lo que vale para cualquier tarea de ronin en los repositorios de este workspace.">
+      <Sec title="Para todas las corridas" lead="Lo que vale para cualquier tarea en los repositorios de este workspace.">
         <Instructions slug={slug} skill="*" label="todas las corridas" versions={v.all.versions} />
       </Sec>
       {v.flows.map((f) => (

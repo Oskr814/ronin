@@ -55,15 +55,15 @@ export function Linear({ x }: { x: IntegrationsData }) {
       put(next);
       shell.toast(
         next.ready
-          ? `Listo: los issues son los del equipo ${next.linear?.scope?.teamKey ?? ''} de Linear. ronin toma trabajo desde el próximo tick.`
+          ? `Listo: los issues son los del equipo ${next.linear?.scope?.teamKey ?? ''} de Linear. Se toma trabajo desde el próximo tick.`
           : `Listo: los issues son los de Linear. Falta todavía ${missingText(next.missing)}.`,
       );
     });
   const stopLinear = () =>
     change(async () => {
-      if (!confirm('¿Dejar de usar Linear para los issues? ronin no toma trabajo hasta que se elija otra integración de issues.')) return;
+      if (!confirm('¿Dejar de usar Linear para los issues? No se toma trabajo hasta que se elija otra integración de issues.')) return;
       put((await ok(client.api.settings.integrations.issues.remove.$post(queryOf(workspace)))) as unknown as IntegrationsData);
-      shell.toast('Listo: sin integración de issues, ronin no toma trabajo.');
+      shell.toast('Listo: sin integración de issues, no se toma trabajo.');
     });
 
   const removeKey = () =>
@@ -71,7 +71,7 @@ export function Linear({ x }: { x: IntegrationsData }) {
       if (
         !confirm(
           inUse
-            ? '¿Quitar Linear de este workspace? Sus issues son los de Linear: ronin no toma trabajo hasta que conectes otra key o elijas otra integración.'
+            ? '¿Quitar Linear de este workspace? Sus issues son los de Linear: no se toma trabajo hasta que conectes otra key o elijas otra integración.'
             : '¿Quitar Linear de este workspace? Sus repositorios dejan de leer ciclos, proyectos y personas de Linear.',
         )
       )
@@ -120,7 +120,7 @@ export function Linear({ x }: { x: IntegrationsData }) {
             }
           />
         ) : (
-          <Row label="Conectar" desc="Con la key, ronin lee los equipos que ve." ctl={keyInput} />
+          <Row label="Conectar" desc="Con la key se leen los equipos a los que da acceso." ctl={keyInput} />
         )}
       </Sec>
       {current?.check?.teams?.length ? (
@@ -155,11 +155,11 @@ export function Linear({ x }: { x: IntegrationsData }) {
           label="Usar Linear para los issues"
           desc={
             inUse
-              ? `Los issues del workspace son los del equipo ${linear.scope?.teamKey ?? ''}: ronin refleja ahí su estado, ${words.change.the} y los bloqueos.`
+              ? `Los issues del workspace son los del equipo ${linear.scope?.teamKey ?? ''}: ahí se refleja su estado, ${words.change.the} y los bloqueos.`
               : x.issues
                 ? `Los issues vienen de ${x.issues.name}: para usar los de Linear, primero hay que dejar de usar esa.`
                 : linear.scope
-                  ? `Los issues del equipo ${linear.scope.teamKey}: se delegan desde el tablero, y ronin refleja en Linear su estado, ${words.change.the} y los bloqueos. ronin no la elige solo.`
+                  ? `Los issues del equipo ${linear.scope.teamKey}: se delegan desde el tablero, y en Linear se refleja su estado, ${words.change.the} y los bloqueos. No se elige sola.`
                   : 'Hace falta conectar Linear y elegir el equipo de este workspace.'
           }
           ctl={

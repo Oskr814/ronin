@@ -59,7 +59,7 @@ export function RunPick({ item, repo, onPick }: { item?: string; repo: string; o
   const line =
     picked && 'model' in picked
       ? `${picked.model}, fuera de los niveles, con el esfuerzo del modelo`
-      : `${levelModelText(agent.levels[level])}${agent.levels[level] ? '' : ': el tamaño que trae ronin'}${level === 'ultra' ? ' · gasta mucha cuota' : ''}`;
+      : `${levelModelText(agent.levels[level])}${agent.levels[level] ? '' : ': el tamaño de fábrica'}${level === 'ultra' ? ' · gasta mucha cuota' : ''}`;
 
   return (
     <>

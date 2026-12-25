@@ -170,7 +170,7 @@ export function RequestMetrics() {
           </>,
           [],
         )}
-        {tile('Respondidos por ronin', percent(c.answeredShare), '', <>de {c.ended} que terminaron</>, [])}
+        {tile('Respondidos por el agente', percent(c.answeredShare), '', <>de {c.ended} que terminaron</>, [])}
         {tile('Cancelados o vencidos', percent(c.droppedShare), '', <Delta cur={c.droppedShare} prev={p.droppedShare} upIsGood={false} fmt={percent} />, [])}
       </div>
 
@@ -256,8 +256,8 @@ export function RequestMetrics() {
           empty="Nadie del equipo atendió pedidos en este período."
         />
         <p className="mt-sub">
-          «Decisiones»: las que tomó un dev antes de que ronin hiciera el cambio; «Tarda en decidir», desde que el pedido lo espera. Un pedido grande es de
-          quien está asignado a su issue en GitHub. «Mensajes»: los que le escribió a quien pidió.
+          «Decisiones»: las que tomó un dev antes de que se hiciera el cambio; «Tarda en decidir», desde que el pedido lo espera. Un pedido grande es de quien
+          está asignado a su issue en GitHub. «Mensajes»: los que le escribió a quien pidió.
         </p>
         <Download
           name={`ronin-pedidos-personas-${slug}-${m.days}-dias`}

@@ -99,7 +99,7 @@ export async function changePreviewVarsFor(
   const { entry, pr } = await previewOfItem(person, id);
   const ronins = roninsNames(entry);
   const taken = change.set.find((v) => ronins.has(v.name));
-  if (taken) throw new DomainError(`${taken.name} la pone ronin al levantar la aplicación: no se puede cambiar.`);
+  if (taken) throw new DomainError(`${taken.name} se pone al levantar la aplicación: no se puede cambiar.`);
 
   const login = person.session.login;
 

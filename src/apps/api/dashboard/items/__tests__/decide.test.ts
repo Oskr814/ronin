@@ -79,7 +79,7 @@ describe('refusalOf', () => {
   it('says why a draft or an exploration does not change its state (#1198)', () => {
     expect(refusalOf('to-draft', pr({ isDraft: true }), TEAM)).toBe('El pull request ya es un borrador.');
     expect(refusalOf('to-ready', pr(), TEAM)).toBe('El pull request ya está listo para review.');
-    expect(refusalOf('edit-pr', pr(), TEAM, true)).toBe('El pull request de una exploración lo escribe ronin.');
+    expect(refusalOf('edit-pr', pr(), TEAM, true)).toBe('El pull request de una exploración lo escribe el agente.');
   });
 
   it('says why it is not offered, and nothing when it is', () => {

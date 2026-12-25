@@ -18,7 +18,7 @@ export function Explorations() {
         <div>
           <h1>Exploraciones</h1>
           <p className="lead">
-            ronin usa cada aplicación como lo haría un QA: encuentra dónde duele y propone cómo mejorarlo, con el antes y el después. Corre de noche, con
+            Un agente usa cada aplicación como lo haría un QA: encuentra dónde duele y propone cómo mejorarlo, con el antes y el después. Corre de noche, con
             «Explorar ahora» o con <code>/explore &lt;app&gt;</code> en un issue. Las fichas se revisan aquí, y ninguna abre su issue hasta que apruebes{' '}
             {common.change.the}.
           </p>

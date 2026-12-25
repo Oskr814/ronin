@@ -46,7 +46,7 @@ export function refusalOf(id: DecideId, pr: Discussion, person: ActionPerson, ex
   // Answering a comment (#1080): from the chat, whoever may act on an open PR.
   if (id === 'reply-comment')
     return pr.comments.length || pr.reviews?.some((r) => r.body) || pr.threads?.length ? null : 'El pull request no tiene comentarios que responder.';
-  if (exploration) return ANY_OPEN.has(id) ? 'El pull request de una exploración lo escribe ronin.' : 'Una exploración se aprueba desde sus fichas.';
+  if (exploration) return ANY_OPEN.has(id) ? 'El pull request de una exploración lo escribe el agente.' : 'Una exploración se aprueba desde sus fichas.';
   if (id === 'to-draft') return pr.isDraft ? 'El pull request ya es un borrador.' : null;
   if (id === 'to-ready') return pr.isDraft ? null : 'El pull request ya está listo para review.';
   if (id === 'edit-pr') return null;

@@ -55,7 +55,7 @@ export function Jira({ x }: { x: IntegrationsData }) {
         client.api.settings.integrations.jira.type.$post({ ...queryOf(workspace), json: { connection: current.id, type } }),
       )) as unknown as IntegrationsData;
       put(next);
-      shell.toast(`Guardado: ronin crea las incidencias como ${next.jira?.types?.find((t) => t.default)?.name ?? ''}.`);
+      shell.toast(`Guardado: las incidencias se crean como ${next.jira?.types?.find((t) => t.default)?.name ?? ''}.`);
     });
   const types = jira.types ?? [];
   const inUse = x.issues?.integration === 'jira';
@@ -65,22 +65,22 @@ export function Jira({ x }: { x: IntegrationsData }) {
       put(next);
       shell.toast(
         next.ready
-          ? `Listo: las incidencias son las del proyecto ${next.jira?.scope?.projectKey ?? ''} de JIRA. ronin toma trabajo desde el próximo tick.`
+          ? `Listo: las incidencias son las del proyecto ${next.jira?.scope?.projectKey ?? ''} de JIRA. Se toma trabajo desde el próximo tick.`
           : `Listo: las incidencias son las de JIRA. Falta todavía ${missingText(next.missing)}.`,
       );
     });
   const stopJira = () =>
     change(async () => {
-      if (!confirm('¿Dejar de usar JIRA para las incidencias? ronin no toma trabajo hasta que se elija otra integración de issues.')) return;
+      if (!confirm('¿Dejar de usar JIRA para las incidencias? No se toma trabajo hasta que se elija otra integración de issues.')) return;
       put((await ok(client.api.settings.integrations.issues.remove.$post(queryOf(workspace)))) as unknown as IntegrationsData);
-      shell.toast('Listo: sin integración de issues, ronin no toma trabajo.');
+      shell.toast('Listo: sin integración de issues, no se toma trabajo.');
     });
   const remove = () =>
     change(async () => {
       if (
         !confirm(
           inUse
-            ? '¿Quitar JIRA de este workspace? Sus incidencias son las de JIRA: ronin no toma trabajo hasta que se conecte otra vez o se elija otra integración.'
+            ? '¿Quitar JIRA de este workspace? Sus incidencias son las de JIRA: no se toma trabajo hasta que se conecte otra vez o se elija otra integración.'
             : '¿Quitar JIRA de este workspace?',
         )
       )
@@ -102,7 +102,7 @@ export function Jira({ x }: { x: IntegrationsData }) {
     <>
       <p className="lead">
         Las incidencias de un proyecto de JIRA Cloud. La conexión es de la instalación: un sitio, con el correo y el API token de una persona, cifrados en la
-        base. ronin escribe en JIRA como esa persona. Los workspaces que conectan el mismo sitio y la misma persona comparten la conexión, y cada uno elige su
+        base. En JIRA se escribe como esa persona. Los workspaces que conectan el mismo sitio y la misma persona comparten la conexión, y cada uno elige su
         proyecto.
       </p>
       <Sec
@@ -221,11 +221,11 @@ export function Jira({ x }: { x: IntegrationsData }) {
           label="Usar JIRA para las incidencias"
           desc={
             inUse
-              ? `Las incidencias del workspace son las del proyecto ${jira.scope?.projectKey ?? ''}: ronin refleja ahí su estado, ${words.change.the} y los bloqueos.`
+              ? `Las incidencias del workspace son las del proyecto ${jira.scope?.projectKey ?? ''}: ahí se refleja su estado, ${words.change.the} y los bloqueos.`
               : x.issues
                 ? `Las incidencias vienen de ${x.issues.name}: para usar las de JIRA, primero hay que dejar de usar esa.`
                 : jira.scope
-                  ? `Las del proyecto ${jira.scope.projectKey}: se delegan desde el tablero, y ronin refleja en JIRA su estado, ${words.change.the} y los bloqueos. ronin no la elige solo.`
+                  ? `Las del proyecto ${jira.scope.projectKey}: se delegan desde el tablero, y en JIRA se refleja su estado, ${words.change.the} y los bloqueos. No se elige sola.`
                   : 'Hace falta conectar JIRA y elegir el proyecto de este workspace.'
           }
           ctl={

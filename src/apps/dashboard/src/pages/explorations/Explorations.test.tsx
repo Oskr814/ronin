@@ -150,7 +150,7 @@ describe('Exploraciones', () => {
 
   it('says so when no repo explores the app', () => {
     show(<Exploration repo="acme/tienda" app="otra" />);
-    expect(screen.getByText('Ningún repositorio de ronin explora la aplicación otra.')).toBeTruthy();
+    expect(screen.getByText('Ninguno de los repositorios explora la aplicación otra.')).toBeTruthy();
   });
 });
 

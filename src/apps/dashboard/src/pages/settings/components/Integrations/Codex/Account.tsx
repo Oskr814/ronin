@@ -43,9 +43,7 @@ export function CodexAccountSec({ w, mine, accounts }: { w: WorkspaceRow; mine: 
   };
   const remove = async () => {
     const claude = w.agents.some((a) => a.integration === 'claude');
-    if (
-      !confirm(`¿Quitar la cuenta de Codex de ${w.name}? Si corre sus tareas, ${claude ? 'vuelve a Claude' : 'ronin no toma trabajo hasta que conectes otra'}.`)
-    )
+    if (!confirm(`¿Quitar la cuenta de Codex de ${w.name}? Si corre sus tareas, ${claude ? 'vuelve a Claude' : 'no se toma trabajo hasta que conectes otra'}.`))
       return;
     const next = await call(() => ok(client.api.settings.workspaces[':slug'].codex.remove.$post({ param: { slug } })), 'No se quitó.');
     if (!next) return;
@@ -104,7 +102,7 @@ export function CodexAccountSec({ w, mine, accounts }: { w: WorkspaceRow; mine: 
     <Sec title="Cuenta">
       <Row
         label="Conectar"
-        desc="Con la cuenta de ChatGPT que paga Codex. ronin da un código para ingresarlo en el navegador."
+        desc="Con la cuenta de ChatGPT que paga Codex. Aparece un código para ingresarlo en el navegador."
         ctl={
           <span className="aj-ctl-row">
             <input ref={name} className="aj-in mono" defaultValue={slug} spellCheck={false} aria-label="Nombre de la cuenta de Codex" data-intcodexaccount />

@@ -93,7 +93,7 @@ export function FileTree({
                 <span
                   className="ahead"
                   role="link"
-                  title={`${ahead.length === 1 ? '1 commit de ronin sin enviar' : `${ahead.length} commits de ronin sin enviar`}: ${ahead.map((c) => c.commitSha!.slice(0, 7)).join(', ')}`}
+                  title={`${ahead.length === 1 ? '1 commit del agente sin enviar' : `${ahead.length} commits del agente sin enviar`}: ${ahead.map((c) => c.commitSha!.slice(0, 7)).join(', ')}`}
                   onClick={(e) => {
                     e.stopPropagation();
                     openCommit?.(ahead[0]!);
@@ -154,7 +154,7 @@ export function FileTree({
             Todos
           </button>
           <button type="button" aria-pressed={only} onClick={() => setOnlyRonin(true)}>
-            Con ronin · {withRonin}
+            Con el agente · {withRonin}
           </button>
         </div>
       )}

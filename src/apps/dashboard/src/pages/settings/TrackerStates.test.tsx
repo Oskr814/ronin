@@ -90,7 +90,8 @@ const show = () => {
   Object.assign(S.aj, { sec: 'workspaces', login: null, repo: null, cuenta: null, f: null, integration: 'jira', workspace: 'default' });
   return showPage(<Settings />, { snap: testSnapshot({ repos: [] }) }).shell;
 };
-const row = async (state: string) => (await screen.findByText('Estado de ronin')).closest('table')!.querySelector<HTMLElement>(`[data-staterow="${state}"]`)!;
+const row = async (state: string) =>
+  (await screen.findByText('Estado del trabajo')).closest('table')!.querySelector<HTMLElement>(`[data-staterow="${state}"]`)!;
 
 describe('Ajustes → JIRA → Estados (#1022)', () => {
   it("starts from ronin's suggestion and says where each type ends up", async () => {
@@ -104,7 +105,7 @@ describe('Ajustes → JIRA → Estados (#1022)', () => {
     // Assert
     expect(within(progress).getByText('QA')).toBeTruthy();
     expect(within(discarded).getByText('Sin estado propio: va al de Hecho, con la etiqueta ronin:discarded.')).toBeTruthy();
-    expect(screen.getByText(/Los elige ronin por su categoría/)).toBeTruthy();
+    expect(screen.getByText(/Se eligen solos por su categoría/)).toBeTruthy();
     expect((screen.getByText('Restablecer') as HTMLButtonElement).disabled).toBe(true);
   });
 
@@ -133,7 +134,7 @@ describe('Ajustes → JIRA → Estados (#1022)', () => {
     // Arrange
     states = { ...STATES, map: { ...STATES.suggested, done: [] } };
     show();
-    expect(within(await row('done')).getByText(/Sin estado: ronin no puede reflejar Hecho/)).toBeTruthy();
+    expect(within(await row('done')).getByText(/Sin estado: no se puede reflejar Hecho/)).toBeTruthy();
 
     // Act
     fireEvent.click(screen.getByText('Restablecer'));

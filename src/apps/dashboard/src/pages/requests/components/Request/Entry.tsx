@@ -43,8 +43,8 @@ function Item({
 const RUN_DID: Record<string, string> = {
   'portal-prototype': 'Armó el prototipo',
   'portal-reproduce': 'Intentó reproducirlo',
-  'portal-request': 'ronin lo leyó',
-  'portal-interview': 'ronin leyó sus respuestas',
+  'portal-request': 'Se leyó',
+  'portal-interview': 'Se leyeron sus respuestas',
 };
 
 export function EntryView({ d, e }: { d: Detail; e: Entry }) {
@@ -83,7 +83,7 @@ export function EntryView({ d, e }: { d: Detail; e: Entry }) {
                         ? `Le mostró el prototipo ${e.prototype}`
                         : tried
                           ? `Le contó lo que encontró (intento ${tried.round})`
-                          : 'ronin le respondió';
+                          : 'Le respondió';
     const side = m.from === 'person' ? 'person' : 'ronin';
     return (
       <Item

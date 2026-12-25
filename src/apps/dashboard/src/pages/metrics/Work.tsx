@@ -242,7 +242,7 @@ export function Work() {
       </section>
       <h2 className="mt-sect">Salud del flujo</h2>
       <Health m={m} words={words} />
-      <h2 className="mt-sect">ronin</h2>
+      <h2 className="mt-sect">El agente</h2>
       <Ronin m={m} words={words} />
     </div>
   );

@@ -21,7 +21,7 @@ import { workspaceActionsOf, workspaceIdOf } from '../workspace.js';
 
 export const NO_ITEM = 'Falta el issue que se delega: su clave (PROJ-12) o dueño/nombre#27.';
 
-export const NOT_SEEN = 'Ese issue no existe, o no está entre lo que ves en ronin.';
+export const NOT_SEEN = 'Ese issue no existe, o no está entre lo que ves en el tablero.';
 
 export const ONLY_THIS = 'Desde aquí se delega el issue de esta página. Otro se delega desde el chat del workspace.';
 

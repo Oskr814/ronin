@@ -74,9 +74,9 @@ export function ManifestCard({ r }: { r: Repo }) {
   const drop = async () => {
     const lost =
       own === null
-        ? 'El repositorio se queda sin aplicaciones hasta que una preview le pida a ronin que escriba uno.'
+        ? 'El repositorio se queda sin aplicaciones hasta que una preview le pida al agente que escriba uno.'
         : 'La próxima preview parte otra vez del ronin.app.json del repositorio.';
-    if (!confirm(`¿Quitar el manifiesto de ronin, con sus versiones? ${lost}`)) return;
+    if (!confirm(`¿Quitar el manifiesto guardado, con sus versiones? ${lost}`)) return;
     try {
       await post({ appManifest: null });
       setView(null);
@@ -102,11 +102,11 @@ export function ManifestCard({ r }: { r: Repo }) {
     row = (
       <Row
         label="Manifiesto"
-        desc="Cómo levantar las aplicaciones, lo que ronin aprendió. Lo ajusta solo cuando una preview no levanta, y se usa en todas las ramas."
+        desc="Cómo levantar las aplicaciones, lo que se aprendió. Se ajusta solo cuando una preview no levanta, y se usa en todas las ramas."
         ctl={
           view?.kind === 'edit' ? null : (
             <>
-              <button className="btn-s" data-ajmanifest="view" onClick={() => read('stored', 'el que usa ronin', stored.text)}>
+              <button className="btn-s" data-ajmanifest="view" onClick={() => read('stored', 'el que se usa', stored.text)}>
                 Ver
               </button>
               <button className="btn-s" data-ajmanifest="edit" onClick={() => edit(stored.text)}>
@@ -132,7 +132,7 @@ export function ManifestCard({ r }: { r: Repo }) {
     row = (
       <Row
         label="Manifiesto"
-        desc="ronin todavía no guarda uno: la próxima preview parte del ronin.app.json del repositorio, en la rama base, y lo guarda como suyo."
+        desc="Todavía no hay uno guardado: la próxima preview parte del ronin.app.json del repositorio, en la rama base, y lo guarda aquí."
         ctl={
           <button className="btn-s" data-ajmanifest="view-own" onClick={() => read('own', 'del repositorio · solo lectura', own)}>
             Ver
@@ -146,10 +146,10 @@ export function ManifestCard({ r }: { r: Repo }) {
         label="Manifiesto"
         desc={
           view?.kind === 'edit' ? (
-            'Se guarda en ronin y se usa en todas las ramas.'
+            'Se guarda en la instalación y se usa en todas las ramas.'
           ) : (
             <>
-              ronin todavía no sabe cómo levantar las aplicaciones de este repositorio: la próxima preview le pide a su agente que escriba el{' '}
+              Todavía no se sabe cómo levantar las aplicaciones de este repositorio: la próxima preview le pide a su agente que escriba el{' '}
               <a href={DOCS} target="_blank" rel="noopener">
                 manifiesto
               </a>{' '}
@@ -194,7 +194,7 @@ export function ManifestCard({ r }: { r: Repo }) {
       ) : null}
       {own !== null && stored !== null && own.trim() !== stored.text.trim() ? (
         <div className="aj-note">
-          El repositorio tiene su propio ronin.app.json, distinto: ronin usa el suyo.
+          El repositorio tiene su propio ronin.app.json, distinto: se usa el guardado.
           <div className="acts">
             <button className="btn-s" data-ajmanifest="view-own" onClick={() => read('own', 'del repositorio · no se usa', own)}>
               Ver el del repositorio
@@ -230,7 +230,7 @@ export function ManifestCard({ r }: { r: Repo }) {
             autoFocus
             spellCheck={false}
             value={view.text}
-            aria-label="ronin.app.json guardado en ronin"
+            aria-label="ronin.app.json guardado"
             data-ajmanifest="text"
             onChange={(event) => setView({ ...view, text: event.target.value })}
             onKeyDown={(event) => {

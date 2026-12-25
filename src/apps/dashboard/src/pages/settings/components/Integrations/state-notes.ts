@@ -7,8 +7,8 @@ import type { StateMap, TrackerStatus, WorkStateKey } from '@apps/dashboard/src/
 
 export const RONIN_STATES: Array<{ id: WorkStateKey; name: string; help: string }> = [
   { id: 'new', name: 'Nuevo', help: 'Llegó y nadie lo tomó.' },
-  { id: 'ready', name: 'Listo', help: 'Delegado a ronin, en espera.' },
-  { id: 'in_progress', name: 'En curso', help: 'ronin trabaja en él.' },
+  { id: 'ready', name: 'Listo', help: 'Delegado, en espera.' },
+  { id: 'in_progress', name: 'En curso', help: 'El agente trabaja en él.' },
   { id: 'in_review', name: 'En revisión', help: 'Su cambio espera la review.' },
   { id: 'done', name: 'Hecho', help: 'Su cambio se mergeó.' },
   { id: 'discarded', name: 'Descartado', help: 'Se cerró sin hacerlo.' },
@@ -43,9 +43,9 @@ export function rowNotes(state: WorkStateKey, map: StateMap, statuses: TrackerSt
     if (state === 'in_review') return [{ kind: 'info', text: 'Sin estado propio: queda en el de En curso.' }];
     if (state === 'discarded')
       return [{ kind: 'info', text: label ? `Sin estado propio: va al de Hecho, con la etiqueta ${label}.` : 'Sin estado propio: va al de Hecho.' }];
-    if (state === 'new') return [{ kind: 'info', text: 'Sin estado: ronin no mueve el issue mientras está Nuevo.' }];
+    if (state === 'new') return [{ kind: 'info', text: 'Sin estado: el issue no se mueve mientras está Nuevo.' }];
 
-    return [{ kind: 'warn', text: `Sin estado: ronin no puede reflejar ${name} y el trabajo se bloquea al llegar ahí.` }];
+    return [{ kind: 'warn', text: `Sin estado: no se puede reflejar ${name} y el trabajo se bloquea al llegar ahí.` }];
   }
 
   // The issue types whose workflow has none of the row's statuses, by where they end up.

@@ -103,7 +103,7 @@ function SignIn() {
       <button type="button" className="linkish" onClick={() => switchTo(!forgot)}>
         {forgot ? 'Volver a entrar' : '¿Olvidaste tu contraseña?'}
       </button>
-      {forgot ? null : <p className="login-note">¿No tienes cuenta? Pídesela a un administrador de ronin.</p>}
+      {forgot ? null : <p className="login-note">¿No tienes cuenta? Pídesela a un administrador.</p>}
     </Card>
   );
 }

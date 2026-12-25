@@ -55,7 +55,7 @@ export function AccountRow({ login, account, me }: { login: string; account: Ron
   if (!account)
     return (
       <Row
-        label="Cuenta de ronin"
+        label="Cuenta del tablero"
         desc="Con la que entra al tablero. Si el portal ya tiene una cuenta con ese correo, es esa: desde ahora es la misma."
         ctl={
           <div className="aj-inline">
@@ -79,7 +79,7 @@ export function AccountRow({ login, account, me }: { login: string; account: Ron
     );
   return (
     <Row
-      label="Cuenta de ronin"
+      label="Cuenta del tablero"
       desc={
         account.disabled
           ? 'La cuenta está desactivada (desde el portal): no entra.'

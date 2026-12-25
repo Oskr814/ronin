@@ -87,7 +87,7 @@ export function shownEvent(d: Detail, e: RequestEvent, w: Words): Shown {
             <>
               <span className="m">
                 {e.decision === 'deploy'
-                  ? `ronin aprueba ${w.change.the} a su nombre y lo mergea con el CI en verde`
+                  ? `${capital(w.change.the)} se aprueba a su nombre y se mergea con el CI en verde`
                   : `${w.change.the} espera la aprobación de un dev`}
               </span>
               {/* What they answered of «Antes de aprobar» (#413). */}
@@ -108,10 +108,10 @@ export function shownEvent(d: Detail, e: RequestEvent, w: Words): Shown {
     // What the autonomy of its app and scope did with it (#739).
     case 'autonomy': {
       const title: Record<typeof e.step, string> = {
-        alone: 'ronin lo hizo sin un dev',
+        alone: 'Se hizo sin un dev',
         shadow: 'En sombra',
         window: 'Espera a que alguien lo frene',
-        approved: 'ronin lo aprobó: pasó los controles',
+        approved: 'Aprobado: pasó los controles',
         fallback: 'Volvió a la revisión de un dev',
         stopped: 'Alguien lo frenó',
       };
@@ -132,7 +132,7 @@ export function shownEvent(d: Detail, e: RequestEvent, w: Words): Shown {
       return ['', 'mail', '', null, true];
     case 'pr-approved':
       return e.ok
-        ? ['ok', 'ok', `ronin aprobó ${pr(e.number)} a nombre de ${e.by}`, null, true]
+        ? ['ok', 'ok', `Se aprobó ${pr(e.number)} a nombre de ${e.by}`, null, true]
         : [
             'warn',
             'crit',
@@ -171,7 +171,7 @@ export function shownEvent(d: Detail, e: RequestEvent, w: Words): Shown {
     case 'work':
       return ['ok', 'ok', e.team ? `Abrió el issue del equipo ${e.key}` : `Abrió el issue ${e.key} y lo delegó`, null];
     case 'pr':
-      return ['ok', 'ok', `ronin abrió ${pr(e.number)}, con el auto-merge activado`, null];
+      return ['ok', 'ok', `Se abrió ${pr(e.number)}, con el auto-merge activado`, null];
     case 'pr-closed':
       return ['warn', 'crit', `${capital(pr(e.number))} se cerró sin merge`, null];
     case 'closed':

@@ -91,7 +91,7 @@ export function ImportDialog({ what, onClose, onDone }: { what: ImportWhat; onCl
       <div className="dlg dlg-imp" role="dialog" aria-modal="true" aria-labelledby="imp-t">
         <h2 id="imp-t">Importar {what.name}</h2>
         <p className="help">
-          Entra a ronin como está en {what.tracker}, abierto o cerrado. No se delega nada: no se trabaja en él hasta que alguien lo delegue.
+          Entra al tablero como está en {what.tracker}, abierto o cerrado. No se delega nada: no se trabaja en él hasta que alguien lo delegue.
         </p>
         <label className="check">
           <input

@@ -14,10 +14,10 @@ import { onCommit, Row, Sec } from './parts.js';
 
 const LEVEL_DESC: Record<Level, string> = {
   review: 'Un dev decide en la tarjeta del pedido, como siempre.',
-  shadow: 'Igual que con revisión, pero ronin anota si lo habría hecho solo y lo compara con lo que decidió el dev.',
+  shadow: 'Igual que con revisión, pero el agente anota si lo habría hecho solo y lo compara con lo que decidió el dev.',
   tacit:
-    'ronin lo hace sin preguntar. Si el diff pasa los controles, espera las horas que diga su alcance (24 si no se cambian) a que alguien lo frene y después se mergea.',
-  free: 'ronin lo hace y, si el diff pasa los controles, se mergea.',
+    'Se hace sin preguntar. Si el diff pasa los controles, espera las horas que diga su alcance (24 si no se cambian) a que alguien lo frene y después se mergea.',
+  free: 'Se hace y, si el diff pasa los controles, se mergea.',
 };
 
 const load = (slug: string) => ok(client.api.settings.workspaces[':slug'].autonomy.$get({ param: { slug } }));
@@ -76,8 +76,8 @@ export function WorkspaceAutonomy({ slug }: { slug: string }) {
     <>
       <p className="lead">
         Cuánta revisión necesita cada alcance de cada aplicación para los pedidos menores del portal y los cambios de los trabajos con propuesta técnica. Subir
-        un nivel lo decide una persona; ronin lo baja un paso en cuanto alguien pide cambios en un {w.change.one} que iba solo. Si un alcance está listo para
-        subir, y con qué casos, se ve en {metrics}.
+        un nivel lo decide una persona; baja solo un paso en cuanto alguien pide cambios en un {w.change.one} que iba solo. Si un alcance está listo para subir,
+        y con qué casos, se ve en {metrics}.
       </p>
       <Sec title="Los niveles">
         <dl className="aj-levels">

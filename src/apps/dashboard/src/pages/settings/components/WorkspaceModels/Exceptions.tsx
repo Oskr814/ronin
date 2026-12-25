@@ -150,7 +150,7 @@ export function Exceptions({ page, put }: { page: ModelsPage; put: (next: unknow
           <div key={key} className="aj-row lvx-row" data-ajexception={key}>
             <div className="l">
               <b>
-                {typeName(e.task)} {e.ronin ? <span className="chip">de ronin</span> : null}
+                {typeName(e.task)} {e.ronin ? <span className="chip">de fábrica</span> : null}
               </b>
               <small className="mono">{e.task}</small>
             </div>

@@ -20,7 +20,7 @@ export function WorkspaceRunners({ slug }: { slug: string }) {
   const [added, setAdded] = useState<{ id: string; code: string } | null>(null);
   if (error && !data) return <p className="bad">{error.message}</p>;
   if (!data) return <div className="empty">Cargando…</div>;
-  if (!data.url) return <p className="lead">En el modo personal, ronin corre todo en esta máquina.</p>;
+  if (!data.url) return <p className="lead">En el modo personal, todo corre en esta máquina.</p>;
 
   const api = client.api.settings.workspaces[':slug'].runners;
   const param = (r: Runner) => ({ slug, id: r.id });
@@ -68,7 +68,7 @@ export function WorkspaceRunners({ slug }: { slug: string }) {
         Máquinas para correr los trabajos de este workspace.{' '}
         {data.takesRuns
           ? 'Implementan issues, revisan y arreglan cambios, y hacen el inventario de una exploración. Con cada corrida viajan sus credenciales, que quien controla la máquina puede ver.'
-          : 'Por ahora se conectan y muestran su estado: ronin todavía corre todo en el nodo central.'}
+          : 'Por ahora se conectan y muestran su estado: todo corre todavía en el nodo central.'}
       </p>
       <Sec title="Runners">
         {data.runners.map((r) => (

@@ -79,11 +79,11 @@ const keysHelp = (w: Words): Array<[string, Array<[string, string]>]> => [
       ['j / k', 'Siguiente / anterior sección, comentario, archivo o ficha'],
       ['d / u', 'Media página abajo / arriba'],
       ['gg / G', 'Al inicio / al final'],
-      [']p / [p', `Siguiente / anterior ${w.change.one} de ronin que espera una decisión`],
+      [']p / [p', `Siguiente / anterior ${w.change.one} del agente que espera una decisión`],
     ],
   ],
   [
-    `En ${w.change.a} de ronin`,
+    `En ${w.change.a} del agente`,
     [
       ['A', 'Aprobar: aprueba y mergea (↵ confirma)'],
       ['X', `Cerrar ${w.change.the} (Ctrl ↵ confirma)`],

@@ -91,11 +91,11 @@ export function CodexUsage({ a, repos }: { a: CodexAccount; repos: string[] }) {
       desc = (
         <>
           <span className="bad">● Sin cuota</span> hasta {when(out.resetAt)}
-          {out.resetEstimated ? ', cuando ronin vuelve a probar' : ''}.{q?.measuredAt ? ` Lo midió Codex ${ago(q.measuredAt)}.` : ''}
+          {out.resetEstimated ? ', cuando se vuelve a probar' : ''}.{q?.measuredAt ? ` Lo midió Codex ${ago(q.measuredAt)}.` : ''}
         </>
       );
     else if (!q?.windows.length) desc = 'Todavía no hay medición: se toma al terminar su primera corrida, o con Actualizar.';
-    else desc = `Lo que midió Codex ${ago(q.measuredAt)}. Cuenta todo lo que usa la cuenta, no solo ronin.`;
+    else desc = `Lo que midió Codex ${ago(q.measuredAt)}. Cuenta todo lo que usa la cuenta, no solo las corridas.`;
     ctl = (
       <button className={out ? 'btn-s primary' : 'btn-s'} data-intcodexmeasure={a.account} onClick={() => void measure(Boolean(out))}>
         {out ? 'Volver a probar' : 'Actualizar'}

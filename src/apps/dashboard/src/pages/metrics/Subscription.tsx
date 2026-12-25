@@ -72,7 +72,7 @@ export function Subscription() {
     <div className="today mt">
       {head}
       <div className="mt-asof">
-        Medido en cada corrida de ronin{last ? ` · la última ${ago(last, now)}` : ' · todavía sin mediciones'}
+        Medido en cada corrida{last ? ` · la última ${ago(last, now)}` : ' · todavía sin mediciones'}
         {query.isFetching ? ' · actualizando…' : ''}
         {error ? (
           <>
@@ -89,8 +89,8 @@ export function Subscription() {
       <details className="su-how">
         <summary>Cómo se calcula</summary>
         <p>
-          <b>El uso de la cuenta</b> es el que informa Anthropic en cada corrida de ronin: el % usado de la ventana semanal y de la de 5 horas. Cuenta todo lo
-          que se hace con la cuenta, no solo ronin. Entre una corrida y otra no hay mediciones: lo que otros usen en ese rato aparece en la siguiente.
+          <b>El uso de la cuenta</b> es el que informa Anthropic en cada corrida: el % usado de la ventana semanal y de la de 5 horas. Cuenta todo lo que se
+          hace con la cuenta, no solo las corridas. Entre una corrida y otra no hay mediciones: lo que otros usen en ese rato aparece en la siguiente.
         </p>
         <p>
           <b>Una semana cerró</b> cuando su ventana se reinició; su cierre es la medición más alta. <b>Aprovechamiento</b> es el promedio de los cierres de las

@@ -839,7 +839,7 @@ describe('Archivos', () => {
     await waitFor(() => expect(row('web/src/Lista.tsx')?.querySelector('.rnk')?.textContent).toBe('1'));
 
     // Act
-    fireEvent.click(screen.getByRole('button', { name: 'Con ronin · 1' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Con el agente · 1' }));
 
     // Assert
     expect(row('web/src/Lista.tsx')?.querySelector('.talk')?.textContent).toBe('1');

@@ -61,7 +61,7 @@ export function DocBar({ v }: { v: ItemPage }) {
           </span>
         ) : null}
         {k === 'files' && kept > 0 && (
-          <span className="ahead" title={`Commits de ronin apartados en otra rama: ${kept}`}>
+          <span className="ahead" title={`Commits del agente apartados en otra rama: ${kept}`}>
             ↑{kept}
           </span>
         )}

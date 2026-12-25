@@ -114,7 +114,7 @@ export function boardRoutes({ wake }: { wake?: Wake } = {}) {
       .post('/repos/:owner/:name/issues', onlyJson, jsonBody(MAX_BODY, 'falta el pedido'), anyObject(), async (c) => {
         const repo = repoParam(c);
         const entry = (await visibleRepos(c.env.access)).find((r) => r.productRepo === repo);
-        if (!entry) return c.json({ error: 'ese repositorio no está en ronin' }, 404);
+        if (!entry) return c.json({ error: 'ese repositorio no está en el tablero' }, 404);
         const refused = refusal(c, c.env.access, repo, 'acciones');
         if (refused) return refused;
         const { after: _after, app: _app, ...created } = await createIssueFor(c.env.session, entry, c.req.valid('json'), wake);
@@ -124,7 +124,7 @@ export function boardRoutes({ wake }: { wake?: Wake } = {}) {
       // What Nuevo issue offers to delegate it with (#1137): as Delegar a ronin, of the repo.
       .get('/repos/:owner/:name/run-choices', async (c) => {
         const repo = repoParam(c);
-        if (!(await visibleRepos(c.env.access)).some((r) => r.productRepo === repo)) return c.json({ error: 'ese repositorio no está en ronin' }, 404);
+        if (!(await visibleRepos(c.env.access)).some((r) => r.productRepo === repo)) return c.json({ error: 'ese repositorio no está en el tablero' }, 404);
         const refused = refusal(c, c.env.access, repo, 'acciones');
         if (refused) return refused;
 

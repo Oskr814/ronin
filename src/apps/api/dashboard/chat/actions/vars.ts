@@ -32,7 +32,7 @@ async function find(row: ChatAction, person: Person): Promise<Found> {
 
   const names = Array.isArray(row.input.names) ? row.input.names.filter((n): n is string => typeof n === 'string') : [];
   const ours = names.filter(reservedVar);
-  if (ours.length) return { ok: false, why: `${ours.join(', ')}: la usa ronin, no se puede cambiar.` };
+  if (ours.length) return { ok: false, why: `${ours.join(', ')}: es de la instalación, no se puede cambiar.` };
 
   return { ok: true, repo: ctx.entry, pr: ctx.detail.pr.number, names: [...new Set(names)] };
 }

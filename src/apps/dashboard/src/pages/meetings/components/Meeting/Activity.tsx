@@ -65,6 +65,6 @@ export function Activity({ d, onRun }: { d: Detail; onRun: (runId: string) => vo
       }
     })
     .filter((x) => x !== null);
-  const runs = d.runs.map((run) => item(run.runId, 'run', 'run', 'ronin leyó las notas', run.startedAt, <RunCard run={run} onOpen={onRun} />));
+  const runs = d.runs.map((run) => item(run.runId, 'run', 'run', 'Se leyeron las notas', run.startedAt, <RunCard run={run} onOpen={onRun} />));
   return <ol className="pd-tl">{[...events, ...runs].sort((a, b) => Date.parse(a.at) - Date.parse(b.at)).map((x) => x.el)}</ol>;
 }

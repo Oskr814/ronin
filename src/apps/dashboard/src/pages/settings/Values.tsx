@@ -98,7 +98,7 @@ export function General({ d }: { d: Page }) {
       </Sec>
       <Sec title="Runner">
         <Fixed label="Runner" value={d.fixed.runnerId} env="RUNNER_ID" />
-        <Fixed label="Cuenta de GitHub de ronin" value={d.fixed.githubLogin} env="RONIN_GITHUB_LOGIN" />
+        <Fixed label="Cuenta de GitHub del agente" value={d.fixed.githubLogin} env="RONIN_GITHUB_LOGIN" />
       </Sec>
       <Sec title="Tick" lead="Cada tick lee estos valores al empezar: un cambio vale desde el próximo.">
         {row('tick.intervalMinutes')}
