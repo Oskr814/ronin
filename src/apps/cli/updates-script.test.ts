@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -42,9 +42,12 @@ echo "systemctl $*" >> "$OUT/calls"
 `;
 
 let root: string;
+// Where this installation is asked for an update.
+let box: string;
 const at = (...path: string[]) => join(root, ...path);
 
 beforeEach(() => {
+  box = 'updates';
   root = mkdtempSync(join(tmpdir(), 'ronin-updates-'));
   for (const dir of ['scripts', 'bin', 'out', 'updates/inbox']) mkdirSync(at(dir), { recursive: true });
   for (const script of ['image.sh', 'local.sh', 'deploy.sh', 'updates.sh']) copyFileSync(join(ROOT, 'scripts', script), at('scripts', script));
@@ -78,10 +81,10 @@ function run(action: string, env: Record<string, string> = {}) {
     out: done.stdout + done.stderr,
     calls: read(at('out', 'calls')),
     env: read(at('.env')),
-    status: existsSync(at('updates', 'status.json')) ? JSON.parse(read(at('updates', 'status.json'))) : null,
+    status: existsSync(at(box, 'status.json')) ? JSON.parse(read(at(box, 'status.json'))) : null,
   };
 }
-const ask = (text = `${NEW} ana-dev\n`) => writeFileSync(at('updates', 'inbox', 'request'), text);
+const ask = (text = `${NEW} ana-dev\n`) => writeFileSync(at(box, 'inbox', 'request'), text);
 const update = (env: Record<string, string> = {}) => {
   ask();
 
@@ -97,11 +100,13 @@ describe('an update asked for from the dashboard', () => {
     expect(order).toEqual([...order].sort((a, b) => a - b));
     expect(order).not.toContain(-1);
     expect(done.env).toBe(`RONIN_VERSION=${NEW}\n`);
-    expect(existsSync(at('updates', 'inbox', 'request'))).toBe(false);
+    expect(existsSync(at(box, 'inbox', 'request'))).toBe(false);
   });
 
   it('waits for the runs before restarting, on one’s own machine', () => {
     rmSync(at('.env'));
+    renameSync(at('updates'), at('updates-personal'));
+    box = 'updates-personal';
     writeFileSync(at('.env.personal'), `RONIN_VERSION=${OLD}\nRONIN_OWNER_LOGIN=ana-dev\nRONIN_PG_PASSWORD=x\nRONIN_CONNECTIONS_KEY=x\n`);
 
     const done = update();
@@ -194,16 +199,16 @@ describe('an update asked for from the dashboard', () => {
 
     expect(done.status).toBeNull();
     expect(done.calls).toBe('');
-    expect(existsSync(at('updates', 'inbox', 'request'))).toBe(false);
+    expect(existsSync(at(box, 'inbox', 'request'))).toBe(false);
   });
 
   it('ignores a link to another file, and one asked for long ago', () => {
     writeFileSync(at('otro'), `${NEW} ana-dev\n`);
-    symlinkSync(at('otro'), at('updates', 'inbox', 'request'));
+    symlinkSync(at('otro'), at(box, 'inbox', 'request'));
     const link = run('run');
     ask();
     const before = new Date(Date.now() - 20 * 60_000);
-    utimesSync(at('updates', 'inbox', 'request'), before, before);
+    utimesSync(at(box, 'inbox', 'request'), before, before);
 
     const old = run('run');
 
@@ -214,7 +219,7 @@ describe('an update asked for from the dashboard', () => {
 describe.skipIf(process.platform !== 'linux')('turning it on', () => {
   it('adds a service that waits for a request, and takes it out', () => {
     const on = run('enable');
-    const enabled = existsSync(at('updates', 'enabled'));
+    const enabled = existsSync(at(box, 'enabled'));
 
     const off = run('disable');
 
@@ -222,7 +227,7 @@ describe.skipIf(process.platform !== 'linux')('turning it on', () => {
     expect(on.calls).toMatch(/systemctl (--user )?enable --now ronin-updates-\d+\.path/);
     expect(enabled).toBe(true);
     expect(off.calls).toMatch(/systemctl (--user )?disable --now ronin-updates-\d+\.path/);
-    expect(existsSync(at('updates', 'enabled'))).toBe(false);
+    expect(existsSync(at(box, 'enabled'))).toBe(false);
   });
 
   it('is refused to one that builds its own image', () => {
@@ -232,6 +237,6 @@ describe.skipIf(process.platform !== 'linux')('turning it on', () => {
 
     expect(done.code).toBe(1);
     expect(done.out).toContain('scripts/deploy.sh --version latest');
-    expect(existsSync(at('updates', 'enabled'))).toBe(false);
+    expect(existsSync(at(box, 'enabled'))).toBe(false);
   });
 });

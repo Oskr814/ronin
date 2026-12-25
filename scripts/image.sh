@@ -37,6 +37,9 @@ env_write() {
   mv "$tmp" "$ENV_FILE"
 }
 
+# Each installation's own, as its file: .env's is updates, .env.personal's updates-personal.
+updates_folder() { local kind="${ENV_FILE#.env}"; echo "updates${kind/./-}"; }
+
 # What compose will use: the environment wins over the file.
 image_version() { echo "${RONIN_VERSION:-$(env_value RONIN_VERSION)}"; }
 
@@ -158,7 +161,7 @@ prepare_image() {
   local version last
   # What the dashboard asks to update with (scripts/updates.sh): made here, or
   # Docker makes it, as root.
-  mkdir -p updates/inbox 2>/dev/null || true
+  mkdir -p "$(updates_folder)/inbox" 2>/dev/null || true
   version="$(image_version)"
   if [ -z "$version" ]; then
     if [ ! -f Dockerfile ]; then

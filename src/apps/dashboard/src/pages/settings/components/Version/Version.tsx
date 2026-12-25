@@ -105,7 +105,7 @@ function Now({ data }: { data: VersionData }) {
         label={`No se pudo actualizar a ${update!.version}`}
         desc={
           <>
-            {failureOf(update!, data)} El detalle está en la carpeta de la instalación, en <code>updates.log</code>.
+            {failureOf(update!, data)} El detalle está en la carpeta de la instalación, en <code>{data.server ? 'updates.log' : 'updates-personal.log'}</code>.
           </>
         }
         ctl={data.oneClick && !runner ? <UpdateButton version={update!.version}>Volver a intentar</UpdateButton> : null}

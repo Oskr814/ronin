@@ -17,7 +17,8 @@ repos.json.*
 logs
 backups
 updates
-updates.log
+updates-*
+updates*.log
 .worktrees
 .ronin-state.json*
 .ronin-slots

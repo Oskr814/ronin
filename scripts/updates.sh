@@ -10,13 +10,13 @@
 #   … --server | --personal
 #
 # No container is given this machine's Docker. The dashboard leaves in
-# updates/inbox which version, and the service, which isn't running until
+# updates/inbox (updates-personal/inbox) which version, and the service, which isn't running until
 # then, reads only that: it goes to a version this repository has published,
 # newer than the one that runs. It runs as whoever enables it, without sudo.
 # The change is the usual scripts' (deploy.sh, local.sh). If the new version
 # doesn't start, it goes back to the one there was, with its database.
-# How it goes is in updates/status.json, which the dashboard shows, and whole
-# in updates.log.
+# How it goes is in status.json, there too, which the dashboard shows, and
+# whole in updates.log.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
@@ -47,7 +47,8 @@ fi
 . scripts/image.sh
 
 HERE="$PWD"
-BOX="$HERE/updates"
+BOX="$HERE/$(updates_folder)"
+LOG="$BOX.log"
 NAME="ronin-updates-$(printf '%s' "$HERE:$MODE" | cksum | cut -d' ' -f1)"
 # The copy of the database to go back to: next to it, in Postgres's own
 # volume, and only while the update lasts.
@@ -416,9 +417,9 @@ run() {
   [[ "$BY" =~ ^[A-Za-z0-9_-]+$ ]] || BY=""
 
   # The one before this isn't kept: it's for whoever looks into a failure.
-  : > updates.log
-  chmod 600 updates.log
-  exec >> updates.log 2>&1
+  : > "$LOG"
+  chmod 600 "$LOG"
+  exec >> "$LOG" 2>&1
   STARTED="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
   echo "actualizar: a $WANTED, $STARTED"
   WORK="$(mktemp -d)"

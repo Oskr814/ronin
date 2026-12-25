@@ -71,7 +71,7 @@ Está apagado hasta que alguien lo habilita en la máquina de la instalación, d
 scripts/updates.sh enable
 ```
 
-Agrega un servicio del sistema (systemd en Linux, launchd en macOS) que corre con tu usuario, sin `sudo`, y solo cuando el tablero le pide una actualización. Ningún contenedor recibe acceso al Docker de la máquina: el tablero deja la versión en `updates/`, y el servicio comprueba que esté publicada y sea más nueva que la instalada. `scripts/updates.sh status` dice si está habilitado y `disable` lo quita.
+Agrega un servicio del sistema (systemd en Linux, launchd en macOS) que corre con tu usuario, sin `sudo`, y solo cuando el tablero le pide una actualización. Ningún contenedor recibe acceso al Docker de la máquina: el tablero deja la versión en la carpeta `updates/` (`updates-personal/` en modo personal), y el servicio comprueba que esté publicada y sea más nueva que la instalada. `scripts/updates.sh status` dice si está habilitado y `disable` lo quita.
 
 *Actualizar* hace los pasos de siempre, y el tablero muestra por cuál va:
 
@@ -80,7 +80,7 @@ Agrega un servicio del sistema (systemd en Linux, launchd en macOS) que corre co
 3. **Respaldar la base:** una copia para poder volver atrás, que se borra al terminar. En un servidor con [respaldos](/ronin/operar/respaldos/) configurados, hace además el del día.
 4. **Reiniciar el tablero,** que se corta unos segundos, y **terminar las corridas en curso** antes de cambiar el runner. En modo personal es un solo proceso: primero terminan las corridas y después se reinicia.
 
-Si la versión nueva no arranca, la instalación vuelve sola a la anterior. Si la nueva ya había cambiado la base, la base también vuelve a la copia, y se pierde lo que pasó en esos minutos. El detalle queda en `updates.log`, en la carpeta de la instalación.
+Si la versión nueva no arranca, la instalación vuelve sola a la anterior. Si la nueva ya había cambiado la base, la base también vuelve a la copia, y se pierde lo que pasó en esos minutos. El detalle queda en `updates.log` (`updates-personal.log`), en la carpeta de la instalación.
 
 - **Si clonaste el repositorio,** el servicio también lo pone al día: tiene que estar en `main` y sin cambios propios.
 - **En macOS,** la instalación no puede estar en Documentos, Escritorio ni Descargas: el sistema no deja que un servicio las lea.

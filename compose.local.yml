@@ -87,7 +87,7 @@ services:
       - ronin-agents:/agents
       - docker-certs-client:/certs/client:ro
       # Where the dashboard asks for an update (scripts/updates.sh, #1357).
-      - ./updates:/updates
+      - ./updates-personal:/updates
     depends_on:
       postgres:
         condition: service_healthy
