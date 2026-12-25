@@ -21,7 +21,8 @@ function issueOfPr(repo: string, pr: number, gh: Github): string | null {
 
   // A slice's PR just opened, not in its plan yet: not its epic's.
   const branch = gh.prs.find((p) => p.number === pr)?.headRefName;
-  const work = gh.issues.find((w) => w.prs?.includes(pr)) ?? gh.issues.find((w) => w.number !== undefined && w.number === gh.prIssue[pr]);
+  const work =
+    gh.issues.find((w) => w.prs?.includes(pr) || w.past?.includes(pr)) ?? gh.issues.find((w) => w.number !== undefined && w.number === gh.prIssue[pr]);
   if (branch && workBranchOf(branch) !== null && work && planned(work)) return null;
   if (work) return work.id;
 
@@ -36,7 +37,7 @@ function knownPrs(gh: Github): number[] {
   return [
     ...new Set([
       ...gh.prs.map((p) => p.number),
-      ...gh.issues.flatMap((w) => [...w.slices.flatMap((s) => (s.prNumber !== null ? [s.prNumber] : [])), ...(w.prs ?? [])]),
+      ...gh.issues.flatMap((w) => [...w.slices.flatMap((s) => (s.prNumber !== null ? [s.prNumber] : [])), ...(w.prs ?? []), ...(w.past ?? [])]),
       ...Object.values(gh.closedBy ?? {}),
     ]),
   ];

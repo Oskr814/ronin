@@ -163,7 +163,7 @@ export async function syncMergedSlices(issue: TrackingIssue, allPrs: PullRequest
   const open = new Set(allPrs.map((p) => p.number));
   let prs = allPrs;
   for (const slice of await getSlices(targetOf(issue))) {
-    if (slice.checked || slice.prNumber === null || open.has(slice.prNumber)) continue;
+    if (slice.checked || slice.discarded || slice.prNumber === null || open.has(slice.prNumber)) continue;
     const merged = await readPrStatus(slice.prNumber);
     if (merged.state === 'CLOSED') await modelWrites().sliceClosed(targetOf(issue), merged.number);
     if (merged.state !== 'MERGED') continue;

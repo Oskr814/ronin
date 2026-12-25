@@ -1,5 +1,6 @@
 import type { Db } from '@platform/db/db.js';
 import type { ExternalRef } from '@platform/integrations/contract/common.js';
+import { isShownPart } from '@domains/model/resume.js';
 import { GITHUB_KEY, REFLECTED_BLOCK_REASONS, refKey, workItemId } from '@domains/model/keys.js';
 import type { WorkPause } from '@domains/model/types.js';
 import { stagedPhaseOfRow } from '@domains/model/staged.js';
@@ -170,7 +171,9 @@ export async function modelWorks(db: Db, repo: string): Promise<IssueView[]> {
     const github = GITHUB_KEY.exec(key);
     const number = github && github[1].toLowerCase() === repo.toLowerCase() ? Number(github[2]) : undefined;
     const slices = tasks
-      .filter((t, i) => t.work_id === work.id && tasks.findIndex((o) => o.work_id === t.work_id && o.position === t.position) === i)
+      .filter(
+        (t, i) => t.work_id === work.id && isShownPart(t, work.options) && tasks.findIndex((o) => o.work_id === t.work_id && o.position === t.position) === i,
+      )
       // A slice counts from 0; a task's position, from 1.
       .map((t) => ({
         index: t.position - 1,
@@ -195,6 +198,7 @@ export async function modelWorks(db: Db, repo: string): Promise<IssueView[]> {
         ...(t.child_id && t.child_connection ? { issue: sliceIssue(work.slug, t.child_connection, t.child_id, t.child_url, t.child_key) } : {}),
       }));
     const prs = loose.filter((c) => c.work_id === work.id).flatMap((c) => prNumberIn(repo, c.external_id) ?? []);
+    const past = tasks.filter((t) => t.work_id === work.id && !isShownPart(t, work.options)).flatMap((t) => prNumberIn(repo, t.external_id) ?? []);
     // The ones linked by hand (#945), several since #956: open or merged, then closed.
     const linked: LinkedView[] = [
       ...loose
@@ -220,6 +224,7 @@ export async function modelWorks(db: Db, repo: string): Promise<IssueView[]> {
         ...(block?.detail ? { block: { reason: block.detail, url: ref?.url ?? '', at: new Date(block.created_at).toISOString() } } : {}),
         slices,
         ...(prs.length ? { prs } : {}),
+        ...(past.length ? { past: [...new Set(past)] } : {}),
         ...(linked.length ? { linked } : {}),
         ...(work.state === 'new' ? { undelegated: true as const } : {}),
         ...(ref ? { tracker: { connectionId: ref.connection_id, kind: 'work', id: ref.external_id, ...(ref.url ? { url: ref.url } : {}) } } : {}),

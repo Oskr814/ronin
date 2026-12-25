@@ -123,6 +123,8 @@ export async function reflectWorkTasks(trx: Querier, work: ReflectedWork): Promi
     )
     .select(['tasks.id', 'tasks.position', 'tasks.title', 'tasks.body', 'tasks.depends_on', 'tasks.state', 'ref.external_id'])
     .where('tasks.work_id', '=', work.id)
+    // One done again as another (resume.ts): the tracker shows that one.
+    .where('tasks.state', '!=', 'discarded')
     .orderBy('tasks.position')
     .execute();
   // With its detail (#1002): a tracker with child works makes one of each.

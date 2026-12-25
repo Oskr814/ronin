@@ -1,6 +1,7 @@
 import type { ExternalRef, IdentityRef } from '@platform/integrations/contract/common.js';
 import type { LinearRef } from '@platform/linear/linear.js';
 import type { PrQuestion } from '@platform/integrations/contract/change-body.js';
+import type { ClosedWorkView } from '@domains/model/resume.js';
 import type { StuckWrites, WorkPause } from '@domains/model/types.js';
 import type { PreviewUser, PreviewData, PreviewTimings, PreviewCheck, PreviewCrash } from '@domains/previews/types.js';
 import type { SpecView } from '@domains/spec/types.js';
@@ -115,6 +116,9 @@ export interface ActionView {
   rebuilds?: { current: boolean };
   // Cancelar la corrida (#1192): the runs it cuts, so each one's page offers it.
   runs?: string[];
+  // Delegar on one whose work had ended (#1423): it's taken up again.
+  // `onChange`, with the pull request it left open.
+  resumes?: { onChange: boolean };
   // The one that fits what the item is waiting for.
   primary?: boolean;
   // The comment that will be left, shown before it's sent; with text, `…` stands for it.
@@ -289,6 +293,8 @@ export interface ItemDetail {
   // The pull requests of several issues that wait for someone to say whose
   // they are (#1292). Both read apart, from the model.
   unsurePrs?: Array<{ repo: string; number: number; title: string; url: string; issues: string[] }>;
+  // Its work had ended (#1423): with its issue open again, its page offers Retomar.
+  ended?: ClosedWorkView;
   // The writes about the issue or its PR that didn't go out (#501, §7):
   // the page says which and offers sending them again or discarding them.
   // Read apart (service.ts), from the model.
@@ -426,6 +432,9 @@ export interface IssueView {
   // branch (linkPrs); a work of another tracker, only here. Merged, its
   // page keeps it until a slice opens its own.
   prs?: number[];
+  // The ones of the parts it no longer shows, from before it was taken up
+  // again (#1423): its history and its chat, never the one its page opens on.
+  past?: number[];
   // The ones someone linked by hand (#945), any number of them (#956):
   // open or merged, newest first, then the ones closed without merging,
   // with the one that replaced each. Its page offers to unlink or replace them.

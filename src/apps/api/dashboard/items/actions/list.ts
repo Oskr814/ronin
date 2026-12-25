@@ -7,6 +7,7 @@ import type { ActionDraft, ActionId, ActionView, IssueView, ItemDetail, ItemRef,
 import { decideActions, type ActionPerson } from './decide.js';
 import {
   appChoice,
+  blockedSpec,
   cancelActions,
   closeWorkActions,
   closingNote,
@@ -15,6 +16,8 @@ import {
   pauseActions,
   pausedUnblock,
   pendingActions,
+  resumeActions,
+  resumedInstead,
   stuckActions,
   unblockAction,
   type OpenSpec,
@@ -248,17 +251,6 @@ export function specInsteadOfFix(work: Pick<IssueView, 'status' | 'prs' | 'slice
   return work.status === 'blocked' && pr === undefined && !work.prs?.length && work.slices.every((s) => s.prNumber === null || s.prNumber === undefined);
 }
 
-function blockedSpec(target: number | undefined, apps: string[]): ActionDraft {
-  return {
-    id: 'spec',
-    label: 'Convertir en spec',
-    command: '/spec',
-    ...(target !== undefined ? { target } : {}),
-    ...appChoice(apps),
-    help: '',
-  };
-}
-
 function baseActions({ ref, gh, detail, apps: paths = {}, running = [] }: ListContext): ListedAction[] {
   const apps = Object.keys(paths);
   const actions: Array<ActionDraft> = [];
@@ -375,8 +367,9 @@ function baseActions({ ref, gh, detail, apps: paths = {}, running = [] }: ListCo
     if (ref.pending?.closed) return finished([]);
     if (ref.pending) return finished([...pendingActions(ref.pending.repos, detail?.work?.tracker ?? 'el tracker', apps, ref.pending.repo), ...link(undefined)]);
     const work = gh?.issues.find((i) => i.id === ref.id);
-    if (!work) return finished(actions);
     const tracker = detail?.work?.tracker ?? 'el tracker';
+    // Ended, and open again in its tracker (#1423).
+    if (!work) return finished([...(detail?.work?.status === 'open' ? resumeActions(detail.ended, tracker) : []), ...actions]);
     // Nobody delegated it yet: as one the model doesn't have (#699), in its repo.
     if (work.undelegated && ref.pr === undefined) actions.push(...pendingActions([], tracker, apps));
     actions.push(...link(work));
@@ -458,7 +451,7 @@ function baseActions({ ref, gh, detail, apps: paths = {}, running = [] }: ListCo
         text: { required: false, label: 'En qué fijarse, además de lo que dice el issue (opcional)', placeholder: 'Por ejemplo: sobre todo en el teléfono' },
       });
     }
-    actions.unshift(...before);
+    actions.unshift(...(detail?.ended ? resumedInstead(before, detail.ended, ref.number) : before));
   }
   // Writes about it that didn't go out (#501, §7): nothing after them goes
   // until a person decides.

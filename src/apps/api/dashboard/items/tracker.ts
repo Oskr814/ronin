@@ -6,6 +6,7 @@ import type { ExternalRef } from '@platform/integrations/contract/common.js';
 import { connectionRegistry } from '@platform/integrations/registry/registry.js';
 import { adoptTrackerWork } from '@domains/model/tracker-work.js';
 import { createCommand, type Command } from '@platform/commands/store.js';
+import { delegateWork } from '@domains/model/resume.js';
 import { modelWrites } from '@domains/model/writes.js';
 import { repoOfIssue } from '@domains/model/projects/repo.js';
 import type { RunChoice } from '@domains/model/work-run.js';
@@ -235,7 +236,7 @@ export async function delegateTrackerIssue(
 
   const ext = await trackerIssue(entry, workspace, issueId);
   const { id } = await adoptTrackerWork(db, entry.productRepo, ext, login);
-  await withActiveRepo(entry, () => modelWrites('dashboard').delegate(ext.ref, login, { base, run, context }));
+  await withActiveRepo(entry, () => delegateWork(db, modelWrites('dashboard'), entry.productRepo, ext.ref, login, { base, run, context }));
   log.info(`tablero: ${login} le delegó ${ext.key} a ronin, en ${entry.productRepo}${base ? `, sobre ${base}` : ''}`);
 
   return { key: ext.key, workId: id };

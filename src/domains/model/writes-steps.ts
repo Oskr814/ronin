@@ -146,6 +146,7 @@ export async function readSlices(db: Db, workId: string): Promise<ModelSlice[]> 
     index: r.position - 1,
     title: r.title,
     checked: r.state === 'merged',
+    ...(r.state === 'discarded' ? { discarded: true as const } : {}),
     prNumber: r.external_id ? Number(r.external_id.slice(r.external_id.lastIndexOf('#') + 1)) : null,
     ...(r.body !== null ? { detail: { body: r.body, dependsOn: r.depends_on } } : {}),
   }));

@@ -1,12 +1,15 @@
 import { getDb } from '@platform/db/db.js';
 import { log } from '@platform/logger.js';
 import { refKey } from '@domains/model/keys.js';
+import { closedWorkView } from '@domains/model/resume.js';
 import { unsurePrsOf } from '@domains/model/imports/save.js';
-import type { ItemDetail, ItemRef } from '../types.js';
+import type { ItemDetail, ItemRef, RepoGithub } from '../types.js';
 
 // What an item's page says of the import (#1292): whether its issue can be
-// imported, and which pull requests wait for someone to say whose they are.
-export async function importStateOf(repo: string, ref: ItemRef): Promise<Pick<ItemDetail, 'importable' | 'unsurePrs'>> {
+// imported, which pull requests wait for someone to say whose they are, and
+// how its work ended, if it did (#1423).
+// `gh`: its open pull requests now, as the model stopped following them when it ended.
+export async function importStateOf(repo: string, ref: ItemRef, gh?: Pick<RepoGithub, 'prs'>): Promise<Pick<ItemDetail, 'importable' | 'unsurePrs' | 'ended'>> {
   if (ref.kind === 'pr') return {};
   if (ref.kind === 'work' && ref.pending) return { importable: true };
 
@@ -27,9 +30,14 @@ export async function importStateOf(repo: string, ref: ItemRef): Promise<Pick<It
     // A part's issue is its spec's.
     if (work.entity_type === 'task') return {};
 
-    const unsure = await unsurePrsOf(db, work.entity_id);
+    const [unsure, ended] = await Promise.all([unsurePrsOf(db, work.entity_id), closedWorkView(db, work.entity_id)]);
+    const { onChange, ...rest } = ended ?? { as: 'done' as const };
+    const open = onChange !== undefined && (!gh || gh.prs.some((p) => p.number === onChange));
 
-    return unsure.length ? { unsurePrs: unsure.map(({ repo: of, number, title, url, issues }) => ({ repo: of, number, title, url, issues })) } : {};
+    return {
+      ...(unsure.length ? { unsurePrs: unsure.map(({ repo: of, number, title, url, issues }) => ({ repo: of, number, title, url, issues })) } : {}),
+      ...(ended ? { ended: { ...rest, ...(open ? { onChange } : {}) } } : {}),
+    };
   } catch (error) {
     log.error(`tablero: no se pudo leer si un issue de ${repo} está importado`, error);
     return {};

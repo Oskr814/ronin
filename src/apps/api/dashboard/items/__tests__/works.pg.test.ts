@@ -104,6 +104,25 @@ describe.skipIf(!TEST_DATABASE_URL)('modelWorks', () => {
     ]);
   });
 
+  it('shows one taken up again by its fix of now, and the pull request of the one before apart (#1423)', async () => {
+    // Arrange
+    const work = await addWork(`${REPO}#12`, 'in_progress');
+    await addTask(work, 1, 'merged', `${REPO}#20`);
+    await addTask(work, 2, 'in_review', `${REPO}#21`);
+    await db
+      .updateTable('works')
+      .set({ options: JSON.stringify({ fixAt: 2 }) })
+      .execute();
+
+    // Act
+    const [shown] = await modelWorks(db, REPO);
+
+    // Assert
+    expect(shown!.slices.map((s) => s.prNumber)).toEqual([21]);
+    expect(shown).toMatchObject({ past: [20] });
+    expect(shown).not.toHaveProperty('prs');
+  });
+
   it('tells why its issue is unassigned in its tracker, and nothing once it is assigned (#1371)', async () => {
     // Arrange
     await db.updateTable('workspaces').set({ issues_connection_id: linear }).execute();

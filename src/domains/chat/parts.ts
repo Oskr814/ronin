@@ -1,3 +1,4 @@
+import { isShownPart, shownParts } from '@domains/model/resume.js';
 import { sql, type SqlBool } from 'kysely';
 import type { Db } from '@platform/db/db.js';
 import { GITHUB_KEY, workItemId } from '@domains/model/keys.js';
@@ -131,7 +132,7 @@ export async function workOfItems(db: Db, repo: string, items: string[]) {
     .selectFrom('works')
     .innerJoin('projects', 'projects.id', 'works.project_id')
     .innerJoin('workspaces', 'workspaces.id', 'works.workspace_id')
-    .select(['works.id', 'works.key', 'works.title', 'workspaces.slug'])
+    .select(['works.id', 'works.key', 'works.title', 'works.options', 'workspaces.slug'])
     .where('projects.repo', '=', repo)
     .where(
       sql<SqlBool>`(
@@ -165,7 +166,8 @@ export async function specsOf(db: Db, repo: string): Promise<string[]> {
         eb
           .selectFrom('tasks')
           .select((t) => t.fn.countAll<number>().as('n'))
-          .whereRef('tasks.work_id', '=', 'works.id'),
+          .whereRef('tasks.work_id', '=', 'works.id')
+          .where(shownParts),
         '>',
         1,
       ),
@@ -209,7 +211,7 @@ export async function threadOf(db: Db, repo: string, items: string[]): Promise<S
       .where('tasks.id', 'is', null)
       .execute(),
   ]);
-  const rows = tasks.filter((t, i) => tasks.findIndex((o) => o.position === t.position) === i);
+  const rows = tasks.filter((t, i) => isShownPart(t, work.options) && tasks.findIndex((o) => o.position === t.position) === i);
   if (rows.length < 2) return null;
 
   const item = workItemId(work.key, work.slug);

@@ -162,7 +162,7 @@ export class ModelWrites {
       if (existing) await refreshChange(trx, this.ctx, existing, pr);
 
       const task = await taskAt(trx, this.deps.repo, work, index);
-      if (!task) return;
+      if (!task || task.state === 'discarded') return;
 
       if (task.change_id !== changeId) {
         await trx.updateTable('tasks').set({ change_id: changeId, updated_at: new Date().toISOString() }).where('id', '=', task.id).execute();
@@ -229,7 +229,7 @@ export class ModelWrites {
       if (changeId) await moveChange(trx, this.ctx, changeId, 'merged');
 
       const task = await taskAt(trx, this.deps.repo, work, index);
-      if (task) await moveTask(trx, this.ctx, task.id, 'merged', { payload: { pr: prNumber } });
+      if (task && task.state !== 'discarded') await moveTask(trx, this.ctx, task.id, 'merged', { payload: { pr: prNumber } });
       await settleProgress(trx, this.ctx, work.id);
     });
   }
@@ -338,7 +338,7 @@ export class ModelWrites {
     await writeSpecMilestone(this.deps.db, work, shown, opts, await this.assigning(work));
   }
 
-  private async assigning(work: WorkRef) {
+  async assigning(work: WorkRef) {
     return { actor: await trackerActor(this.deps, work), onePerson: this.deps.onePerson ?? false };
   }
 

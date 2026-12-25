@@ -62,6 +62,8 @@ export interface ModelSlice {
   title: string;
   checked: boolean;
   prNumber: number | null;
+  // Its pull request was closed, and another part does it again (resume.ts).
+  discarded?: true;
   detail?: { body: string; dependsOn: number[] };
 }
 

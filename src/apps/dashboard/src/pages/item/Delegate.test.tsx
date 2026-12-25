@@ -41,14 +41,14 @@ const pending = detail({
   actions: [inMenu({ id: 'assign' as const, label: 'Delegar', command: 'delegar', help: 'Lo toma enseguida.', primary: true, preview: '' })],
 } as Partial<ItemDetail>);
 
-const open = () => {
+const open = (shownDetail = pending, name = 'Delegar') => {
   const shown = itemRead({
     item: { id: 'tienda/ENG-12', number: undefined, key: 'ENG-12', title: 'El PDF', status: 'open', listed: false, pr: undefined },
-    detail: pending,
+    detail: shownDetail,
     doc: 'issue',
   });
   showPage(<Item id={shown.id} />, { shell: testShell(), snap: shown.snap, data: shown.data });
-  fireEvent.click(screen.getByRole('button', { name: 'Delegar' }));
+  fireEvent.click(screen.getByRole('button', { name }));
 
   return screen.getByRole('dialog');
 };
@@ -80,6 +80,22 @@ describe('delegating an issue from its page', () => {
 
     expect(await screen.findByText('Alguien ya lo delegó: no se puede delegar.')).toBeTruthy();
     expect(yes().disabled).toBe(true);
+  });
+
+  it('takes up again one whose work had ended, without a base branch when its pull request is still open', async () => {
+    // Arrange
+    const resumed = { ...pending.actions![0]!, label: 'Retomar', resumes: { onChange: true } };
+
+    // Act
+    const dialog = open({ ...pending, actions: [resumed] }, 'Retomar');
+    await waitFor(() => expect(yes().disabled).toBe(false));
+    const shown = { yes: yes().textContent, base: dialog.textContent!.includes('Rama base'), said: dialog.textContent };
+    fireEvent.click(yes());
+
+    // Assert
+    expect(shown).toMatchObject({ yes: 'Retomar', base: false });
+    expect(shown.said).toContain('Lo retomas como');
+    await waitFor(() => expect(sent.map(([path]) => path)).toEqual(['delegate-check', 'actions']));
   });
 
   it('doesn’t delegate it without the tracker’s answer, and asks again', async () => {

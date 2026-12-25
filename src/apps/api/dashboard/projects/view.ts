@@ -1,7 +1,9 @@
 import type { Db } from '@platform/db/db.js';
+import type { WorkState } from '@platform/db/schema.js';
 import type { ProjectChange, ProjectKind } from '@platform/integrations/contract/projects.js';
 import { INTEGRATION_NAMES, PROJECT_TERMS, type Term } from '@platform/integrations/registry/vocabulary.js';
 import { workItemId } from '@domains/model/keys.js';
+import { isClosedWork } from '@domains/model/work/states.js';
 import { projectItemId, type StoredProject } from '@domains/model/projects/store.js';
 
 // A project as the dashboard shows it (#954): in the sidebar, under its
@@ -19,7 +21,7 @@ export interface ProjectIssueView {
   open: boolean;
   done: boolean;
   inRonin: boolean;
-  // Someone handed it to ronin: one only imported isn't (#1292); and the repo of ronin's work of it.
+  // Someone handed it to ronin: one only imported isn't (#1292), nor one that ended and is open again (#1423); and the repo of ronin's work of it.
   delegated: boolean;
   repo: string | null;
   // Who has it in the tracker, and whether it began there; null, nobody or not known.
@@ -116,7 +118,7 @@ export async function projectViews(db: Db, projects: Array<StoredProject & { fol
             open: c.open,
             done: c.done,
             inRonin: Boolean(part) || work !== undefined,
-            delegated: Boolean(part) || (work !== undefined && work.state !== 'new'),
+            delegated: Boolean(part) || (work !== undefined && work.state !== 'new' && !(c.open && isClosedWork(work.state))),
             repo: work?.repo ?? null,
             assignee: c.assignee ?? null,
             started: c.started ?? false,
@@ -210,7 +212,7 @@ async function partsOf(db: Db, projects: StoredProject[]): Promise<Map<string, P
 }
 
 // Which of their issues are works of ronin's, `<connection>|<external id>`: their state, and their repo.
-async function roninWorks(db: Db, projects: StoredProject[]): Promise<Map<string, { state: string; repo: string | null }>> {
+async function roninWorks(db: Db, projects: StoredProject[]): Promise<Map<string, { state: WorkState; repo: string | null }>> {
   const ids = [...new Set(projects.flatMap((p) => p.children.map((c) => c.ref.id)))];
   if (!ids.length) return new Map();
   const rows = await db

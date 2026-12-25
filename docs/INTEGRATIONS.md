@@ -73,6 +73,7 @@ Los elementos del tracker son una caché de solo lectura: se llenan con `changed
 ```
 nuevo ──► listo ──► en curso ──► en revisión ──► hecho
             (de cualquiera) ──► descartado
+hecho, descartado ──► listo o en curso: solo si una persona lo retoma
 ```
 
 | Estado                    | Cuándo                                                               | Label de hoy                   |
@@ -90,7 +91,7 @@ Una tarea va `pending → in_progress → in_review → merged | discarded`. Cad
 
 **El núcleo ya existe** (S3, paso 3), en [`src/domains/model/work/`](../src/domains/model/work/), aunque todavía nadie lo llama fuera de los tests:
 
-- **Mover** (`work.ts`): `moveWork`, `moveTask` y `moveChange` cambian el estado dentro de la transacción de quien llama y dejan su evento (`work.state`, `task.state`, `change.state`, con `from` y `to`). Ir al estado en que ya está no escribe nada; un movimiento que la máquina de estados no deja (`states.ts`) es un `InvalidMoveError`. Además del diagrama: un trabajo pasa de `new` a `in_progress` sin plan (un arreglo de una sola slice) y de `in_progress` a `done` si la última tarea se mergea mientras otra seguía en curso; una tarea vuelve a `pending` si su corrida se rinde y salta de `pending` a `in_review` si el PR se abrió a mano; un cambio cerrado se puede reabrir. `done` y `discarded` cierran el trabajo (`closed_at`). La importación no pasa por acá: copia lo que dicen los labels.
+- **Mover** (`work.ts`): `moveWork`, `moveTask` y `moveChange` cambian el estado dentro de la transacción de quien llama y dejan su evento (`work.state`, `task.state`, `change.state`, con `from` y `to`). Ir al estado en que ya está no escribe nada; un movimiento que la máquina de estados no deja (`states.ts`) es un `InvalidMoveError`. Además del diagrama: un trabajo pasa de `new` a `in_progress` sin plan (un arreglo de una sola slice) y de `in_progress` a `done` si la última tarea se mergea mientras otra seguía en curso; una tarea vuelve a `pending` si su corrida se rinde y salta de `pending` a `in_review` si el PR se abrió a mano; un cambio cerrado se puede reabrir. `done` y `discarded` cierran el trabajo (`closed_at`), y solo sale de ahí si una persona lo retoma (`resume.ts`, #1423): es el mismo trabajo, con lo mergeado; una parte cuyo cambio se cerró queda `discarded` y se hace de nuevo en otra, con su propia rama, y `options.fixAt` dice desde qué parte va el arreglo de un issue directo. La importación no pasa por acá: copia lo que dicen los labels.
 - **Bloquear** (`blocks.ts`): `openBlock` abre el bloqueo de un motivo o pone al día el que está abierto (`block.opened` o `block.updated`), y con `append` suma a una lista de `unblock` en vez de reemplazarla (las filas fallidas del outbox). `resolveBlock` lo resuelve con quién lo hizo (`block.resolved`). Un bloqueo con `unblock.resolveAt` se resuelve solo cuando llega esa hora (`resolveDueBlocks`): es como vuelve la cuota de un agente (`quota_exhausted`, `domains/model/quota-blocks.ts`). La importación y el outbox abren y cierran sus bloqueos con esto.
 - **Los eventos** (`events.ts`): `recordEvent`, con de dónde vino (`source`), a nombre de quién y con qué perfil.
 

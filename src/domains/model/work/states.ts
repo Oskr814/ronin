@@ -7,6 +7,8 @@ import type { ChangeState, TaskState, WorkState } from '@platform/db/schema.js';
 //
 //   new ──► ready ──► in_progress ──► in_review ──► done
 //             (from any but the last two) ──► discarded
+//   done, discarded ──► ready, in_progress: a person takes it up again
+//                 (resume.ts, #1423); nothing else does.
 //   new ──► done: the team did it without ronin, and closed it in the
 //                 tracker (a portal request of theirs, #838).
 
@@ -18,8 +20,8 @@ const WORK_MOVES: Record<WorkState, readonly WorkState[]> = {
   in_progress: ['in_review', 'done', 'discarded'],
   // Back to in_progress: a review asks for changes, or the next task starts.
   in_review: ['in_progress', 'done', 'discarded'],
-  done: [],
-  discarded: [],
+  done: ['ready', 'in_progress'],
+  discarded: ['ready', 'in_progress'],
 };
 
 // pending → in_progress → in_review → merged | discarded. A run that gave up
@@ -66,5 +68,5 @@ export function canMoveChange(from: ChangeState, to: ChangeState): boolean {
 
 // Done and discarded close a work: closed_at is set when it gets there.
 export function isClosedWork(state: WorkState): boolean {
-  return WORK_MOVES[state].length === 0;
+  return state === 'done' || state === 'discarded';
 }

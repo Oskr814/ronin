@@ -4,6 +4,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 // left out. Delegating is as in every mode (B5c).
 const calls = vi.hoisted(() => [] as string[]);
 const model = vi.hoisted(() => ({ fail: false }));
+// Whether its work had ended is read from the database (resume.pg.test.ts).
+vi.mock('@domains/model/resume.js', () => ({
+  delegateWork: async (_db: unknown, writes: { delegate: (...args: unknown[]) => Promise<void> }, _repo: string, target: unknown, by: string, opts: object) =>
+    writes.delegate(target, by, ...(Object.keys(opts).length ? [opts] : [])),
+}));
 vi.mock('@platform/config/config.js', () => ({
   config: { githubLogin: 'ana', mode: 'personal' },
 }));

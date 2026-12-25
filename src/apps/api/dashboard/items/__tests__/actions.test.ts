@@ -1,9 +1,15 @@
+import type { ItemDetail } from '../types.js';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 // With a database only to delegate: without one, what goes straight to ronin is a comment.
 const db = vi.hoisted(() => ({ on: false }));
 vi.mock('@domains/model/tracker-work.js', () => ({
   adoptRepoIssue: async (_db: unknown, _repo: string, issue: number) => model.writes.push(`adopt ${issue}`),
+}));
+// Whether its work had ended is read from the database (resume.pg.test.ts).
+vi.mock('@domains/model/resume.js', () => ({
+  delegateWork: async (_db: unknown, writes: { delegate: (...args: unknown[]) => Promise<void> }, _repo: string, target: unknown, by: string, opts: object) =>
+    writes.delegate(target, by, ...(Object.keys(opts).length ? [opts] : [])),
 }));
 vi.mock('@platform/db/db.js', () => ({ getDb: () => (db.on ? {} : null) }));
 vi.mock('@platform/config/config.js', () => ({
@@ -317,6 +323,41 @@ describe('listActions', () => {
     expect(ids(actions)).toEqual(['assign', 'spike', 'spec', 'prototype', 'explore', 'discard-work']);
     expect(actions[0]).toMatchObject({ primary: true, label: 'Delegar', target: 844 });
     expect(ids(delegated)).toEqual(['discard-work']);
+  });
+
+  it('offers taking up again an issue whose work ended and is open again, and not a spec of it', () => {
+    // Arrange
+    const reopened = gh({ issues: [], openIssues: [{ number: 844, title: 'El total', url: '' }] });
+    const ref = { kind: 'issue' as const, number: 844 };
+    const listed = (ended: ItemDetail['ended']) => listActions(ref, reopened, { fetchedAt: '', ended }, 'Oskr814', APPS);
+
+    // Act
+    const discarded = listed({ as: 'discarded' });
+    const onChange = listed({ as: 'done', onChange: 51 });
+    const nothingLeft = listed({ as: 'done', stop: 'Ya se hicieron todas sus partes' });
+
+    // Assert
+    expect(ids(discarded)).toEqual(['assign', 'spike', 'prototype', 'explore', 'close-issue']);
+    expect(discarded[0]).toMatchObject({ label: 'Retomar', primary: true, target: 844, resumes: { onChange: false } });
+    expect(onChange[0]).toMatchObject({ label: 'Retomar', resumes: { onChange: true } });
+    expect(onChange[0].help).toContain('sigue con el pull request que quedó abierto');
+    expect(ids(nothingLeft)).not.toContain('assign');
+  });
+
+  it('offers it on another tracker too, only while its issue is open there', () => {
+    // Arrange
+    const listed = (status: 'open' | 'closed') =>
+      listActions(WORK_REF, gh({ issues: [] }), { fetchedAt: '', work: { ...WORK_DOC, status }, ended: { as: 'discarded' } }, 'Oskr814', APPS);
+
+    // Act
+    const open = listed('open');
+    const closed = listed('closed');
+
+    // Assert
+    expect(ids(open)).toEqual(['assign']);
+    expect(open[0]).toMatchObject({ label: 'Retomar' });
+    expect(open[0]).not.toHaveProperty('target');
+    expect(ids(closed)).toEqual([]);
   });
 
   it('offers a work of another tracker that nobody delegated what an issue nobody took has: delegating it, a spec or an exploration', () => {

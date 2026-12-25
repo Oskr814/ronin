@@ -1,9 +1,11 @@
 import { adoptRepoIssue } from '@domains/model/tracker-work.js';
+import { delegateWork } from '@domains/model/resume.js';
 import { modelWrites } from '@domains/model/writes.js';
 import type { RunChoice } from '@domains/model/work-run.js';
 import type { ClosedAs, WorkTarget } from '@domains/model/types.js';
 import { InvalidMoveError } from '@domains/model/work/states.js';
 import { askCancel } from '@platform/agents/runs-store.js';
+import { DomainError } from '@platform/errors.js';
 import { log } from '@platform/logger.js';
 import { getDb } from '@platform/db/db.js';
 import { withActiveRepo, type RepoEntry } from '@platform/agents/repo-context.js';
@@ -79,8 +81,9 @@ export async function delegateIssue(entry: RepoEntry, issue: number, login: stri
     try {
       await adoptRepoIssue(db, entry.productRepo, issue, { by: login });
       const opts = { ...(base ? { base } : {}), ...(run ? { run } : {}) };
-      await (Object.keys(opts).length ? modelWrites('dashboard').delegate(issue, login, opts) : modelWrites('dashboard').delegate(issue, login));
+      await delegateWork(db, modelWrites('dashboard'), entry.productRepo, issue, login, opts);
     } catch (error) {
+      if (error instanceof DomainError) throw error;
       log.error(`tablero: no se pudo delegar #${issue} en el modelo`, error);
       throw new ActionError(`No se pudo delegar #${issue}: el modelo no lo tiene. Vuelve a intentarlo.`);
     }

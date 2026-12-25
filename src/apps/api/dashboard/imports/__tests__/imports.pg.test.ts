@@ -248,7 +248,7 @@ describe.skipIf(!TEST_DATABASE_URL)('importing from the tracker', () => {
     // Assert
     expect(before).toEqual({ unsurePrs: [expect.objectContaining({ repo: REPO, number: 12, issues: ['ENG-2', 'ENG-1'] })] });
     expect(claimed.status).toBe(200);
-    expect(after).toEqual([{}, {}]);
+    expect(after).toEqual([{ ended: { as: 'done' } }, {}]);
     expect(again.status).toBe(409);
     expect(await linked()).toEqual([['ENG-1', '#12', 'open', 'ana']]);
   });

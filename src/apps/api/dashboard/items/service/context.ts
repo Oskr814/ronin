@@ -137,7 +137,7 @@ export async function itemContext(access: Access, id: string) {
     stuckWritesOn(ctx),
     ownApprovalOn(ctx),
     autoMergeOn(ctx),
-    importStateOf(ctx.entry.productRepo, ctx.ref),
+    importStateOf(ctx.entry.productRepo, ctx.ref, ctx.gh),
   ]);
   const pr = read.pr && { ...(own ? approvedIn(read.pr, own) : read.pr), autoMerge };
   return {
