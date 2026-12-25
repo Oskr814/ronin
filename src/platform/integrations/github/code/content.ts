@@ -7,6 +7,7 @@ import type {
   ChangeFiles,
   ChangeFilter,
   ChangeTexts,
+  FileTree,
   ListedChange,
 } from '@platform/integrations/contract/code-content.js';
 import { IntegrationError } from '@platform/integrations/contract/errors.js';
@@ -159,8 +160,6 @@ export async function commitFiles(core: GithubCodeCore, project: ProjectRef, sha
   return (data.files ?? []).map(fileOf);
 }
 
-// The contents API gives a file up to 1 MB in base64; a bigger one comes
-// without them, and is read raw.
 // From one commit to a later one (#955), as GitHub's compare gives it: the
 // first 300 files, against where the two meet.
 export async function compareFiles(core: GithubCodeCore, project: ProjectRef, from: string, to: string): Promise<ChangedFile[]> {
@@ -171,12 +170,33 @@ export async function compareFiles(core: GithubCodeCore, project: ProjectRef, fr
   return (data.files ?? []).map(fileOf);
 }
 
+// The contents API gives a file up to 1 MB in base64; a bigger one comes
+// without them, and is read raw. A path with `..` would be another address of
+// GitHub's API, another repository's too: it's no file.
 export async function fileAt(core: GithubCodeCore, project: ProjectRef, sha: string, path: string): Promise<string> {
   const repo = repoOf(project.repo);
-  const at = `/repos/${repo.fullName}/contents/${path.split('/').map(encodeURIComponent).join('/')}?ref=${encodeURIComponent(sha)}`;
+  const parts = path.split('/');
+  if (parts.some((p) => p === '' || p === '.' || p === '..')) throw new IntegrationError('not_found', `GitHub: ${path} no es un archivo en ${sha}`);
+
+  const at = `/repos/${repo.fullName}/contents/${parts.map(encodeURIComponent).join('/')}?ref=${encodeURIComponent(sha)}`;
   const { data } = await core.client.rest<{ type?: string; encoding?: string; content?: string } | unknown[]>('GET', at);
   if (Array.isArray(data) || data.type !== 'file') throw new IntegrationError('not_found', `GitHub: ${path} no es un archivo en ${sha}`);
   if (data.encoding === 'base64' && data.content !== undefined) return Buffer.from(data.content, 'base64').toString('utf8');
 
   return core.client.text(at);
+}
+
+// Every file at a commit, in one read: GitHub cuts it past 100,000 entries or
+// 7 MB, and says so.
+export async function treeAt(core: GithubCodeCore, project: ProjectRef, sha: string): Promise<FileTree> {
+  const repo = repoOf(project.repo);
+  const { data } = await core.client.rest<{ tree?: { path: string; type: string; size?: number }[]; truncated?: boolean }>(
+    'GET',
+    `/repos/${repo.fullName}/git/trees/${encodeURIComponent(sha)}?recursive=1`,
+  );
+
+  return {
+    files: (data.tree ?? []).filter((e) => e.type === 'blob').map((e) => ({ path: e.path, size: e.size ?? null })),
+    more: Boolean(data.truncated),
+  };
 }

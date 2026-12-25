@@ -22,7 +22,7 @@ import { IntegrationError } from '../contract/errors.js';
 import { ChangeLog, Failures, FakeClock, fakeActor, notFound, type Clock, type FakeOptions } from './common.js';
 import type { FakeCi, StoredChange, StoredComment, StoredCommit } from './code/types.js';
 import { FakeCodeWorld } from './code/world.js';
-import { changeCommits, changeFiles, changeTexts, commitFiles, compareFiles, fileAt, listChanges, latestReviews } from './code/content.js';
+import { changeCommits, changeFiles, changeTexts, commitFiles, compareFiles, fileAt, listChanges, latestReviews, treeAt } from './code/content.js';
 import { closeChange, commentAs, commentNumber, commentRef, discussion, reply, resolveThread, review, threadOf } from './code/review.js';
 import { FakePendingReviews, FakeReactions, FakeViewedFiles } from './code/person.js';
 import { FakeCiJobs, FakeReleases } from './code/ci.js';
@@ -276,11 +276,9 @@ export class FakeCode implements CodeIntegration {
     return compareFiles(this, project, from, to);
   }
 
-  async fileAt(project: ProjectRef, sha: string, path: string): Promise<string> {
-    this.failures.check('fileAt');
+  readonly fileAt: CodeIntegration['fileAt'] = async (project, sha, path) => fileAt(this, project, sha, path);
 
-    return fileAt(this, project, sha, path);
-  }
+  readonly treeAt: CodeIntegration['treeAt'] = async (project, sha) => treeAt(this, project, sha);
 
   // ── Its conversation (code/review.ts) ──
 

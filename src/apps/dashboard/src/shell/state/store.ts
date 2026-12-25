@@ -1,3 +1,4 @@
+import type { Whole } from './whole.js';
 import { QueryClient } from '@tanstack/react-query';
 import type { ShownRun, Snapshot } from '@apps/dashboard/src/api.js';
 
@@ -94,6 +95,8 @@ export const S = {
   q: '',
   view: {} as Record<string, ItemViewMode>,
   doc: {} as Record<string, string>,
+  // The file each item's Archivos shows whole (whole.ts).
+  whole: {} as Record<string, Whole>,
   ficha: {} as Record<string, string>,
   fichaOpen: {} as Record<string, boolean>,
   // The sidebar folded to icons (rail.ts).

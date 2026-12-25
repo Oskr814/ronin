@@ -94,6 +94,18 @@ export interface ChangeTexts {
   more: boolean;
 }
 
+export interface TreeFile {
+  path: string;
+  // In bytes; null where the integration doesn't say it.
+  size: number | null;
+}
+
+export interface FileTree {
+  files: TreeFile[];
+  // There are more than the integration gives at once.
+  more: boolean;
+}
+
 export interface ChangeContent {
   // The changes of a project, the last changed first.
   listChanges(project: ProjectRef, filter?: ChangeFilter): Promise<ListedChange[]>;
@@ -112,4 +124,7 @@ export interface ChangeContent {
   // A file's text at a commit, for the lines around a hunk. not_found when
   // it isn't there at that commit.
   fileAt(project: ProjectRef, sha: string, path: string): Promise<string>;
+  // Every file of the project at a commit (#1146), without its folders nor its
+  // submodules. not_found when the commit isn't there.
+  treeAt(project: ProjectRef, sha: string): Promise<FileTree>;
 }

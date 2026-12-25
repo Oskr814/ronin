@@ -1,3 +1,4 @@
+import { wholeFromQuery } from './whole.js';
 import { queryClient, S, changed } from './store.js';
 import { api, showLogin } from './api.js';
 import { itemPath } from './explorations.js';
@@ -74,19 +75,25 @@ export function itemFromPath(): { id: string; kind?: 'issue' | 'pr' } | null {
   return old ? { id: currentItemId(decodeURIComponent(old[1])) } : null;
 }
 
-// The tab the address asks for (showDoc); one the item doesn't have falls
+// The tab the address asks for (showDoc), and the file shown whole in it; one the item doesn't have falls
 // to its first (docOf).
 function tabFromPath(id: string) {
-  const tab = new URLSearchParams(location.search).get('tab');
+  const query = new URLSearchParams(location.search);
+  const tab = query.get('tab');
   if (tab) S.doc[id] = tab;
   else delete S.doc[id];
+  const whole = wholeFromQuery(query);
+  if (whole) S.whole[id] = whole;
+  else delete S.whole[id];
 }
 
 // Back and forward.
 export function followPath() {
   const from = itemFromPath();
   if (from) tabFromPath(from.id);
-  if (from) void select(from.id, from.kind);
+  // The same item: only what its address says of it changed (a file shown whole).
+  if (from && from.id === S.sel) changed();
+  else if (from) void select(from.id, from.kind);
   else if (openPortalPath()) return;
   else {
     S.page = null;

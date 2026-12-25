@@ -262,6 +262,22 @@ export class SimGit {
     return { type: 'dir', path: clean, entries };
   }
 
+  // Every entry under a commit, folders too, as GitHub's recursive tree; null when the commit isn't there.
+  treeAt(fullName: string, ref: string): { sha: string; entries: SimGitTreeEntry[] } | null {
+    const sha = this.commitSha(fullName, ref);
+    if (!sha) return null;
+
+    const lines = this.exec(this.dirOf(fullName), ['ls-tree', '-r', '-t', '-z', '--long', sha]).split('\0').filter(Boolean);
+    const entries = lines.map((line): SimGitTreeEntry => {
+      const [meta = '', path = ''] = line.split('\t');
+      const [, kind, entrySha = '', size] = meta.split(/\s+/);
+
+      return { type: kind === 'tree' ? 'dir' : 'file', name: path.split('/').at(-1)!, path, sha: entrySha, size: Number(size) || 0 };
+    });
+
+    return { sha, entries };
+  }
+
   // The tree of merging the two commits; null when they conflict.
   mergeTree(fullName: string, base: string, head: string): string | null {
     try {

@@ -1,3 +1,4 @@
+import { S } from '@apps/dashboard/src/shell/state.js';
 import { useQuery } from '@tanstack/react-query';
 import { useSyncExternalStore } from 'react';
 import { client, ok } from '@apps/dashboard/src/api.js';
@@ -110,6 +111,8 @@ export interface CommitFrom {
 const cameFrom = new Map<string, CommitFrom>();
 
 export function chooseCommit(item: string, ref: string | null, from?: CommitFrom | null): void {
+  // A commit takes the place of a file shown whole (#1146).
+  if (ref) delete S.whole[item];
   if (ref) chosen.set(item, ref);
   else chosen.delete(item);
   if (ref && from) cameFrom.set(item, from);

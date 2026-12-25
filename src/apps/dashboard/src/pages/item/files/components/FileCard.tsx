@@ -2,7 +2,7 @@ import { memo, useState } from 'react';
 import { CommentCard, CommentMenu, type MenuAt } from '../DraftComments.js';
 import { diffLines, startComment, useDraftComments, type CommentKind } from '@apps/dashboard/src/lib/draft-comments.js';
 import { addChatRef } from '@apps/dashboard/src/lib/chat/refs.js';
-import { canDo } from '@apps/dashboard/src/shell/state.js';
+import { canDo, wholeUrl } from '@apps/dashboard/src/shell/state.js';
 import { BIG_DIFF_LINES, fileAnchor, threadsSeen, type PrFile } from '../diff.js';
 import { isMarkdown, MdToggle, PrMdView, useMdMode } from '../MdView.js';
 import { diffRows, DiffTable } from '../DiffTable.js';
@@ -21,6 +21,13 @@ import { oneOr } from '@apps/dashboard/src/pages/item/model.js';
 const TALK = (
   <svg width="13" height="13" viewBox="0 0 11 11" aria-hidden="true">
     <path d="M1 1.5h9v6H4.5L2 9.8V7.5H1z" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round" />
+  </svg>
+);
+
+// GitHub's own for «View file»: Octicons' eye.
+const EYE = (
+  <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+    <path d="M8 2c1.981 0 3.671.992 4.933 2.078 1.27 1.091 2.187 2.345 2.637 3.023a1.62 1.62 0 0 1 0 1.798c-.45.678-1.367 1.932-2.637 3.023C11.67 13.008 9.981 14 8 14c-1.981 0-3.671-.992-4.933-2.078C1.797 10.83.88 9.576.43 8.898a1.62 1.62 0 0 1 0-1.798c.45-.677 1.367-1.931 2.637-3.022C4.33 2.992 6.019 2 8 2ZM1.679 7.932a.12.12 0 0 0 0 .136c.411.622 1.241 1.75 2.366 2.717C5.176 11.758 6.527 12.5 8 12.5c1.473 0 2.825-.742 3.955-1.715 1.124-.967 1.954-2.096 2.366-2.717a.12.12 0 0 0 0-.136c-.412-.621-1.242-1.75-2.366-2.717C10.824 4.242 9.473 3.5 8 3.5c-1.473 0-2.825.742-3.955 1.715-1.124.967-1.954 2.096-2.366 2.717ZM8 10a2 2 0 1 1-.001-3.999A2 2 0 0 1 8 10Z" />
   </svg>
 );
 
@@ -89,6 +96,14 @@ function FileCardView({ ctx, file, folded, seen, explicit, eager, pending, calls
   const toggle = () => calls.toggle(file);
   const setViewed = (on: boolean) => calls.setViewed(file.path, on);
   const [card, near] = useNear(eager || folded);
+  // A link: Ctrl or Cmd and a click opens it in another tab of the browser.
+  const wholeHref = wholeUrl(ctx.item.id, { path: file.path, sha: ctx.data.headSha });
+  const openWhole = (e: React.MouseEvent) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+
+    e.preventDefault();
+    calls.openWhole(file.path);
+  };
   const parts = file.path.split('/');
   const name = parts.pop();
   const own = threadsSeen(ctx.data.threads, ctx.review, file.path);
@@ -200,6 +215,11 @@ function FileCardView({ ctx, file, folded, seen, explicit, eager, pending, calls
           <span className="a">+{file.additions}</span> <span className="d">−{file.deletions}</span>
         </span>
       )}
+      {!removed && !ctx.readOnly && (
+        <a className="btn-s fcfile ico to-whole" title="Ver el archivo entero" aria-label="Ver el archivo entero" href={wholeHref} onClick={openWhole}>
+          {EYE}
+        </a>
+      )}
       <button
         type="button"
         className="btn-s fcfile ico"
@@ -304,6 +324,11 @@ function FileCardView({ ctx, file, folded, seen, explicit, eager, pending, calls
             </>
           )}
         </p>
+      )}
+      {!removed && !ctx.readOnly && (
+        <a className="fbig whole-m" href={wholeHref} onClick={openWhole}>
+          Ver el archivo entero
+        </a>
       )}
       {menu && <CommentMenu at={menu} close={() => setMenu(null)} />}
     </section>

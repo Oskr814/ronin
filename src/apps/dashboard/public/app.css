@@ -16197,3 +16197,110 @@ table.fdiff tr.inctx.flash td {
     justify-content: flex-start;
   }
 }
+
+/* A file of the repository, whole, and the tree with all of them (#1146). */
+.rdir {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  width: 100%;
+  padding: var(--s-1) var(--s-2);
+  border-radius: 5px;
+  color: var(--ink-2);
+  font:
+    12px 'JetBrains Mono',
+    monospace;
+}
+.rdir:hover {
+  background: var(--hover);
+}
+.rdir .nm {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rdir .chev {
+  flex: none;
+  color: var(--muted);
+}
+.rdir[aria-expanded='true'] .chev {
+  transform: rotate(90deg);
+}
+.rdir .rdot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  margin-left: auto;
+  border-radius: 50%;
+  background: var(--warn);
+}
+.ffile.rfile {
+  grid-template-columns: 14px minmax(0, 1fr);
+  text-align: left;
+}
+.ffile .rname {
+  display: grid;
+  min-width: 0;
+}
+.ffile .rname small {
+  overflow: hidden;
+  color: var(--faint);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fcard.whole {
+  position: relative;
+  content-visibility: visible;
+}
+.fcard.whole > header .m {
+  white-space: nowrap;
+  color: var(--muted);
+}
+.fcard.whole .link,
+.frows .none .link {
+  color: var(--run);
+  white-space: nowrap;
+}
+.fcard.whole .link:hover {
+  text-decoration: underline;
+}
+.fcard.whole table.fdiff td.c {
+  padding-left: var(--s-3);
+}
+/* Where the header has no room for its button, at the end of the diff. */
+.fcards {
+  container: fcards / inline-size;
+}
+.fbig.whole-m {
+  display: none;
+}
+.fcard.whole .dc-menu {
+  white-space: nowrap;
+}
+@container fcards (max-width: 440px) {
+  .fcard > header .fcfile.ico.to-whole {
+    display: none;
+  }
+  .fbig.whole-m {
+    display: block;
+    min-height: 36px;
+  }
+}
+@media (max-width: 760px) {
+  /* Under the page's Volver, which stays on top. */
+  .doc.files.with-tree .ftree {
+    top: 44px;
+  }
+  /* The tree covers them, but not the larger areas they're touched by. */
+  body:has(.doc.files.with-tree) .head {
+    pointer-events: none;
+  }
+  .rdir,
+  .ffile.rfile,
+  .ftree .tfilt button,
+  .fcard.whole .link {
+    min-height: 36px;
+  }
+}

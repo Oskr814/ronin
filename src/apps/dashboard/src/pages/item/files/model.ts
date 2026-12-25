@@ -3,7 +3,7 @@ import { useEffect, useReducer } from 'react';
 import { ApiError, client, ok } from '@apps/dashboard/src/api.js';
 import { reread, type ShellActions, useShell } from '@apps/dashboard/src/shell/hooks.js';
 import { itemParam } from '../model.js';
-import { capabilitiesOfRepo } from '@apps/dashboard/src/shell/state.js';
+import { capabilitiesOfRepo, S } from '@apps/dashboard/src/shell/state.js';
 import type { Words } from '@apps/dashboard/src/lib/words.js';
 import { pendingOf, type DiffThread, type PendingReview, type PrFile, type SeenThread } from './diff.js';
 import { keepShown, takeArrived, watchHead } from './heads.js';
@@ -166,6 +166,8 @@ export function rereadFiles(qc: QueryClient, shell: ShellActions, key: string): 
 // (the chat's links, #1344): shown once Archivos is drawn with its files.
 let jump: { key: string; path: string; comment?: string; line?: number } | null = null;
 export function goFile(key: string, path: string, at: { comment?: string; line?: number } = {}) {
+  // It's a place in the changes: not in a file shown whole (#1146).
+  delete S.whole[key];
   jump = { key, path, ...at };
 }
 export function takeJump(key: string) {
