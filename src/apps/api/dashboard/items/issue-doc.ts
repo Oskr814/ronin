@@ -3,6 +3,7 @@ import type { ExternalWork, WorkComment } from '@platform/integrations/contract/
 import { IntegrationError } from '@platform/integrations/contract/errors.js';
 import { codeOf } from '@platform/integrations/registry/code-of.js';
 import { issueByNumber, trackerNumbered, type NumberedIssues } from '@platform/integrations/registry/numbered-issues.js';
+import { assigneeOf } from './tracker-changes.js';
 import type { Discussion } from './types.js';
 
 // An issue of the repo by its number, by the issues contract (#970): its
@@ -36,6 +37,8 @@ export function issueDocOf(number: number, work: ExternalWork, comments: WorkCom
     createdAt: work.createdAt.toISOString(),
     url: work.url,
     state: closed ? 'CLOSED' : 'OPEN',
+    stateName: work.stateName,
+    assignee: assigneeOf(work),
     ...(closed && work.closedReason ? { stateReason: work.closedReason === 'not_planned' ? 'NOT_PLANNED' : 'COMPLETED' } : {}),
     comments: comments.map((c) => ({ author: c.author ?? '', body: c.body, createdAt: c.createdAt.toISOString(), url: c.ref.url ?? work.url })),
   };

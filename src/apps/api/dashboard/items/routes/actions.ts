@@ -7,7 +7,11 @@ import { recordIssueAnswers } from '../actions.js';
 import type { Wake } from '../types.js';
 import { itemContext } from '../service.js';
 import { commentFor, itemActionFor } from '../service/acts.js';
+import { itemRef } from '../service/context.js';
+import { checkIssue } from '../service/delegable.js';
 import { MAX_BODY, NO_ITEM } from './shared.js';
+
+const seen = z.object({ state: z.string().max(200), assignee: z.string().max(200).nullable().optional() });
 
 // What's asked of an item: one of its actions, the answers to its issue's
 // questions, a comment. `wake`: starts the run of an issue or PR now.
@@ -15,7 +19,7 @@ export function actionsRoutes({ wake }: { wake?: Wake } = {}) {
   return (
     new Hono<DashboardEnv>()
       .onError(onError)
-      // { action, text?, app?, repo?, pr?, base?, run?, fresh? }
+      // { action, text?, app?, repo?, pr?, base?, run?, fresh?, seen? }
       .post(
         '/:id/actions',
         onlyJson,
@@ -35,6 +39,8 @@ export function actionsRoutes({ wake }: { wake?: Wake } = {}) {
             run: z.object({ agent: z.string().max(40), level: z.string().max(20).optional(), model: z.string().max(200).optional() }).optional(),
             // A preview up, from scratch (#1073).
             fresh: z.boolean().optional(),
+            // How its page showed the issue it delegates (#1146).
+            seen: seen.optional(),
           }),
         ),
         async (c) => {
@@ -43,6 +49,16 @@ export function actionsRoutes({ wake }: { wake?: Wake } = {}) {
           return c.json(await itemActionFor(person, c.req.param('id'), c.req.valid('json'), wake), 200);
         },
       )
+
+      // { seen? }: whether its issue is still as its page showed it, before delegating it (#1146).
+      .post('/:id/delegate-check', onlyJson, jsonBody(MAX_BODY, 'falta el pedido'), body(z.object({ seen: seen.optional() })), async (c) => {
+        const ctx = await itemRef(c.env.access, c.req.param('id'));
+        if (!ctx) return c.json(NO_ITEM, 404);
+        const refused = refusal(c, c.env.access, ctx.entry.productRepo, 'acciones');
+        if (refused) return refused;
+
+        return c.json(await checkIssue(ctx.entry.productRepo, ctx.ref, c.req.valid('json').seen), 200);
+      })
 
       // { text }: the answers to an issue's questions (#661), kept in ronin.
       .post('/:id/answers', onlyJson, jsonBody(MAX_BODY, 'faltan las respuestas'), body(z.object({ text: z.unknown() })), async (c) => {

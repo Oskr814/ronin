@@ -22,9 +22,11 @@ import { expireItem } from '../freshness.js';
 import { expireGithub, mergedOnGithub } from '../github.js';
 import { optimistically, type Shown } from '../optimistic.js';
 import { pendingRepo, runPendingAction } from '../tracker.js';
+import type { SeenIssue } from '../tracker-changes.js';
 import { NO_ITEM, NO_PR } from '../routes/shared.js';
 import type { ItemRef, Wake, WorkItemRef } from '../types.js';
 import { filesContext, itemContext } from './context.js';
+import { mustBeAsSeen } from './delegable.js';
 import { actionsOf, mustOffer } from './detail.js';
 import { refreshItem } from './refresh.js';
 
@@ -214,6 +216,8 @@ export interface AskedAction {
   base?: string;
   run?: AskedRun;
   fresh?: boolean;
+  // How its page showed the issue it delegates (#1146): refused if it changed.
+  seen?: SeenIssue;
 }
 
 type Ctx = NonNullable<Awaited<ReturnType<typeof itemContext>>>;
@@ -262,6 +266,7 @@ export async function itemActionFor(person: Person, id: string, asked: AskedActi
   mayAct(person, own);
 
   if (action === 'refresh') return await refreshItem(ctx, wake);
+  if (action === 'assign' && asked.seen) await mustBeAsSeen(own, ctx.ref, asked.seen);
 
   const actions = await actionsOf(ctx, viewerOf(person));
   // A pull request linked to the issue, replaced or unlinked (#945, #956): it moves to ronin's works, or its PR leaves the page.

@@ -11,6 +11,7 @@ import { loadItemDoc, saveItemDoc } from './doc-store.js';
 import { detailDiff, reconcileMs, sayMissed } from './reconcile.js';
 import type { Discussion, RepoGithub, ItemRef, GithubItemRef, WorkItemRef, ItemDetail, IssueView, SliceIssue, WorkSlice } from './types.js';
 import { readPrDoc } from './pr-doc.js';
+import { assigneeOf } from './tracker-changes.js';
 import { readIssueDoc } from './issue-doc.js';
 import { roninBranchOf } from '@platform/git/ronin-branch.js';
 
@@ -161,6 +162,7 @@ async function fetchWorkDetail(entry: RepoEntry, ref: WorkItemRef): Promise<Item
       url: work.url,
       status: work.status,
       stateName: work.stateName,
+      assignee: assigneeOf(work),
       comments: shown(comments.map((c) => ({ author: c.author ?? '', body: c.body, createdAt: c.createdAt.toISOString(), url: c.ref.url ?? work.url }))),
     },
     ...(pr ? { pr: { ...pr, comments: shown(pr.comments) } } : {}),

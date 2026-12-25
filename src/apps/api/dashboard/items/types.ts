@@ -155,6 +155,9 @@ export interface Discussion {
   state: string;
   // A GitHub issue of a workspace on Linear or JIRA (#1294): shown, and nobody writes on it from here.
   readOnly?: true;
+  // An issue's: its state as its tracker names it, and who has it. Undefined in one read before they were kept.
+  stateName?: string;
+  assignee?: string | null;
   // A closed issue's: COMPLETED or NOT_PLANNED.
   stateReason?: string;
   // A PR's.
@@ -252,6 +255,8 @@ export interface WorkDoc {
   status: 'open' | 'closed';
   // The tracker's name for its state: 'In Progress'.
   stateName: string;
+  // Who has it in the tracker; undefined in one read before it was kept.
+  assignee?: string | null;
   comments: Array<{ author: string; body: string; createdAt: string; url: string }>;
 }
 

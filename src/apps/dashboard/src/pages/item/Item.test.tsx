@@ -11,6 +11,7 @@ import { commandsKey } from '@apps/dashboard/src/shell/state.js';
 // The item's page on what the shell read of it: what it draws, its keys,
 // and the bodies it sends.
 
+const SEEN = { state: 'Todo', assignee: null };
 let posted: Array<[string, unknown]> = [];
 let clicks: Array<{ what: string; ms: number }> = [];
 let asked: string[] = [];
@@ -60,6 +61,8 @@ beforeEach(() => {
         clicks.push(JSON.parse(String(init?.body ?? 'null')) as { what: string; ms: number });
         return json({});
       }
+      // Delegar reads the issue in its tracker first (#1146).
+      if (url.endsWith('/delegate-check')) return json({ stop: null, changed: [], now: SEEN });
       posted.push([url, JSON.parse(String(init?.body ?? 'null'))]);
       if (gate) await gate;
       if (failNext) {
@@ -784,13 +787,14 @@ describe('an item’s page', () => {
     fireEvent.change(document.getElementById('dlg-repo')!, { target: { value: 'acme/web' } });
     await waitFor(() => expect(document.getElementById('dlg-base-line')!.textContent).toBe('La rama principal'));
     const said = document.getElementById('dlg-said')!.textContent;
+    await waitFor(() => expect((document.getElementById('dlg-yes') as HTMLButtonElement).disabled).toBe(false));
     fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Enter', ctrlKey: true });
 
     await waitFor(() => expect(posted).toHaveLength(1));
     expect(page).toBeTruthy();
     expect(unpicked).toEqual(['', true]);
     expect(said).toContain('en web: Linear lo muestra delegado, sin comentario');
-    expect(posted[0]).toEqual(['/api/items/tienda%2FENG-12/actions', { action: 'assign', repo: 'acme/web' }]);
+    expect(posted[0]).toEqual(['/api/items/tienda%2FENG-12/actions', { action: 'assign', repo: 'acme/web', seen: SEEN }]);
     await waitFor(() => expect(shell.toast).toHaveBeenCalledWith('Listo: lo delegaste. Empieza enseguida.'));
   });
 
@@ -822,11 +826,12 @@ describe('an item’s page', () => {
     // Act
     fireEvent.click(screen.getByRole('button', { name: 'Delegar' }));
     await waitFor(() => expect(document.getElementById('dlg-base-line')!.textContent).toBe('La rama principal'));
+    await waitFor(() => expect((document.getElementById('dlg-yes') as HTMLButtonElement).disabled).toBe(false));
     fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Enter', ctrlKey: true });
 
     // Assert
     await waitFor(() => expect(posted).toHaveLength(1));
-    expect(posted[0]).toEqual(['/api/items/tienda%2FENG-12/actions', { action: 'assign', repo: 'acme/web' }]);
+    expect(posted[0]).toEqual(['/api/items/tienda%2FENG-12/actions', { action: 'assign', repo: 'acme/web', seen: SEEN }]);
   });
 
   it('delegates it on the branch picked as its base, and only on one the repository has (#1040)', async () => {
@@ -854,6 +859,7 @@ describe('an item’s page', () => {
     fireEvent.keyDown(field, { key: 'Enter' });
     const line = document.getElementById('dlg-base-line')!.textContent;
     const said = document.getElementById('dlg-said')!.textContent;
+    await waitFor(() => expect((document.getElementById('dlg-yes') as HTMLButtonElement).disabled).toBe(false));
     fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Enter', ctrlKey: true });
 
     expect(missing).toEqual(['No hay ninguna rama no-existe en tienda.', true]);
@@ -861,7 +867,7 @@ describe('an item’s page', () => {
     expect(line).toBe('ENG-11 · #41 Suma el envío');
     expect(said).toContain('Parte de ronin/eng-11-total y abre su pull request contra ella. Cuando ronin/eng-11-total llegue a main');
     await waitFor(() => expect(posted).toHaveLength(1));
-    expect(posted[0]).toEqual(['/api/items/tienda%2FENG-12/actions', { action: 'assign', base: 'ronin/eng-11-total' }]);
+    expect(posted[0]).toEqual(['/api/items/tienda%2FENG-12/actions', { action: 'assign', base: 'ronin/eng-11-total', seen: SEEN }]);
   });
 
   it('delegates it with another level or another model of its agents, and says what that runs with (#1137)', async () => {
@@ -912,6 +918,7 @@ describe('an item’s page', () => {
     fireEvent.change(select, { target: { value: '7*claude-opus-8' } });
     const other = line();
     fireEvent.change(select, { target: { value: '9|advanced' } });
+    await waitFor(() => expect((document.getElementById('dlg-yes') as HTMLButtonElement).disabled).toBe(false));
     fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Enter', ctrlKey: true });
 
     // Assert
@@ -920,7 +927,7 @@ describe('an item’s page', () => {
     expect(ultra).toBe('gpt-9-luna · xhigh · gasta mucha cuota');
     expect(other).toBe('claude-opus-8, fuera de los niveles, con el esfuerzo del modelo');
     await waitFor(() => expect(posted).toHaveLength(1));
-    expect(posted[0][1]).toEqual({ action: 'assign', run: { agent: '9', level: 'advanced' } });
+    expect(posted[0][1]).toEqual({ action: 'assign', run: { agent: '9', level: 'advanced' }, seen: SEEN });
   });
 
   describe("the head's buttons, from the item's list (#1081)", () => {
