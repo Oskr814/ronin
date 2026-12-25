@@ -9,7 +9,7 @@
 #   scripts/runner.sh status                whether it's connected
 #   scripts/runner.sh stop                  turns it off; `start` turns it on
 # The version (#1381) is the central node's: without saying it, the last one
-# published. It's kept in .env.runner. With --build, this checkout's.
+# published, or the one scripts/install.sh installed. It's kept in .env.runner. With --build, this checkout's.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
@@ -31,16 +31,20 @@ set_image() {
   if [ "$1" = --build ]; then use_build; else use_version "$1" new; fi
   prepare_image runner
 }
+# The version came with its own scripts: it starts over with them.
+again() { [ -z "$REPLACED" ] || exec bash scripts/runner.sh "$@"; }
 
 case "${1:-}" in
   join)
     [ $# -eq 3 ] || [ $# -eq 4 ] || { echo 'Uso: scripts/runner.sh join <url> <código> [versión | --build]' >&2; exit 2; }
-    set_image "${4:-latest}"
+    set_image "${4:-$(first_version)}"
+    again "$@"
     ronin join "$2" "$3"
     compose up -d runner
     ;;
   update)
     set_image "${2:-latest}"
+    again "$@"
     compose up -d runner
     ;;
   pause | resume | status) ronin "$1" ;;

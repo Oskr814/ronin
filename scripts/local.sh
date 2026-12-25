@@ -36,8 +36,9 @@
 #
 # What it keeps: .env.personal in this checkout (readable only by you), and
 # the volumes of the compose project ronin-personal (compose.local.yml).
-# gh only says who you are, the dashboard's admin: its token isn't used. The
-# GitHub credential you choose is kept sealed in the base.
+# gh, if you have it, only says who you are, the dashboard's admin: its token
+# isn't used. Without it, you're asked. The GitHub credential you choose is
+# kept sealed in the base.
 # The repos are added in the dashboard, Ajustes → Workspaces.
 # The guide: https://oskr814.github.io/ronin/operar/modo-personal/
 set -euo pipefail
@@ -53,12 +54,15 @@ need() {
   command -v "$1" >/dev/null 2>&1 || { echo "ronin: falta $1. $2" >&2; exit 1; }
 }
 
-# Who you are on GitHub: gh's account, or the one of the last time.
+# Who you are on GitHub: gh's account, the one of the last time, or asked.
 owner_login() {
   local login
-  login="$(gh api user -q .login 2>/dev/null || true)"
+  login="${RONIN_OWNER_LOGIN:-$(gh api user -q .login 2>/dev/null || true)}"
   [[ "$login" =~ ^[A-Za-z0-9_-]+$ ]] || login="$(env_value RONIN_OWNER_LOGIN)"
-  [ -n "$login" ] || { echo "ronin: gh no tiene una sesión. Para entrar: gh auth login" >&2; exit 1; }
+  if [ -z "$login" ] && [ -t 0 ]; then
+    read -r -p "Tu usuario de GitHub: " login
+  fi
+  [[ "$login" =~ ^[A-Za-z0-9_-]+$ ]] || { echo "ronin: falta tu usuario de GitHub: RONIN_OWNER_LOGIN=<usuario> scripts/local.sh" >&2; exit 1; }
   echo "$login"
 }
 
@@ -104,7 +108,6 @@ up() {
   local image="${1:-${RONIN_VERSION:-}}"
   need docker "Instala Docker: https://docs.docker.com/get-docker/"
   need curl "Instala curl con el gestor de paquetes de tu sistema."
-  need gh "Instala la CLI de GitHub (https://cli.github.com) y entra con: gh auth login"
   docker compose version >/dev/null 2>&1 || { echo "ronin: falta Docker Compose v2 (docker compose)." >&2; exit 1; }
 
   local login
@@ -128,7 +131,7 @@ up() {
     use_build
   elif [ -z "$(env_value RONIN_PG_PASSWORD)" ]; then
     # The first time. RONIN_IMAGE_TAG names an image built here.
-    [ -z "$image" ] && [ -n "${RONIN_IMAGE_TAG:-$(env_value RONIN_IMAGE_TAG)}" ] || use_version "${image:-latest}" new
+    [ -z "$image" ] && [ -n "${RONIN_IMAGE_TAG:-$(env_value RONIN_IMAGE_TAG)}" ] || use_version "${image:-$(first_version)}" new
   elif [ -n "$image" ]; then
     use_version "$image"
   fi
@@ -139,6 +142,8 @@ up() {
 
   # The image first, so the wait is only the old one stopping.
   prepare_image ronin
+  # The version came with its own scripts: the rest is up to them.
+  [ -z "$REPLACED" ] || exec bash scripts/local.sh up
   echo "ronin: si ya estaba corriendo, espera a que terminen las corridas en curso antes de cambiar (hasta 30 minutos)."
   if [ -n "$(compose ps -q ronin 2>/dev/null)" ]; then
     # While it stops, what it waits for (its drain, apps/api/jobs/stop.ts).

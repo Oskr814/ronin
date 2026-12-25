@@ -48,6 +48,8 @@ if [ -z "$(image_version)" ] && [[ "$tag" == live-* ]]; then
 fi
 
 prepare_image ronin
+# The version came with its own scripts: the rest is up to them.
+[ -z "$REPLACED" ] || exec bash scripts/deploy.sh "$what"
 if [ "$what" != runner ]; then
   docker compose up -d --no-deps ronin
   echo "deploy: la API está arriba"

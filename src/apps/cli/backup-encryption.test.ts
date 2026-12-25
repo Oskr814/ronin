@@ -48,6 +48,8 @@ function install(env: string): { dir: string; run: (script: string, args: string
   }
   mkdirSync(join(root, 'out'));
   writeFileSync(join(dir, '.env'), env);
+  // A copy of the repository: it can build.
+  writeFileSync(join(dir, 'Dockerfile'), '');
   const run = (script: string, args: string[], extra: Record<string, string> = {}) =>
     execFileSync('bash', [join(dir, 'scripts', script), ...args], {
       env: { ...process.env, PATH: `${join(root, 'bin')}:${process.env.PATH}`, OUT: join(root, 'out'), ...extra },

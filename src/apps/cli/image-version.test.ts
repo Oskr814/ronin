@@ -39,6 +39,8 @@ function install(envFile: string, env: string | null) {
     writeFileSync(join(root, 'bin', name), text);
     chmodSync(join(root, 'bin', name), 0o755);
   }
+  // A copy of the repository: it can build.
+  writeFileSync(join(root, 'Dockerfile'), '');
   if (env !== null) writeFileSync(join(root, envFile), env);
 
   return (script: string, args: string[], extra: Record<string, string> = {}) => {

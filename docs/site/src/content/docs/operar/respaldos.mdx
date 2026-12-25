@@ -84,10 +84,11 @@ En la misma máquina o en otra, con Docker y la carpeta del respaldo a mano:
 
 <Steps>
 
-1. Clona ronin, si es una máquina nueva:
+1. Instala ronin, si es una máquina nueva:
 
    ```bash
-   git clone https://github.com/Oskr814/ronin.git && cd ronin
+   curl -fsSL https://raw.githubusercontent.com/Oskr814/ronin/main/scripts/install.sh | bash
+   cd ronin
    ```
 
 2. Copia la clave privada a la máquina **solo para restaurar**, y restaura. Si no hay `.env`, toma el del respaldo (`--env` lo toma aunque haya uno):

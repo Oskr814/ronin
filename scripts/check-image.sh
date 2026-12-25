@@ -23,6 +23,12 @@ docker --version
 docker compose version
 docker buildx version
 tailscale version
+# What scripts/install.sh takes out, whole: every script one of them loads.
+for file in compose.yml compose.local.yml compose.runner.yml LICENSE; do test -r "install/$file"; done
+for script in install/scripts/*.sh; do bash -n "$script"; done
+for script in $(grep -hoE 'scripts/[a-z-]+\.sh' install/scripts/*.sh compose*.yml 2>/dev/null | sort -u); do
+  case "$script" in scripts/install.sh | scripts/setup-server-service.sh) ;; *) test -x "install/$script" ;; esac
+done
 # ronin's license, and those of what the pages bring compiled.
 grep -q 'GNU GENERAL PUBLIC LICENSE' LICENSE
 for page in dashboard portal live; do grep -q 'react-dom' "dist/public/$page/licenses.md"; done

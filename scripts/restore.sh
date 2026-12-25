@@ -72,6 +72,9 @@ tag="${RONIN_IMAGE_TAG:-$(grep -s '^RONIN_IMAGE_TAG=' .env | cut -d= -f2- || tru
 if [ -z "$(image_version)" ] && [[ "$tag" == live-* ]] && docker image inspect "ronin:$tag" >/dev/null 2>&1; then
   echo "restaurar: con la imagen fijada ronin:$tag, sin construir"
 else
+  # A backup of one that built its own, in an installation that can't: on the
+  # version this one was installed with.
+  [ -n "$(image_version)" ] || [ -f Dockerfile ] || [ ! -s VERSION ] || env_write RONIN_VERSION "$(cat VERSION)"
   prepare_image ronin
 fi
 # Nothing may write while it's replaced. The runner waits for its runs.

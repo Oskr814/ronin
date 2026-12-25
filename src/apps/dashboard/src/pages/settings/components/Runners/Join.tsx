@@ -17,7 +17,7 @@ export function Join({ url, code, runner, onClose }: { url: string; code: string
     <div className="aj-row">
       <div className="wide conn-form" data-runnerjoin>
         <span className="conn-step">Paso 2 de 2 · Conexión</span>
-        <b>En la máquina, con Docker y la tailnet, desde una copia del repositorio de ronin</b>
+        <b>En la máquina, con Docker y la tailnet, desde la carpeta de ronin</b>
         <div className="runner-cmd">
           <code>{command}</code>
           {navigator.clipboard ? (
