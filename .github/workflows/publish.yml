@@ -131,9 +131,8 @@ jobs:
 
   # The release, as a draft, with the installer inside. Its text is GitHub's
   # list of pull requests (CONTRIBUTING.md); whoever keeps the repository
-  # publishes it. An installation only
-  # sees it then. The installer goes attached before that: with immutable
-  # releases, nothing can be added later.
+  # publishes it. An installation only sees it then. The installer goes
+  # attached before that: with immutable releases, nothing can be added later.
   release:
     if: github.event_name == 'push'
     needs: publish
