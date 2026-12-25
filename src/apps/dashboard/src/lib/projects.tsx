@@ -48,7 +48,7 @@ export const fullTitle = (text: string) => {
     ...shown,
     onPointerMove(e: PointerEvent<HTMLElement>) {
       const el = e.currentTarget;
-      if (el.scrollWidth > el.clientWidth) shown.onPointerMove(e);
+      if (el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight + 2) shown.onPointerMove(e);
       else hideTip();
     },
   };
