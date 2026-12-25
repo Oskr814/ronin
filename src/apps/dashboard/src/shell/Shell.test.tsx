@@ -85,6 +85,7 @@ const SNAP = {
   usage: [],
   items: ITEMS,
   despliegues: true,
+  metrics: true,
   exploraciones: [{ repo: 'acme/web', app: 'backoffice', pr: null, running: null }],
   previews: [],
   github: [
@@ -216,9 +217,21 @@ describe('the shell, in React', () => {
   });
 
   it('keeps an admin page for admins', async () => {
-    snap = { ...SNAP, access: { admin: false, repos: [{ repo: 'acme/tienda', role: 'todo' }] }, despliegues: false };
+    snap = { ...SNAP, access: { admin: false, repos: [{ repo: 'acme/tienda', role: 'todo' }] }, despliegues: false, metrics: false };
     await open('/metricas');
     expect(page()).toBe('today');
+  });
+
+  it('has no Métricas until it is turned on, its address either', async () => {
+    // Arrange
+    snap = { ...SNAP, metrics: false };
+
+    // Act
+    await open('/metricas/autonomia');
+
+    // Assert
+    expect(page()).toBe('today');
+    expect(document.querySelector('[data-mt-page]')).toBeNull();
   });
 
   // #501, B6d: a Linear team's issues that ronin doesn't have, in its workspace's first repo, after ronin's;

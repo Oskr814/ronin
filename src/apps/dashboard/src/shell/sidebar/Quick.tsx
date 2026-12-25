@@ -112,7 +112,7 @@ export function quickEntries(): QuickEntry[] {
       go: () => openExplorations(),
       count: xplToDecide() || '',
     },
-    Boolean(snap.access?.admin) && {
+    Boolean(snap.metrics) && {
       name: 'Métricas',
       icon: icon(<path d="M4 20V10M10 20V4M16 20v-7M21 20H3" />),
       data: { 'data-mt-page': 'true' },

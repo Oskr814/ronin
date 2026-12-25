@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { client, ok } from '@apps/dashboard/src/api.js';
-import { useShell } from '@apps/dashboard/src/shell/hooks.js';
+import { useShell, useSnapshot } from '@apps/dashboard/src/shell/hooks.js';
 import { AccountCards, PLANS_LEAD } from '@apps/dashboard/src/pages/settings/Accounts.js';
 import type { Page } from '@apps/dashboard/src/pages/settings/model.js';
 import { Row, Sec, useChange } from '@apps/dashboard/src/pages/settings/parts.js';
@@ -23,6 +23,7 @@ import { NewGatewayLevels, usePendingGateway } from './NewGatewayLevels.js';
 // nobody chooses, and the levels of each.
 export function Claude({ data, slug }: { d: Page; data: Data; slug: string }) {
   const shell = useShell();
+  const snap = useSnapshot();
   const change = useChange();
   const queryClient = useQueryClient();
   const [adding, setAdding] = usePendingGateway(slug, 'claude');
@@ -88,7 +89,7 @@ export function Claude({ data, slug }: { d: Page; data: Data; slug: string }) {
     <>
       <p className="lead">
         Las conexiones de Claude en {w?.name ?? 'este workspace'}. Cada una corre <code>claude</code> con su credencial: el token de una suscripción o un
-        gateway compatible con la API de Anthropic.{PLANS_LEAD}
+        gateway compatible con la API de Anthropic.{snap.metrics ? PLANS_LEAD : null}
       </p>
       {data.integrations ? <Missing x={data.integrations} /> : null}
       <Program kind="claude" />

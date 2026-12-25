@@ -24,8 +24,11 @@ const WORKER = 'domains/review/asks/worker';
 const MAX_MS = 5 * 60_000;
 const MAX_TITLE = 120;
 
-// The tick's: one process per repo reads all of its pending ones.
+// The tick's: one process per repo reads all of its pending ones, with
+// Métricas on, the only place that shows them.
 export async function sweepAsks(db: Db): Promise<void> {
+  if (!config.metricsEnabled) return;
+
   const repo = activeRepo().productRepo;
   if (!(await pendingAsks(db, repo)).length || (await repoQuotaOut(repo))) return;
 

@@ -5,6 +5,14 @@ description: "Cómo se mueve el trabajo en un workspace, cómo se atienden los p
 
 import { Aside } from '@astrojs/starlight/components';
 
+<Aside type="caution" title="Experimental">
+Viene apagada, también al actualizar una instalación que ya la usaba. Un administrador la enciende en *Ajustes → General → Experimental*. Puede cambiar o desaparecer en una versión próxima.
+
+- **Apagada,** no aparece en el tablero y no corren los agentes que solo la alimentan: la [revisión de la semana](#propuestas-de-mejora) y la clasificación de [lo que la review no vio](#el-agente).
+- **Lo guardado no se borra:** al encenderla otra vez, el historial sigue ahí. Solo falta la clasificación de lo que se mergeó mientras estuvo apagada.
+- **Los niveles de [autonomía](/ronin/operar/ajustes/#autonomía)** funcionan igual con ella apagada.
+</Aside>
+
 **Métricas**, arriba a la izquierda en el tablero, tiene cuatro pestañas y solo la ven los administradores. Todas son del workspace en el que está el tablero, el del menú de arriba a la izquierda: para ver otro, se cambia de workspace ahí.
 
 - **Trabajo** (`/metricas`): cómo se mueve el trabajo en el workspace: cuánto entra y cuánto sale, cuánto tarda, quién lo lleva y dónde se traba.

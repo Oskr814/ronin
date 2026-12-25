@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Db } from '@platform/db/db.js';
 import { TEST_DATABASE_URL, testDb } from '@platform/db/testing.js';
+import { config } from '@platform/config/config.js';
 import { listOutcomes, recordOutcome } from '../outcomes.js';
 import type { Outcome } from '../types.js';
 
@@ -42,14 +43,18 @@ describe.skipIf(!TEST_DATABASE_URL)('work_outcomes (#739)', () => {
     expect(await listOutcomes(db, { repos: [] })).toEqual([]);
   });
 
-  it('leaves what people asked to be read, once per PR (#1341)', async () => {
+  it('leaves what people asked to be read, once per PR, only with Métricas on (#1341)', async () => {
     const stateOf = async (pr: number) => (await db.selectFrom('work_outcomes').select('asks_state').where('pr', '=', pr).executeTakeFirstOrThrow()).asks_state;
+    await recordOutcome(db, { ...outcome, pr: 19 });
+    Object.assign(config, { metricsEnabled: true });
     await recordOutcome(db, { ...outcome, pr: 20 });
     const first = await stateOf(20);
     await db.updateTable('work_outcomes').set({ asks_state: 'read' }).where('pr', '=', 20).execute();
 
     await recordOutcome(db, { ...outcome, pr: 20, source: 'portal', requestNumber: 9 });
 
+    Object.assign(config, { metricsEnabled: false });
+    expect(await stateOf(19)).toBeNull();
     expect(first).toBe('pending');
     expect(await stateOf(20)).toBe('read');
   });

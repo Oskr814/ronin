@@ -124,6 +124,9 @@ vi.mock('@domains/portal/launch.js', async (importOriginal) => ({
   launchPortalWorker: (n: number) => launchPortalWorker(n),
 }));
 const { handleDashboard } = await import('./dashboard.js');
+const { config } = await import('@platform/config/config.js');
+// Métricas is off until someone turns it on (Ajustes → General).
+Object.assign(config, { metricsEnabled: true });
 const ACCESS = { admin: false, repos: [{ repo: SC, role: 'todo' as const }] };
 const SESSION = { login: 'valeria', token: 'gho_v' };
 

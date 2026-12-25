@@ -242,6 +242,9 @@ export const config = {
   // Sessions of the chat with ronin up at once in the installation (#1079,
   // domains/chat/capacity.ts): past it, the quietest makes room.
   chatMaxLive: 6 as number,
+  // Métricas, experimental: off, the dashboard doesn't have it and nothing
+  // that only feeds it runs an agent.
+  metricsEnabled: false as boolean,
   // A preview nobody took down is paused this long after it came up
   // (sweepPreviews). 0 = only on /preview stop or when the PR merges/closes.
   previewTtlMinutes: 60 as number,

@@ -78,6 +78,7 @@ describe('values', () => {
       'tick.intervalMinutes',
       'tick.concurrency',
       'chat.maxLive',
+      'metrics.enabled',
       'explore.timezone',
       'explore.nightWindow',
       'explore.functionsPerNight',

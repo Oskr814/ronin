@@ -1,8 +1,10 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { client, ok } from '@apps/dashboard/src/api.js';
 import { useCommonWords, useShell } from '@apps/dashboard/src/shell/hooks.js';
+import { refresh } from '@apps/dashboard/src/shell/state.js';
 import { Fixed, onCommit, Row, Sec, SectionLink, Switch, useChange } from './parts.js';
-import { settings, word, type Page, type Setting, type Value } from './model.js';
+import { word, type Page, type Setting, type Value } from './model.js';
+import { settings } from './value-words.js';
 
 // The sections made of settings (General, Exploración, Previews):
 // each one's value is the dashboard's or the default (#840: .env doesn't set
@@ -18,6 +20,8 @@ function useSetValue() {
       if (Number.isNaN(value)) throw new Error('Tiene que ser un número entero.');
       const { setting } = (await ok(client.api.settings.values.$post({ json: { key, value } }))) as { setting: Setting };
       queryClient.setQueryData<Page>(['settings'], (d) => d && { ...d, valores: d.valores.map((s) => (s.key === key ? setting : s)) });
+      // The snapshot says whether the dashboard has Métricas.
+      if (key === 'metrics.enabled') void refresh();
       shell.toast(value === null ? `${named[key]?.[0] ?? key}: vuelve al de por defecto (${word(setting.value)}).` : 'Guardado. Vale desde ahora.');
     });
 }
@@ -105,6 +109,9 @@ export function General({ d }: { d: Page }) {
         {row('tick.concurrency')}
       </Sec>
       <Sec title="Chat">{row('chat.maxLive')}</Sec>
+      <Sec title="Experimental" lead="En prueba: puede cambiar o desaparecer en una versión próxima.">
+        {row('metrics.enabled')}
+      </Sec>
     </>
   );
 }

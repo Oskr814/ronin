@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { ApiError, client, ok } from '@apps/dashboard/src/api.js';
-import { useCommonWords, useShell } from '@apps/dashboard/src/shell/hooks.js';
+import { useCommonWords, useShell, useSnapshot } from '@apps/dashboard/src/shell/hooks.js';
 import { ago, useNow } from '@ui/time.js';
 import { LEVEL_NAME, LEVELS, scopeName, type Level } from '@apps/dashboard/src/lib/autonomy.js';
 import { onCommit, Row, Sec } from './parts.js';
@@ -25,6 +25,7 @@ const key = (slug: string) => ['settings', 'autonomy', slug];
 
 export function WorkspaceAutonomy({ slug }: { slug: string }) {
   const shell = useShell();
+  const snap = useSnapshot();
   const now = useNow();
   const queryClient = useQueryClient();
   const query = useQuery({ queryKey: key(slug), queryFn: () => load(slug) });
@@ -76,8 +77,8 @@ export function WorkspaceAutonomy({ slug }: { slug: string }) {
     <>
       <p className="lead">
         Cuánta revisión necesita cada alcance de cada aplicación para los pedidos menores del portal y los cambios de los trabajos con propuesta técnica. Subir
-        un nivel lo decide una persona; baja solo un paso en cuanto alguien pide cambios en un {w.change.one} que iba solo. Si un alcance está listo para subir,
-        y con qué casos, se ve en {metrics}.
+        un nivel lo decide una persona; baja solo un paso en cuanto alguien pide cambios en un {w.change.one} que iba solo. Si un alcance está listo para subir
+        {snap.metrics ? <>, y con qué casos, se ve en {metrics}</> : ', lo dice su fila'}.
       </p>
       <Sec title="Los niveles">
         <dl className="aj-levels">

@@ -24,7 +24,7 @@ import { chatChanged, chatTextArrived } from '@apps/dashboard/src/lib/chat/event
 // /pedidos, /pedidos/<n> (#132), /proyectos/<n> (#954), /portal (the accounts, admins only),
 // /reuniones and /reuniones/<n> (#62), /exploraciones and
 // /exploraciones/<owner>/<repo>/<app> (#155), /despliegues (#158, admins
-// only), /metricas[/suscripcion] (#222, admins only), /ajustes/… (#174):
+// only), /metricas[/suscripcion] (#222, admins only, once turned on), /ajustes/… (#174):
 // false for any other path.
 export function openPortalPath(): boolean {
   const n = /^\/pedidos\/(\d+)$/.exec(location.pathname)?.[1];
@@ -41,7 +41,7 @@ export function openPortalPath(): boolean {
   else if (x) openExploration(x[1], decodeURIComponent(x[2]), new URLSearchParams(location.search).get('f'));
   else if (location.pathname === '/exploraciones') openExplorations();
   else if (location.pathname === '/despliegues' && S.snap!.despliegues) openDeploys();
-  else if (/^\/metricas(\/(suscripcion|pedidos|autonomia))?$/.test(location.pathname) && S.snap!.access?.admin)
+  else if (/^\/metricas(\/(suscripcion|pedidos|autonomia))?$/.test(location.pathname) && S.snap!.metrics)
     openMetrics(location.pathname.split('/')[2] ?? 'trabajo');
   else if (r) openMeeting(Number(r));
   else if (proj) openProject(`project:${proj}`);

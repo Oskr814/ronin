@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest';
+import { beforeEach, describe, it, expect, vi } from 'vitest';
 import type { Access } from '@domains/access/types.js';
 
 // Two workspaces with a repo each, each repo on its own Claude account, and
@@ -45,6 +45,11 @@ vi.mock('@domains/metrics/view.js', async (importOriginal) => ({
 }));
 
 const { dashboardApp } = await import('@apps/api/routes.js');
+const { config } = await import('@platform/config/config.js');
+
+beforeEach(() => {
+  Object.assign(config, { metricsEnabled: true });
+});
 
 const ADMIN: Access = { admin: true, repos: [{ repo: SC, role: 'admin' }] };
 const MEMBER: Access = { admin: false, repos: [{ repo: SC, role: 'todo' }] };
@@ -65,6 +70,19 @@ const call = async (path: string, access: Access = ADMIN) => {
 
   return { status: res.status, body: await res.json() };
 };
+
+describe('Métricas, experimental', () => {
+  it("isn't there until it's turned on", async () => {
+    // Arrange
+    Object.assign(config, { metricsEnabled: false });
+
+    // Act
+    const { status } = await call('/api/metrics/subscription?workspace=tienda');
+
+    // Assert
+    expect(status).toBe(404);
+  });
+});
 
 describe('the subscription in Métricas, in Hono', () => {
   it('is for admins only', async () => {
