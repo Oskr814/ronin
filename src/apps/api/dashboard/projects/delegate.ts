@@ -15,6 +15,7 @@ import { launchOrderWorker } from '@domains/ordering/launch.js';
 import { checkBase } from '../items/actions/branches.js';
 import { checkRun, type AskedRun } from '../items/actions/run-choice.js';
 import { itemActionFor, mayAct, type Person } from '../items/service/acts.js';
+import { changesOf } from '../items/tracker-changes.js';
 import type { Wake } from '../items/types.js';
 import { projectViews, type ProjectIssueView, type ProjectView } from './view.js';
 
@@ -68,10 +69,8 @@ function changeOf(seen: Seen, now: ProjectIssueView | undefined): string | null 
   if (now.delegated) return 'Alguien ya lo delegó';
   const change = now.changes.find((c) => c.state === 'open' || c.state === 'draft');
   if (change) return `Tiene un cambio abierto${change.number === null ? '' : ` (#${change.number})`}`;
-  if ((now.assignee ?? null) !== seen.assignee) return now.assignee ? `Ahora está a nombre de ${now.assignee}` : 'Quedó sin asignar';
-  if (now.state !== seen.state) return `Pasó a «${now.state}»`;
 
-  return null;
+  return changesOf(seen, now)[0] ?? null;
 }
 
 function split(view: ProjectView, items: Seen[], repo: string): { going: ProjectIssueView[]; changed: Left[] } {

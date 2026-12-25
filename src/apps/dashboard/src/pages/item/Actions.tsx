@@ -29,6 +29,7 @@ import { PrPick } from './components/Actions/PrPick.js';
 import { LinkedPick } from './components/Actions/LinkedPick.js';
 import { RepoPick } from './components/Actions/RepoPick.js';
 import { DelegatePick, type PickedBase, type PickedRun } from './components/Actions/DelegatePick.js';
+import { DelegateCheck, useDelegateCheck } from './components/Actions/DelegateCheck.js';
 import { PreviewVarsField, useVarsDraft } from './components/Actions/PreviewVarsField.js';
 export { ActionsMenu, menuKey } from './components/Actions/ActionsMenu.js';
 export type { Asked } from './components/Actions/model.js';
@@ -76,6 +77,7 @@ export function ActionDialog({
   const [base, setBase] = useState<PickedBase | null>(null);
   const [run, setRun] = useState<PickedRun | null>(null);
   const assigning = action.id === 'assign';
+  const { check, ready, seen } = useDelegateCheck(assigning, asked.item, v.detail?.data);
   // Sent once: the dialog closes as it goes, so the page's Escape is never held up by it.
   const sent = useRef(false);
   busy.current = false;
@@ -90,7 +92,8 @@ export function ActionDialog({
     Boolean(action.text?.required && !text.trim()) ||
     (LINKS.has(action.id) && !linkReady(action, linked, old)) ||
     (Boolean(action.repos) && !repo) ||
-    (assigning && !base?.valid);
+    (assigning && !base?.valid) ||
+    !ready;
 
   // Optimistic (#368): the dialog closes at once, and what it writes is in
   // the conversation of what it's on, as being sent — the comment as
@@ -109,6 +112,7 @@ export function ActionDialog({
       ...(LINKS.has(action.id) && old !== null ? { old } : {}),
       ...(assigning && base && base.name !== base.root ? { base: base.name } : {}),
       ...(assigning && run ? { run } : {}),
+      ...(seen ? { seen } : {}),
     };
     if (action.opens) return toSpec(action.opens);
     // Awaited only with some written: the dialog closes as it's sent.
@@ -312,6 +316,7 @@ export function ActionDialog({
         >
           <h2 id="dlg-t">{action.label}</h2>
           <p className="help">{action.help}</p>
+          {assigning && <DelegateCheck check={check} tracker={tracker} />}
           {action.apps && (
             <label className="field">
               <span>App</span>

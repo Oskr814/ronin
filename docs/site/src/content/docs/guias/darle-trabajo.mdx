@@ -32,6 +32,14 @@ ronin lo lee entero, con sus comentarios, y:
 
 </Steps>
 
+Al abrir el diálogo, ronin vuelve a leer el issue en su tracker:
+
+- **Si se cerró o alguien ya lo delegó,** lo dice y no se puede delegar.
+- **Si cambió de estado o de persona,** muestra qué cambió. **Delegar** sigue disponible: tú decides si va igual.
+- **Si el tracker no responde,** no se delega. **Volver a intentar** lo lee otra vez.
+
+Se comprueba de nuevo al confirmar. Un cambio en el título o la descripción no se avisa: ronin lee el texto que haya cuando empieza.
+
 ![El diálogo Delegar, con un contexto y el comentario que va a quedar](../../../assets/capturas/asignar.png)
 
 Asignar el issue a `ronin-agent` en GitHub no se lo pasa: se delega desde el tablero. Si quieres dejarle contexto desde GitHub, coméntalo en el issue antes de delegarlo.
