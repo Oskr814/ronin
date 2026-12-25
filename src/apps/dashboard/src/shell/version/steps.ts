@@ -72,9 +72,11 @@ const WHY: Record<string, string> = {
   service: 'El servicio que actualiza no respondió.',
 };
 
+export const whyNot = (reason: string, version: string) => (reason === 'start' ? `${version} no arrancó.` : (WHY[reason] ?? 'Algo falló al actualizar.'));
+
 export function failureOf(update: Update, { installed }: Pick<VersionData, 'installed'>): string {
   const { reason, version, back } = update;
-  const why = reason === 'start' ? `${version} no arrancó.` : (WHY[reason] ?? 'Algo falló al actualizar.');
+  const why = whyNot(reason, version);
   if (reason === 'runner') return why;
   if (reason === 'start') return back ? `${why} La instalación volvió sola a ${installed}.` : why;
 

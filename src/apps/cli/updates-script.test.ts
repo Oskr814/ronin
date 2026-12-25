@@ -22,7 +22,8 @@ case "$*" in
   "context inspect"*) echo tcp://otra ;;
   "inspect -f {{.Config.Image}}"*) echo "ghcr.io/oskr814/ronin:${OLD}" ;;
   "inspect -f {{.RestartCount}}"*) if [ "$version" = "$FALLS" ]; then echo x >> "$OUT/falls"; wc -l < "$OUT/falls"; elif [ "$version" = "$BROKEN" ]; then echo 3; else echo 0; fi ;;
-  "inspect -f {{.State.Status}}"*) echo "running 0" ;;
+  "inspect -f {{.State.Status}} {{"*) echo "running 0" ;;
+  "inspect -f {{.State.Status}}"*) echo running ;;
   *"select name from kysely_migration"*) echo 0001_a; if [ -n "$MIGRATES" ] && [ "$version" = ${NEW} ]; then echo 0002_b; fi ;;
   *" ps "*) echo contenedor ;;
 esac
@@ -50,7 +51,7 @@ beforeEach(() => {
   box = 'updates';
   root = mkdtempSync(join(tmpdir(), 'ronin-updates-'));
   for (const dir of ['scripts', 'bin', 'out', 'updates/inbox']) mkdirSync(at(dir), { recursive: true });
-  for (const script of ['image.sh', 'local.sh', 'deploy.sh', 'updates.sh']) copyFileSync(join(ROOT, 'scripts', script), at('scripts', script));
+  for (const script of ['image.sh', 'local.sh', 'deploy.sh', 'runner.sh', 'updates.sh']) copyFileSync(join(ROOT, 'scripts', script), at('scripts', script));
   const bins = {
     docker: FAKE_DOCKER,
     curl: FAKE_CURL,
@@ -114,6 +115,29 @@ describe('an update asked for from the dashboard', () => {
     expect(done.status).toMatchObject({ state: 'done', step: 'restart' });
     expect(done.calls.indexOf('stop ronin')).toBeLessThan(done.calls.indexOf('up -d\n'));
     expect(readFileSync(at('.env.personal'), 'utf8')).toContain(`RONIN_VERSION=${NEW}`);
+  });
+
+  it('changes only the image of a runner, without a database', () => {
+    rmSync(at('.env'));
+    renameSync(at('updates'), at('updates-runner'));
+    box = 'updates-runner';
+    writeFileSync(at('.env.runner'), `RONIN_VERSION=${OLD}\n`);
+    ask(`${NEW} \n`);
+
+    const done = run('run');
+
+    expect(done.status).toMatchObject({ state: 'done', step: 'restart', version: NEW, by: '' });
+    expect(done.calls).toContain('-p ronin-runner -f compose.runner.yml --env-file .env.runner up -d runner');
+    expect(done.calls).not.toContain('postgres');
+  });
+
+  it('asks which one with more than one installation in the folder', () => {
+    writeFileSync(at('.env.runner'), `RONIN_VERSION=${OLD}\n`);
+
+    const done = run('enable');
+
+    expect(done.code).toBe(2);
+    expect(done.out).toContain('--runner');
   });
 
   it('goes back to the one there was when the new one does not start', () => {

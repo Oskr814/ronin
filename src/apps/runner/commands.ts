@@ -3,6 +3,7 @@ import { log } from '@platform/logger.js';
 import { BEAT_MS, type RunnerOrders } from '@platform/runners/protocol.js';
 import { beat, CentralError, join, pause } from './central.js';
 import { centralUrl, readCredential, saveCredential, type Credential } from './credential.js';
+import { follow } from './follow.js';
 import { machineState } from './machine.js';
 import { runnerHome } from './run.js';
 import { wait } from './wait.js';
@@ -54,7 +55,11 @@ export async function statusCommand(dir: string): Promise<string> {
 
 // The loop of the service. It reads the credential on every beat, so a join
 // while it runs takes effect without a restart, and says only what changes.
-export async function runCommand(dir: string, signal: AbortSignal, { every = BEAT_MS, claimMs, eventsMs }: Pace = {}): Promise<void> {
+export async function runCommand(
+  dir: string,
+  signal: AbortSignal,
+  { every = BEAT_MS, claimMs, eventsMs, updatesDir = process.env.UPDATES_DIR || null, version = process.env.RONIN_VERSION || null }: Pace = {},
+): Promise<void> {
   let said = '';
   const say = (text: string, bad = false) => {
     if (text === said) return;
@@ -68,8 +73,10 @@ export async function runCommand(dir: string, signal: AbortSignal, { every = BEA
   // Its agent's program (#1381), once it's connected; until it's there, it takes no run.
   let joined = false;
   const programs = keepPrograms(async () => (joined ? ['claude'] : []));
-  const now = () => (missingProgram('claude') ? null : here);
-  const working = workLoop({ home: runnerHome(dir), now, claimMs, eventsMs }, signal);
+  const following = follow(updatesDir, version);
+  const now = () => (missingProgram('claude') || following.holding() ? null : here);
+  let busy = true;
+  const working = workLoop({ home: runnerHome(dir), now, busy: (is) => (busy = is), claimMs, eventsMs }, signal);
   while (!signal.aborted) {
     try {
       const credential = await readCredential(dir);
@@ -77,8 +84,9 @@ export async function runCommand(dir: string, signal: AbortSignal, { every = BEA
         here = null;
         say(NOT_JOINED);
       } else {
-        const orders = await beat(credential, await machineState(dir));
+        const orders = await beat(credential, await machineState(dir, following));
         here = { credential, orders };
+        following.hear(orders.version, orders.install);
         if (!joined || orders.install) {
           joined = true;
           void programs.check(orders.install);
@@ -87,10 +95,12 @@ export async function runCommand(dir: string, signal: AbortSignal, { every = BEA
       }
     } catch (error) {
       here = null;
+      if (error instanceof CentralError && error.version) following.hear(error.version);
       say(error instanceof CentralError ? error.message : `No se pudo llegar al nodo central: ${(error as Error).message}. Se vuelve a intentar.`, true);
     }
-    // More often while it installs, for the dashboard to show how it goes.
-    await wait(here && missingProgram('claude') ? Math.min(every, INSTALLING_MS) : every, signal);
+    following.tick(!busy);
+    // More often while it installs or updates, for the dashboard to show how it goes.
+    await wait((here && missingProgram('claude')) || following.going() ? Math.min(every, INSTALLING_MS) : every, signal);
   }
   programs.stop();
   await working;
@@ -102,4 +112,6 @@ interface Pace {
   every?: number;
   claimMs?: number;
   eventsMs?: number;
+  updatesDir?: string | null;
+  version?: string | null;
 }

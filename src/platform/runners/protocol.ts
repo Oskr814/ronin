@@ -37,6 +37,15 @@ const programSchema = z.object({
   retryAt: z.iso.datetime().nullable(),
 });
 
+const updateSchema = z.object({
+  state: z.enum(['going', 'failed']),
+  reason: z.string().max(40),
+  bytes: z.number().min(0),
+  total: z.number().min(0),
+  startedAt: z.iso.datetime(),
+  retryAt: z.iso.datetime().nullable(),
+});
+
 export const machineSchema = z.object({
   cores: z.number().int().min(1).max(4096),
   // From 0 to 1.
@@ -45,6 +54,11 @@ export const machineSchema = z.object({
   memTotalBytes: z.number().min(0),
   diskFreeBytes: z.number().min(0),
   program: programSchema.optional(),
+  // The published version it runs, and whether it goes by itself to the
+  // central node's (#1357); how that goes, while it's behind.
+  version: z.string().max(40).optional(),
+  follows: z.boolean().optional(),
+  update: updateSchema.optional(),
 });
 export type MachineState = z.infer<typeof machineSchema>;
 
@@ -65,8 +79,10 @@ export interface RunnerOrders {
   slots: number;
   // Who paused it: 'dashboard', 'machine' or both.
   paused: Array<'dashboard' | 'machine'>;
-  // Someone asked it to try its agent's install again (#1381).
+  // Someone asked it to try again what failed: its agent's install (#1381), its update (#1357).
   install?: true;
+  // The central node's published version, once it's settled on it (#1357).
+  version?: string;
 }
 
 // How often a machine with a free slot asks for a run, and tells how one goes.

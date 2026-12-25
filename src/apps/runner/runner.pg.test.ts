@@ -1,9 +1,10 @@
-import { mkdtemp, rm, stat } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { config } from '@platform/config/config.js';
 import type { Db } from '@platform/db/db.js';
 import { TEST_DATABASE_URL, testDb } from '@platform/db/testing.js';
 import { createTailnetHandler } from '@apps/api/http/tailnet.js';
@@ -84,7 +85,27 @@ describe.skipIf(!TEST_DATABASE_URL)('a machine as a runner', () => {
     await expect(running).resolves.toBeUndefined();
   });
 
-  it('refuses a machine whose ronin speaks another version', async () => {
+  it('hears the version of its central node, and asks its machine for it', async () => {
+    const updates = join(dir, 'updates');
+    await mkdir(join(updates, 'inbox'), { recursive: true });
+    await writeFile(join(updates, 'enabled'), '');
+    const { added } = await add();
+    await joinCommand(dir, url, added.code);
+    Object.assign(config, { version: 'v2026.12.27-1' });
+    const stop = new AbortController();
+
+    const running = runCommand(dir, stop.signal, { every: 20, claimMs: 20, updatesDir: updates, version: 'v2026.12.25-2' });
+    await vi.waitFor(async () => expect(await readFile(join(updates, 'inbox', 'request'), 'utf8')).toContain('v2026.12.27-1'));
+    const { runners } = (await (await ask(true, 'tienda/runners')).json()) as { runners: object[] };
+    stop.abort();
+    await running;
+    Object.assign(config, { version: null });
+
+    expect(runners[0]).toMatchObject({ behind: true, machine: { version: 'v2026.12.25-2', follows: true } });
+  });
+
+  it('refuses a machine whose ronin speaks another version, and says which one it has to go to', async () => {
+    Object.assign(config, { version: 'v2026.12.27-1' });
     const machine = { cores: 1, cpu: 0, memUsedBytes: 0, memTotalBytes: 1, diskFreeBytes: 1 };
 
     const res = await fetch(`${url}/api/runners/beat`, {
@@ -92,9 +113,12 @@ describe.skipIf(!TEST_DATABASE_URL)('a machine as a runner', () => {
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ protocol: 0, machine }),
     });
+    const said = (await res.json()) as { error: string; version: string };
+    Object.assign(config, { version: null });
 
     expect(res.status).toBe(426);
-    expect(((await res.json()) as { error: string }).error).toContain('falta actualizar el runner');
+    expect(said.error).toContain('falta actualizar el runner');
+    expect(said.version).toBe('v2026.12.27-1');
   });
 
   it('shows the runners to admins only', async () => {

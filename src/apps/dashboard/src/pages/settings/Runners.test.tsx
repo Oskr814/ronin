@@ -35,6 +35,7 @@ const WAITING = { ...RUNNER, state: 'waiting', codeUntil: '2099-01-01T00:00:00Z'
 let runners: object[] = [];
 let url: string | null = URL_;
 let takesRuns = false;
+let version: string | null = null;
 let central = 'busy';
 const calls: Array<{ path: string; body: unknown }> = [];
 
@@ -43,6 +44,7 @@ beforeEach(() => {
   runners = [];
   url = URL_;
   takesRuns = false;
+  version = null;
   central = 'busy';
   vi.stubGlobal(
     'fetch',
@@ -53,10 +55,10 @@ beforeEach(() => {
         calls.push({ path, body: init.body ? JSON.parse(String(init.body)) : undefined });
         if (path.endsWith('/runners')) {
           runners = [WAITING];
-          return json({ url, takesRuns, central, runners, added: { id: '3', code: 'RNR-ABCDE-FGHJK' } });
+          return json({ url, takesRuns, central, version, runners, added: { id: '3', code: 'RNR-ABCDE-FGHJK' } });
         }
       }
-      if (path.includes('/runners')) return json({ url, takesRuns, central, runners });
+      if (path.includes('/runners')) return json({ url, takesRuns, central, version, runners });
       if (path === '/api/settings') return json(PAGE);
       return json({
         db: true,
@@ -87,6 +89,34 @@ describe('the runners of a workspace', () => {
     expect(await screen.findByText(`scripts/runner.sh join ${URL_} RNR-ABCDE-FGHJK`)).toBeTruthy();
     expect(calls[0]).toEqual({ path: '/api/settings/workspaces/default/runners', body: { name: 'taller', slots: 2 } });
     expect(screen.getByRole('status').textContent).toContain('Esperando a la máquina');
+  });
+
+  it.each([
+    ['waits for its runs', { follows: true }, ['a', 'b'], '● Por actualizarse · pasa a v2026.12.27-1 al terminar 2 corridas. No toma otras.'],
+    [
+      'is updating',
+      { follows: true, update: { state: 'going', reason: '', bytes: 1, total: 2, startedAt: '2026-12-27T10:00:00Z', retryAt: null } },
+      [],
+      '● Actualizándose · a v2026.12.27-1.',
+    ],
+    ['cannot by itself', { follows: false }, [], '● Versión anterior · sigue en v2026.12.25-2, sin actualizarse solo.'],
+    [
+      'failed',
+      { follows: true, update: { state: 'failed', reason: 'space', bytes: 0, total: 0, startedAt: '2026-12-27T10:00:00Z', retryAt: null } },
+      [],
+      'No queda espacio en el disco de la máquina. No toma trabajo.',
+    ],
+  ])('says it when a machine is behind and %s', async (_, more, running, text) => {
+    version = 'v2026.12.27-1';
+    runners = [{ ...RUNNER, running, behind: true, machine: { ...RUNNER.machine, version: 'v2026.12.25-2', ...more } }];
+
+    show();
+    await screen.findByText('taller');
+
+    expect(document.body.textContent).toContain(text);
+    expect(document.body.textContent).toContain('La versión del nodo central es la v2026.12.27-1.');
+    expect(Boolean(screen.queryByText('scripts/updates.sh enable'))).toBe(!more.follows);
+    expect(Boolean(screen.queryByText('Volver a intentar'))).toBe('update' in more && more.update?.state === 'failed');
   });
 
   it('says how a machine is, and pauses it', async () => {

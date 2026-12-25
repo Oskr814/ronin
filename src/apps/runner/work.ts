@@ -17,11 +17,13 @@ export interface WorkOptions {
   home: RunnerHome;
   // The last orders heard; null while the central node doesn't answer.
   now(): { credential: Credential; orders: RunnerOrders } | null;
+  // Told whether it has runs, or is asking for one.
+  busy?(busy: boolean): void;
   claimMs?: number;
   eventsMs?: number;
 }
 
-export async function workLoop({ home, now, claimMs = CLAIM_MS, eventsMs = EVENTS_MS }: WorkOptions, signal: AbortSignal): Promise<void> {
+export async function workLoop({ home, now, busy, claimMs = CLAIM_MS, eventsMs = EVENTS_MS }: WorkOptions, signal: AbortSignal): Promise<void> {
   const slots = new Map<number, Promise<void>>();
   await tidyDocker();
 
@@ -29,6 +31,7 @@ export async function workLoop({ home, now, claimMs = CLAIM_MS, eventsMs = EVENT
     const here = now();
     const free = here && !here.orders.paused.length ? freeSlot(slots, here.orders.slots) : null;
     // What fails here, the beat says.
+    busy?.(Boolean(free) || slots.size > 0);
     const run = here && free ? await claim(here.credential).catch(() => null) : null;
     if (run) {
       const going = oneRun(home, free!, here!.credential, run, signal, eventsMs)
@@ -37,6 +40,7 @@ export async function workLoop({ home, now, claimMs = CLAIM_MS, eventsMs = EVENT
       slots.set(free!, going);
       continue;
     }
+    busy?.(slots.size > 0);
     await wait(claimMs, signal);
   }
   await Promise.all(slots.values());
