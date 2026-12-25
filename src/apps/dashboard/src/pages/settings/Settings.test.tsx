@@ -33,6 +33,7 @@ const PAGE = {
     valores: [
       setting('dashboard.sessionDays', 7),
       setting('portal.dailyLimit', 8, { source: 'tablero', base: 5 }),
+      { key: 'metrics.enabled', type: 'bool', value: false, base: false, source: 'defecto' },
       setting('portal.priorityDailyLimit', 1),
       setting('portal.sessionDays', 30),
       setting('portal.remindHours', 12),
@@ -349,6 +350,21 @@ describe('Ajustes, in React', () => {
     fireEvent.click(screen.getByText('Volver al de por defecto'));
     await waitFor(() => expect(calls).toHaveLength(2));
     expect(calls[1].body).toEqual({ key: 'portal.dailyLimit', value: null });
+  });
+
+  it('turns Métricas on, off by default, among what is experimental', async () => {
+    // Arrange
+    who = 'admin';
+    show({ section: 'general' });
+    const metrics = await screen.findByRole('switch', { name: 'Métricas' });
+
+    // Act
+    fireEvent.click(metrics);
+
+    // Assert
+    expect(metrics.getAttribute('aria-checked')).toBe('false');
+    expect(metrics.closest('section')?.querySelector('h2')?.textContent).toBe('Experimental');
+    await waitFor(() => expect(calls).toEqual([{ path: '/api/settings/values', body: { key: 'metrics.enabled', value: true } }]));
   });
 
   it('shows one of the team with their role in each workspace, changes one, opens its Acceso and takes them off the list', async () => {

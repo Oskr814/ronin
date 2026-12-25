@@ -2135,6 +2135,8 @@ En el tablero (`pages/settings/Workspaces.tsx`): la lista en `/ajustes/workspace
 
 Una sección del tablero, solo para admins, para entender cómo se mueve el trabajo en los repos: cuánto entra y cuánto sale, cuánto tarda, quién lo lleva y dónde se traba. Sirve para mirar la carga y los cuellos de botella, no para rankear personas.
 
+**Es experimental y viene apagada** (`metrics.enabled`, `config.metricsEnabled`; Ajustes → General → Experimental). Apagada, el snapshot trae `metrics: false` (no hay entrada, enlaces ni `/metricas`) y `/api/metrics` responde 404 a todos. Tampoco corre lo que solo la alimenta y gasta cuota: `scheduleImprove` no encola la revisión periódica, y `recordOutcome` deja `asks_state` en nulo, así que `sweepAsks` no clasifica esos pull requests ni al encenderla. `work_outcomes` se sigue anotando: los niveles de autonomía la leen.
+
 #### 20.1 Qué se cuenta
 
 - **Resuelto:** un issue cerrado como completado. Uno cerrado como _not planned_ (o duplicado) se cuenta aparte y no entra en ningún tiempo.
@@ -2189,7 +2191,7 @@ Cada bloqueo que abre ronin guarda su causa (`blocks.cause`, migración 0057): l
 
 #### 20.5 La página (`/metricas`)
 
-La entrada _Métricas_ de la barra lateral, solo para admins (`access.admin` del snapshot), abre `/metricas`. Lleva el período (7, 30 o 90 días); el workspace es el del tablero. Se vuelve a pedir cada 5 minutos mientras está abierta. Ocupa también la columna derecha.
+La entrada _Métricas_ de la barra lateral, solo para admins y con Métricas encendida (`metrics` del snapshot), abre `/metricas`. Lleva el período (7, 30 o 90 días); el workspace es el del tablero. Se vuelve a pedir cada 5 minutos mientras está abierta. Ocupa también la columna derecha.
 
 Está en cinco bloques:
 

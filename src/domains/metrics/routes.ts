@@ -1,6 +1,7 @@
 import { zValidator } from '@hono/zod-validator';
 import { Hono } from 'hono';
 import { z } from 'zod';
+import { config } from '@platform/config/config.js';
 import { loadRepos } from '@platform/config/repos.js';
 import { subscriptionView } from './subscription-view.js';
 import { visibleRepos } from '../access/visible.js';
@@ -57,6 +58,8 @@ const noWorkspace = (slug: string) => ({ error: `no hay un workspace ${slug}` })
 export function metricsRoutes() {
   return (
     new Hono<DashboardEnv>()
+      // Experimental: turned off in Ajustes → General, it isn't there.
+      .use('*', async (c, next) => (config.metricsEnabled ? next() : c.json({ error: 'no existe' }, 404)))
       .use('*', adminsOnly('solo los administradores ven las métricas'))
       .get('/', query(z.object({ days: DAYS, workspace: WORKSPACE })), async (c) => {
         const { days, workspace } = c.req.valid('query');

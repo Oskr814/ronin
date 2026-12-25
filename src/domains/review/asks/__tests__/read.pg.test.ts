@@ -20,6 +20,7 @@ vi.mock('@platform/host/host.js', () => ({
   }),
 }));
 
+const { config } = await import('@platform/config/config.js');
 const { readPending, sweepAsks } = await import('../read.js');
 const { readAsks } = await import('../store.js');
 
@@ -33,6 +34,7 @@ describe.skipIf(!TEST_DATABASE_URL)('what people asked on a merged PR (#1341)', 
 
   beforeEach(async () => {
     vi.clearAllMocks();
+    Object.assign(config, { metricsEnabled: true });
     mocks.files.clear();
     mocks.quotaOut.mockResolvedValue(false);
     repo = fakeRepo();
@@ -124,6 +126,15 @@ describe.skipIf(!TEST_DATABASE_URL)('what people asked on a merged PR (#1341)', 
 
     expect(without).toBe(0);
     expect(mocks.launchWorker.mock.calls).toEqual([['domains/review/asks/worker', { repo: REPO }]]);
+  });
+
+  it('launches none with Métricas off', async () => {
+    await merged(pr.number);
+    Object.assign(config, { metricsEnabled: false });
+
+    await sweepAsks(db());
+
+    expect(mocks.launchWorker).not.toHaveBeenCalled();
   });
 
   it('counts only the PRs merged in the period', async () => {

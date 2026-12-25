@@ -190,6 +190,8 @@ export async function snapshot(access: Access, login: string, { firstWaitMs }: {
     projects: await listedViews(repos, login),
     // Whether it can deploy (#158): an admin, with a repo that has deploy.
     despliegues: entries.some((entry) => entry.deploy && can(access, entry.productRepo, 'desplegar')),
+    // Métricas, experimental: whether it's turned on (Ajustes → General), for an admin.
+    metrics: access.admin && config.metricsEnabled,
     // Each app a repo explores, with its exploration PR and whether it runs now (#155).
     exploraciones: explorationRows(entries, prsOf(entries, github), runs, await liveRuns(entries)),
     // The ones up: a paused one is only seen on its item (#898).

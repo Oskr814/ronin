@@ -75,8 +75,9 @@ export async function recordOutcome(db: Db, o: Outcome): Promise<void> {
   };
   await db
     .insertInto('work_outcomes')
-    // What people asked of it is read once merged (domains/review/asks, #1341).
-    .values({ ...row, asks_state: 'pending' })
+    // What people asked of it is read once merged (domains/review/asks,
+    // #1341), with Métricas on: only its page shows it.
+    .values({ ...row, asks_state: config.metricsEnabled ? 'pending' : null })
     .onConflict((oc) => oc.columns(['repo', 'pr']).doUpdateSet({ ...row, recorded_at: sql`now()` }))
     .execute();
 }

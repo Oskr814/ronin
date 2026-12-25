@@ -43,6 +43,7 @@ export function testSnapshot(over: Partial<Snapshot> = {}): Snapshot {
     ronin: 'ronin-bot',
     access: { admin: true, repos: [] },
     portalAdmin: false,
+    metrics: true,
     pedidos: [],
     pedidosTotal: 0,
     repos: ['acme/tienda'],

@@ -69,6 +69,7 @@ export async function scheduleTick(db: Db, now = new Date()): Promise<boolean> {
 // The periodic review (#739, domains/develop/autonomy/improve.ts): once a week per
 // repo, on Mondays from 12:00 UTC, out of the way of the night. A repo whose
 // last one is less than a week old waits; one with few cases ends at once.
+// Only with Métricas on: its proposals are read and decided there.
 export function improveDue(now: Date, last: Date | null): boolean {
   if (now.getUTCDay() !== 1 || now.getUTCHours() < 12) return false;
 
@@ -76,7 +77,7 @@ export function improveDue(now: Date, last: Date | null): boolean {
 }
 
 export async function scheduleImprove(db: Db, now = new Date(), repos: () => Promise<RepoEntry[]> = loadRepos): Promise<string[]> {
-  if (!improveDue(now, null)) return [];
+  if (!config.metricsEnabled || !improveDue(now, null)) return [];
   const queued: string[] = [];
   for (const entry of await repos()) {
     if (!improveDue(now, await lastQueuedOrStarted(db, 'improve', { repo: entry.productRepo }))) continue;
