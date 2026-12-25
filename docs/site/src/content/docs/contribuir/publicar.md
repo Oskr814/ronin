@@ -25,11 +25,21 @@ El workflow:
 
 Una versión no cambia después de publicada: para corregir algo, se publica otra. No hay `latest`, así que ninguna instalación cambia de versión sin pedirlo.
 
-La primera vez, GitHub crea el paquete como privado. Se hace público en su configuración, en la página del paquete.
+## Contar qué cambió
+
+Con la imagen publicada, se crea la [release](https://github.com/Oskr814/ronin/releases) de ese tag. Lleva dos o tres líneas escritas a mano, con lo importante y los pasos que haya que hacer al actualizar, y debajo la lista de pull requests desde la versión anterior:
+
+```bash
+gh release create v2026.12.26-1 --verify-tag \
+  --notes "Lo importante de esta versión" \
+  --generate-notes --notes-start-tag v2026.12.24-1
+```
+
+Sin `--notes-start-tag`, GitHub elige solo desde qué versión contar.
 
 ## Comprobar de dónde salió
 
-La atestación dice qué commit y qué workflow construyeron la imagen:
+La atestación dice qué commit y qué workflow construyeron la imagen. Hace falta una versión reciente de `gh`, que tenga `gh attestation`:
 
 ```bash
 gh attestation verify oci://ghcr.io/oskr814/ronin:v2026.12.24-1 --repo Oskr814/ronin
