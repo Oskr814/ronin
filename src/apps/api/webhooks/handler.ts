@@ -19,6 +19,8 @@ export interface EventHandlerRequest {
   scope: Scope;
   // When the server got the event (epoch ms), to log how long it took to act.
   receivedAt: number;
+  // Queued by the periodic queries (jobs/watch/, #1476), not by a delivery.
+  probed?: true;
 }
 
 const request = workerRequest<EventHandlerRequest>();

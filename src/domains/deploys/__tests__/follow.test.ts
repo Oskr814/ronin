@@ -19,9 +19,10 @@ vi.mock('@domains/deploys/novedades/announce.js', () => ({ announceUpdate: (r: D
 import { withActiveRepo } from '@platform/agents/repo-context.js';
 import type { CiRun } from '@platform/integrations/contract/code-ci.js';
 import { recordRelease, releasesOfPrs } from '@domains/model/releases.js';
-import { checkDeploy, deployState, followDeploys, NO_RUNS_AFTER_MS, RERUN_WINDOW_MS } from '../follow.js';
+import { checkDeploy, deployState, followDeploys, NO_RUNS_AFTER_MS } from '../follow.js';
 import { addDeploy, claimNotice, listDeploys } from '../store.js';
 import type { DeployRecord } from '../types.js';
+import { RERUN_WINDOW_MS } from '../watched.js';
 import { useTestDb } from '@platform/db/use-test-db.js';
 
 // The deploys, their releases in the model and the sessions are in the database (#831).

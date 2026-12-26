@@ -16,7 +16,10 @@ const FAILED_RUN = ['failure', 'cancelled', 'timed_out', 'startup_failure'];
 
 const RUNS_FIRST = 20;
 
-interface RestRun {
+// The runs of a branch or a tag, the newest first.
+export const runsPath = (repo: string, refName: string) => `/repos/${repo}/actions/runs?branch=${encodeURIComponent(refName)}&per_page=${RUNS_FIRST}`;
+
+export interface RestRun {
   id: number;
   name: string | null;
   status: string;
@@ -26,7 +29,8 @@ interface RestRun {
   html_url: string;
 }
 
-function stateOf(run: RestRun): Check['state'] {
+// How a run goes, by its status and conclusion.
+export function stateOf(run: RestRun): Check['state'] {
   if (run.status !== 'completed') return 'pending';
   if (run.conclusion === 'success' || run.conclusion === 'neutral') return 'success';
   if (run.conclusion === 'skipped') return 'skipped';
@@ -76,10 +80,7 @@ export class GithubCiJobs implements CiJobs {
 
   async runsOf(project: ProjectRef, refName: string): Promise<CiRun[]> {
     const repo = repoOf(project.repo);
-    const { data } = await this.core.client.rest<{ workflow_runs: RestRun[] }>(
-      'GET',
-      `/repos/${repo.fullName}/actions/runs?branch=${encodeURIComponent(refName)}&per_page=${RUNS_FIRST}`,
-    );
+    const { data } = await this.core.client.rest<{ workflow_runs: RestRun[] }>('GET', runsPath(repo.fullName, refName));
 
     return data.workflow_runs.map((r) => ({ id: String(r.id), name: r.name ?? '', state: stateOf(r), event: r.event, headSha: r.head_sha, url: r.html_url }));
   }

@@ -8,9 +8,10 @@ import { tagRuns } from './code-host.js';
 import { announceUpdate } from './novedades/announce.js';
 import { listDeploys, updateDeploy } from './store.js';
 import type { DeployRecord } from './types.js';
+import { isFollowed } from './watched.js';
 
-// The tick, the workflow_run webhook and Despliegues while it's open (#158),
-// inside withActiveRepo: follow the workflow runs of each release until
+// The tick, the workflow_run webhook, the periodic queries (#1476) and
+// Despliegues while it's open (#158), inside withActiveRepo: follow the workflow runs of each release until
 // they end — the ones ronin published and, since #462, the ones someone
 // made on GitHub, which the tick finds. How it ended goes to the model
 // (#838, change_releases), where the portal's requests read it; deployed,
@@ -21,9 +22,6 @@ import type { DeployRecord } from './types.js';
 
 // No run of the tag by then: the repo's workflow doesn't run on it.
 export const NO_RUNS_AFTER_MS = 2 * 60 * 60_000;
-
-// GitHub's limit to re-run a workflow run.
-export const RERUN_WINDOW_MS = 30 * 24 * 60 * 60_000;
 
 export function deployState(runs: CiRun[], ageMs: number): DeployRecord['state'] {
   if (!runs.length) return ageMs > NO_RUNS_AFTER_MS ? 'unknown' : 'running';
@@ -73,9 +71,8 @@ export async function checkDeploy(record: DeployRecord, now = Date.now()): Promi
 export async function followDeploys(now = Date.now()): Promise<void> {
   const repo = activeRepo().productRepo;
   await recordFoundReleases(now).catch((error) => log.error(`deploy: no se pudieron buscar los releases hechos fuera de ronin en ${repo}`, error));
-  const followed = (d: DeployRecord) => d.state === 'running' || (d.state === 'failed' && now - Date.parse(d.endedAt ?? d.at) < RERUN_WINDOW_MS);
   const records = await listDeploys(repo);
-  for (const record of records.filter(followed)) {
+  for (const record of records.filter((d) => isFollowed(d, now))) {
     try {
       await checkDeploy(record, now);
     } catch (error) {

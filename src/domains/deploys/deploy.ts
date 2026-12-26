@@ -12,6 +12,7 @@ import { writeSoon } from './novedades/launch.js';
 import { createRelease, hasReleases, listMergedPrs, listReleases } from './code-host.js';
 import { addDeploy, FOUND_BY, listDeploys } from './store.js';
 import type { DeployRecord, Plan, RepoRead, Pending, PendingChange, Problem, ReleaseRequest, PublishRequest } from './types.js';
+import { unrecorded } from './watched.js';
 import { host } from '@platform/host/host.js';
 
 // A deploy (#158) is a release of the code host (code-host.ts): ronin
@@ -352,11 +353,6 @@ export async function publishRelease(req: PublishRequest): Promise<DeployRecord>
   }
 }
 
-// How far back the tick looks for releases made outside ronin (#462): enough
-// for a runner that was down a while, not so much that it tells people
-// about a release that's been live for days.
-export const FOUND_WITHIN_MS = 24 * 60 * 60_000;
-
 // The releases someone made on GitHub, outside ronin, since the newest one
 // ronin knows (and within FOUND_WITHIN_MS): each gets its record, with what
 // it carried since the release of its kind before it, so followDeploys
@@ -369,12 +365,7 @@ export async function recordFoundReleases(now = Date.now()): Promise<number> {
   try {
     const repo = activeRepo().productRepo;
     const records = await listDeploys(repo);
-    const known = new Set(records.map((d) => d.tag));
-    const newest = records[0] ? Date.parse(records[0].at) : 0;
-    const releases = await listReleases();
-    const found = releases
-      .filter((r) => !known.has(r.tag) && r.publishedAt.getTime() > newest && now - r.publishedAt.getTime() < FOUND_WITHIN_MS)
-      .sort((a, b) => a.publishedAt.getTime() - b.publishedAt.getTime());
+    const found = unrecorded(await listReleases(), records, now).sort((a, b) => a.publishedAt.getTime() - b.publishedAt.getTime());
     if (!found.length) return 0;
     const read = await readRepo();
     for (const release of found) {

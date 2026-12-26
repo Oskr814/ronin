@@ -70,7 +70,7 @@ Si el último release no encaja con el patrón, o el repositorio todavía no tie
 
 2. Qué llevó cada release lo guarda [la base de datos](/ronin/operar/base-de-datos/). Es la única copia: respáldala.
 
-3. Que los [webhooks](/ronin/operar/servidor/) reciban `workflow_run`. Sin eso, ronin sigue el workflow con el tick, cada 30 minutos.
+3. Que los [webhooks](/ronin/operar/servidor/) reciban `workflow_run`, si los usas. Sin eso, ronin le pregunta a GitHub: ve terminar el workflow en 1 minuto como mucho, y un release hecho fuera de ronin en 5.
 
 <Aside type="tip">
 Si algo no anda (un release *en curso* mucho tiempo, un tag sin release), ver [Problemas comunes](/ronin/operar/problemas/#despliegues).

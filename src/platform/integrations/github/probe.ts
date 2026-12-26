@@ -1,4 +1,5 @@
 import type { GithubClient } from './client.js';
+import { runsPath, stateOf, type RestRun } from './code/ci.js';
 
 // Whether something changed in a repository, as cheap as GitHub lets ask it
 // (#503, #1293). Every question goes with the ETag of its last answer: when
@@ -10,6 +11,7 @@ import type { GithubClient } from './client.js';
 //   close) changes it.
 // - An open pull request of the model: itself (a review, a merge, a
 //   conflict) and the checks of its last commit, which don't touch it.
+// - The releases, and the workflow runs of one's tag (#1476).
 //
 // What a probe says is only that something moved: whoever shows it reads it whole.
 
@@ -172,4 +174,62 @@ export async function probeChange(client: GithubClient, repo: string, number: nu
     checks: checksOf(seen),
     seen,
   };
+}
+
+export interface ReleasesSeen {
+  etag: string | null;
+  print: string | null;
+}
+
+export const NO_RELEASES: ReleasesSeen = { etag: null, print: null };
+
+export interface ReleasesProbe {
+  // Whether there's one more or one less since `last`, or it's the first
+  // time: whoever asks knows which ones it has.
+  changed: boolean;
+  // The last ones published, only when it changed.
+  releases: Array<{ tag: string; publishedAt: Date }>;
+  seen: ReleasesSeen;
+}
+
+const RELEASES_FIRST = 30;
+
+// The published releases. What else moves in one (its files' downloads, its
+// notes) isn't a change.
+export async function probeReleases(client: GithubClient, repo: string, last: ReleasesSeen): Promise<ReleasesProbe> {
+  const answer = await client.conditional<Array<{ tag_name: string; draft: boolean; published_at: string | null }>>(
+    `/repos/${repo}/releases?per_page=${RELEASES_FIRST}`,
+    last.etag,
+  );
+  if (!answer) return { changed: false, releases: [], seen: last };
+
+  const releases = answer.data.flatMap((r) => (r.draft || !r.published_at ? [] : [{ tag: r.tag_name, publishedAt: new Date(r.published_at) }]));
+  const seen = { etag: answer.etag, print: releases.map((r) => r.tag).join('\n') };
+
+  return seen.print === last.print ? { changed: false, releases: [], seen } : { changed: true, releases, seen };
+}
+
+export interface RunsSeen {
+  etag: string | null;
+  state: CheckState | null;
+}
+
+export const NO_RUNS: RunsSeen = { etag: null, state: null };
+
+export interface RunsProbe {
+  // Whether they go another way as a whole since `last`, or it's the first time.
+  changed: boolean;
+  state: CheckState;
+  seen: RunsSeen;
+}
+
+// The workflow runs of a release's tag, on the commit it was published with.
+export async function probeRuns(client: GithubClient, repo: string, { tag, sha }: { tag: string; sha: string }, last: RunsSeen): Promise<RunsProbe> {
+  const answer = await client.conditional<{ workflow_runs: RestRun[] }>(runsPath(repo, tag), last.etag);
+  if (!answer) return { changed: false, state: last.state ?? 'none', seen: last };
+
+  const states = answer.data.workflow_runs.filter((run) => run.head_sha === sha).map(stateOf);
+  const state = together(states.map((s) => (s === 'skipped' ? 'success' : s)));
+
+  return { changed: state !== last.state, state, seen: { etag: answer.etag, state } };
 }

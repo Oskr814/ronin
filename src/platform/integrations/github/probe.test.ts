@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { GithubClient } from './client.js';
-import { NO_LIST, NOTHING_SEEN, probeChange, probeList, type ChangeSeen, type ListSeen } from './probe.js';
+import { NO_LIST, NO_RELEASES, NO_RUNS, NOTHING_SEEN, probeChange, probeList, probeReleases, probeRuns, type ChangeSeen, type ListSeen } from './probe.js';
 import { startGithubSimulator, type RunningSimulator } from './simulator/server.js';
 
 // Whether something changed in a repository, without webhooks (#503, #1293),
@@ -147,6 +147,60 @@ describe('the probes of a repository', () => {
 
       expect(after).toMatchObject({ changed: true, decides: true, checks: 'none' });
       expect(after.seen.sha).not.toBe(seen.sha);
+    });
+  });
+
+  describe('its releases and their workflows (#1476)', () => {
+    const publish = (tag: string) => client.rest('POST', `/repos/${REPO}/releases`, { tag_name: tag });
+
+    it('says which ones there are the first time, and spends nothing while there is no other', async () => {
+      await publish('v1.0.0');
+      const first = await probeReleases(client, REPO, NO_RELEASES);
+      const spent = readings.at(-1);
+
+      const again = await probeReleases(client, REPO, first.seen);
+
+      expect(first).toMatchObject({ changed: true, releases: [{ tag: 'v1.0.0', publishedAt: expect.any(Date) }] });
+      expect(again).toEqual({ changed: false, releases: [], seen: first.seen });
+      expect(readings.at(-1)).toBe(spent);
+    });
+
+    it('sees a new one', async () => {
+      await publish('v1.0.0');
+      const { seen } = await probeReleases(client, REPO, NO_RELEASES);
+      await publish('v1.1.0');
+
+      const after = await probeReleases(client, REPO, seen);
+
+      expect(after.changed).toBe(true);
+      expect(after.releases.map((r) => r.tag)).toEqual(['v1.1.0', 'v1.0.0']);
+    });
+
+    it("follows only the runs of the tag, on the release's commit, until all end", async () => {
+      // Arrange
+      const release = { tag: 'v1.0.0', sha: 'a'.repeat(40) };
+      const add = (name: string, headSha: string, refName: string) => gh.sim.addRun(REPO, { name, state: 'success', event: 'release', headSha, refName });
+      const none = await probeRuns(client, REPO, release, NO_RUNS);
+      add('Deploy', 'b'.repeat(40), 'v1.0.0');
+      add('Deploy', release.sha, 'main');
+      const others = await probeRuns(client, REPO, release, none.seen);
+      const run = add('Deploy', release.sha, 'v1.0.0');
+      Object.assign(run, { status: 'in_progress', conclusion: null });
+      const going = await probeRuns(client, REPO, release, others.seen);
+      Object.assign(run, { status: 'completed', conclusion: 'skipped' });
+
+      // Act
+      const ended = await probeRuns(client, REPO, release, going.seen);
+      const again = await probeRuns(client, REPO, release, ended.seen);
+
+      // Assert
+      expect([none, others, going, ended, again].map((p) => [p.changed, p.state])).toEqual([
+        [true, 'none'],
+        [false, 'none'],
+        [true, 'pending'],
+        [true, 'success'],
+        [false, 'success'],
+      ]);
     });
   });
 });
