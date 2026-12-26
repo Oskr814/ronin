@@ -16,7 +16,9 @@ El tablero lo sirve el [servidor de ronin](/ronin/operar/servidor/), en un liste
 
 2. `pnpm build && pnpm server:setup`.
 
-3. **Crea la cuenta del primer administrador:**
+3. **Crea la cuenta del primer administrador.** Con su correo en `DASHBOARD_ADMIN_EMAIL`, se crea sola al arrancar, para el primero de `DASHBOARD_ADMINS`, mientras nadie tenga cuenta en el tablero. Le llega el enlace para crear la contraseña; si el correo no sale, queda en el log. Si el enlace vence sin usarse, el siguiente arranque manda otro. Una vez que alguien tiene cuenta, la variable no hace nada más.
+
+   A mano:
 
    ```sh
    pnpm accounts invite <usuario> persona@gmail.com --admin

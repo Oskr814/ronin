@@ -93,6 +93,7 @@ Ver [Cuándo se bloquea](/ronin/referencia/bloqueos/).
 | `DASHBOARD_LISTEN_HOST` | `127.0.0.1` | Dónde escucha el tablero. En un contenedor cuyo puerto el host publica en su propio `127.0.0.1`, `0.0.0.0`. |
 | `DASHBOARD_MD_IMAGE_HOSTS` | — | Hosts extra cuyas imágenes de un comentario el tablero trae por `/api/md-images`. Sonar (`sonarsource.github.io`, `sonarcloud.io`) ya va. Coma-separados, solo el hostname (`cdn.example.com`). La CSP no cambia: el navegador solo pide a ronin. |
 | `DASHBOARD_ADMINS` | — | Los administradores de respaldo. |
+| `DASHBOARD_ADMIN_EMAIL` | — | El correo del primero de `DASHBOARD_ADMINS`, para [crear su cuenta al arrancar](/ronin/operar/tablero/#activarlo) mientras nadie tenga una. |
 | `SERVER_TAILNET_PORT`, `DASHBOARD_TAILNET_HTTPS_PORT` | `3940`, `8443` | El listener del tablero y el puerto con el que se publica en la tailnet. |
 | `RONIN_PUBLISH_DASHBOARD` | — | Con `off`, el contenedor no publica el tablero en la tailnet al arrancar (`tailscale serve`). Para donde no hay sidecar de Tailscale, como [la demo](/ronin/contribuir/demo/), que publica el puerto del tablero por su cuenta. |
 | `DATABASE_URL` | — | Postgres para lo que ronin guarda: los repositorios, los workspaces, el equipo, Ajustes, Despliegues, Reuniones y el Portal. **Obligatoria:** sin ella, ronin no arranca. Ver [La base de datos](/ronin/operar/base-de-datos/). |

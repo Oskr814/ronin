@@ -311,6 +311,9 @@ export const config = {
     // Who sees every repo (#106), comma-separated logins. Unset, no one.
     // In personal mode, the dev is.
     admins: [...new Set([...logins(process.env.DASHBOARD_ADMINS), ...(personal ? [personal.login.toLowerCase()] : [])])] as string[],
+    // The email of the first of them (#1390), who gets their account at the
+    // start while nobody has one (domains/access/first-admin.ts).
+    adminEmail: (process.env.DASHBOARD_ADMIN_EMAIL ?? '').trim(),
     // Who else gets in: the team, filled in from the database when the
     // server starts and after every change to it (domains/access/team.ts).
     // Only the admins until then (#834).

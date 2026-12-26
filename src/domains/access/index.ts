@@ -23,6 +23,7 @@ export {
   userForLink,
 } from './accounts.js';
 export { accountsByLogin, alignWithAccounts, giveAccount, linkByEmail, resendAccountLink, sendDashboardLink } from './dashboard-accounts.js';
+export { inviteFirstAdmin } from './first-admin.js';
 export { connectedGithubToken } from './my-accounts.js';
 export { burnPasswordCheck, hashPassword, passwordProblem, verifyPassword } from './password.js';
 export { profileOf } from './profile.js';
