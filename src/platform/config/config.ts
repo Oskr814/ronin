@@ -249,6 +249,9 @@ export const config = {
   // Métricas, experimental: off, the dashboard doesn't have it and nothing
   // that only feeds it runs an agent.
   metricsEnabled: false as boolean,
+  // The portal's requests in the dashboard (#1467), experimental: off, the role
+  // Pedidos can't be given and whoever has it doesn't enter.
+  requestsInDashboard: false as boolean,
   // A preview nobody took down is paused this long after it came up
   // (sweepPreviews). 0 = only on /preview stop or when the PR merges/closes.
   previewTtlMinutes: 60 as number,

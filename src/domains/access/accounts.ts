@@ -114,8 +114,11 @@ export async function setLogin(id: string, login: string | null): Promise<Portal
     const taken = wanted ? data.users.find((u) => u.login === wanted && u.id !== id) : undefined;
     if (taken) throw new AccountError(`La cuenta de ${taken.email} ya entra al tablero como ${wanted}.`);
     if ((user.login ?? null) === wanted) return user;
-    if (wanted) user.login = wanted;
-    else delete user.login;
+    if (wanted) {
+      user.login = wanted;
+      // Of the team now: taken off it, they don't stay with the role Pedidos.
+      delete user.asksInDashboard;
+    } else delete user.login;
     user.sessionVersion += 1;
     return user;
   });
@@ -135,7 +138,10 @@ function checkFields(fields: Partial<UserFields>): void {
 
 const dedupeGrants = (grants: PortalGrant[]) => grants.filter((g, i) => grants.findIndex((o) => o.repo === g.repo && o.app === g.app) === i);
 
-export async function createUser(fields: UserFields & { email: string; createdBy: string; login?: string }, now = new Date()): Promise<PortalUser> {
+export async function createUser(
+  fields: UserFields & { email: string; createdBy: string; login?: string; asksInDashboard?: boolean },
+  now = new Date(),
+): Promise<PortalUser> {
   const email = normalizeEmail(fields.email);
   if (!isEmail(email)) throw new AccountError('Ese correo no es válido.');
   checkFields(fields);
@@ -150,6 +156,7 @@ export async function createUser(fields: UserFields & { email: string; createdBy
       email,
       name: fields.name.trim(),
       ...(login ? { login } : {}),
+      ...(fields.asksInDashboard && !login ? { asksInDashboard: true as const } : {}),
       grants: dedupeGrants(fields.grants),
       ...(typeof fields.dailyLimit === 'number' ? { dailyLimit: fields.dailyLimit } : {}),
       disabled: false,
@@ -164,7 +171,7 @@ export async function createUser(fields: UserFields & { email: string; createdBy
 
 // What an admin can change. Disabling also drops the pending link and ends
 // every session.
-export async function updateUser(id: string, patch: Partial<UserFields> & { disabled?: boolean }): Promise<PortalUser> {
+export async function updateUser(id: string, patch: Partial<UserFields> & { disabled?: boolean; asksInDashboard?: boolean }): Promise<PortalUser> {
   checkFields(patch);
   return withAccounts((data) => {
     const user = data.users.find((u) => u.id === id);
@@ -173,6 +180,9 @@ export async function updateUser(id: string, patch: Partial<UserFields> & { disa
     if (patch.grants !== undefined) user.grants = dedupeGrants(patch.grants);
     if (patch.dailyLimit === null) delete user.dailyLimit;
     else if (patch.dailyLimit !== undefined) user.dailyLimit = patch.dailyLimit;
+    if (patch.asksInDashboard && user.login) throw new AccountError('Esa cuenta es de alguien del equipo: ya entra al tablero.');
+    if (patch.asksInDashboard) user.asksInDashboard = true;
+    else if (patch.asksInDashboard === false) delete user.asksInDashboard;
     if (patch.disabled !== undefined && patch.disabled !== user.disabled) {
       user.disabled = patch.disabled;
       if (patch.disabled) {

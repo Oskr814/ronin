@@ -20,9 +20,9 @@ export function PortalRow({ u, apps, openAccount }: { u: PortalUser; apps: Porta
         <small>{u.email}</small>
       </td>
       <td>
-        <span className="aj-pill user">Usuario</span>
+        <span className="aj-pill user">{u.asksInDashboard ? 'Pedidos' : 'Usuario'}</span>
         <small>
-          Portal
+          {u.asksInDashboard ? 'Tablero y portal' : 'Portal'}
           {cls === 'ok' ? (
             ''
           ) : (

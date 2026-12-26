@@ -19,6 +19,7 @@ export function AddPerson({ portal: portalData, portalFirst, onClose }: { portal
   const [role, setRole] = useState('member');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
+  const [asks, setAsks] = useState(false);
   const [grants, setGrants] = useState<Set<string>>(new Set());
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -55,7 +56,9 @@ export function AddPerson({ portal: portalData, portalFirst, onClose }: { portal
         return;
       }
       const chosen = apps.filter((x) => grants.has(appKey(x))).map((x) => ({ repo: x.repo, app: x.app }));
-      const out = (await ok(client.api['portal-admin'].users.$post({ json: { name, email, grants: chosen } }))) as PortalChange;
+      const out = (await ok(
+        client.api['portal-admin'].users.$post({ json: { name, email, grants: chosen, ...(asks ? { asksInDashboard: true } : {}) } }),
+      )) as PortalChange;
       onClose();
       queryClient.setQueryData(['portal-admin'], await ok(client.api['portal-admin'].$get()));
       setLink(
@@ -129,6 +132,15 @@ export function AddPerson({ portal: portalData, portalFirst, onClose }: { portal
                   onKeyDown={enter}
                 />
               </label>
+              {portalData?.requestsInDashboard && (
+                <label className="field">
+                  <span>Rol</span>
+                  <select id="aj-add-asks" value={asks ? 'pedidos' : 'usuario'} onChange={(event) => setAsks(event.target.value === 'pedidos')}>
+                    <option value="usuario">Usuario · solo el portal</option>
+                    <option value="pedidos">Pedidos · también el tablero</option>
+                  </select>
+                </label>
+              )}
               <fieldset className="aj-add-apps">
                 <legend>Puede pedir ajustes en</legend>
                 {apps.length ? (

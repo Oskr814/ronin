@@ -1,14 +1,13 @@
 import { readFile } from 'node:fs/promises';
 import { extname, join } from 'node:path';
 import { Hono } from 'hono';
-import type { NodeEnv } from '@platform/http/middleware.js';
 import { IMAGE_TYPES } from '../deploys/novedades/media.js';
 import { getUpdate, updateMediaDir } from '../deploys/novedades/store.js';
 import { canSeeRelease, changesFor } from '../deploys/novedades/view.js';
 import { markUpdatesSeen } from '@domains/access/accounts.js';
 import { grantedApps, portalApps } from './apps.js';
-import { portalUser } from './http.js';
-import type { PortalConfig, PortalDeps } from './types.js';
+import { personOf } from './http.js';
+import type { PersonEnv, PortalConfig, PortalDeps } from './types.js';
 
 // Novedades (#462), behind the person's session — routes.ts mounts them
 // under /api/portal/updates:
@@ -16,13 +15,13 @@ import type { PortalConfig, PortalDeps } from './types.js';
 //   GET  /<owner>/<repo>/<tag>/images/<f>   a change's screenshot
 //   POST /seen                              they opened Novedades: none is new anymore
 export function updateRoutes(config: PortalConfig, deps: PortalDeps) {
-  const seen = async (c: { env: NodeEnv['Bindings'] }) => {
-    const user = await portalUser(c.env.incoming, config);
+  const seen = async (c: { env: PersonEnv['Bindings'] }) => {
+    const user = await personOf(c.env, config);
     if (!user) return null;
     const all = portalApps(await deps.entries());
     return { user, apps: grantedApps(user.grants, await deps.entries()), all };
   };
-  return new Hono<NodeEnv>()
+  return new Hono<PersonEnv>()
     .get('/', async (c) => {
       const who = await seen(c);
       if (!who) return c.json({ error: 'sin sesión' }, 401);

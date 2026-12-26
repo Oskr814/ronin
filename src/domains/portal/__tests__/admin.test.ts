@@ -17,6 +17,8 @@ const ctx: PortalAdminContext = {
   url: 'https://ronin-agent.example.com',
   enabled: true,
   dailyLimit: 5,
+  dashboardUrl: 'https://media.example.ts.net:8443',
+  requestsInDashboard: false,
   admin: 'oskr814',
   send,
   entries: [
@@ -144,5 +146,40 @@ describe('portal admin', () => {
     await expect(runPortalAdmin({ ...ctx, enabled: false }, '/api/portal-admin/users', { email: 'mf@x.com', name: 'María', grants: [] })).rejects.toThrow(
       /no está configurado/,
     );
+  });
+
+  describe('the role Pedidos (#1467)', () => {
+    const on = { ...ctx, requestsInDashboard: true };
+    const invited = { email: 'laura@example.com', name: 'Laura', grants: [grant] };
+
+    it('needs the setting on to be given', async () => {
+      const { user } = (await runPortalAdmin(ctx, '/api/portal-admin/users', invited)) as { user: { id: string } };
+
+      const given = runPortalAdmin(ctx, `/api/portal-admin/users/${user.id}`, { asksInDashboard: true });
+
+      await expect(given).rejects.toThrow('está apagado');
+      expect((await getUser(user.id))?.asksInDashboard).toBeUndefined();
+    });
+
+    it('invites to the dashboard, and is taken away with the setting off too', async () => {
+      const out = (await runPortalAdmin(on, '/api/portal-admin/users', { ...invited, asksInDashboard: true })) as { user: { id: string } };
+      const mail = (send.mock.calls as unknown as Array<[{ text: string }]>)[0][0];
+
+      await runPortalAdmin(ctx, `/api/portal-admin/users/${out.user.id}`, { asksInDashboard: false });
+
+      expect(mail.text).toContain('https://media.example.ts.net:8443/contrasena?token=');
+      expect((await getUser(out.user.id))?.asksInDashboard).toBeUndefined();
+    });
+
+    it('is not for an account of the team, and joining the team takes it away for good', async () => {
+      const { user } = (await runPortalAdmin(on, '/api/portal-admin/users', { ...invited, asksInDashboard: true })) as { user: { id: string } };
+
+      await setLogin(user.id, 'laura');
+      const again = runPortalAdmin(on, `/api/portal-admin/users/${user.id}`, { asksInDashboard: true });
+
+      await expect(again).rejects.toThrow('del equipo');
+      await setLogin(user.id, null);
+      expect((await getUser(user.id))?.asksInDashboard).toBeUndefined();
+    });
   });
 });

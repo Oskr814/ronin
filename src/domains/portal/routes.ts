@@ -59,7 +59,8 @@ function sessionCookie(user: PortalUser, config: PortalConfig): string {
   );
 }
 
-async function me(user: PortalUser, config: PortalConfig, deps: PortalDeps) {
+// Who they are, for their page.
+export async function personOverview(user: PortalUser, config: PortalConfig, deps: PortalDeps) {
   const limit = user.dailyLimit ?? config.dailyLimit;
   // Prioritarios (#430): how many they marked today, of how many.
   const apps = grantedApps(user.grants, await deps.entries());
@@ -94,7 +95,7 @@ export function portalRoutes(config: PortalConfig, deps: PortalDeps) {
 
     .get('/me', async (c) => {
       const user = await portalUser(c.env.incoming, config);
-      if (user) return c.json(await me(user, config, deps), 200);
+      if (user) return c.json(await personOverview(user, config, deps), 200);
       c.header('Set-Cookie', portalCookie('', 0));
       return c.json({ error: 'sin sesión' }, 401);
     })
@@ -139,7 +140,7 @@ export function portalRoutes(config: PortalConfig, deps: PortalDeps) {
       await recordLogin(user.id);
       log.info(`portal: ${user.email} entró`);
       c.header('Set-Cookie', sessionCookie(user, config));
-      return c.json(await me(user, config, deps), 200);
+      return c.json(await personOverview(user, config, deps), 200);
     })
 
     .post('/forgot', json(), body(z.object({ email: text })), async (c) => {
@@ -182,7 +183,7 @@ export function portalRoutes(config: PortalConfig, deps: PortalDeps) {
       await recordLogin(user.id);
       log.info(`portal: ${user.email} puso su contraseña`);
       c.header('Set-Cookie', sessionCookie(user, config));
-      return c.json(await me(user, config, deps), 200);
+      return c.json(await personOverview(user, config, deps), 200);
     })
 
     .route('/requests', requestRoutes(config, deps))

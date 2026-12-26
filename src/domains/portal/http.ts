@@ -1,6 +1,6 @@
 import type { IncomingMessage } from 'node:http';
 import { getUser } from '@domains/access/accounts.js';
-import type { PortalConfig } from './types.js';
+import type { PersonEnv, PortalConfig } from './types.js';
 import type { PortalUser } from '@domains/access/types.js';
 import { readPortalSession } from '@domains/access/session.js';
 
@@ -27,6 +27,10 @@ export function clientIp(req: IncomingMessage): string {
 
 // The account behind a request's cookie: it exists, isn't disabled, and its
 // password hasn't changed since the cookie was made.
+// Who's behind a request: who the listener says, or the portal's cookie.
+export const personOf = async (env: PersonEnv['Bindings'], config: PortalConfig): Promise<PortalUser | null> =>
+  env.person ?? (await portalUser(env.incoming, config));
+
 export async function portalUser(req: IncomingMessage, config: PortalConfig): Promise<PortalUser | null> {
   const session = readPortalSession(req, config.sessionSecret);
   if (!session) return null;

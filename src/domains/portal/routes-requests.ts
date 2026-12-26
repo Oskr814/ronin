@@ -5,12 +5,12 @@ import { z } from 'zod';
 import { config as appConfig } from '@platform/config/config.js';
 import { dayIn } from '@platform/config/timezone.js';
 import { log } from '@platform/logger.js';
-import { body, jsonBody, type NodeEnv } from '@platform/http/middleware.js';
-import type { PortalApp, PortalConfig, PortalDeps } from './types.js';
+import { body, jsonBody } from '@platform/http/middleware.js';
+import type { PersonEnv, PortalApp, PortalConfig, PortalDeps } from './types.js';
 import type { PortalUser } from '@domains/access/types.js';
 import { grantedApps } from './apps.js';
 import { cancelRequest } from './cancel.js';
-import { portalUser } from './http.js';
+import { personOf } from './http.js';
 import { IMAGE_TYPES, MAX_IMAGE_BYTES, MAX_IMAGES, parseImages } from './images.js';
 import { answerInterview, confirmUnderstood, MAX_CORRECTIONS, MAX_ROUNDS, skipInterview } from './interview.js';
 import { launchPortalWorker } from './launch.js';
@@ -142,8 +142,8 @@ export function requestRoutes(config: PortalConfig, deps: PortalDeps) {
   const launch = deps.launch ?? launchPortalWorker;
   const appOf = (apps: PortalApp[], r: PortalRequest) => apps.find((a) => a.repo === r.repo && a.app === r.app);
 
-  const session = createMiddleware<NodeEnv & Vars>(async (c, next) => {
-    const user = await portalUser(c.env.incoming, config);
+  const session = createMiddleware<PersonEnv & Vars>(async (c, next) => {
+    const user = await personOf(c.env, config);
     if (!user) return c.json({ error: 'sin sesión' }, 401);
     c.set('user', user);
     c.set('apps', grantedApps(user.grants, await deps.entries()));
@@ -152,7 +152,7 @@ export function requestRoutes(config: PortalConfig, deps: PortalDeps) {
 
   // The request in the path, only if it's the person's: someone else's (or
   // a number that isn't one) is as good as missing.
-  const own = createMiddleware<NodeEnv & Vars>(async (c, next) => {
+  const own = createMiddleware<PersonEnv & Vars>(async (c, next) => {
     const n = c.req.param('n') ?? '';
     const request = /^\d+$/.test(n) ? await getRequest(Number(n)) : undefined;
     if (!request || request.userId !== c.get('user').id) return c.json({ error: 'No existe ese pedido.' }, 404);
@@ -164,7 +164,7 @@ export function requestRoutes(config: PortalConfig, deps: PortalDeps) {
   const fresh = async (apps: PortalApp[], request: PortalRequest) => personView((await getRequest(request.number)) ?? request, appOf(apps, request));
 
   const N = '/:n';
-  return new Hono<NodeEnv & Vars>()
+  return new Hono<PersonEnv & Vars>()
     .use('*', session)
     .use(N, own)
     .use(`${N}/*`, own)

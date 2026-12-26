@@ -80,6 +80,8 @@ export const S = {
   // another tab while something written is on screen.
   login: null as { why: string | null } | null,
   relogin: null as string | null,
+  // Someone with the role Pedidos (#1467): their own page, instead of the dashboard.
+  asker: null as { name: string } | null,
   // How one gets in, as the server's 401 says: with GitHub, or in personal
   // mode (#503) by the link scripts/local.sh prints.
   entry: 'password' as 'password' | 'link',

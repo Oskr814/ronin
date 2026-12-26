@@ -107,6 +107,9 @@ export interface PortalUser {
   // admins and everything the dashboard says who did. For whoever entered
   // with GitHub before, their GitHub login. Absent: a portal account only.
   login?: string;
+  // It enters the dashboard with the role Pedidos (#1467, askers.ts): only to
+  // ask, and never with a login, which is the team's.
+  asksInDashboard?: true;
   // Absent until the person sets it from their invitation.
   passwordHash?: string;
   grants: PortalGrant[];
