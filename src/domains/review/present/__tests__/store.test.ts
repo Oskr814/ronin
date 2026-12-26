@@ -17,7 +17,7 @@ import {
 } from '../store.js';
 import type { Presentation } from '../types.js';
 
-const DATA: Presentation = { summary: ['Pagina los pedidos.'], files: [], findings: [], questions: [], dropped: [] };
+const DATA: Presentation = { summary: ['Pagina los pedidos.'], files: [], findings: [], dropped: [] };
 const HEAD = { repo: 'acme/web', pr: 12, headSha: 'aaa111' };
 
 describe.skipIf(!TEST_DATABASE_URL)('a PR’s presentations', () => {

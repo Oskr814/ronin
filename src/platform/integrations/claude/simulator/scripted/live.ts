@@ -75,7 +75,6 @@ export const LIVE_SKILLS: Record<string, LiveSkill> = {
     return JSON.stringify({
       summary: [script.summary, script.body].filter(Boolean),
       files: paths.map((path) => ({ path, category: categoryOf(path), summary: script.files?.[path] ?? '' })),
-      questions: [],
     });
   },
 

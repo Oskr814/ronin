@@ -33,8 +33,8 @@ export function opening(o: Opening): string {
 
 // Asked to present the PR (#898, part 3): the light presentation, as the
 // skill says, in a JSON reply. Every file, even when the diff comes clipped,
-// and the diff numbered, for the lines of its questions. Its summary and
-// files only: the findings are the review's (#1244).
+// and the diff numbered. Its summary and files only: the findings are the
+// review's (#1244).
 const MAX_FILES = 20_000;
 
 export function presentText(o: { headSha: string; cloneAt: string | null; files: ChangedFile[]; diff: string; resumed: boolean }): string {

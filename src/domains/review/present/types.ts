@@ -37,21 +37,11 @@ export interface Finding extends FindingDetail {
   focus?: boolean;
 }
 
-// A question someone reviewing could ask, and where: asked from the
-// presentation, it goes to the companion on those lines.
-export interface Suggested {
-  question: string;
-  path: string;
-  from?: number;
-  to?: number;
-}
-
 export interface Presentation {
   summary: string[];
   // In CATEGORIES' order, each file once: the ones the agent left out, under 'other'.
   files: PresentedFile[];
   findings: Finding[];
-  questions: Suggested[];
   // What was dropped and why, for the log.
   dropped: string[];
   // The findings it left open on the code (#1149, part 3), by their ids,
