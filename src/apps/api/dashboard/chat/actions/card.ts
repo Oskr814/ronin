@@ -125,9 +125,15 @@ export interface CardOf {
   on?: { issue: boolean; number: number };
   // The item, when it isn't the conversation's: an issue the workspace's chat delegates.
   item?: { id: string; title: string };
+  // What a delegated work runs with, when they chose it (run-models.ts).
+  runsWith?: string;
 }
 
-export async function cardOf(db: Db, row: Pick<ChatAction, 'action' | 'input'>, { repo, ref, pr, listed, text, on, item }: CardOf): Promise<ChatActionCard> {
+export async function cardOf(
+  db: Db,
+  row: Pick<ChatAction, 'action' | 'input'>,
+  { repo, ref, pr, listed, text, on, item, runsWith }: CardOf,
+): Promise<ChatActionCard> {
   const words = (await repoVocabularies(db, [repo]))[repo];
   const issue = refIssue(ref) ?? listed.target ?? (ref.kind === 'work' ? ref.key : undefined);
   const onIssue = on ? on.issue : ON_ISSUE.has(row.action);
@@ -139,6 +145,7 @@ export async function cardOf(db: Db, row: Pick<ChatAction, 'action' | 'input'>, 
   if (row.action === 'assign') notes.unshift(`Se trabaja en ${repo}.`);
   // Delegated on another branch (#1040): which one it starts from.
   if (row.action === 'assign' && typeof row.input.base === 'string' && row.input.base) notes.push(`Parte de la rama ${row.input.base}.`);
+  if (runsWith) notes.push(runsWith);
   // On another tracker the context is commented with the connection's account, not the person's.
   if (row.action === 'assign' && ref.kind === 'work' && row.input.text)
     notes.push('Al confirmar, el contexto queda también como comentario en el issue, con la cuenta de la conexión y a pedido tuyo.');

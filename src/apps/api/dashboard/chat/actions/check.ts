@@ -11,9 +11,11 @@ import { commentOn, type Person } from '@apps/api/dashboard/items/service/acts.j
 import type { ActionView } from '@apps/api/dashboard/items/types.js';
 import { checkBase } from '@apps/api/dashboard/items/actions/branches.js';
 import { ActionError, READ_ONLY_ISSUE } from '@apps/api/dashboard/items/actions/view.js';
+import type { AskedRun } from '@apps/api/dashboard/items/actions/run-choice.js';
 import { refusedEdit, type TextEdit } from '@apps/api/dashboard/items/edit-text.js';
 import { inItsRepo } from './delegate.js';
 import { repliesOf, type Replies } from './replies.js';
+import { runAsked } from './run-models.js';
 
 // What a chat action needs to hold before it runs (#1081, 2.2), when the
 // API takes it and again when the person confirms it: their permission, the
@@ -56,6 +58,8 @@ export type Checked =
       replies?: Replies;
       // A comment (#959): on the issue or the PR, and its number.
       comment?: { on: 'issue' | 'pr'; number: number };
+      // What a delegated work runs with, when they chose it (#1137): what its card says.
+      runsWith?: string;
     }
   | { ok: false; why: string };
 
@@ -90,6 +94,10 @@ export async function checkChatAction(row: ChatAction, person: Person): Promise<
   const base = row.action === 'assign' && typeof row.input.base === 'string' ? await baseOf(ctx.entry, row.input.base) : undefined;
   if (base && 'why' in base) return { ok: false, why: base.why };
 
+  // The agent and level, or model, it runs with (#1137), one its workspace offers.
+  const runs = row.action === 'assign' && row.input.run ? await runAsked(row.repo, row.input.run as AskedRun) : undefined;
+  if (runs && 'why' in runs) return { ok: false, why: runs.why };
+
   // One of the repo's open pull requests the page offers to link (#945).
   if (row.action === 'link-pr' && !listed.prs?.some((p) => p.number === row.input.pr))
     return { ok: false, why: 'Ese pull request no se puede vincular aquí: tiene que ser uno abierto del repositorio que no sea de otro issue.' };
@@ -120,6 +128,7 @@ export async function checkChatAction(row: ChatAction, person: Person): Promise<
     ...(app ? { app } : {}),
     ...(replies ? { replies } : {}),
     ...(comment ? { comment } : {}),
+    ...(runs ? { runsWith: runs.note } : {}),
   };
 }
 

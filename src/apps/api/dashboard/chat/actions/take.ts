@@ -200,6 +200,7 @@ async function take(db: Db, asked: ChatAction, wake?: Wake, again = false): Prom
         ...(checked.replies ? { text: { label: 'Respuestas', value: repliesText(checked.replies.replies) } } : {}),
         ...(checked.comment ? { on: { issue: checked.comment.on === 'issue', number: checked.comment.number } } : {}),
         ...(item ? { item } : {}),
+        ...(checked.runsWith ? { runsWith: checked.runsWith } : {}),
       })
     : undefined;
 

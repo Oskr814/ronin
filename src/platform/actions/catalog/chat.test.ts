@@ -123,6 +123,7 @@ describe("the chat's actions", () => {
       'read.issues',
       'read.runs',
       'read.meeting',
+      'read.models',
       'read.repos',
       'read.files',
     ]);
@@ -150,6 +151,25 @@ describe("the chat's actions", () => {
 
     // Assert
     expect([own.input, key.input, other.input]).toEqual([{ text: 'Con envío' }, { item: 'SAN-39', text: 'Con envío' }, { item: 'contoso/contoso#4' }]);
+    expect(refused.every((r) => r !== 'aceptada')).toBe(true);
+  });
+
+  it('delegate with an agent and one of its level or model, never both or none (#1137)', async () => {
+    // Act
+    const level = await validateAction(chat, 'work.delegate', { run: { agent: '3', level: 'advanced' } });
+    const model = await validateAction(chat, 'work.delegate', { run: { agent: '3', model: 'opus' } });
+    const refused = await Promise.all(
+      [
+        { model: 'opus' },
+        { run: { level: 'advanced' } },
+        { run: { agent: '3' } },
+        { run: { agent: '3', level: 'advanced', model: 'opus' } },
+        { run: { agent: '3', level: 'maximo' } },
+      ].map((input) => refusal(validateAction(chat, 'work.delegate', input))),
+    );
+
+    // Assert
+    expect([level.input, model.input]).toEqual([{ run: { agent: '3', level: 'advanced' } }, { run: { agent: '3', model: 'opus' } }]);
     expect(refused.every((r) => r !== 'aceptada')).toBe(true);
   });
 

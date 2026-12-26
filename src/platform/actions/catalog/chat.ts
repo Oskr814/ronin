@@ -4,6 +4,7 @@ import { EDIT_CHAT_ACTION_OF, EDIT_CHAT_ACTIONS } from './chat/edit.js';
 import { UNDO_CHAT_ACTION_OF, UNDO_CHAT_ACTIONS } from './chat/changes.js';
 import { agreed, app, gapLine, itemRef, published, readRef, repoName, repoPath, text } from './chat/fields.js';
 import { ISSUE_READ_ACTIONS } from './chat/issues.js';
+import { delegateRun, MODEL_READ_ACTION_OF, MODEL_READ_ACTIONS } from './chat/models.js';
 import { PAGE_CHAT_ACTION_OF, PAGE_CHAT_ACTIONS } from './chat/page.js';
 import { PLAN_CHAT_ACTION_OF, PLAN_CHAT_ACTIONS } from './chat/plan.js';
 import { RECORD_READ_ACTION_OF, RECORD_READ_ACTIONS } from './chat/records.js';
@@ -173,7 +174,7 @@ export const CHAT_ACTIONS = {
   },
   'work.delegate': {
     summary:
-      'Pide delegarle a ronin un issue que ya existe, con un contexto opcional, como Delegar en su página. En el chat de un ítem, el de la página; en el del workspace, el que nombra `item`. Con `repo`, se trabaja en ese repositorio del workspace. Con `base`, parte de esa rama, como al elegirla en Delegar a ronin. Se hace en el momento y queda una tarjeta con lo que se hizo.',
+      'Pide delegarle a ronin un issue que ya existe, con un contexto opcional, como Delegar en su página. En el chat de un ítem, el de la página; en el del workspace, el que nombra `item`. Con `repo`, se trabaja en ese repositorio del workspace. Con `base`, parte de esa rama, como al elegirla en Delegar a ronin. Con `run`, corre con ese agente y nivel, o modelo. Se hace en el momento y queda una tarjeta con lo que se hizo.',
     input: z
       .object({
         item: readRef
@@ -187,6 +188,7 @@ export const CHAT_ACTIONS = {
           .regex(/^[\w./-]{1,200}$/, { message: 'el nombre de una rama, sin espacios' })
           .optional()
           .describe('La rama de la que parte el trabajo, si la persona la nombró («sobre la rama release/2.3»); sin ella, la rama principal'),
+        run: delegateRun.optional(),
       })
       .strict(),
   },
@@ -329,6 +331,7 @@ export const CHAT_ACTIONS = {
   },
   ...ISSUE_READ_ACTIONS,
   ...RECORD_READ_ACTIONS,
+  ...MODEL_READ_ACTIONS,
   ...UNDO_CHAT_ACTIONS,
   // Which repositories there are, and what is in one (#1161).
   'read.repos': {
@@ -425,6 +428,7 @@ export const CHAT_ACTION_OF = {
   'read.file': null,
   'read.issues': null,
   ...RECORD_READ_ACTION_OF,
+  ...MODEL_READ_ACTION_OF,
   ...UNDO_CHAT_ACTION_OF,
   'read.repos': null,
   'read.files': null,

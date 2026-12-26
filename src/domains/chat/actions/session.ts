@@ -117,6 +117,7 @@ const DONE_STEPS: Record<string, string> = {
   'read.issues': 'Buscó issues en el tracker',
   'read.runs': 'Leyó las corridas del issue',
   'read.meeting': 'Leyó lo que se propuso en las reuniones',
+  'read.models': 'Leyó con qué modelos se puede delegar',
   'read.repos': 'Miró qué repositorios hay en ronin',
   'read.files': 'Buscó en los archivos de otro repositorio',
   'plan-read': 'Leyó las partes del plan',
