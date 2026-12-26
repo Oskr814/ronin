@@ -132,7 +132,7 @@ describe('renderPreviewReady with prepared data', () => {
 
     // Assert
     expect(body).toContain('«Cómo probar» pide solo los seeds base');
-    expect(body).toContain('**Ajustar los datos de la preview**');
+    expect(body).toContain('pídelo en el chat');
     expect(body).not.toContain('Ahora preparo los datos');
   });
 

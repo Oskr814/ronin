@@ -136,7 +136,7 @@ export function Preview({ v, pick }: { v: ItemView; pick: (action: Action) => vo
             {up?.held && (
               <p className="pvt-note">
                 No siguió al commit <span className="mono">{up.held.sha.slice(0, 7)}</span> {w.change.of} porque {up.held.reason}. Sigue arriba con sus datos;
-                para dejarla al día, se puede levantar de cero desde Acciones.
+                para dejarla al día, se puede pedir en el chat que se levante de cero.
               </p>
             )}
             {left !== null && (
@@ -171,7 +171,7 @@ export function Preview({ v, pick }: { v: ItemView; pick: (action: Action) => vo
             )}
           </div>
         )}
-        {/* Up, bringing it up again or down is in Acciones (#752); on its way
+        {/* Up, bringing it up again is asked in the chat, and down is on its chip; on its way
             up or down, the chip says so and there's nothing to ask. */}
         {again && !up && !state.live && (
           <div className="pvt-acts">
@@ -252,10 +252,7 @@ function Data({ repo, preview, preparing }: { repo: string; preview: PreviewDeta
   else if ('error' in data) body = <p className="warnl">No se pudieron preparar los datos ({data.error}): la aplicación tiene solo los seeds base.</p>;
   else if (data.seedOnly)
     body = (
-      <p className="m">
-        Los pasos de prueba {w.change.of} piden solo los seeds base: no se prepararon datos. Si hace falta algo más, se pide en el chat de la preview o con
-        Ajustar los datos de la preview, en Acciones.
-      </p>
+      <p className="m">Los pasos de prueba {w.change.of} piden solo los seeds base: no se prepararon datos. Si hace falta algo más, se pide en el chat.</p>
     );
   else if (!data.preparado.length && !data.noPreparado.length) {
     body = (

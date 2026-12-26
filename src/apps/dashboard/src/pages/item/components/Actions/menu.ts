@@ -10,11 +10,25 @@ import type { Action } from '@apps/dashboard/src/pages/item/model.js';
 // and cancelling what runs for it (#1192).
 const EVERY_TAB = new Set(['unblock', 'retry-writes', 'discard-writes', 'pause-work', 'resume-work', 'cancel-run', 'refresh', 'approve-spec']);
 
+// What a pull request offers and the menu leaves out: asked in the chat, in
+// the person's words (its preview's data, starting it over, bringing the
+// branch up to date with no conflicts to solve), or on the preview's chip
+// (taking it down). They stay in the list: the chat and the chip run them.
+function askedElsewhere(action: Action): boolean {
+  if (action.id === 'resolve-conflicts') return !action.primary;
+  if (action.id === 'preview') return Boolean(action.rebuilds);
+
+  return action.id === 'preview-data' || action.id === 'preview-stop';
+}
+
 // An issue with its PR (`hosted`, its number): the PR's tabs offer what's
 // asked on the PR, the Issue tab what's asked on the issue. Both at once
 // were too many.
 export function menuActions(actions: Action[] | undefined, hosted: number | undefined, doc: string | null): Action[] | undefined {
   return actions?.filter(
-    (a) => (a.place === 'menu' || a.place === 'head') && (EVERY_TAB.has(a.id) || hosted === undefined || (a.target === hosted) === (doc !== 'issue')),
+    (a) =>
+      (a.place === 'menu' || a.place === 'head') &&
+      !askedElsewhere(a) &&
+      (EVERY_TAB.has(a.id) || hosted === undefined || (a.target === hosted) === (doc !== 'issue')),
   );
 }

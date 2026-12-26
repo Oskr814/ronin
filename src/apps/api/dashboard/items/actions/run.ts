@@ -53,7 +53,7 @@ export interface AskedAction {
 }
 
 // Said to whoever asks for a preview that's up on the last commit (#1073).
-const PREVIEW_UP = 'La preview ya está arriba en el último commit. Se pueden ajustar sus datos, o levantarla de cero.';
+const PREVIEW_UP = 'La preview ya está arriba en el último commit. Ajustar sus datos, o levantarla de cero, se pide en el chat.';
 
 // Asked for a preview that's up without saying from scratch, its data
 // stays (#1073): what's written goes to it, and with nothing written

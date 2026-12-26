@@ -412,21 +412,6 @@ describe('an item’s page', () => {
     expect(document.getElementById('layer')).toBeNull();
   });
 
-  it('asks for a preview from scratch only from the action that says so (#1073)', async () => {
-    // Arrange
-    const again = actions.map((one) => ({ ...one, label: 'Levantar de cero la preview', rebuilds: { current: true } }));
-    show({ detail: { ...person, actions: again }, doc: 'pr' });
-    fireEvent.keyDown(document, { key: 'm' });
-    fireEvent.keyDown(document, { key: '1' });
-
-    // Act
-    fireEvent.click(document.getElementById('dlg-yes')!);
-
-    // Assert
-    await waitFor(() => expect(posted).toHaveLength(1));
-    expect(posted[0]![1]).toEqual({ action: 'preview', app: 'tienda', fresh: true });
-  });
-
   it('gives the preview the variables written in its dialog, before asking for it (#1162)', async () => {
     // Arrange
     const direct = actions.map((one) => ({ ...one, direct: true }));

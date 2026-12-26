@@ -33,6 +33,23 @@ describe("the head's next step", () => {
     expect(shown).toEqual({ next: 'approve', rest: ['request-changes', 'merge', 'refresh'] });
   });
 
+  it("leaves what is asked in the chat or on the preview's chip out of Acciones", () => {
+    // Arrange
+    const upToDate = action('resolve-conflicts', { primary: false });
+    const conflicts = action('resolve-conflicts', { primary: true });
+    const rebuild = action('preview', { rebuilds: { current: true } });
+
+    // Act
+    const up = of(page(['approve', upToDate, 'preview-data', rebuild, 'preview-stop', 'auto-merge-off', 'pause-work', 'refresh']));
+    const down = of(page(['approve', 'preview', 'refresh']));
+    const running = of(page([conflicts, 'refresh'], { status: 'running' }));
+
+    // Assert
+    expect(up.rest).toEqual(['auto-merge-off', 'pause-work', 'refresh']);
+    expect(down.rest).toEqual(['preview', 'refresh']);
+    expect(running).toEqual({ next: null, rest: ['resolve-conflicts', 'refresh'] });
+  });
+
   it('is what holds the item first: the pause, then the block, then the conflicts', () => {
     // Arrange
     const conflicts = action('resolve-conflicts', { primary: true });
@@ -50,7 +67,7 @@ describe("the head's next step", () => {
   });
 
   it('is not bringing the base when there are no conflicts', () => {
-    expect(of(page([action('resolve-conflicts', { primary: false }), 'merge']))).toEqual({ next: 'merge', rest: ['resolve-conflicts'] });
+    expect(of(page([action('resolve-conflicts', { primary: false }), 'merge']))).toEqual({ next: 'merge', rest: [] });
   });
 
   it('is finishing the review once there are comments to send', () => {

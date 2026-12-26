@@ -110,7 +110,6 @@ export function ActionDialog({
       action: action.id,
       ...(text.trim() ? { text: text.trim() } : {}),
       ...(action.apps ? { app } : {}),
-      ...(action.rebuilds ? { fresh: true } : {}),
       ...(action.repos ? { repo } : {}),
       ...(LINKS.has(action.id) && linked !== null ? { pr: linked } : {}),
       ...(LINKS.has(action.id) && old !== null ? { old } : {}),
