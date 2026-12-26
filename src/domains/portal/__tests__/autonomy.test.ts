@@ -117,6 +117,29 @@ describe('a portal request by the autonomy of its app and scope (#739)', () => {
     });
   });
 
+  it('with a question the person left without an answer, it waits for a dev too (#1467)', async () => {
+    level.now = 'free';
+    const n = await approved();
+    await updateRequest(n, (r) => {
+      r.messages.push({
+        id: 9,
+        from: 'person',
+        text: '',
+        images: [],
+        answers: [{ id: 'a', question: '¿Quién lo ve?', answer: 'No sé', unsure: true }],
+        at: new Date().toISOString(),
+      });
+    });
+
+    const alone = await autonomyOnApproval(
+      n,
+      vi.fn(async () => {}),
+    );
+
+    expect(alone).toBe(false);
+    expect((await getRequest(n))?.status).toBe('awaiting-dev');
+  });
+
   it('free: ronin decides it, and its work goes on without a dev', async () => {
     level.now = 'free';
     const n = await approved();

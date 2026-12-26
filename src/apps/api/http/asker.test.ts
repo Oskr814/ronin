@@ -193,6 +193,17 @@ describe('what the role Pedidos reaches', () => {
     expect(list).toHaveLength(1);
   });
 
+  it('a request with what happened to it, and the emails they want', async () => {
+    const { user, cookie } = await entered();
+    const mine = await createRequest({ userId: user.id, repo: REPO, app: 'backoffice', text: 'Un filtro', images: [] });
+
+    const read = (await (await call('GET', `/api/portal/requests/${mine.number}`, { cookie })).json()) as { kind: unknown; history: unknown[] };
+    const mails = await call('POST', '/api/portal/mails', { cookie, body: { deployed: false } });
+
+    expect(read).toMatchObject({ kind: null, history: [{ step: 'opened' }] });
+    expect(await mails.json()).toMatchObject({ mails: { deployed: false } });
+  });
+
   it("not someone else's request, nor a change asked from another site", async () => {
     const { cookie } = await entered();
     const theirs = await createRequest({ userId: 'otra', repo: REPO, app: 'backoffice', text: 'Lo de otra persona', images: [] });

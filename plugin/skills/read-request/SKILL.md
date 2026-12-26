@@ -70,7 +70,7 @@ Este checkout es la rama base, la app como está hoy. La app es una de las clave
 
 6. **Si eliges «entrevistar»:** pregunta solo lo que de verdad falta para que el equipo empiece —las decisiones de negocio, nunca las técnicas que la persona no puede responder, y nada que el código o la conversación ya respondan—. Menos es mejor: de una a cinco preguntas, la más importante primero.
    - Prefiere opciones a texto libre: escribe las opciones con lo que encontraste en el código y en la app (los roles, las pantallas, los estados y los nombres reales que la persona conoce), de dos a cinco por pregunta, excluyentes entre sí para «una». Agrega `"otra": true` cuando puede que ninguna encaje. El portal siempre agrega «No sé, que lo decida el equipo»: no la escribas como opción. Usa «texto» solo para lo que no tiene opciones (un ejemplo, un caso), y hazla `"opcional"` cuando el equipo puede arreglarse sin ella.
-   - Cada pregunta en español simple, de «tú», corta, sobre una sola cosa. `"ayuda"` es una línea corta sobre por qué importa o cómo funciona hoy (sin código ni jerga). Si no falta nada, elige «grande».
+   - Cada pregunta en español simple, de «tú», corta, sobre una sola cosa. `"tema"` la nombra en una o dos palabras («Estados», «Quién»): es el nombre de su paso cuando van de a una. `"ayuda"` es una línea corta sobre por qué importa o cómo funciona hoy (sin código ni jerga). Si no falta nada, elige «grande».
 
 7. **El mensaje, según lo que elegiste:**
    - **«menor»:** no digas que el cambio está hecho o aprobado, y no lo describas en `"mensaje"`: el portal muestra tu `"propuesta"` justo después y luego dice que viene un prototipo o, sin prototipo, le pide aprobarla, así que `"mensaje"` es solo una oración corta antes de eso (que es un ajuste chico, por ejemplo). Sin prototipo, la `"propuesta"` es lo único que ve para decidir: que diga exactamente qué va a ver o qué va a pasar, con los nombres de las pantallas y los textos que conoce.
@@ -92,7 +92,7 @@ Este checkout es la rama base, la app como está hoy. La app es una de las clave
     "hallazgos": "<solo para menor: dónde lo encontraste, para que el prototipo lea para confirmar en vez de buscar — {\"pantalla\": \"<la pantalla y su ruta en la app>\", \"endpoints\": [\"<método y ruta>\"], \"archivos\": [{\"ruta\": \"<relativa a la raíz del checkout>\", \"lineas\": \"<p. ej. 120-140>\", \"que\": \"<qué hay ahí, una línea>\"}]}; solo lo que de verdad toca el cambio>",
     "motivo": "<solo para grande y entrevistar: por qué es para el equipo, en español simple, una oración>",
     "entendido": "<solo para grande después de una entrevista: {\"decisiones\": [{\"tema\": \"…\", \"decision\": \"…\"}], \"fuera\": [\"…\"], \"equipo\": [\"…\"]}>",
-    "preguntas": "<solo para entrevistar: [{\"id\": \"<slug corto, a-z0-9 y guiones>\", \"tipo\": \"una\" | \"varias\" | \"texto\", \"pregunta\": \"…\", \"ayuda\": \"<opcional>\", \"opciones\": [\"…\"], \"otra\": true | false, \"opcional\": true | false, \"ejemplo\": \"<solo para texto: una respuesta de ejemplo>\"}]>",
+    "preguntas": "<solo para entrevistar: [{\"id\": \"<slug corto, a-z0-9 y guiones>\", \"tipo\": \"una\" | \"varias\" | \"texto\", \"tema\": \"<una o dos palabras, hasta 16 caracteres>\", \"pregunta\": \"…\", \"ayuda\": \"<opcional>\", \"opciones\": [\"…\"], \"otra\": true | false, \"opcional\": true | false, \"ejemplo\": \"<solo para texto: una respuesta de ejemplo>\"}]>",
     "pasos": "<solo para error: cómo reproducirlo, en español — el rol y el viewport, la pantalla, los datos que necesita, qué hacer, qué pasa y qué debería pasar>",
     "resumen": "<para menor, error, grande y entrevistar: para el equipo, en español, técnico — las áreas y los archivos involucrados, cómo lo harías (para error: dónde mirarías primero), y los riesgos>",
     "bitacora": "<opcional, con cualquier acción: lo que aprendiste de la app, ver abajo>",
@@ -141,5 +141,5 @@ El pedido es demasiado grande para un ajuste chico. Antes leíste el pedido y el
     "mensaje": "<para la persona>",
     "resumen": "<para grande: para el equipo, en español, técnico — tu análisis puesto al día con lo que decidió>",
     "entendido": {"decisiones": [{"tema": "…", "decision": "…"}], "fuera": ["…"], "equipo": ["…"]},
-    "preguntas": "<solo para entrevistar: [{\"id\": \"<slug corto>\", \"tipo\": \"una\" | \"varias\" | \"texto\", \"pregunta\": \"…\", \"ayuda\": \"<opcional>\", \"opciones\": [\"…\"], \"otra\": true | false, \"opcional\": true | false}]>"}
+    "preguntas": "<solo para entrevistar: [{\"id\": \"<slug corto>\", \"tipo\": \"una\" | \"varias\" | \"texto\", \"tema\": \"<una o dos palabras, hasta 16 caracteres>\", \"pregunta\": \"…\", \"ayuda\": \"<opcional>\", \"opciones\": [\"…\"], \"otra\": true | false, \"opcional\": true | false}]>"}
    ```

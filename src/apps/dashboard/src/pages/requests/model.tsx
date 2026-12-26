@@ -2,6 +2,7 @@ import type { RequestDetail, RequestRow } from '@apps/dashboard/src/api.js';
 import { useWords } from '@apps/dashboard/src/shell/hooks.js';
 import { capital, type Words } from '@apps/dashboard/src/lib/words.js';
 import { repoShort } from '@apps/dashboard/src/lib/format.js';
+import { MiniSteps, Steps } from './components/Steps.js';
 import { githubWebUrl } from '@apps/dashboard/src/lib/github-web.js';
 
 // What the list and a request's page share: the states, the steps a request
@@ -224,34 +225,9 @@ export function stage(p: Staged, w: Words): Stage {
   return { cur, tone, skip, labels };
 }
 
-export function Mini({ p }: { p: Staged }) {
-  const { cur, tone, skip, labels } = stage(p, useWords()(p.repo));
-  return (
-    <span className="pd-mini" aria-hidden="true">
-      {labels.map((_, i) => (
-        <i key={i} className={skip.includes(i) ? '' : i < cur ? 'ok' : i === cur ? tone : ''} />
-      ))}
-    </span>
-  );
-}
+export const Mini = ({ p }: { p: Staged }) => <MiniSteps {...stage(p, useWords()(p.repo))} />;
 
-export function Stepper({ p }: { p: Staged }) {
-  const { cur, tone, skip, labels } = stage(p, useWords()(p.repo));
-  return (
-    <div className="pd-steps">
-      {labels.map((label, i) => {
-        const cls = skip.includes(i) ? 'skip' : i < cur ? 'ok' : i === cur ? tone : '';
-        return [
-          i ? <span key={`l${i}`} className={`ln ${i <= cur && !skip.includes(i) ? 'ok' : ''}`} /> : null,
-          <span key={i} className={`st ${cls}`}>
-            <span className="b">{cls === 'ok' ? '✓' : i + 1}</span>
-            {label}
-          </span>,
-        ];
-      })}
-    </div>
-  );
-}
+export const Stepper = ({ p }: { p: Staged }) => <Steps {...stage(p, useWords()(p.repo))} />;
 
 // The team wrote to the person last: a state of its own on a big one, the
 // team's; on the others, next to the one they're in.

@@ -43,7 +43,8 @@ import {
 // team closes it (team-close.ts), its issue too.
 
 const MAX_REASON = 2000;
-const MAX_ANSWERS = 10;
+// What the proposal leaves to decide, and what the person did not answer (#1467).
+const MAX_ANSWERS = 20;
 // What the dev's token is sealed for (platform/crypto/sealed.ts).
 const PURPOSE = 'dev-decision';
 

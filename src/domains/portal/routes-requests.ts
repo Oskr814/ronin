@@ -11,6 +11,7 @@ import type { PortalUser } from '@domains/access/types.js';
 import { grantedApps } from './apps.js';
 import { cancelRequest } from './cancel.js';
 import { personOf } from './http.js';
+import { personHistory } from './person-history.js';
 import { IMAGE_TYPES, MAX_IMAGE_BYTES, MAX_IMAGES, parseImages } from './images.js';
 import { answerInterview, confirmUnderstood, MAX_CORRECTIONS, MAX_ROUNDS, skipInterview } from './interview.js';
 import { launchPortalWorker } from './launch.js';
@@ -68,6 +69,8 @@ function personView(r: PortalRequest, app: PortalApp | undefined) {
     app: r.app,
     appName: app ? `${app.org} · ${app.name}` : r.app,
     status: r.status,
+    // What it turned out to be, once read: its steps change with it (#1467).
+    kind: r.bug ? ('error' as const) : (r.verdict?.kind ?? null),
     // Whether it offers "Cancelar": for the team's, the server still checks
     // no one assigned its issue.
     cancellable: CANCELLABLE.includes(r.status),
@@ -95,6 +98,7 @@ function personView(r: PortalRequest, app: PortalApp | undefined) {
     interview: { round: r.interview?.rounds ?? 0, rounds: MAX_ROUNDS, correctionsLeft: Math.max(0, MAX_CORRECTIONS - (r.interview?.corrections ?? 0)) },
     createdAt: r.createdAt,
     updatedAt: r.updatedAt,
+    history: personHistory(r),
     messages: r.messages.map((m) => ({
       id: m.id,
       // The team signs as one: who of them wrote stays in the tablero.
@@ -115,7 +119,7 @@ function personView(r: PortalRequest, app: PortalApp | undefined) {
 }
 
 function summaryView(r: PortalRequest, app: PortalApp | undefined) {
-  const { messages, ...rest } = personView(r, app);
+  const { messages, history: _history, ...rest } = personView(r, app);
   return { ...rest, messages: messages.length };
 }
 

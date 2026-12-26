@@ -190,6 +190,7 @@ async function handOver(n: number, how: 'skipped' | 'confirmed', now: Date, laun
 }
 
 const MAX_QUESTION = 300;
+const MAX_HEADER = 16;
 const MAX_OPTION = 200;
 const MAX_OPTIONS = 6;
 const KINDS = { una: 'one', varias: 'many', texto: 'text' } as const;
@@ -215,6 +216,8 @@ export function parseQuestions(raw: unknown): InterviewQuestion[] {
     const kind = KINDS[q.tipo as keyof typeof KINDS];
     if (!text || !kind) continue;
     const question: InterviewQuestion = { id: '', kind, text };
+    const header = clean(q.tema, MAX_HEADER);
+    if (header) question.header = header;
     const help = clean(q.ayuda, MAX_QUESTION);
     if (help) question.help = help;
     if (kind === 'text') {
@@ -299,6 +302,12 @@ export function parseUnderstood(raw: unknown): Understood | undefined {
       : [];
   return { decisions, out: list(r.fuera), team: list(r.equipo) };
 }
+
+// What the person left for the team to decide: the questions they didn't
+// answer, in any round. A dev sees them in «Antes de aprobar» (#1467), and
+// with any the request doesn't go on by itself (autonomy.ts).
+export const leftToTeam = (r: Pick<PortalRequest, 'messages'>): string[] =>
+  r.messages.flatMap((m) => m.answers ?? []).flatMap((a) => (a.unsure ? [a.question] : []));
 
 // What the interview left for the team: each round's answers, the last
 // summary, and how it ended. Undefined when ronin never interviewed them.

@@ -55,6 +55,8 @@ export interface InterviewQuestion {
   id: string;
   kind: 'one' | 'many' | 'text';
   text: string;
+  // A word or two for its step, where the questions go one by one (#1467).
+  header?: string;
   // Why it asks, or what it's about, in a line.
   help?: string;
   options?: string[];

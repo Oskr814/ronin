@@ -1,0 +1,87 @@
+import { useCallback, useEffect, useState, type CSSProperties } from 'react';
+import { ChatOpen } from '@apps/dashboard/src/shell/context/ChatOpen.js';
+import { S } from '@apps/dashboard/src/shell/state/store.js';
+import { chatClass, chatOverlays, chatShown, hideChat, showChat } from '@apps/dashboard/src/shell/state/chat.js';
+import { useMe, useRequest, useRequests } from './api.js';
+import { MINE } from './model.js';
+import { usePlace } from './path.js';
+import { Chat } from './components/Chat.js';
+import { Decide, type Deciding } from './components/Decide.js';
+import { List } from './components/List.js';
+import { ListChat } from './components/ListChat.js';
+import { Request } from './components/Request.js';
+import { Side } from './components/Side.js';
+import { Updates } from './components/Updates.js';
+
+const TITLE = { list: 'Mis pedidos', updates: 'Novedades' };
+
+// The dashboard of whoever has the role Pedidos (#1467), experimental: the
+// same shell, with only their requests and Novedades, and the conversation
+// in the right column. It asks nothing of the team's: its API doesn't exist
+// for them (apps/api/asker.ts).
+export function MyRequests() {
+  const [place, navigate] = usePlace();
+  // On a phone, the menu or the page.
+  const [m, setM] = useState<'list' | 'detail'>('detail');
+  const [deciding, setDeciding] = useState<Deciding | null>(null);
+  const me = useMe();
+  const list = useRequests();
+  const n = place.page === 'request' ? place.n : null;
+  const { data: d, error } = useRequest(n);
+  const go = useCallback(
+    (path: string) => {
+      setM('detail');
+      setDeciding(null);
+      if (chatOverlays(false)) hideChat(false);
+      navigate(path);
+    },
+    [navigate],
+  );
+  const open = useCallback((to: number) => go(`/pedidos/${to}`), [go]);
+
+  // Where the chat covers the page, a request that waits for an answer opens on it.
+  const answering = d && d.status !== 'proposed' && MINE.includes(d.status) ? d.number : null;
+  useEffect(() => {
+    if (answering !== null && chatOverlays(false)) showChat(false);
+  }, [answering]);
+
+  if (!me) return null;
+
+  const rows = list.data ?? [];
+  const chat = place.page !== 'updates';
+  const shown = chat && chatShown(false);
+
+  return (
+    <>
+      <div className={`shell mr${chat ? chatClass(false) : ' chat-hidden'}`} id="shell" style={{ '--chat-w': `${S.chat.width}px` } as CSSProperties} data-m={m}>
+        <Side me={me} rows={rows} place={place} go={go} />
+        <main className="center">
+          <button className="back" onClick={() => (n === null ? setM('list') : go('/pedidos'))}>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+              <path d={n === null ? 'M4 6h16M4 12h16M4 18h16' : 'm15 18-6-6 6-6'} />
+            </svg>
+            <span>{place.page === 'request' ? `P-${place.n}` : TITLE[place.page]}</span>
+          </button>
+          {place.page === 'updates' ? (
+            <Updates />
+          ) : place.page === 'list' ? (
+            <List rows={rows} open={open} />
+          ) : d ? (
+            <Request d={d} chatShown={shown} onDecide={setDeciding} toList={() => go('/pedidos')} />
+          ) : (
+            <div className="today pd">{error ? <p className="bad">{error.message}</p> : <div className="empty">Cargando…</div>}</div>
+          )}
+        </main>
+        {place.page === 'list' && <ListChat me={me} open={open} />}
+        {d && place.page === 'request' && <Chat key={d.number} d={d} name={me.name} onDecide={setDeciding} />}
+        {place.page === 'list' && !shown && (
+          <button type="button" className="mr-ask" onClick={() => showChat(false)}>
+            Cuenta qué necesitas
+          </button>
+        )}
+        {chat && !shown && <ChatOpen unread={false} where={location.pathname} onOpen={() => showChat(false)} />}
+      </div>
+      {deciding && d && <Decide how={deciding} d={d} me={me} close={() => setDeciding(null)} />}
+    </>
+  );
+}

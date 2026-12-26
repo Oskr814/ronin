@@ -54,7 +54,9 @@ export function facts(d: Detail) {
   const passed = tests.filter((t) => t.ok).length;
   const failed = tests.length - passed;
   const scope = d.scope;
-  const asks = team?.decide ?? [];
+  // What was left to decide: by the proposal, and by the person, who didn't
+  // answer it (#1467). A big one's goes in its issue, for its spec.
+  const asks = [...(team?.decide ?? []), ...(big ? [] : (d.undecided ?? []))];
 
   return { who, big, issue, repro, made, team, shown, since, asked, tests, passed, failed, scope, asks };
 }

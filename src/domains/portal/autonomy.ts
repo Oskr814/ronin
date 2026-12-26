@@ -1,6 +1,7 @@
 import { log } from '@platform/logger.js';
 import { autonomyDb, goesAlone, LEVEL_NAME, levelOf } from '../develop/autonomy/levels.js';
 import { devDecide } from './dev-decision.js';
+import { leftToTeam } from './interview.js';
 import { addEvent, getRequest, shownPrototype, updateRequest, type PortalRequest } from './requests.js';
 
 // A portal request by the autonomy of its app and scope (#739), from the
@@ -56,6 +57,7 @@ export async function autonomyOnApproval(n: number, launch: (n: number) => Promi
 }
 
 // How many points of «Antes de aprobar» the prototype or the reproduction
-// left for the dev (team.decide, #413); 0 when none.
-const openPoints = (r: PortalRequest): number => (r.bug ? r.bug.reproductions.at(-1) : shownPrototype(r))?.team?.decide.length ?? 0;
+// left for the dev (team.decide, #413), and the questions the person didn't
+// answer (#1467); 0 when none.
+const openPoints = (r: PortalRequest): number => ((r.bug ? r.bug.reproductions.at(-1) : shownPrototype(r))?.team?.decide.length ?? 0) + leftToTeam(r).length;
 const pointsText = (n: number) => (n === 1 ? 'hay un punto para decidir antes de aprobar' : `hay ${n} puntos para decidir antes de aprobar`);

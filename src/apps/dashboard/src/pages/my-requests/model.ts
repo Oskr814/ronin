@@ -1,0 +1,127 @@
+import type { AskApp, AskMessage, Detail, Row } from './api.js';
+
+// What the pages of the role Pedidos (#1467) say of a request: its state,
+// what it's at and what was agreed, in the words of the person who asked.
+
+export const STATUS: Record<string, [string, string]> = {
+  thinking: ['run', 'Leyendo tu pedido'],
+  asking: ['warn', 'Te toca responder'],
+  interviewing: ['warn', 'Te toca responder'],
+  confirming: ['warn', 'Te toca confirmar'],
+  answered: ['idle', 'Respondido'],
+  minor: ['run', 'Armando el prototipo'],
+  proposed: ['warn', 'Te toca decidir'],
+  reproducing: ['run', 'Reproduciendo el error'],
+  'awaiting-dev': ['run', 'Lo revisa el equipo'],
+  approved: ['run', 'En desarrollo'],
+  fixing: ['run', 'En corrección'],
+  big: ['run', 'Lo define el equipo'],
+  done: ['ok', 'Listo'],
+  resolved: ['ok', 'Resuelto'],
+  declined: ['idle', 'No se hará'],
+  cancelled: ['idle', 'Cancelado'],
+};
+export const statusOf = (status: string): [string, string] => STATUS[status] ?? ['idle', status];
+
+// Waiting for them, and with nothing left to do.
+export const MINE = ['asking', 'interviewing', 'confirming', 'proposed'];
+export const CLOSED = ['answered', 'done', 'resolved', 'declined', 'cancelled'];
+
+export type Filter = 'pend' | 'mine' | 'cerrados' | 'todos';
+export const FILTERS: Array<[Filter, string]> = [
+  ['pend', 'Pendientes'],
+  ['mine', 'Te toca a ti'],
+  ['cerrados', 'Cerrados'],
+  ['todos', 'Todos'],
+];
+export function inFilter(filter: Filter, r: Pick<Row, 'status'>): boolean {
+  if (filter === 'todos') return true;
+  if (filter === 'mine') return MINE.includes(r.status);
+
+  return CLOSED.includes(r.status) === (filter === 'cerrados');
+}
+
+// The six steps, which one it's on and how.
+export interface Stage {
+  cur: number;
+  tone: string;
+  labels: string[];
+}
+export function stageOf(r: Pick<Row, 'status' | 'kind' | 'worded'>): Stage {
+  const shown = r.kind === 'error' ? 'Reproducción' : r.kind === 'big' ? 'Lo acordado' : r.worded ? 'Propuesta' : 'Prototipo';
+  const labels = ['Pedido', 'Detalles', shown, 'Equipo', 'Desarrollo', 'Listo'];
+  const at: Record<string, number> = {
+    confirming: 2,
+    minor: 2,
+    proposed: 2,
+    reproducing: 2,
+    'awaiting-dev': 3,
+    big: 3,
+    declined: 3,
+    approved: 4,
+    fixing: 4,
+    done: 6,
+    resolved: 6,
+  };
+
+  return { cur: at[r.status] ?? 1, tone: r.status === 'declined' ? 'crit' : statusOf(r.status)[0], labels };
+}
+
+// The questions on screen: the last message's with some, while it waits for them.
+export const openQuestions = (d: Pick<Detail, 'status' | 'messages'>): NonNullable<AskMessage['questions']> =>
+  d.status === 'interviewing' ? (d.messages.filter((m) => m.from === 'ronin').at(-1)?.questions ?? []) : [];
+
+export const summaryRows = (u: NonNullable<AskMessage['understood']>): Array<[string, string]> => [
+  ...u.decisions.map((x): [string, string] => [x.topic, x.decision]),
+  ...(u.team.length ? [['Lo decide el equipo', u.team.join(' · ')] as [string, string]] : []),
+  ...(u.out.length ? [['Queda fuera', u.out.join(' · ')] as [string, string]] : []),
+];
+
+// What was agreed: the last summary, or, without one, the answers given.
+export function agreed(d: Pick<Detail, 'messages'>): Array<[string, string]> {
+  const summary = d.messages.filter((m) => m.understood).at(-1)?.understood;
+  if (summary) return summaryRows(summary);
+
+  return d.messages.flatMap((m) => (m.answers ?? []).map((a): [string, string] => [a.question, a.unsure ? 'Lo decide el equipo' : a.answer]));
+}
+
+const HISTORY: Record<Detail['history'][number]['step'], string> = {
+  opened: 'Abriste el pedido',
+  answered: 'Respondiste las preguntas',
+  confirmed: 'Confirmaste lo acordado',
+  skipped: 'Lo enviaste al equipo sin responder',
+  proposed: 'El prototipo quedó listo',
+  reproduced: 'Se reprodujo el error',
+  approved: 'Lo aprobaste',
+  passed: 'Lo pasaste al equipo',
+  redirected: 'El equipo propuso otra forma de hacerlo',
+  accepted: 'El equipo aprobó el pedido',
+  done: 'El cambio quedó hecho',
+  resolved: 'El equipo lo resolvió',
+  declined: 'El equipo decidió no hacerlo',
+  cancelled: 'Se canceló',
+  deployed: 'Llegó a la aplicación',
+};
+export const historyText = (step: Detail['history'][number]['step']) => HISTORY[step];
+
+const plain = (text: string) =>
+  ` ${text
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim()} `;
+
+// The application a new request is for: the only one they have, or the only
+// one its text names. Null: it has to be asked.
+export function appFor(text: string, apps: AskApp[]): AskApp | null {
+  if (apps.length === 1) return apps[0]!;
+
+  const said = plain(text);
+  const named = apps.filter((a) => said.includes(plain(a.name)));
+
+  return named.length === 1 ? named[0]! : null;
+}
+export const appKey = (a: AskApp) => `${a.repo}:${a.app}`;
+
+export const hhmm = (iso: string) => new Date(iso).toLocaleString('es', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });

@@ -16903,3 +16903,241 @@ table.fdiff tr.inctx.flash td {
     min-height: 36px;
   }
 }
+
+/* The questions as steps, also for a request (#1467): several answers, an
+   answer in words, and one left without answering. */
+.msg.ai .ask .qskip {
+  margin-top: var(--s-2);
+}
+.msg.ai .ask .qskip .link {
+  color: var(--ink-2);
+  font-size: 12.5px;
+  text-decoration: underline;
+}
+/* With five, only the open one says its word. */
+.qtabs.dots .qt:not([aria-selected='true']) .h {
+  display: none;
+}
+
+/* The role Pedidos (#1467): the dashboard's shell without its status bar. */
+.shell.mr {
+  grid-template-rows: minmax(0, 1fr);
+}
+.shell.mr.chat-over .ctx {
+  bottom: 0;
+}
+.shell.mr > .chat-open {
+  bottom: var(--s-4);
+}
+.mr-brand {
+  font-size: 15px;
+  font-weight: 600;
+}
+.mr-me {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-1) var(--s-4);
+  padding: var(--s-3) var(--s-4);
+  border-top: 1px solid var(--rule);
+  font-size: 12.5px;
+}
+.mr-me .who {
+  flex: 1 0 100%;
+  min-width: 0;
+}
+.mr-me .who b,
+.mr-me .who small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mr-me .who small {
+  color: var(--muted);
+}
+.mr-me .link {
+  color: var(--ink-2);
+}
+.shell.mr .pd-filters {
+  margin-top: var(--s-3);
+}
+.mr-one .pd-cols {
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 980px;
+}
+.mr-one .pd-main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s-4);
+}
+.mr-one .pd-now {
+  margin: 0;
+}
+.mr-log {
+  display: grid;
+  gap: var(--s-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+}
+.mr-log li {
+  display: grid;
+  grid-template-columns: 116px minmax(0, 1fr);
+  gap: var(--s-3);
+}
+/* What was answered or agreed, inside a message. */
+.mr-said {
+  display: grid;
+  gap: var(--s-2);
+  margin: 0;
+}
+.mr-said dt {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.mr-said dd {
+  margin: 0;
+}
+.mr-said + .mr-text,
+.md + .mr-said {
+  margin-top: var(--s-3);
+}
+.mr-text {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.mr-shots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+  margin-top: var(--s-2);
+}
+.mr-shots img {
+  display: block;
+  max-width: 100%;
+  height: 96px;
+  object-fit: cover;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+}
+.mr-decide,
+.mr-ask {
+  display: none;
+}
+.mr-day {
+  display: grid;
+  gap: var(--s-3);
+  margin-top: var(--s-5);
+}
+.mr-day h2 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+.mr-day p {
+  margin: var(--s-1) 0 0;
+  color: var(--ink-2);
+}
+.mr-mail {
+  display: flex;
+  align-items: center;
+  gap: var(--s-4);
+  padding: var(--s-3) 0;
+}
+.mr-mail > span {
+  flex: 1;
+}
+.mr-mail small {
+  display: block;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+/* Approving, that it can't wait (#430); the portal has its own. */
+.prio-opt,
+.prio-why,
+.prio-why .opts {
+  display: grid;
+  gap: var(--s-2);
+}
+.prio-opt {
+  margin-top: var(--s-3);
+  padding: var(--s-3);
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+}
+.prio-opt label {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s-2);
+}
+.prio-opt label small,
+.prio-why .hint,
+.prio-opt .left {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.prio-opt label b,
+.prio-opt label small {
+  display: block;
+}
+.prio-opt .left {
+  margin-left: auto;
+  white-space: nowrap;
+}
+.prio-why .q {
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.prio-why .hint {
+  margin: 0;
+}
+@media (max-width: 760px) {
+  .shell.mr {
+    grid-template-rows: auto;
+  }
+  .shell.mr .side,
+  .shell.mr .center {
+    min-height: 100vh;
+  }
+  .mr-me .link,
+  .msg.ai .ask .qskip .link {
+    min-height: 40px;
+  }
+  .mr-decide {
+    display: flex;
+    gap: var(--s-2);
+  }
+  .mr-decide .btn-s {
+    flex: 1;
+  }
+  .shell.mr[data-m='list'] > :is(.mr-ask, .chat-open),
+  .mr-ask + .chat-open {
+    display: none;
+  }
+  .mr-ask {
+    position: fixed;
+    right: var(--s-4);
+    bottom: var(--s-4);
+    left: var(--s-4);
+    z-index: 5;
+    display: block;
+    min-height: 52px;
+    padding: 0 var(--s-4);
+    border: 1px solid var(--rule);
+    border-radius: 26px;
+    background: var(--raise);
+    color: var(--muted);
+    font-size: 15px;
+    text-align: left;
+    box-shadow: 0 8px 24px rgb(0 0 0 / 0.35);
+  }
+  /* Room for the box at its foot. */
+  .shell.mr .today.pd::after {
+    content: '';
+    display: block;
+    height: 72px;
+  }
+}

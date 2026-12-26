@@ -1,0 +1,171 @@
+// @vitest-environment jsdom
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { S } from '@apps/dashboard/src/shell/state/store.js';
+import { MyRequests } from './MyRequests.js';
+
+// The pages of the role Pedidos (#1467). Invented data.
+const at = '2026-12-20T15:00:00.000Z';
+const app = (id: string, name: string) => ({ repo: 'northwind/shoppingcart', org: 'Northwind', app: id, name });
+const message = (id: number, from: string, text: string, over = {}) => ({ id, from, text, at, images: [], ...over });
+const request = (number: number, status: string, over = {}) => ({
+  number,
+  title: `Pedido ${number}`,
+  repo: 'northwind/shoppingcart',
+  app: 'backoffice',
+  appName: 'Northwind · Backoffice',
+  status,
+  kind: null,
+  worded: false,
+  cancellable: true,
+  prioritized: false,
+  replyToTeam: false,
+  adjustmentsLeft: 2,
+  interview: { round: 1, rounds: 2, correctionsLeft: 2 },
+  createdAt: at,
+  updatedAt: at,
+  history: [{ step: 'opened', at }],
+  messages: [message(1, 'person', 'Un filtro')],
+  ...over,
+});
+const QUESTIONS = [
+  { id: 'a', kind: 'one', header: 'Estados', text: '¿Qué estados?', options: ['Pendientes', 'Vencidos'], other: true },
+  { id: 'b', kind: 'text', header: 'Quién', text: '¿Quién lo ve?' },
+];
+
+let requests: Array<ReturnType<typeof request>>;
+let apps: ReturnType<typeof app>[];
+const posts: Array<[string, unknown]> = [];
+const json = (body: unknown) => new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } });
+
+beforeEach(() => {
+  posts.length = 0;
+  apps = [app('backoffice', 'Backoffice'), app('webapp', 'Tienda en línea')];
+  requests = [
+    request(3, 'interviewing', {
+      kind: 'big',
+      messages: [message(1, 'person', 'Un filtro'), message(2, 'ronin', 'Unas preguntas.', { questions: QUESTIONS })],
+    }),
+    request(2, 'proposed', { kind: 'minor' }),
+    request(1, 'done'),
+  ];
+  S.asker = { name: 'Laura' };
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const path = new URL(String(input), 'http://x').pathname.replace('/api/portal', '');
+      if (init?.method === 'POST') {
+        posts.push([path, JSON.parse(String(init.body ?? '{}'))]);
+        if (path !== '/requests') return json(requests.find((r) => path.startsWith(`/requests/${r.number}/`)));
+
+        const made = request(4, 'answered', { messages: [message(1, 'person', 'x'), message(2, 'ronin', 'Eso ya existe.')] });
+        requests.push(made);
+
+        return json(made);
+      }
+      if (path === '/me')
+        return json({
+          name: 'Laura',
+          email: 'persona@gmail.com',
+          apps,
+          today: { used: 0, limit: 5, priorityUsed: 0, priorityLimit: 1 },
+          mails: { answer: true, updates: true, deployed: true },
+          updates: 0,
+        });
+      if (path === '/requests') return json(requests.map((r) => ({ ...r, messages: r.messages.length })));
+
+      return json(requests.find((r) => path === `/requests/${r.number}`));
+    }),
+  );
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  S.asker = null;
+});
+
+function open(path: string) {
+  history.replaceState(null, '', path);
+
+  return render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <MyRequests />
+    </QueryClientProvider>,
+  );
+}
+const write = (text: string) => {
+  const box = document.querySelector<HTMLTextAreaElement>('#chat-text')!;
+  fireEvent.change(box, { target: { value: text } });
+  fireEvent.keyDown(box, { key: 'Enter' });
+};
+
+describe('the requests of who has the role Pedidos', () => {
+  it('lists what is still going, and the rest by its filter', async () => {
+    open('/');
+    const table = await screen.findByRole('table');
+
+    expect(within(table).getByText('Pedido 3')).toBeTruthy();
+    expect(within(table).queryByText('Pedido 1')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /^Cerrados/ }));
+
+    expect(within(screen.getByRole('table')).getByText('Pedido 1')).toBeTruthy();
+  });
+
+  it('sends the questions by steps, and the one left without an answer goes to the team', async () => {
+    open('/pedidos/3');
+
+    fireEvent.click(await screen.findByRole('button', { name: /Vencidos/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Dejar sin responder' }));
+    expect(screen.getByText('Lo que quede sin responder lo decide el equipo.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Enviar la respuesta' }));
+
+    await waitFor(() =>
+      expect(posts).toEqual([
+        [
+          '/requests/3/interview',
+          {
+            answers: [
+              { id: 'a', choices: [1] },
+              { id: 'b', unsure: true },
+            ],
+            note: '',
+            images: [],
+          },
+        ],
+      ]),
+    );
+  });
+
+  it('approves the prototype, once confirmed', async () => {
+    open('/pedidos/2');
+
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Aprobar' }))[0]!);
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Aprobar' }));
+
+    await waitFor(() => expect(posts).toEqual([['/requests/2/decision', { decision: 'aprobar', text: '' }]]));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('asks for the application when the text does not name it, and answers a question there', async () => {
+    open('/');
+    await screen.findByText('¿Qué necesitas cambiar?');
+
+    write('¿Dónde veo los que no han pagado?');
+    fireEvent.click(await screen.findByRole('button', { name: 'Tienda en línea' }));
+
+    expect(await screen.findByText('Eso ya existe.')).toBeTruthy();
+    expect(posts[0]).toEqual(['/requests', expect.objectContaining({ app: 'webapp', text: '¿Dónde veo los que no han pagado?' })]);
+    expect(location.pathname).toBe('/');
+  });
+
+  it('takes the application from the text', async () => {
+    open('/');
+    await screen.findByText('¿Qué necesitas cambiar?');
+
+    write('En el backoffice falta un filtro');
+
+    await waitFor(() => expect(posts[0]).toEqual(['/requests', expect.objectContaining({ app: 'backoffice' })]));
+  });
+});

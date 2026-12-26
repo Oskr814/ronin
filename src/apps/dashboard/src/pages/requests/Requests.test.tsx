@@ -131,6 +131,7 @@ const WAITING = {
     del: 1,
   },
   devDecision: null,
+  undecided: ['¿Quién lo ve?'],
 };
 const decided: unknown[] = [];
 // A big one the team has, where the person answered the team (#353).
@@ -367,6 +368,8 @@ describe('Pedidos, in React', () => {
     expect(screen.getByText('El total se ve en negrita.')).toBeTruthy();
     // What to decide, and one line of scope and tests; the rest under Detalles (#406).
     expect(screen.getByText('¿También en el PDF del pedido?')).toBeTruthy();
+    // And what the person left without an answer (#1467).
+    expect(screen.getByText('¿Quién lo ve?')).toBeTruthy();
     expect(container.querySelector('.pd-dc-sum')?.textContent).toBe('backoffice2 archivos +7 −1·✓ 1 prueba! 1 sin correr o en rojo');
     // The scope the rules give what ronin plans to touch (#739).
     expect(container.querySelector('.pd-dc-scope')?.textContent).toBe('Alcance estimado: acotado · crea una pantalla, una ruta o un endpoint');
@@ -410,7 +413,7 @@ describe('Pedidos, in React', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Aprobar con revisión' }));
     expect(screen.getByText('No respondiste «Antes de aprobar»: se hace como se propuso.')).toBeTruthy();
     fireEvent.change(answer, { target: { value: ' No, solo en la pantalla. ' } });
-    expect(screen.getByText('Con tus respuestas a «Antes de aprobar»: van en el issue y se siguen.')).toBeTruthy();
+    expect(screen.getByText(/^Con tus respuestas a 1 de 2 puntos/)).toBeTruthy();
     fireEvent.change(screen.getByRole('textbox', { name: /Nota para el issue/ }), { target: { value: ' Con el mismo gris del encabezado. ' } });
     fireEvent.click(screen.getAllByRole('button', { name: 'Aprobar con revisión' }).at(-1)!);
     await waitFor(() =>
