@@ -287,7 +287,7 @@ export function findingsText(refs: FindingRef[]): string {
 // Written from the preview (#1084): the app's page, and the element it pointed
 // at, between marks: its text is the app's.
 export function previewText(r: PreviewRef): string {
-  const page = `(Lo escribió desde la preview de este cambio, en la página ${r.page} de la aplicación, que corre desde tu carpeta: lo que cambies ahí lo ve en segundos.)`;
+  const page = `(Lo escribió desde la preview de este cambio, en la página ${r.page} de la aplicación, que corre desde tu carpeta.)`;
   if (!r.element) return page;
 
   const { label, selector, component, file } = r.element;

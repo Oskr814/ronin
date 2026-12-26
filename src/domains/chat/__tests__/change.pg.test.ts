@@ -104,12 +104,32 @@ describe.skipIf(!TEST_DATABASE_URL)('a turn of the chat in Cambiar', () => {
     expect(agents[1]!.choice.mode).toBe('change');
     expect(agents[1]!.asked[0]).toContain(CHANGE_TEXT);
     expect(agents[1]!.asked[0]).toContain(SUBJECT_RULE);
+    expect(agents[1]!.asked[0]).toContain('`ronin-act preview.restart`');
     expect(workshop.begun).toEqual([{ login: ANA, n, request: 'Que el botón diga «Pagar»' }]);
     expect(workshop.commits).toEqual([{ files: ['src/cart.tsx'], reply: 'Cambié el texto del botón en `src/cart.tsx:12`.\nCommit: El botón dice Pagar' }]);
     expect((await answers(conversation.id))[0]).toMatchObject({
       status: 'done',
       text: 'Cambié el texto del botón en `src/cart.tsx:12`.\n\nQuedó en el commit `c0ffee1`, sin enviar: «El botón dice Pagar».',
     });
+  });
+
+  it('tells a session resumed from before, without the introduction, to restart the preview when it does not reload the change', async () => {
+    // Arrange
+    const conversation = await newConversation(db);
+    await says(db, conversation, ANA, 'Que el total incluya el impuesto', 'change');
+    const { chat, agents } = await serving(db, conversation, ANA, [[], [async () => answered('Listo.')]], {
+      change: new FakeWorkshop(),
+      resume: 'session-1',
+    });
+
+    // Act
+    await chat.turn();
+
+    // Assert
+    const asked = agents[1]!.asked[0]!;
+    expect(agents[1]!.resume).toBe('session-1');
+    expect(asked).not.toContain('INTRO');
+    expect(asked).toContain('corre `ronin-act preview.restart` una vez');
   });
 
   it('waits while a run has the workshop, says why once, and goes on by itself when it ends', async () => {

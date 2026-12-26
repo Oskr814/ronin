@@ -135,7 +135,7 @@ Para iterar sobre algo visual (un margen, un color, un orden) mirando la aplicac
 
 1. **Pides un cambio** en el chat, en **Cambiar**, describiéndolo o señalando el elemento de la página al que se refiere: el puntero del chat, o la tecla <kbd>E</kbd>, y tocas el elemento. Con el elemento van su texto, un selector y, si la aplicación corre en desarrollo con React, Vue o Svelte, su componente y su archivo. También va la página abierta. En el tablero, el mensaje muestra el elemento o la página en un chip.
 
-2. **ronin edita el taller del pull request,** desde el que corre la preview, y el dev server recarga: el cambio se ve en la página en segundos. Queda como un commit **sin enviar**: sin push, sin review y sin CI.
+2. **ronin edita el taller del pull request,** desde el que corre la preview, y el dev server recarga: el cambio se ve en la página en segundos. Si la aplicación no recarga sola ese cambio, ronin [la reinicia](#reiniciar-la-aplicación-tras-un-cambio) al terminar. Queda como un commit **sin enviar**: sin push, sin review y sin CI.
 
 3. **1 cambio sin enviar,** sobre la caja, dice cuántos hay; **Ver ↗** abre en el tablero la pestaña Archivos del pull request con los cambios sin enviar. El SHA de «Quedó en el commit …», en la respuesta, abre ese commit. El chat del tablero también dice cuántos hay, con **Ver**; ahí se envían desde *Archivos*.
 
@@ -161,7 +161,7 @@ Lo que conviene saber:
 - **Los cambios esperan** a que su dueño los envíe o los descarte, sin límite de tiempo. Si una corrida de ronin necesita el pull request, pasan a una rama aparte, la del pull request con `-vivo` al final, y su dueño los trae de vuelta o los descarta después.
 - **Los pull requests que vienen de un fork** no tienen chat: su código no corre aquí.
 - **Cambios que quedaron de una sesión en vivo anterior** (de antes de que el chat pasara al compañero) siguen en el panel de la preview hasta que su dueño los aplica al pull request o los descarta.
-- **Necesita la base de datos de ronin** y un dev server que recargue solo cuando cambian los archivos (Vite, Next.js y casi todos lo hacen).
+- **Necesita la base de datos de ronin.** Con un dev server que recarga solo cuando cambian los archivos (Vite, Next.js y casi todos lo hacen), los cambios se ven sin reiniciar.
 
 ## Sigue al pull request sola
 

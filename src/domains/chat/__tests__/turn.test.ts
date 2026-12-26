@@ -261,6 +261,8 @@ describe("a turn's text", () => {
     expect(text.match(/<<<ELEMENTO_END>>>/g)).toHaveLength(1);
     expect(text).not.toContain('del tablero');
     expect(bare).toContain('en la página / de la aplicación');
+    // Not every app reloads what changes: whether to restart it, CHANGE_TEXT says.
+    expect(bare).not.toContain('en segundos');
     expect(bare).not.toContain('ELEMENTO');
   });
 
