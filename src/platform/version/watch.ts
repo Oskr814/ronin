@@ -1,12 +1,12 @@
 import { log } from '@platform/logger.js';
 import { compareVersions, isVersion, readReleases, type Release } from './releases.js';
 
-// Whether there's a newer version (#1357): asked once a day and when an
+// Whether there's a newer version (#1357): asked every hour and when an
 // admin asks for it. Kept in the API's process: it restarts with each
 // update, and asks again then.
 
-const DAY = 24 * 60 * 60_000;
-const RETRY = 60 * 60_000;
+// One request each time, of the 60 an hour GitHub gives without credentials.
+const HOUR = 60 * 60_000;
 
 interface Known {
   releases: Release[];
@@ -44,7 +44,7 @@ export function watchReleases(read?: () => Promise<Release[]>): () => void {
     await checkReleases(read);
     if (stopped) return;
 
-    timer = setTimeout(() => void round(), known.failed ? RETRY : DAY);
+    timer = setTimeout(() => void round(), HOUR);
     timer.unref();
   };
   void round();

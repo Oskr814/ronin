@@ -3,7 +3,7 @@ import { client, ok } from '@apps/dashboard/src/api.js';
 import { queryClient, S } from '../state.js';
 
 // The version that runs and the newer ones (#1357), for admins: who can
-// update it. The server asks GitHub once a day.
+// update it. The server asks GitHub every hour.
 
 const load = () => ok(client.api.version.$get());
 const KEY = ['version'];

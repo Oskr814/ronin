@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { Release } from './releases.js';
-import { checkReleases, knownReleases, versionView } from './watch.js';
+import { checkReleases, knownReleases, versionView, watchReleases } from './watch.js';
 
 const release = (version: string): Release => ({ version, publishedAt: '2026-12-26T10:00:00Z', url: '', news: [], fixes: 0, byHand: [] });
 const KNOWN = { releases: ['v2026.12.27-1', 'v2026.12.26-1', 'v2026.12.24-1'].map(release), checkedAt: '2026-12-27T10:00:00Z', failed: false };
@@ -15,6 +15,21 @@ describe('whether there is a newer version', () => {
     const view = versionView(running, KNOWN);
 
     expect(view).toMatchObject({ installed: null, pending: [], latest: 'v2026.12.27-1' });
+  });
+
+  it('asks when it starts and every hour after, also when GitHub did not answer', async () => {
+    vi.useFakeTimers();
+    const read = vi.fn(async () => KNOWN.releases).mockRejectedValueOnce(new Error('sin red'));
+
+    const stop = watchReleases(read);
+    await vi.advanceTimersByTimeAsync(0);
+    const atStart = read.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(2 * 60 * 60_000);
+    stop();
+    await vi.advanceTimersByTimeAsync(2 * 60 * 60_000);
+    vi.useRealTimers();
+
+    expect([atStart, read.mock.calls.length]).toEqual([1, 3]);
   });
 
   it('keeps what it knew when GitHub does not answer', async () => {
