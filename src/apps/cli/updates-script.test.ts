@@ -36,10 +36,15 @@ const FAKE_GH = `#!/usr/bin/env bash
 case "$*" in
   "attestation verify"*) [ -z "$FORGED" ] ;;
   "attestation --help") [ -z "$OLD_GH" ] ;;
+  "auth status"*) [ -z "$NO_SESSION" ] ;;
 esac
 `;
 const FAKE_SYSTEMCTL = `#!/usr/bin/env bash
 echo "systemctl $*" >> "$OUT/calls"
+case "$*" in
+  *"start ronin-updates-"*) exit "\${SERVICE_FAILS:-0}" ;;
+  *"-p ExecMainStatus"*) echo "$SERVICE_FAILS" ;;
+esac
 `;
 
 let root: string;
@@ -252,6 +257,34 @@ describe.skipIf(process.platform !== 'linux')('turning it on', () => {
     expect(enabled).toBe(true);
     expect(off.calls).toMatch(/systemctl (--user )?disable --now ronin-updates-\d+\.path/);
     expect(existsSync(at(box, 'enabled'))).toBe(false);
+  });
+
+  it.each([
+    ['an old gh', { OLD_GH: '1' }, 'versión vieja'],
+    ['a gh without a session', { NO_SESSION: '1' }, 'gh auth login'],
+  ])('is refused with %s, before touching anything', (_, env, said) => {
+    const done = run('enable', env as Record<string, string>);
+
+    expect(done.code).toBe(1);
+    expect(done.out).toContain(said);
+    expect(done.calls).not.toContain('enable --now');
+    expect(existsSync(at(box, 'enabled'))).toBe(false);
+  });
+
+  it.each([
+    ['3', 'la sesión de gh'],
+    ['1', 'no puede usar Docker'],
+  ])('is taken out when the service itself cannot work (%s)', (code, said) => {
+    const done = run('enable', { SERVICE_FAILS: code });
+
+    expect(done.code).not.toBe(0);
+    expect(done.out).toContain(said);
+    expect(done.calls).toMatch(/disable --now ronin-updates-/);
+    expect(existsSync(at(box, 'enabled'))).toBe(false);
+  });
+
+  it('says from the service that gh cannot be used', () => {
+    expect([run('run').code, run('run', { NO_SESSION: '1' }).code]).toEqual([0, 3]);
   });
 
   it('is refused to one that builds its own image', () => {

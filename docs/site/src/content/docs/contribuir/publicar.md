@@ -28,6 +28,12 @@ Las instalaciones ven la versión cuando se publica esa release: es la que miran
 
 Una versión no cambia después de publicada: para corregir algo, se publica otra. No hay `latest`, así que ninguna instalación cambia de versión sin pedirlo.
 
+### Lo que no cambió no se descarga otra vez
+
+Una imagen son capas, y una instalación solo descarga las que no tiene. Por eso cada versión toma de la anterior las que no cambiaron, de una caché en GHCR por arquitectura (`:cache-amd64` y `:cache-arm64`, que no son versiones). Si solo cambió el código, son unos 4 MB de 390.
+
+Lo que viene de Debian (Chromium, `git`) y `gh` se renueva en la primera versión de cada semana, para traer sus arreglos de seguridad: esa pesa unos 230 MB. Para renovarlo antes, se borran esas dos etiquetas en GHCR y se publica otra versión.
+
 ## Publicar la release
 
 El borrador está en [Releases](https://github.com/Oskr814/ronin/releases), con su texto listo: la lista de pull requests desde la versión anterior, que genera GitHub. No se le agrega nada a mano. Se revisa que esté el instalador, y *Publish release*.

@@ -44,6 +44,12 @@ FROM docker:29-cli AS docker-cli
 
 FROM base
 
+# What comes from Debian and from gh's repository doesn't change with ronin's
+# code: publish.yml takes it from the version before, so an update doesn't
+# download it again. This is what makes it new, with its security fixes: the
+# week it's published in.
+ARG SYSTEM_WEEK=""
+
 # libatomic1: Node 25 and later need it. Node's image brings it since then;
 # it's asked for here too, for an agent on a product that downloads another
 # Node, whatever NODE_IMAGE is.
@@ -57,10 +63,11 @@ RUN apt-get update \
   && apt-get install -y --no-install-recommends gh \
   && rm -rf /var/lib/apt/lists/*
 
-COPY --from=docker-cli /usr/local/bin/docker /usr/local/bin/docker
-COPY --from=docker-cli /usr/local/libexec/docker/cli-plugins/docker-compose /usr/local/libexec/docker/cli-plugins/docker-compose
-COPY --from=docker-cli /usr/local/libexec/docker/cli-plugins/docker-buildx /usr/local/libexec/docker/cli-plugins/docker-buildx
-COPY --from=tailscale /usr/local/bin/tailscale /usr/local/bin/tailscale
+# --link: these stay the same layers whatever changes above them.
+COPY --link --from=docker-cli /usr/local/bin/docker /usr/local/bin/docker
+COPY --link --from=docker-cli /usr/local/libexec/docker/cli-plugins/docker-compose /usr/local/libexec/docker/cli-plugins/docker-compose
+COPY --link --from=docker-cli /usr/local/libexec/docker/cli-plugins/docker-buildx /usr/local/libexec/docker/cli-plugins/docker-buildx
+COPY --link --from=tailscale /usr/local/bin/tailscale /usr/local/bin/tailscale
 
 # Each version of ronin fixes the ones of Claude Code and Codex: they don't
 # update themselves (Codex, by each run's config.toml).
@@ -85,7 +92,7 @@ RUN set -e; apt-get update; mkdir /tmp/chromium; cd /tmp/chromium; \
   rm files/usr/lib/chromium/libVkLayer_khronos_validation.so; \
   cp -r files/usr/lib/chromium /usr/lib/; cp -r files/usr/share/doc/chromium* /usr/share/doc/; \
   cd /; rm -rf /tmp/chromium /var/lib/apt/lists/*
-COPY --from=deps /app/node_modules ./node_modules
+COPY --link --from=deps /app/node_modules ./node_modules
 # --chmod: COPY keeps the checkout's modes, and one made with a umask of 077
 # left package.json for root alone: node reads it to run anything in /app, so
 # no agent could use ronin-act.

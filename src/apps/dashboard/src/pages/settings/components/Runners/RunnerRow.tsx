@@ -208,7 +208,10 @@ export function RunnerRow({ r, central, actions }: { r: Runner; central: string 
             {coming ? <Bar p={coming} /> : null}
             {byHand ? (
               <div className="up-cmd">
-                <small>Para que siga la versión del nodo central, en esa máquina, desde la carpeta de la instalación:</small>
+                <small>
+                  Para que siga la versión del nodo central, en esa máquina, desde la carpeta de la instalación y con una versión reciente de gh, con la sesión
+                  iniciada:
+                </small>
                 <Command code="scripts/updates.sh enable" />
               </div>
             ) : null}

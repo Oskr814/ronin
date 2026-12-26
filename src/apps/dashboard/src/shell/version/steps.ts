@@ -43,7 +43,7 @@ export function stepsOf(update: Update, server: boolean): StepLine[] {
 
   return steps.map((step, i) => {
     if (step === 'origin' && i < at && update.origin === 'unchecked')
-      return { step, kind: 'skipped', text: 'Origen sin comprobar: hace falta gh en el servidor, con la sesión iniciada' };
+      return { step, kind: 'skipped', text: 'Origen sin comprobar: hace falta una versión reciente de gh en el servidor, con la sesión iniciada' };
     if (i === at) return { step, kind: 'now', text: DOING[step]() };
 
     return { step, kind: i < at ? 'done' : 'todo', text: TO_DO[step]() };
