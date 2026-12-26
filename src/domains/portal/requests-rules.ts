@@ -107,3 +107,25 @@ export const issueName = (r: Pick<PortalRequest, 'issue' | 'work'>) => (r.issue 
 // The diff that goes with it, for the team: a reported error's last
 // reproduction's, or the last prototype's.
 export const patchOf = (r: PortalRequest) => (r.bug ? r.bug.reproductions.at(-1)?.patch : shownPrototype(r)?.patch);
+
+// Changes asked live over a request's prototypes (#1467), in all.
+export const MAX_LIVE = 20;
+export const liveChanges = (r: Pick<PortalRequest, 'messages'>) => r.messages.filter((m) => m.from === 'person' && m.live);
+
+// While one is on its way, the prototype isn't decided on: it's about to
+// change. One left halfway (its process died) stops holding it.
+const LIVE_STALE_MS = 5 * 60_000;
+export const LIVE_BUSY = 'Espera a que termine el cambio que se está haciendo en el prototipo.';
+export const changingLive = (r: Pick<PortalRequest, 'messages'>, now = Date.now()): boolean =>
+  liveChanges(r).some((m) => (m.live!.status === 'queued' || m.live!.status === 'working') && now - Date.parse(m.at) < LIVE_STALE_MS);
+
+// The fast prototype on screen: its round, its version, and whether it can still be changed live.
+export function pageOf(r: PortalRequest): { round: number; version: number; edits: boolean } | null {
+  const shown = shownPrototype(r);
+  if (!shown?.html) return null;
+
+  return { round: shown.round, version: shown.version ?? 1, edits: r.status === 'proposed' && liveChanges(r).length < MAX_LIVE };
+}
+
+// What they pointed at in the page, as the person reads it: its words, not its tag.
+export const pointedAt = (pick: { label: string }): string => /«[^»]+»/.exec(pick.label)?.[0] ?? 'la parte señalada';

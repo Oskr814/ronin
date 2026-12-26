@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useState } from 'react';
 import { Composer } from '@ui/components/conversation/Composer.js';
-import type { ProtoChatView } from '@apps/api/dashboard/spec-live.js';
+import type { ProtoChatView } from '@apps/api/live-page.js';
 import { LiveThread } from '../chat/LiveThread.js';
 import { Panel, PickButton, Picked, Pill, useFrame } from '../chat/Panel.js';
 import { keptLayout, showLayout, toParent, type Layout, type Pick } from '../frame.js';
@@ -82,14 +82,15 @@ export function ProtoChat({ api, shownVersion }: { api: string; shownVersion: nu
     if (refused) setDraft(asked);
   };
   const { proto } = view;
+  const words = wordsOf(proto);
 
   return (
     <Panel
-      title={`Prototipo ${proto.n}`}
-      sub={[`spec de ${proto.issue}`, `v${proto.version}`, !writes && 'solo lectura'].filter(Boolean).join(' · ')}
+      title={words.title}
+      sub={[words.of, `v${proto.version}`, !writes && 'solo lectura'].filter(Boolean).join(' · ')}
       onLayout={setLayout}
       link={
-        <button type="button" className="ib" title="Volver al spec" aria-label="Volver al spec" onClick={() => toParent({ type: 'back-spec' })}>
+        <button type="button" className="ib" title={words.back} aria-label={words.back} onClick={() => toParent({ type: 'back-spec' })}>
           ↩
         </button>
       }
@@ -97,11 +98,7 @@ export function ProtoChat({ api, shownVersion }: { api: string; shownVersion: nu
       <LiveThread
         talk={view}
         me={view.me}
-        hello={
-          writes
-            ? 'Pide un cambio y lo ves aquí en unos segundos. La conversación es la del tablero: lo que se escribe en uno se ve en el otro.'
-            : 'Todavía nadie escribió en esta conversación.'
-        }
+        hello={writes ? words.hello : 'Todavía nadie escribió en esta conversación.'}
         writes={writes}
         lost={lost}
         onChanged={() => {}}
@@ -123,14 +120,33 @@ export function ProtoChat({ api, shownVersion }: { api: string; shownVersion: nu
           />
         </div>
       ) : (
-        <div className="lc-ro">
-          {view.closed
-            ? 'Este spec ya terminó: el prototipo queda como está.'
-            : 'Pedir cambios al prototipo es de quien puede escribir en el repositorio. La conversación se lee entera.'}
-        </div>
+        <div className="lc-ro">{view.closed ? words.closed : words.readOnly}</div>
       )}
     </Panel>
   );
+}
+
+// What it says of a spec's prototype, and of a request's (#1467), whose
+// person knows nothing of specs nor repositories.
+function wordsOf(proto: ProtoChatView['proto']) {
+  if (proto.request !== undefined)
+    return {
+      title: 'Prototipo',
+      of: `pedido P-${proto.request}`,
+      back: 'Volver al pedido',
+      hello: 'Pide un cambio y lo ves aquí en unos segundos.',
+      closed: 'Este prototipo ya no se cambia: queda como está.',
+      readOnly: 'No quedan más cambios para este prototipo: se puede aprobar o pasar al equipo desde el pedido.',
+    };
+
+  return {
+    title: `Prototipo ${proto.n}`,
+    of: `spec de ${proto.issue}`,
+    back: 'Volver al spec',
+    hello: 'Pide un cambio y lo ves aquí en unos segundos. La conversación es la del tablero: lo que se escribe en uno se ve en el otro.',
+    closed: 'Este spec ya terminó: el prototipo queda como está.',
+    readOnly: 'Pedir cambios al prototipo es de quien puede escribir en el repositorio. La conversación se lee entera.',
+  };
 }
 
 // The change asked for; why it couldn't go, in the API's words, or null.

@@ -28,6 +28,7 @@ vi.mock('@platform/notify/notifier.js', () => ({ sendMail: (...args: unknown[]) 
 const publishEvidence = vi.fn(async () => 'abc123');
 vi.mock('@domains/runtime/evidence-store.js', () => ({
   publishEvidence: (...args: unknown[]) => publishEvidence(...(args as [])),
+  EVIDENCE_BRANCH: 'ronin/evidence',
   evidenceUrl: (sha: string, path: string) => `https://github.com/northwind/shoppingcart/blob/${sha}/${path}?raw=true`,
 }));
 // The request's issue is a work of the model (#838), here in GitHub Issues.
@@ -128,6 +129,22 @@ describe('portal issues', () => {
     const published = (publishEvidence.mock.calls[0] as unknown as [string, Array<{ path: string }>])[1].map((f) => f.path.split('/').pop());
     expect(published).toEqual(['antes-1.png', 'despues-1.png', 'antes-2.png']);
     expect(await getRequest(n)).toMatchObject({ issue: { number: 901, url: 'https://github.com/northwind/shoppingcart/issues/901' }, work: workOf(901) });
+  });
+
+  it('links the page of a fast prototype (#1467), to be made as it shows', async () => {
+    const n = await approvedRequest({
+      prototypes: [{ round: 1, summary: 'Muestra el total en negrita', html: '1.html', version: 2, messageId: 2, at: '' }],
+    });
+
+    await openPortalIssue(n);
+
+    const [, , body] = opened();
+    const files = publishEvidence.mock.calls.flatMap((c) => (c as unknown as [string, Array<{ src: string; path: string }>])[1]);
+    expect(files.at(-1)).toMatchObject({ src: prototypePatchPath(n, '1.html'), path: expect.stringMatching(/\/prototipo\.html$/) });
+    expect(body).toMatch(/## El prototipo\n\nEs una página en HTML y CSS[^\n]*\[prototipo\.html\]/);
+    expect(body).toContain('La persona aprobó un prototipo en HTML y CSS');
+    expect(body).not.toContain('Partir del diff');
+    expect(body).not.toContain('no dejó diff');
   });
 
   it('cancelled while its issue was being opened, closes the issue too', async () => {

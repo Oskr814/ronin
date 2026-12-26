@@ -6,6 +6,7 @@ import { firstName, ICON, type Detail, type Entry } from '@apps/dashboard/src/pa
 import { useActions } from './actions.js';
 import { shownEvent } from './events.js';
 import { Interview } from './Interview.js';
+import { PrototypeLink } from './PrototypeLink.js';
 import { Thumbs } from './Thumbs.js';
 
 function Item({
@@ -108,7 +109,9 @@ export function EntryView({ d, e }: { d: Detail; e: Entry }) {
         )}
         <Interview m={m} />
         <Thumbs d={d} m={m} />
-        {e.prototype && d.prototypes.find((p) => p.round === e.prototype)?.patch ? (
+        {e.prototype && d.prototypes.find((p) => p.round === e.prototype)?.html ? (
+          <PrototypeLink n={d.number} round={e.prototype} />
+        ) : e.prototype && d.prototypes.find((p) => p.round === e.prototype)?.patch ? (
           <button className="more" onClick={() => actions.tab('team')}>
             Ver el borrador para el equipo →
           </button>

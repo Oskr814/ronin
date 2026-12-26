@@ -11,6 +11,7 @@ import { requestRoutes } from '@domains/portal/routes-requests.js';
 import { updateRoutes } from '@domains/portal/routes-updates.js';
 import type { PersonEnv, PortalDeps } from '@domains/portal/types.js';
 import { answer } from './http/hono.js';
+import { askerLiveRoutes } from './asker-live.js';
 
 // The API of whoever has the role Pedidos in the dashboard (#1467): an app
 // apart, with only what's theirs. It isn't the dashboard's (routes.ts) with
@@ -19,8 +20,9 @@ import { answer } from './http/hono.js';
 //   GET /api/portal/me          who they are, the apps they can ask in and today's limit
 //   POST /api/portal/mails      the emails about their requests they want (#461)
 //   /api/portal/requests…       their requests, as the portal's (domains/portal/routes-requests.ts)
+//                               and their prototypes' page, to change it live (asker-live.ts)
 //   /api/portal/updates…        Novedades (domains/portal/routes-updates.ts)
-const deps: PortalDeps = { entries: loadRepos };
+const deps: PortalDeps = { entries: loadRepos, inDashboard: true };
 
 export const askerApp = new Hono<PersonEnv>()
   .onError(onError)
@@ -38,6 +40,7 @@ export const askerApp = new Hono<PersonEnv>()
   )
   .post('/api/portal/mails', body(mailsSchema), async (c) => c.json({ mails: await setMailPrefs(c.env.person!.id, c.req.valid('json')) }, 200))
   .route('/api/portal/requests', requestRoutes(config.portal, deps))
+  .route('/api/portal/requests', askerLiveRoutes())
   .route('/api/portal/updates', updateRoutes(config.portal, deps));
 
 export type AskerApi = typeof askerApp;

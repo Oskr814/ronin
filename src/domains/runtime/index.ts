@@ -3,6 +3,7 @@
 // an index that loads the whole domain would tie the domains in cycles.
 // test/structure.test.ts fails on an import that this list doesn't have.
 
+export { appPathOf, designGuide } from './design-guide.js';
 export { runOnApp, runningApp } from './app-run.js';
 export { takeAppTurn, withAppTurn, type AppTurn } from './budget.js';
 export { parseTeamNotes } from './team-notes.js';
@@ -33,7 +34,7 @@ export {
 } from './app.js';
 export { checkInBrowser, type BrowserFindings } from './browser-check.js';
 export { loginAllUsers, renderHtmlToPng } from './browser.js';
-export { evidenceUrl, publishEvidence } from './evidence-store.js';
+export { EVIDENCE_BRANCH, evidenceUrl, publishEvidence } from './evidence-store.js';
 export { readEvidence } from './evidence.js';
 export { confineSteps } from './confine.js';
 export { RONIN_AUTHOR, adoptRepoManifest, revertTo, saveManifestVersion, withVersion } from './manifest-store.js';

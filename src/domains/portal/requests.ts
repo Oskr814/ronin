@@ -8,7 +8,7 @@ import { documentStore } from '@platform/store/document-store.js';
 import { getDb } from '@platform/db/db.js';
 import { keepPortalRequest } from '@domains/model/requests/keep.js';
 import { DomainError } from '@platform/errors.js';
-import { MAX_EVENTS, MAX_PROTOTYPES, OPEN_FOR_PERSON, roundsSinceRedirect } from './requests-rules.js';
+import { changingLive, LIVE_BUSY, MAX_EVENTS, MAX_PROTOTYPES, OPEN_FOR_PERSON, roundsSinceRedirect } from './requests-rules.js';
 
 // The portal's requests (#114): what a person asked, the conversation with
 // ronin, and where it stands. One folder per request under
@@ -115,23 +115,25 @@ const firstLine = (text: string) => {
   return line.length > TITLE_MAX ? `${line.slice(0, TITLE_MAX - 1)}…` : line;
 };
 
+interface NewRequest {
+  userId: string;
+  repo: string;
+  app: string;
+  text: string;
+  images: ImageUpload[];
+  inDashboard?: true;
+}
+
 // The images are written before the request is saved: none is left
 // without them.
-export async function createRequest(
-  input: { userId: string; repo: string; app: string; text: string; images: ImageUpload[] },
-  now = new Date(),
-): Promise<PortalRequest> {
+export async function createRequest(input: NewRequest, now = new Date()): Promise<PortalRequest> {
   const request = await store.create((number) => newRequest(number, input, now));
   await keepInModel(request.number);
 
   return request;
 }
 
-async function newRequest(
-  number: number,
-  input: { userId: string; repo: string; app: string; text: string; images: ImageUpload[] },
-  now: Date,
-): Promise<PortalRequest> {
+async function newRequest(number: number, input: NewRequest, now: Date): Promise<PortalRequest> {
   const at = now.toISOString();
   const images = await saveImages(number, 1, input.images);
   const request: PortalRequest = {
@@ -139,6 +141,7 @@ async function newRequest(
     userId: input.userId,
     repo: input.repo,
     app: input.app,
+    ...(input.inDashboard ? { inDashboard: true } : {}),
     title: firstLine(input.text) || 'Pedido con imágenes',
     status: 'thinking',
     messages: [{ id: 1, from: 'person', text: input.text.trim(), images, at }],
@@ -153,6 +156,7 @@ async function newRequest(
 export async function addPersonMessage(n: number, text: string, images: ImageUpload[], now = new Date()): Promise<PortalRequest> {
   return updateRequest(n, async (request) => {
     if (!OPEN_FOR_PERSON.includes(request.status)) throw new RequestError('Este pedido no espera una respuesta ahora.');
+    if (changingLive(request)) throw new RequestError(LIVE_BUSY);
     if (request.status === 'proposed' && roundsSinceRedirect(request) >= MAX_PROTOTYPES) {
       throw new RequestError('Ya no quedan ajustes para este pedido: apruébalo o pásalo al equipo.');
     }

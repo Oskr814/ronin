@@ -57,8 +57,11 @@ El portal va a pasar al tablero, para que quien pide y el equipo usen lo mismo (
 - **Qué ve:** sus pedidos y Novedades, y nada del equipo. Ni repositorios, ni issues, ni corridas, ni los pedidos de otras personas.
 - **Pedir algo** es escribirlo en el chat junto a la lista; en el teléfono, en la caja al pie. La aplicación sale de lo que escribe y, si no queda claro, se le pregunta. Si solo era una pregunta, se responde ahí mismo y queda en *Cerrados*.
 - **Las preguntas** van por pasos, con sus opciones, y cualquiera se puede dejar sin responder: el equipo la ve en **Antes de aprobar**, y ese pedido espera a un desarrollador aunque la autonomía permita seguir solo.
-- **La página de un pedido** dice en qué va, qué sigue, lo acordado y la actividad, con la conversación al lado. Cuando el prototipo está listo, se puede **Aprobar** o **Pasarlo al equipo**, o pedir un cambio en el chat.
-- **Correos,** el tema y **Salir** están al pie del menú. Los correos de sus pedidos siguen llevando al portal.
+- **La página de un pedido** dice en qué va, qué sigue, lo acordado y la actividad, con la conversación al lado.
+- **El prototipo** es una página que muestra cómo quedaría la pantalla, hecha en HTML y CSS sin levantar la aplicación. Sale al final de la conversación, en una tarjeta con **Editar en vivo**: se abre en otra pestaña con el chat encima, y ahí se piden ajustes, señalando la parte de la página si hace falta. Son hasta 20 por pedido, y quedan en la conversación. Después se puede **Aprobar** o **Pasarlo al equipo**. Un cambio más grande se pide en el chat del pedido, y sale otro prototipo.
+- **Lo que va contra el `DESIGN.md` de la aplicación no se hace:** la respuesta explica por qué y ofrece lo que sí encaja, y el prototipo queda como estaba. El equipo lo ve en **Antes de aprobar**, y ese pedido espera a un desarrollador. Si la aplicación no tiene un `DESIGN.md`, se compara con sus componentes y su CSS.
+- **El equipo** abre ese mismo prototipo desde el pedido, con **Ver el prototipo**. No trae un diff: el issue lleva la página, y el cambio se hace siguiéndola.
+- **Correos,** el tema y **Salir** están al pie del menú. Los correos de los pedidos que hizo en el tablero llevan al tablero; los de los que hizo en el portal, al portal. Cada pedido termina por el camino en que empezó.
 - **Para dejar de darlo:** quitarle el rol, desactivar la cuenta o apagar el ajuste cierran su sesión del tablero.
 
 Quien pide necesita llegar al tablero por la tailnet, y la política de Tailscale tiene que abrirle ese puerto. Conviene encenderlo solo para probarlo.

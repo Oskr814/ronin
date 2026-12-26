@@ -1,4 +1,5 @@
-import { describe, it, expect } from 'vitest';
+import { afterEach, describe, it, expect } from 'vitest';
+import { config } from '@platform/config/config.js';
 import {
   bigRequestMail,
   closedMail,
@@ -213,5 +214,24 @@ describe('portal mails', () => {
     expect(
       replyMail(request({ messages: [{ id: 2, from: 'ronin', text: '<img src=x onerror=alert(1)>', images: [], at: '' }] }), user, URL).html,
     ).not.toContain('<img');
+  });
+});
+
+describe('the mails of a request asked in the dashboard (#1467)', () => {
+  afterEach(() => void Object.assign(config, { requestsInDashboard: false }));
+
+  it('take the person there, and to the portal once the setting is off', () => {
+    const r = request({ inDashboard: true, prototypes: [{ round: 1, summary: '', html: '1.html', version: 1, messageId: 2, at: '' }] });
+
+    Object.assign(config, { requestsInDashboard: true });
+    const on = prototypeMail(r, user, URL);
+    Object.assign(config, { requestsInDashboard: false });
+    const off = prototypeMail(r, user, URL);
+
+    expect(on.text).toContain(`${config.dashboard.url}/pedidos/31`);
+    expect(on.text).toContain('Míralo en el tablero');
+    expect(on.text).not.toContain('imágenes');
+    expect(on.html).not.toContain(URL);
+    expect(off.text).toContain(`${URL}/p/31`);
   });
 });

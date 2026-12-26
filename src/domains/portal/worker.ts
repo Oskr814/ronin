@@ -75,7 +75,11 @@ async function main(): Promise<void> {
         if (!(await followUpRequest(n))) await withSlots('portal-request', concurrencyFor(), {}, () => classifyRequest(n), `pedido P-${n}`);
       }
       const next = (await getRequest(n))?.status;
-      if (next === 'minor') await onApp(n, 'prototype');
+      // The fast one (#1467) brings no app up: only a slot, as reading it.
+      if (next === 'minor' && request.inDashboard) {
+        await claim(n);
+        await withSlots('portal-request', concurrencyFor(), {}, () => prototypeRequest(n), `pedido P-${n} (prototipo)`);
+      } else if (next === 'minor') await onApp(n, 'prototype');
       if (next === 'reproducing') await onApp(n, 'reproduce');
       // Approved, or the team's now: its issue.
       const now = await getRequest(n);

@@ -27,6 +27,8 @@ export const params = (n: number) => ({ param: { n: String(n) } });
 const LIST_MS = 15_000;
 const WORKING_MS = 2000;
 const TEAM_MS = 15_000;
+// Its prototype may be changing in another tab, live.
+const SHOWN_MS = 5000;
 // Something goes on by itself, asked again every few seconds; and the team
 // has it, and may write.
 export const WORKING = ['thinking', 'minor', 'reproducing'];
@@ -68,6 +70,8 @@ export function useRequest(n: number | null) {
     refetchInterval: (q) => {
       const status = q.state.data?.status;
       if (!status) return false;
+
+      if (status === 'proposed' && q.state.data?.prototype) return q.state.data.changing ? WORKING_MS : SHOWN_MS;
 
       return WORKING.includes(status) ? WORKING_MS : TEAM.includes(status) ? TEAM_MS : false;
     },

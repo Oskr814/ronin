@@ -168,4 +168,29 @@ describe('the requests of who has the role Pedidos', () => {
 
     await waitFor(() => expect(posts[0]).toEqual(['/requests', expect.objectContaining({ app: 'backoffice' })]));
   });
+
+  it('ends the conversation with the prototype, which opens live while it is to be decided', async () => {
+    const opened = vi.fn();
+    vi.stubGlobal('open', opened);
+    requests = [
+      request(2, 'proposed', {
+        kind: 'minor',
+        prototype: { round: 1, version: 3, edits: true },
+        messages: [
+          message(1, 'person', 'Un filtro'),
+          message(2, 'person', 'Más grande', { live: { on: '«Total»' } }),
+          message(3, 'ronin', 'Quedó.', { live: { version: 3 } }),
+        ],
+      }),
+    ];
+    open('/pedidos/2');
+
+    const button = await screen.findByRole('button', { name: 'Editar en vivo' });
+    fireEvent.click(button);
+
+    expect(opened).toHaveBeenCalledWith('/api/portal/requests/2/prototypes/1/live', '_blank');
+    const last = [...document.querySelectorAll('.msg')].at(-1)!;
+    expect(last.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByText(/en el prototipo · «Total»/)).toBeTruthy();
+  });
 });

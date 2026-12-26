@@ -8,7 +8,8 @@ import { createUser, issueLink, redeemLink, setLogin, updateUser } from '@domain
 import { forgetAccount } from '@domains/access/account-cache.js';
 import { hashPassword } from '@domains/access/password.js';
 import type { PortalUser } from '@domains/access/types.js';
-import { createRequest } from '@domains/portal/requests.js';
+import { deliverPage } from '@domains/portal/fast-prototype/rounds.js';
+import { createRequest, getRequest, updateRequest } from '@domains/portal/requests.js';
 import { dashboardApp } from '../routes.js';
 import { resetAuthLimits, type AuthConfig } from './auth.js';
 import { memorySessionStore } from './sessions.js';
@@ -29,6 +30,11 @@ const launch = vi.hoisted(() => vi.fn(async (_n: number) => {}));
 vi.mock('@domains/portal/launch.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@domains/portal/launch.js')>()),
   launchPortalWorker: launch,
+}));
+const launched = vi.hoisted(() => vi.fn());
+vi.mock('@platform/workers/worker-launch.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@platform/workers/worker-launch.js')>()),
+  launchWorker: launched,
 }));
 vi.mock('@platform/logger.js', () => ({ log: { info: vi.fn(), error: vi.fn(), warn: vi.fn() } }));
 
@@ -219,5 +225,66 @@ describe('what the role Pedidos reaches', () => {
     expect(read.status).toBe(404);
     expect(cancelled.status).toBe(404);
     expect(foreign.status).toBe(403);
+  });
+});
+
+describe('the prototype of a request, live', () => {
+  async function shown(userId: string) {
+    const { number } = await createRequest({ userId, repo: REPO, app: 'backoffice', text: 'Un filtro', images: [], inDashboard: true });
+    await updateRequest(number, (r) => {
+      r.verdict = { kind: 'minor', proposal: 'Un filtro', instruction: 'Un filtro', summary: 'lo técnico', at: '' };
+    });
+    await deliverPage(number, 1, {
+      html: '<html><body><main>uno</main><script>alert(1)</script></body></html>',
+      said: 'Muestra el filtro.',
+      team: ['Falta el texto'],
+    });
+
+    return { number, live: `/api/portal/requests/${number}/prototypes/1/live` };
+  }
+
+  it('opens with only the chat allowed to run, and what is asked goes in the conversation', async () => {
+    const { user, cookie } = await entered();
+    const { number, live } = await shown(user.id);
+
+    const page = await call('GET', live, { cookie });
+    const asked = await call('POST', `${live}/ask`, { cookie, body: { text: 'Más grande', pick: { label: '<b> «Total»', selector: 'main > b' } } });
+    const state = await call('GET', `${live}/state`, { cookie });
+
+    const csp = page.headers.get('content-security-policy')!;
+    const nonce = /script-src 'nonce-([^']+)'/.exec(csp)![1];
+    expect(csp).toContain("default-src 'none'");
+    expect(await page.text()).toContain(`<script nonce="${nonce}" src="/__ronin/loader.js" data-api="${live}" data-version="1" defer></script></body>`);
+    expect(asked.status).toBe(200);
+    expect(launched).toHaveBeenCalledWith('domains/portal/fast-prototype/live-worker', { number });
+    const view = (await state.json()) as { messages: unknown[] };
+    expect(view).toMatchObject({ edits: true, closed: false, working: true, proto: { n: 1, request: number, version: 1 } });
+    expect(view.messages.at(-1)).toMatchObject({ text: 'Más grande', status: 'queued', refs: [{ element: { label: '«Total»' } }] });
+    expect(JSON.stringify(view)).not.toContain('Falta el texto');
+  });
+
+  it("answers another person's as one that does not exist, and changes nothing", async () => {
+    const owner = await account('otra@example.com');
+    const { cookie } = await entered();
+    const { number, live } = await shown(owner.id);
+
+    const answers = await Promise.all([
+      call('GET', live, { cookie }),
+      call('GET', `${live}/state`, { cookie }),
+      call('GET', `${live}/events`, { cookie }),
+      call('POST', `${live}/ask`, { cookie, body: { text: 'x' } }),
+    ]);
+
+    expect(answers.map((r) => r.status)).toEqual([404, 404, 404, 404]);
+    expect((await getRequest(number))!.messages.some((m) => m.live)).toBe(false);
+  });
+
+  it('goes on in the dashboard when it is asked there', async () => {
+    const { cookie } = await entered();
+
+    const res = await call('POST', '/api/portal/requests', { cookie, body: { repo: REPO, app: 'backoffice', text: 'Un filtro por fecha' } });
+
+    const { number } = (await res.json()) as { number: number };
+    expect((await getRequest(number))!.inDashboard).toBe(true);
   });
 });

@@ -289,3 +289,12 @@ export async function requestPatch(r: PortalRequest, round: number, of: 'prototy
   if (!file) return null;
   return readFile(prototypePatchPath(r.number, file), 'utf8').catch(() => null);
 }
+
+// The page of a fast prototype (#1467), by its round.
+export async function requestPage(r: PortalRequest, round: number): Promise<{ html: string; version: number } | null> {
+  const p = r.prototypes?.find((x) => x.round === round);
+  if (!p?.html) return null;
+  const html = await readFile(prototypePatchPath(r.number, p.html), 'utf8').catch(() => null);
+
+  return html === null ? null : { html, version: p.version ?? 1 };
+}

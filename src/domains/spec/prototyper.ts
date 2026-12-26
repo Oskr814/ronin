@@ -1,8 +1,9 @@
-import { readFile, access } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Db } from '@platform/db/db.js';
 import type { TurnResult } from '@platform/integrations/contract/agent.js';
 import { log } from '@platform/logger.js';
+import { designGuide } from '@domains/runtime/design-guide.js';
 import type { SpecSession } from './store.js';
 import type { SpecOps, SpecPrototype } from './types.js';
 import { getPrototype, savePrototypeVersion, updatePrototype } from './prototypes.js';
@@ -107,12 +108,12 @@ export class SpecPrototyper {
     p: SpecPrototype,
     instruction: string,
     author: string,
-  ): Promise<{ ok: true; version: number; reply: string } | { ok: false; reply: string }> {
+  ): Promise<{ ok: true; version: number | null; reply: string } | { ok: false; reply: string }> {
     const { db, session, dir, agent, ops } = this.p;
     const file = prototypeFile(session.specDir, p.n);
     try {
       await updatePrototype(db, session, p.n, { status: 'running' });
-      const design = await this.design();
+      const design = await designGuide(dir, this.p.appPath);
       if (!design && !this.warned) {
         this.warned = true;
         await this.p.notice('La aplicación no tiene un DESIGN.md: el prototipo sigue su CSS. Con uno, sale más rápido y más parecido.');
@@ -146,6 +147,13 @@ export class SpecPrototyper {
       if (!html.trim()) throw new Error(`no escribió ${file}`);
       if (html.length > MAX_HTML) throw new Error('el prototipo pasa de 500 KB');
       const reply = result.reply.trim().slice(0, 2000);
+      // It left it as it was: it goes against the app's design, and it says why (#1467). No version of it.
+      if (p.version > 0 && html === p.html) {
+        await updatePrototype(db, session, p.n, { status: 'done', message: reply || null, error: null });
+
+        return { ok: true, version: null, reply };
+      }
+
       const version = await savePrototypeVersion(db, session, p.n, { html, message: reply || null });
       log.info(`spec ${session.issueKey}: prototipo ${p.n} v${version}, ${Math.round(result.durationMs / 1000)} s`);
 
@@ -168,21 +176,5 @@ export class SpecPrototyper {
 
       return null;
     });
-  }
-
-  // The app's design guide: in its folder, or at the repo's root.
-  private async design(): Promise<string | null> {
-    const folder = (this.p.appPath ?? '.').replace(/^\.\/?/, '').replace(/\/+$/, '');
-    for (const path of [...(folder ? [`${folder}/DESIGN.md`] : []), 'DESIGN.md']) {
-      if (
-        await access(join(this.p.dir, path)).then(
-          () => true,
-          () => false,
-        )
-      )
-        return path;
-    }
-
-    return null;
   }
 }

@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { sql } from 'kysely';
 import { extname } from 'node:path';
-import { evidenceUrl, publishEvidence } from '@domains/runtime/evidence-store.js';
+import { EVIDENCE_BRANCH, evidenceUrl, publishEvidence } from '@domains/runtime/evidence-store.js';
 import { repoTracker, type RepoTracker } from '@domains/model/tracker-work.js';
 import { log } from '@platform/logger.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
@@ -62,6 +62,13 @@ const quote = (text: string) =>
 export interface IssueShot {
   url: string;
   caption: string;
+}
+
+// The fast prototype's page (#1467), on the evidence branch.
+export interface PublishedPage {
+  url: string;
+  sha: string;
+  path: string;
 }
 
 export type IssueShots = { prototype: IssueShot[]; attached: IssueShot[]; reproduction?: IssueShot[] };
@@ -208,6 +215,7 @@ export function portalIssueBody(
   patchFile: string | undefined,
   appName?: string,
   m: IssueMarkup = GITHUB_MARKUP,
+  page: PublishedPage | null = null,
 ): string {
   if (request.status === 'fixing') return fixIssueBody(request, user, shots, patch, patchFile, appName, m);
   const approved = request.status === 'approved';
@@ -249,17 +257,23 @@ export function portalIssueBody(
     shots.prototype.length
       ? `## ${approved ? 'El prototipo' : `El último prototipo que vio${rounds > 1 ? ` (de ${rounds})` : ''}`}\n\n${shots.prototype.map((s) => `**${s.caption}**\n\n${image(s)}`).join('\n\n')}`
       : '',
+    page
+      ? `## ${approved ? 'El prototipo' : 'El último prototipo que vio'}\n\nEs una página en HTML y CSS, con cómo se tiene que ver: [prototipo.html](${page.url}). También se lee con \`git fetch origin ${EVIDENCE_BRANCH} && git show ${page.sha}:${page.path}\`.`
+      : '',
     bug ? reproductionSection(request, shots.reproduction ?? [], image, m) : '',
     approved ? '## Para implementarlo' : '## Lo que se encontró',
     approved && worded
       ? 'No hubo prototipo: la persona aprobó la propuesta en palabras. Hacer el cambio que describe, guiándose por el análisis de abajo, con sus tests, sin ampliar el alcance: lo que no esté en la propuesta queda para otro issue.'
       : '',
-    approved && !worded
+    approved && last?.html
+      ? 'La persona aprobó un prototipo en HTML y CSS, que no toca el código. Hacer que la pantalla quede como la muestra, con los componentes de la aplicación y sus tests, sin ampliar el alcance: lo que no esté en el prototipo queda para otro issue.'
+      : '',
+    approved && !worded && !last?.html
       ? 'Partir del diff del prototipo: es el cambio que la persona vio y aprobó. Completar lo que un borrador deja fuera (tests, tipos, otros tamaños de pantalla que ya muestra el prototipo) sin ampliar el alcance: lo que no esté en el prototipo queda para otro issue.'
       : '',
     v?.summary ? `**Análisis del pedido:**\n\n${v.summary}` : '',
     last?.summary ? `**Lo que cambia el prototipo:**\n\n${last.summary}` : '',
-    approved && !patch && !worded ? 'El prototipo no dejó diff: el después es una maqueta. Hacer el cambio que muestran las imágenes.' : diff,
+    approved && !patch && !worded && !last?.html ? 'El prototipo no dejó diff: el después es una maqueta. Hacer el cambio que muestran las imágenes.' : diff,
     m.fold('La conversación en el portal', `${conversation}${shots.attached.length ? `\n\n${shots.attached.map(image).join('\n')}` : ''}`),
     approved
       ? ''
@@ -363,6 +377,21 @@ async function publishShots(request: PortalRequest, tracker?: IssuesIntegration)
   return result;
 }
 
+// In the repo whatever the tracker: whoever makes the change reads it from there.
+async function publishPage(request: PortalRequest): Promise<PublishedPage | null> {
+  const html = shownPrototype(request)?.html;
+  if (!html) return null;
+
+  const path = `portal/P-${request.number}-${Date.now()}/prototipo.html`;
+  const sha = await publishEvidence(
+    activeRepo().productRepoPath,
+    [{ src: prototypePatchPath(request.number, html), path }],
+    `pedido P-${request.number}: el prototipo`,
+  );
+
+  return { url: evidenceUrl(sha, path), sha, path };
+}
+
 const IMAGE_TYPES: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif' };
 
 export const cancelComment = (n: number) => `La persona canceló el pedido P-${n} desde el portal de pedidos.`;
@@ -385,6 +414,7 @@ async function issueBody(request: PortalRequest, tracker: RepoTracker): Promise<
     file ? prototypePatchPath(request.number, file) : undefined,
     activeRepo().portal?.apps[request.app]?.name,
     github ? GITHUB_MARKUP : MARKDOWN_MARKUP,
+    await publishPage(request),
   );
 }
 
