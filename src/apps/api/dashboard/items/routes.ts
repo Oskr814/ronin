@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import { CLICK_KINDS, recordClickTiming } from '@platform/timing.js';
 import { HISTORY_DAYS, itemKey } from '@platform/agents/runs.js';
+import { TASK_SKILL } from '@platform/agents/skills.js';
 import type { Wake } from './types.js';
 import { repoGithub } from './github.js';
 import { itemRunKeys } from './list.js';
@@ -160,7 +161,12 @@ export function itemsRoutes({ wake }: { wake?: Wake } = {}) {
         // The workspace's conversation it was created from (#1146), only to whose it is.
         const origin = entry ? await chatOriginOf(db, id, c.env.session.login) : null;
 
-        return c.json({ id, runs: runs.filter((run) => keys.includes(itemKey(run))), commands, ...(origin ? { origin } : {}) }, 200);
+        // With the skill each one ran, which its transcript names.
+        const own = runs
+          .filter((run) => keys.includes(itemKey(run)))
+          .map((run) => ({ ...run, ...(run.taskType in TASK_SKILL ? { skill: TASK_SKILL[run.taskType] } : {}) }));
+
+        return c.json({ id, runs: own, commands, ...(origin ? { origin } : {}) }, 200);
       })
       .get('/:id/detail', async (c) => {
         const found = await detail(c.env.access, c.req.param('id'), c.env.session.login);

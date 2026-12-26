@@ -188,3 +188,35 @@ describe('the agents of a preview', () => {
     expect(groups[0]).toBe(groups[1]);
   });
 });
+
+describe('each try at bringing the app up', () => {
+  const told = () => {
+    const seen: string[] = [];
+    const stages = {
+      start: async (text: string) => void seen.push(text),
+      end: async (error?: string) => void seen.push(error ?? 'ok'),
+    };
+
+    return { seen, stages };
+  };
+
+  it('is told as it starts and once the app is up', async () => {
+    const { seen, stages } = told();
+    appUp.mockResolvedValue({ app: { users: [] }, ctx: { publicPorts: {} }, baseUrl: 'http://localhost:3000', stateDir: '/w/state' });
+
+    await startPreview(7, pr as never, undefined, { stages });
+
+    expect(seen).toEqual(['Levantando la aplicación con el código de `aaaaaaa`.', 'ok']);
+  });
+
+  it('says why it did not come up', async () => {
+    const { seen, stages } = told();
+    appUp.mockRejectedValue(new Error('El paso web no arrancó\ncon su log'));
+
+    const failed = await startPreview(7, pr as never, undefined, { stages }).catch(() => 'failed');
+
+    expect(failed).toBe('failed');
+    expect(seen.slice(1)).toEqual([expect.stringContaining('El paso web no arrancó')]);
+    expect(seen[1]).not.toContain('con su log');
+  });
+});

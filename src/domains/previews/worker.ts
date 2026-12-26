@@ -35,7 +35,7 @@ import {
 } from './preview.js';
 import { runWorker, withProductRepo, workerRequest } from '@platform/workers/run.js';
 import { getDb } from '@platform/db/db.js';
-import { createCommand, finishCommand, noteCommand, startCommand } from '@platform/commands/store.js';
+import { createCommand, endStage, finishCommand, noteCommand, startCommand, startStage } from '@platform/commands/store.js';
 import { install } from '@platform/config/reach.js';
 import { ensurePreviewChat } from './live-edit/launch.js';
 import { commentOnPreviewChange, readPreviewChange } from './preview/change.js';
@@ -67,6 +67,19 @@ async function reply(body: string, failed = false): Promise<void> {
     log.error(`preview pull request #${request.prNumber}: no se pudo responder`, error);
   }
 }
+
+// Each try at bringing the app up, on its command: what its run's transcript
+// shows between its agents. Like an answer, one that can't be kept never
+// fails the preview.
+const stages = {
+  start: async (text: string) => {
+    if (command) await startStage(getDb(), command, { kind: 'app-up', text }).catch(notKept);
+  },
+  end: async (error?: string) => {
+    if (command) await endStage(getDb(), command, error).catch(notKept);
+  },
+};
+const notKept = (error: unknown) => log.error(`preview pull request #${request.prNumber}: no se pudo guardar cómo va`, error);
 
 // A push that lands while an update runs finds the lock taken: once this one
 // is done, the PR's head is read again and one more pass catches up with
@@ -168,7 +181,7 @@ async function run(): Promise<void> {
     }
   }
   await reply(renderPreviewStarting(pr.headSha));
-  await handOver(await startPreview(request.prNumber, pr, request.args, command ? { origin: 'tablero' } : {}));
+  await handOver(await startPreview(request.prNumber, pr, request.args, { stages, ...(command ? { origin: 'tablero' as const } : {}) }));
 }
 
 // The URL first, as soon as the app is up (#898, part 5), and the data

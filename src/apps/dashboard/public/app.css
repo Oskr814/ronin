@@ -1213,8 +1213,7 @@ select,
 }
 .kids,
 .livecard,
-.last-err,
-.hist ol ol {
+.last-err {
   animation: rise-in 0.16s var(--ease-out) both;
 }
 /* A step that arrives in a run's transcript comes in like the rest. */
@@ -1466,7 +1465,7 @@ select,
 .tx {
   flex: 1;
   overflow: auto;
-  padding: var(--s-4) var(--s-4) var(--s-5);
+  padding: var(--s-4) var(--s-5) var(--s-5);
   font:
     12.5px/1.6 'JetBrains Mono',
     monospace;
@@ -1479,10 +1478,6 @@ select,
   padding: var(--s-1) var(--s-5) var(--s-5);
   min-height: 0;
   font-size: 13px;
-}
-.hist .htot {
-  margin: var(--s-3) 0 0;
-  color: var(--ink-2);
 }
 .hist h3 {
   font-size: 12px;
@@ -1498,23 +1493,13 @@ select,
 .hist li {
   border-bottom: 1px solid var(--rule);
 }
-.hist li li {
-  border-bottom: 0;
-}
-.hist ol ol {
-  padding: 0 0 var(--s-2) var(--s-4);
-}
-.hist .hline {
-  display: flex;
-  align-items: center;
-  gap: var(--s-2);
-}
 .hist .hrow {
   display: flex;
   align-items: center;
   gap: var(--s-2);
-  flex: 1;
-  min-width: 0;
+  width: 100%;
+  min-height: 44px;
+  text-align: left;
   padding: var(--s-2) var(--s-2);
   border-radius: 5px;
   color: var(--ink-2);
@@ -1522,30 +1507,33 @@ select,
 .hist .hrow:hover {
   background: var(--hover);
 }
-.hist .hrow[aria-current='true'] {
-  background: var(--raise);
-}
 .hist .hrow .dot {
   margin-top: 0;
   flex: none;
 }
 .hist .hrow b {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-weight: 500;
   color: var(--ink);
   white-space: nowrap;
 }
-.hist .hrow .m {
-  color: var(--muted);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.hist .fold {
+.hist .hrow .st {
   flex: none;
-  font-size: 12px;
   color: var(--run);
-  padding: var(--s-1) var(--s-2);
-  white-space: nowrap;
+}
+.hist .hrow .st.crit {
+  color: var(--crit);
+}
+.hist .hrow .st.warn {
+  color: var(--warn);
+}
+.hist .hrow .m {
+  flex: none;
+  margin-left: auto;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
 }
 .hist .hnote {
   margin: var(--s-4) 0 0;
@@ -1601,27 +1589,129 @@ select,
 .tx .end b {
   font-weight: 600;
 }
-.foot {
-  display: flex;
-  gap: var(--s-4);
-  align-items: center;
-  padding: var(--s-2) var(--s-4);
-  border-top: 1px solid var(--rule);
+.tx .say code {
   font:
     12px 'JetBrains Mono',
     monospace;
-  color: var(--muted);
+  background: var(--raise);
+  border-radius: 4px;
+  padding: 0 var(--s-1);
+}
+/* A run's transcript: what it was, over what happened. */
+.tx-head {
   flex: none;
-  white-space: nowrap;
-  overflow: hidden;
+  padding: var(--s-2) var(--s-5) var(--s-3);
+  border-bottom: 1px solid var(--rule);
 }
-.foot .w {
-  color: var(--run);
+.tx-back {
+  min-height: 36px;
+  font-size: 12.5px;
 }
-.foot .r {
+.tx-head .t {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-1) var(--s-2);
+}
+.tx-head .dot,
+.tx-part > header .dot {
+  margin: 0;
+  flex: none;
+}
+.tx-head h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+.tx-head .m {
   margin-left: auto;
+  font-size: 12.5px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+/* One of its parts, under a bar that stays while it's read. */
+.tx:has(.tx-part) {
+  padding-top: 0;
+}
+.tx-part {
+  margin: var(--s-4) 0 var(--s-5);
+}
+.tx-part > header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-height: 40px;
+  padding: 0 var(--s-3);
+  background: var(--raise);
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  font-family: 'Schibsted Grotesk', sans-serif;
+  color: var(--ink);
+}
+.tx-part.on > header {
+  border-color: var(--run);
+}
+.tx-part h3 {
+  min-width: 0;
+  margin: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px;
+  font-weight: 600;
+}
+.tx-part > header .m {
+  flex: none;
+  margin-left: auto;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.tx-part > .b {
+  margin-left: var(--s-4);
+  padding: var(--s-3) 0 0 var(--s-4);
+  border-left: 2px solid var(--rule);
+}
+.tx-part.on > .b {
+  border-left-color: var(--run);
+}
+.skill-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-1);
+  flex: none;
+  padding: 0 var(--s-2);
+  border-radius: 4px;
+  background: var(--run-bg);
+  color: var(--run);
+  font:
+    12px 'JetBrains Mono',
+    monospace;
+  white-space: nowrap;
+}
+.skill-tag svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+/* While it goes on: cancelling it, and what it has changed. */
+.tx-foot {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-4);
+  padding: var(--s-3) var(--s-5);
+  border-top: 1px solid var(--rule);
+}
+.tx-foot:empty {
+  display: none;
 }
 .empty {
   margin: auto;
@@ -3244,15 +3334,7 @@ details.ev-box .tc {
 }
 /* The changes not sent yet, over the box (ui/components/conversation/Unsent.tsx),
    as the preview's chat has them. */
-/* Cancelar la corrida, under what the run says of itself (#1192). */
-/* With what it has changed so far, in Archivos (#1345). */
-.run-acts {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--s-4);
-  margin-top: var(--s-3);
-}
+/* What a run has changed so far, in Archivos (#1345). */
 .run-files {
   flex: none;
   color: var(--run);
@@ -6624,18 +6706,21 @@ table.fdiff td.asked {
     padding-left: var(--s-4);
     padding-right: var(--s-4);
   }
+  /* Under .back, which stays at the top of the page. */
+  .tx-part > header {
+    top: 44px;
+  }
+  .tx-head,
+  .tx,
+  .tx-foot {
+    padding-left: var(--s-4);
+    padding-right: var(--s-4);
+  }
   .hist {
     overflow: visible;
     flex: none;
     padding-left: var(--s-4);
     padding-right: var(--s-4);
-  }
-  .hist .hrow {
-    flex-wrap: wrap;
-  }
-  .hist .hrow .m {
-    flex-basis: 100%;
-    padding-left: var(--s-4);
   }
   .act-line {
     flex-wrap: wrap;
@@ -6886,9 +6971,6 @@ table.fdiff td.asked {
   }
   .proj-t .only-m {
     display: inline;
-  }
-  .foot .r {
-    display: none;
   }
   .item {
     padding: var(--s-2) var(--s-2);
@@ -12264,8 +12346,7 @@ select.aj-in {
     flex: 1;
     min-height: 36px;
   }
-  .foot .run-files,
-  .run-acts .run-files {
+  .tx-foot .run-files {
     min-height: 36px;
   }
   .lv-stat {
@@ -12540,21 +12621,6 @@ p.warnl {
 }
 .doc .hist > h3:first-child {
   margin-top: 0;
-}
-.hist .kv .mono {
-  font-size: 12px;
-  overflow-wrap: anywhere;
-}
-.hist .hcmd .cmd {
-  padding: 0 var(--s-2) var(--s-2) var(--s-5);
-}
-.hist li.hcmd .cmd {
-  padding: var(--s-2) var(--s-2) var(--s-2);
-}
-/* Under its run: the request and its answer line up with the run's name, one level in. */
-.hist .cmd.nested .cmd-say,
-.hist .cmd.nested .cmd-ask {
-  margin-left: 0;
 }
 @media (max-width: 760px) {
   .pvt,

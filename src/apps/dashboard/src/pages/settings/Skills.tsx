@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { ApiError, client, ok } from '@apps/dashboard/src/api.js';
 import { useShell } from '@apps/dashboard/src/shell/hooks.js';
+import { SkillTag } from '@apps/dashboard/src/lib/icons.js';
 import { ago, useNow } from '@ui/time.js';
 import { Sec } from './parts.js';
 
@@ -36,7 +37,7 @@ export function WorkspaceSkills({ slug }: { slug: string }) {
           {f.skills.map((s) => (
             <details key={s.name} className="aj-skill" data-ajskill={s.name}>
               <summary>
-                <b>{s.name}</b>
+                <SkillTag name={s.name} />
                 {s.versions[0]?.text ? <span className="aj-chip">con indicaciones</span> : null}
                 <small>{s.description}</small>
               </summary>

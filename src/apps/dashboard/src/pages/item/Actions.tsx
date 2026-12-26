@@ -252,6 +252,7 @@ export function ActionDialog({
       messages: [],
       runId: null,
       runIds: [],
+      stages: [],
       error: null,
       createdAt: new Date().toISOString(),
       startedAt: null,
@@ -269,7 +270,7 @@ export function ActionDialog({
       shell.toast(
         command && done.existing
           ? `${command.requestedBy === me ? 'Ya lo habías pedido' : `Ya lo pidió ${command.requestedBy}`}: está en curso.`
-          : `Listo: pediste ${command ? commandName(command, asked.item).replace(/^./, (x) => x.toLowerCase()) : 'eso'}. La respuesta queda en Corridas.`,
+          : `Listo: pediste ${command ? commandName(command, asked.item).replace(/^./, (x) => x.toLowerCase()) : 'eso'}. La respuesta queda en la conversación.`,
       );
       shown(loadRuns(asked.item));
     } catch (e) {

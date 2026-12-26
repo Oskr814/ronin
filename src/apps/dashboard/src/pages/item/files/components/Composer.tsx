@@ -45,7 +45,7 @@ export function Composer({ ctx, file }: { ctx: FilesCtx; file: PrFile | null }) 
     others.push({
       id: 'ask',
       label: c.sending === 'ronin' ? 'Pidiendo…' : 'Pedir el cambio',
-      help: 'Se cambia en estas líneas y la respuesta queda en Corridas. No se comenta nada en GitHub.',
+      help: 'Se cambia en estas líneas y la respuesta queda en la conversación. No se comenta nada en GitHub.',
       disabled: Boolean(c.sending),
       onPick: () => void ctx.askRonin!(),
     });

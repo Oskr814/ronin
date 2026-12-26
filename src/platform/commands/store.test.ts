@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@platform/db/db.js';
 import { EventHub, type LiveEvent } from '@platform/events/bus.js';
 import { TEST_DATABASE_URL, testDb } from '@platform/db/testing.js';
-import { createCommand, finishCommand, getCommand, listCommands, noteCommand, startCommand } from './store.js';
+import { createCommand, endStage, finishCommand, getCommand, listCommands, noteCommand, startCommand, startStage } from './store.js';
 
 describe.skipIf(!TEST_DATABASE_URL)('what is asked of ronin from the tablero', () => {
   let db: Db;
@@ -77,5 +77,31 @@ describe.skipIf(!TEST_DATABASE_URL)('what is asked of ronin from the tablero', (
     await createCommand(db, { repo: 'acme/otro', number: 3, kind: 'preview', requestedBy: 'ana-dev' });
     expect((await listCommands(db, 'acme/web', [3, 4])).map((c) => c.id)).toEqual([b.command.id, a.command.id]);
     expect(await listCommands(db, 'acme/web', [])).toEqual([]);
+  });
+
+  it('keeps what was done without an agent, each when it started and how it ended', async () => {
+    const { command } = await createCommand(db, {
+      repo: 'acme/web',
+      number: 12,
+      kind: 'preview',
+      args: {},
+      requestedBy: 'ana-dev',
+      dedupeKey: 'preview:acme/web#12',
+    });
+
+    await startStage(db, command.id, { kind: 'app-up', text: 'Levantando la aplicación.' });
+    await endStage(db, command.id, 'El paso `web` no arrancó');
+    await startStage(db, command.id, { kind: 'app-up', text: 'Otra vez.' });
+    const going = (await getCommand(db, command.id))!.stages;
+    await endStage(db, command.id);
+    // Nothing left open: it stays as it ended.
+    const again = await endStage(db, command.id, 'tarde');
+
+    expect(going).toEqual([
+      { kind: 'app-up', text: 'Levantando la aplicación.', startedAt: expect.any(String), endedAt: expect.any(String), error: 'El paso `web` no arrancó' },
+      { kind: 'app-up', text: 'Otra vez.', startedAt: expect.any(String), endedAt: null, error: null },
+    ]);
+    expect(again).toBeNull();
+    expect((await getCommand(db, command.id))!.stages[1]).toMatchObject({ endedAt: expect.any(String), error: null });
   });
 });

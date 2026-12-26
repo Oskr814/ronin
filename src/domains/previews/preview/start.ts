@@ -66,6 +66,12 @@ export async function takeDownLegacy(prNumber: number): Promise<boolean> {
   return true;
 }
 
+// Where each try at bringing the app up is told (platform/commands/store.ts's stages).
+export interface PreviewStages {
+  start(text: string): Promise<void>;
+  end(error?: string): Promise<void>;
+}
+
 // `startedAt`: when the preview came up, for a rebuild that an update fell
 // back to: the TTL keeps counting from there. The result is handed over as
 // soon as the app is up (#898, part 5): the data comes after, in
@@ -74,7 +80,7 @@ export async function startPreview(
   prNumber: number,
   pr: PreviewChange,
   args?: string,
-  opts: { startedAt?: string; origin?: 'tablero' } = {},
+  opts: { startedAt?: string; origin?: 'tablero'; stages?: PreviewStages } = {},
 ): Promise<PreviewResult> {
   const began = new Date();
   // All its agents are one run on the dashboard: the preview (run-group.ts).
@@ -103,6 +109,7 @@ export async function startPreview(
   const owner = { dir, prNumber };
   const range = parsePortRange(config.previewPortRange);
   const publicPort = () => reservations().allocatePort(range, owner);
+  let tries = 0;
   // Which app, from a manifest, and up with it. A failure on a step is the
   // manifest's to fix: its ports go back for the next try.
   const bringUp = async (manifest: string) => {
@@ -132,6 +139,19 @@ export async function startPreview(
       const logs = await failureLogs(dir, vars);
       await dropLogs(dir);
       throw new AppUpFailure(error as Error, chosen.appName, logs, missingVars(`${(error as Error).message}\n${logs}`));
+    }
+  };
+
+  // Each try, told as it goes: it ends once the app is up and checked, or with why not.
+  const bringUpTold = async (manifest: string) => {
+    await opts.stages?.start(
+      tries++ ? 'Levantando la aplicación con el manifiesto ajustado.' : `Levantando la aplicación con el código de \`${sha.slice(0, 7)}\`.`,
+    );
+    try {
+      return await bringUp(manifest);
+    } catch (error) {
+      await opts.stages?.end((error as Error).message.split('\n')[0].slice(0, 300));
+      throw error;
     }
   };
 
@@ -175,8 +195,13 @@ export async function startPreview(
       prNumber,
       manifest: initial,
       ...(missing ? { missing } : {}),
-      up: bringUp,
-      check,
+      up: bringUpTold,
+      check: async (value) => {
+        const found = await check(value);
+        await opts.stages?.end(found?.lines[0]);
+
+        return found;
+      },
       ask: (request) => withRunGroup(group, () => askForManifest(request)),
       stopped: async () => !(await host().fs.exists(dir)),
     }));
@@ -187,6 +212,8 @@ export async function startPreview(
     await markWorkshopApp(dir, false);
     throw error;
   }
+  // Already over, unless its check couldn't run or it's the first manifest again (repair.ts).
+  await opts.stages?.end();
   const { session, appName, instruction, note } = up;
 
   // When the base seed is enough, the data goes with the URL: no agent.

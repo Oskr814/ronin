@@ -14,6 +14,16 @@ export interface CommandMessage {
   text: string;
 }
 
+// What ronin did itself for it, without an agent: a try at bringing the
+// preview's app up. `error`: why it didn't come out.
+export interface CommandStage {
+  kind: 'app-up';
+  text: string;
+  startedAt: string;
+  endedAt: string | null;
+  error: string | null;
+}
+
 export interface Command {
   id: string;
   repo: string;
@@ -28,6 +38,7 @@ export interface Command {
   // The first run that answers it, and all of them, in the order they started: a preview takes several.
   runId: string | null;
   runIds: string[];
+  stages: CommandStage[];
   error: string | null;
   createdAt: string;
   startedAt: string | null;
@@ -46,6 +57,7 @@ type Row = {
   messages: unknown;
   run_id: string | null;
   run_ids: unknown;
+  stages: unknown;
   error: string | null;
   created_at: Date;
   started_at: Date | null;
@@ -64,6 +76,7 @@ const toCommand = (row: Row): Command => ({
   messages: (row.messages ?? []) as CommandMessage[],
   runId: row.run_id,
   runIds: (row.run_ids ?? []) as string[],
+  stages: (row.stages ?? []) as CommandStage[],
   error: row.error,
   createdAt: row.created_at.toISOString(),
   startedAt: row.started_at?.toISOString() ?? null,
@@ -82,6 +95,7 @@ const COLUMNS = [
   'messages',
   'run_id',
   'run_ids',
+  'stages',
   'error',
   'created_at',
   'started_at',
@@ -187,6 +201,32 @@ export async function linkCommandRun(db: Db, id: string, runId: string): Promise
     .set({ run_id: sql<string>`coalesce(run_id, ${runId})`, run_ids: sql<string>`run_ids || ${one}::jsonb` })
     .where('id', '=', id)
     .where(sql<boolean>`not run_ids @> ${one}::jsonb`)
+    .returning(COLUMNS)
+    .executeTakeFirst();
+
+  return row ? told(db, toCommand(row)) : null;
+}
+
+export async function startStage(db: Db, id: string, stage: Pick<CommandStage, 'kind' | 'text'>): Promise<Command | null> {
+  const started: CommandStage = { ...stage, startedAt: new Date().toISOString(), endedAt: null, error: null };
+  const row = await db
+    .updateTable('commands')
+    .set({ stages: sql<string>`stages || ${JSON.stringify([started])}::jsonb` })
+    .where('id', '=', id)
+    .returning(COLUMNS)
+    .executeTakeFirst();
+
+  return row ? told(db, toCommand(row)) : null;
+}
+
+// Its last stage is over; one that already was stays as it ended.
+export async function endStage(db: Db, id: string, error?: string): Promise<Command | null> {
+  const end = JSON.stringify({ endedAt: new Date().toISOString(), error: error ?? null });
+  const row = await db
+    .updateTable('commands')
+    .set({ stages: sql<string>`jsonb_set(stages, '{-1}', (stages -> -1) || ${end}::jsonb)` })
+    .where('id', '=', id)
+    .where(sql<boolean>`stages -> -1 ->> 'startedAt' is not null and stages -> -1 ->> 'endedAt' is null`)
     .returning(COLUMNS)
     .executeTakeFirst();
 
