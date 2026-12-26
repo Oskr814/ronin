@@ -38,6 +38,7 @@ export function Today() {
   const lead = [
     running ? `${running} ${running === 1 ? 'agente trabajando' : 'agentes trabajando'}` : 'ningún agente trabajando',
     a.blocked.length ? `${a.blocked.length} ${a.blocked.length === 1 ? 'issue espera' : 'issues esperan'} una respuesta` : null,
+    a.failing.length ? `${a.failing.length} con checks fallando` : null,
     a.review.length ? `${a.review.length} ${a.review.length === 1 ? `${w.change.one} espera` : `${w.change.many} esperan`} tu review o tu merge` : null,
   ]
     .filter(Boolean)

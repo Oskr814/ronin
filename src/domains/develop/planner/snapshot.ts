@@ -4,7 +4,7 @@ import type { CodeIntegration, ExternalChange } from '@platform/integrations/con
 import { BLOCK_LABELED, refOfTarget } from '@domains/model/keys.js';
 import type { WorkTarget } from '@domains/model/types.js';
 import { stagedOf, stagedPhase } from '@domains/model/staged.js';
-import type { ChangeView, ChecksState, Failure, PlanProgress, TaskView, SnapshotDeps, ReadWork, Counters } from './types.js';
+import type { ChangeView, ChecksState, PlanProgress, TaskView, SnapshotDeps, ReadWork, Counters } from './types.js';
 
 // The snapshot the planner decides with (#501, S3 step 3): the work, its
 // tasks and its changes from the model; what only the code integration
@@ -142,12 +142,6 @@ async function readChanges(
   }
 
   return read;
-}
-
-// Why a change's checks fail: the fingerprint of its failed checks and how
-// many times ronin saw it before (failure-signature.ts).
-export function failureOf(signature: string | null, seen: Record<string, number> | undefined): Failure {
-  return { signature, seen: signature ? (seen?.[signature] ?? 0) : 0 };
 }
 
 function viewOf(

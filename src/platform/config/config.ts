@@ -177,10 +177,6 @@ export const config = {
   gmailUser: serverEnv('GMAIL_USER'),
   gmailAppPassword: serverEnv('GMAIL_APP_PASSWORD'),
   notifyTo: serverEnv('NOTIFY_TO'),
-  e2eRetryLimit: 2,
-  // fix-e2e runs on failures that keep changing (progress, per
-  // failure-signature.ts) still stop here — see docs/BLOCKING.md.
-  e2eAttemptHardLimit: 5,
   checksPendingRetryLimit: 60,
   retargetRetryLimit: 3,
   issueErrorRetryLimit: 3,

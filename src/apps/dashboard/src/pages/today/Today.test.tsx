@@ -65,6 +65,24 @@ describe('Hoy, in React', () => {
     expect(container.querySelectorAll('.bar.fail')).toHaveLength(3);
   });
 
+  it('shows the PRs whose checks fail, and which ones', async () => {
+    const snap = structuredClone(DATA.snapshot) as Snapshot;
+    const item = snap.items.find((i) => i.title === 'Cambio número 54 que espera una review')!;
+    item.pr!.checks = [
+      { name: 'lint', outcome: 'passed' },
+      { name: 'e2e', outcome: 'failed' },
+    ];
+
+    const { container } = show(snap);
+    await waitFor(() => expect(container.querySelector('.tiles')).not.toBeNull());
+
+    expect(screen.getByText('Pull requests del agente con checks fallando')).toBeTruthy();
+    const row = screen.getByText(item.title).closest('.arow')!;
+    expect(row.querySelector('.s')?.textContent).toContain('e2e');
+    expect(row.querySelector('.s')?.textContent).not.toContain('lint');
+    expect(container.querySelector('.lead')?.textContent).toContain('1 con checks fallando, 4 pull requests esperan');
+  });
+
   it('opens an item, a run, all of ronin PRs, and filters by a project', async () => {
     const { container, shell } = show();
     await waitFor(() => expect(container.querySelector('.tiles')).not.toBeNull());

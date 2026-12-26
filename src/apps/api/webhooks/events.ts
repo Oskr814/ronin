@@ -57,7 +57,7 @@ const FLOWS: Record<string, Record<string, Flow[]>> = {
   // inline comment.
   pull_request_review: { submitted: ['auto-merge', 'assign', ...PR_ACTIVITY] },
   // CI finishing on a PR: one with auto-merge on merges right then, a
-  // slice with failing checks gets its fix-e2e.
+  // green slice gets its internal review.
   check_suite: { completed: ['auto-merge', 'issues'] },
   // GitHub's "released" action fires only for a real, non-draft,
   // non-prerelease publish — unlike "published" (fires for pre-releases too)

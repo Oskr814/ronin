@@ -258,8 +258,7 @@ export class ModelWrites {
     await this.on(target, 'intentos', (trx, work) => resetWorkAttempts(trx, this.ctx, work));
   }
 
-  // One attempt more (or back, when the quota cut it before it ran) on a
-  // slice's PR: fix-review, fix-e2e and the wait for its base count there.
+  // One attempt more (or back) on a slice's PR: the wait for its base counts there.
   // Returns how many; 0 for a PR the model doesn't have.
   async countChangeAttempt(target: WorkTarget, prNumber: number, delta: 1 | -1): Promise<number> {
     return this.on(target, `intentos del pull request #${prNumber}`, async (trx) => {

@@ -10,8 +10,9 @@ import type { WorkSnapshot, Limits, Action, ChangeView } from './types.js';
 // - What a task's run left for ronin to publish, before anything else (#1220).
 // - With no change open: start the next task, plan again, block, or finish.
 // - Each open change, from the bottom of the stack up: wait (and why), run
-//   the internal review or fix-e2e, or block, which stops there. A review
-//   asking for changes waits for a request from the tablero (#836).
+//   the internal review, or block, which stops there. A review asking for
+//   changes waits for a request from the tablero (#836), and so do failing
+//   checks: ronin fixes them only when asked.
 // - With stackPrs, also the next task while the stack is open.
 // While its plan has yet to leave the slices, no task starts and the work
 // doesn't finish: what it has is from before the plan.
@@ -44,7 +45,7 @@ export function decide(work: WorkSnapshot, limits: Limits): Action[] {
   for (const change of work.changes) {
     const action = decideChange(work, change, change === bottom, limits);
     actions.push(action);
-    if (action.kind === 'block' || action.kind === 'read_failure') return actions;
+    if (action.kind === 'block') return actions;
   }
 
   const next = work.stackPrs && work.plan === null ? nextTask(work) : null;
@@ -117,30 +118,11 @@ function decideChange(work: WorkSnapshot, change: ChangeView, isBottom: boolean,
       : { kind: 'wait', reason: 'checks_running', change: key, count: 'checks_pending' };
   }
 
-  if (change.checks === 'failing') return failingChecks(work, change, limits);
+  // A person decides: run them again, or ask for the fix in the chat
+  // (/fix-ci). Green again, the work goes on by itself.
+  if (change.checks === 'failing') return { kind: 'wait', reason: 'checks_failing', change: key };
 
   return { kind: 'wait', reason: 'review', change: key };
-}
-
-// docs/BLOCKING.md: the same failure coming back, or too many attempts
-// each failing differently; without a signature, attempts alone.
-function failingChecks(work: WorkSnapshot, change: ChangeView, limits: Limits): Action {
-  const key = change.key;
-  if (!work.quota) return { kind: 'wait', reason: 'quota', change: key };
-  if (!change.failure) return { kind: 'read_failure', change: key };
-
-  const attempts = change.attempts + 1;
-  const { signature } = change.failure;
-  if (signature === null) {
-    return attempts > limits.e2eRetries
-      ? { kind: 'block', reason: 'checks_failing', change: key, count: 'attempts' }
-      : { kind: 'fix_checks', change: key, signature };
-  }
-
-  if (change.failure.seen + 1 > limits.e2eRetries) return { kind: 'block', reason: 'same_failure', change: key, count: 'attempts', signature };
-  if (attempts > limits.e2eHard) return { kind: 'block', reason: 'not_converging', change: key, count: 'attempts', signature };
-
-  return { kind: 'fix_checks', change: key, signature };
 }
 
 function agent(work: WorkSnapshot, action: Action): Action {

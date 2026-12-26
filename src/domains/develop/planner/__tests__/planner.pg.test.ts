@@ -39,7 +39,6 @@ describe.skipIf(!TEST_DATABASE_URL)('the planner', () => {
   let work: string;
   let code: FakeCode;
   let counters: Counters;
-  let failures: number[];
   let specAsked: number;
   const REPO = 'contoso/contoso';
   const ana = { id: '7', login: 'ana' };
@@ -92,8 +91,7 @@ describe.skipIf(!TEST_DATABASE_URL)('the planner', () => {
 
     code = new FakeCode({ connectionId: conn });
     code.world.push({ repo: REPO }, 'main');
-    counters = { checksPendingCounts: {}, failureSignatures: {}, internalReviewedSha: {}, internalReviewFailed: {}, internalReviewSeeded: true };
-    failures = [];
+    counters = { checksPendingCounts: {}, internalReviewedSha: {}, internalReviewFailed: {}, internalReviewSeeded: true };
     specAsked = 0;
   });
 
@@ -109,11 +107,7 @@ describe.skipIf(!TEST_DATABASE_URL)('the planner', () => {
     },
     planRun: async () => null,
     quota: async () => true,
-    limits: { e2eRetries: 2, e2eHard: 5, checksPending: 30, retarget: 3 },
-    failure: async (pr) => {
-      failures.push(pr);
-      return { signature: 'abc', seen: 0 };
-    },
+    limits: { checksPending: 30, retarget: 3 },
     ...over,
   });
 
@@ -327,15 +321,14 @@ describe.skipIf(!TEST_DATABASE_URL)('the planner', () => {
     expect(pushed?.actions).toEqual([{ kind: 'wait', reason: 'changes_requested', change: ref.id }]);
   });
 
-  it('reads why the checks fail only when deciding needs it, and decides again with it', async () => {
+  it('waits for a person when the checks fail', async () => {
     const { ref, id } = await addChange(1);
     await addTask(1, 'in_review', id);
     code.world.setCheck(ref, 'ci', 'failure');
 
     const planned = await planWork(deps(), 12);
 
-    expect(failures).toEqual([Number(ref.id.split('#')[1])]);
-    expect(planned?.actions).toEqual([{ kind: 'fix_checks', change: ref.id, signature: 'abc' }]);
+    expect(planned?.actions).toEqual([{ kind: 'wait', reason: 'checks_failing', change: ref.id }]);
   });
 
   it('reads all the open changes of a stack in one read of the code host, not one each', async () => {
@@ -461,7 +454,7 @@ describe.skipIf(!TEST_DATABASE_URL)('the planner', () => {
 
     expect(asked?.actions).toEqual([{ kind: 'answer', change: ref.id }]);
     expect(asked?.snapshot.changes).toEqual([expect.objectContaining({ requests: 1 })]);
-    expect(answered?.actions).toEqual([{ kind: 'fix_checks', change: ref.id, signature: 'abc' }]);
+    expect(answered?.actions).toEqual([{ kind: 'wait', reason: 'checks_failing', change: ref.id }]);
   });
 
   it('says nothing of an issue the model does not have', async () => {

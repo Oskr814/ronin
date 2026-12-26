@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { decide } from '../decide.js';
 import type { Action, ChangeView, Limits, TaskView, WorkSnapshot } from '../types.js';
 
-const LIMITS: Limits = { e2eRetries: 2, e2eHard: 5, checksPending: 30, retarget: 3 };
+const LIMITS: Limits = { checksPending: 30, retarget: 3 };
 const KEY = 'contoso/contoso#40';
 const ABOVE = 'contoso/contoso#41';
 
@@ -148,39 +148,21 @@ describe('decide, on the bottom change', () => {
       {},
       { kind: 'block', reason: 'checks_never_reported', change: KEY, count: 'checks_pending' },
     ],
+    [
+      'waits for a person when the checks fail, however many attempts it had',
+      { checks: 'failing', attempts: 9, internalReviewDue: true },
+      {},
+      { kind: 'wait', reason: 'checks_failing', change: KEY },
+    ],
+    [
+      'waits for a person when the checks fail without quota too: it needs none',
+      { checks: 'failing' },
+      { quota: false },
+      { kind: 'wait', reason: 'checks_failing', change: KEY },
+    ],
     ['waits for a review, green and not approved yet', {}, {}, { kind: 'wait', reason: 'review', change: KEY }],
   ])('%s', (_, over, snapshot, expected) => {
     const actions = decide(work({ tasks: [inReview], changes: [change(over)], ...snapshot }), LIMITS);
-
-    expect(actions).toEqual([expected]);
-  });
-});
-
-describe('decide, with failing checks', () => {
-  const failing = (failure?: ChangeView['failure'], attempts = 0) => work({ tasks: [inReview], changes: [change({ checks: 'failing', attempts, failure })] });
-
-  it.each<[string, WorkSnapshot, Action]>([
-    ['asks for why they fail first', failing(), { kind: 'read_failure', change: KEY }],
-    ['waits for the quota without reading why', { ...failing(), quota: false }, { kind: 'wait', reason: 'quota', change: KEY }],
-    ['runs fix-e2e with the failure it saw', failing({ signature: 'abc', seen: 1 }, 1), { kind: 'fix_checks', change: KEY, signature: 'abc' }],
-    [
-      'blocks when the same failure comes back',
-      failing({ signature: 'abc', seen: 2 }, 2),
-      { kind: 'block', reason: 'same_failure', change: KEY, count: 'attempts', signature: 'abc' },
-    ],
-    [
-      'blocks when every attempt fails differently past the hard limit',
-      failing({ signature: 'xyz', seen: 0 }, 5),
-      { kind: 'block', reason: 'not_converging', change: KEY, count: 'attempts', signature: 'xyz' },
-    ],
-    ['counts attempts alone when the checks cannot say why', failing({ signature: null, seen: 0 }, 1), { kind: 'fix_checks', change: KEY, signature: null }],
-    [
-      'blocks on attempts alone when the checks cannot say why',
-      failing({ signature: null, seen: 0 }, 2),
-      { kind: 'block', reason: 'checks_failing', change: KEY, count: 'attempts' },
-    ],
-  ])('%s', (_, snapshot, expected) => {
-    const actions = decide(snapshot, LIMITS);
 
     expect(actions).toEqual([expected]);
   });

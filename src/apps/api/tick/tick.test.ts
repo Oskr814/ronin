@@ -15,8 +15,6 @@ vi.mock('node:fs/promises', () => ({
 
 vi.mock('@platform/config/config.js', () => ({
   config: {
-    e2eRetryLimit: 2,
-    e2eAttemptHardLimit: 5,
     checksPendingRetryLimit: 60,
     retargetRetryLimit: 3,
     worktreeBaseRef: 'origin/main',
@@ -81,7 +79,6 @@ const readPrStatus = vi.fn();
 const retargetDependents = vi.fn();
 const setPrBody = vi.fn();
 const setRoninStatus = vi.fn();
-const failedChecksOf = vi.fn();
 const othersOpenThreads = vi.fn();
 const issueBody = vi.fn(async (..._args: unknown[]) => '');
 const setIssueBody = vi.fn(async (..._args: unknown[]) => {});
@@ -92,8 +89,6 @@ vi.mock('@domains/model/repo-code.js', () => ({
   retargetDependents: (...args: unknown[]) => retargetDependents(...args),
   setPrBody: (...args: unknown[]) => setPrBody(...args),
   setRoninStatus: (...args: unknown[]) => setRoninStatus(...args),
-  failedChecksOf: (...args: unknown[]) => failedChecksOf(...args),
-  failingChecksOf: async () => [{ name: 'test', url: 'https://ci.example.com/jobs/1' }],
   othersOpenThreads: (...args: unknown[]) => othersOpenThreads(...args),
   commentOnPr: async () => {},
 }));
@@ -118,19 +113,10 @@ vi.mock('@platform/state/processed-comments.js', () => ({
 const incrementChecksPendingCount = vi.fn();
 const resetChecksPendingCount = vi.fn();
 const setLastReviewedSha = vi.fn();
-const recordFailureSignature = vi.fn();
-const forgetFailureSignature = vi.fn();
-const recordFixReport = vi.fn();
-const fixReportsOf = vi.fn(async (): Promise<string[]> => []);
 vi.mock('@platform/state/local-state.js', () => ({
   incrementChecksPendingCount: (...args: unknown[]) => incrementChecksPendingCount(...args),
   resetChecksPendingCount: (...args: unknown[]) => resetChecksPendingCount(...args),
   setLastReviewedSha: (...args: unknown[]) => setLastReviewedSha(...args),
-  recordFailureSignature: (...args: unknown[]) => recordFailureSignature(...args),
-  forgetFailureSignature: (...args: unknown[]) => forgetFailureSignature(...args),
-  recordFixReport: (...args: unknown[]) => recordFixReport(...args),
-  fixReportsOf: () => fixReportsOf(),
-  pruneFailureSignatures: vi.fn(),
   pruneInternalReviewedSha: vi.fn(),
   getOwnApprovals: async () => ({}),
   labelsImported: async () => true,
@@ -442,8 +428,6 @@ beforeEach(() => {
   tableroMentions.mockResolvedValue([]);
   othersOpenThreads.mockResolvedValue([]);
   worktreeDirFor.mockReturnValue('/tmp/worktree');
-  failedChecksOf.mockResolvedValue([{ name: 'CI', log: '##[error]boom' }]);
-  recordFailureSignature.mockResolvedValue(1);
   changesRequestedOnHead.mockResolvedValue(true);
   existsSync.mockReturnValue(true);
   getSlices.mockResolvedValue([]);
@@ -1572,45 +1556,14 @@ describe('planIssue — the planner deciding and acting (#501, decide: true)', (
     expect(model.writes.filter((w) => !w.startsWith('slicePr'))).toEqual(['countChangeAttempt 228 230 1', 'state 228 blocked']);
   });
 
-  it('blocks on its checks saying which ones fail, with their link, and what was tried', async () => {
-    planWork.mockResolvedValue(planned([{ kind: 'block', reason: 'same_failure', change: KEY, count: 'attempts', signature: 'abc' }]));
-    fixReportsOf.mockResolvedValueOnce(['Cambié el puerto del test.', 'El servicio de pagos no responde: no cambié nada.']);
+  it('leaves failing checks for a person: no run, no attempt and no block', async () => {
+    planWork.mockResolvedValue(planned([{ kind: 'wait', reason: 'checks_failing', change: KEY }]));
 
     await planIssue(issue(), [pr({ number: 230, sliceIndex: 0, headRefName: 'ronin/228/slice-1', baseRefName: 'main' })]);
 
-    expect(notifyBlocker).toHaveBeenCalledWith(
-      expect.objectContaining({
-        cause: 'same_failure',
-        checks: [{ name: 'test', url: 'https://ci.example.com/jobs/1' }],
-        excerpt: 'Pull request #230. ronin intentó arreglarlo 2 veces. En el último intento: El servicio de pagos no responde: no cambié nada.',
-      }),
-    );
-  });
-
-  it('keeps what fixing the checks reported, for the block to say it', async () => {
-    planWork.mockResolvedValue(planned([{ kind: 'fix_checks', change: KEY, signature: 'abc' }]));
-    runAgentTask.mockImplementation(async (task: { onReport?: (r: unknown) => unknown }) => {
-      await task.onReport?.({ threads: [], summary: 'Cambié el puerto del test.' });
-      return 'Listo.';
-    });
-
-    await planIssue(issue(), [pr({ number: 230, sliceIndex: 0, headRefName: 'ronin/228/slice-1', baseRefName: 'main' })]);
-
-    expect(recordFixReport).toHaveBeenCalledWith(230, 'Cambié el puerto del test.');
-  });
-
-  it('runs fix-e2e counting the attempt and the failure, and takes both back when the quota cut it', async () => {
-    planWork.mockResolvedValue(planned([{ kind: 'fix_checks', change: KEY, signature: 'abc' }]));
-    runAgentTask.mockRejectedValue(new AgentQuotaError('sin cuota'));
-
-    const run = planIssue(issue(), [pr({ number: 230, sliceIndex: 0, headRefName: 'ronin/228/slice-1', baseRefName: 'main' })]);
-
-    await expect(run).rejects.toBeInstanceOf(AgentQuotaError);
-    expect(runAgentTask).toHaveBeenCalledWith(expect.objectContaining({ type: 'fix-e2e', prNumber: 230 }));
-    expect(recordFailureSignature).toHaveBeenCalledWith(230, 'abc');
-    expect(model.writes.filter((w) => w.startsWith('countChangeAttempt'))).toEqual(['countChangeAttempt 228 230 1', 'countChangeAttempt 228 230 -1']);
-    expect(forgetFailureSignature).toHaveBeenCalledWith(230, 'abc');
-    expect(quotaWaits).toEqual([[228, expect.any(AgentQuotaError), 230]]);
+    expect(runAgentTask).not.toHaveBeenCalled();
+    expect(notifyBlocker).not.toHaveBeenCalled();
+    expect(model.writes.filter((w) => /^(countChangeAttempt|state)/.test(w))).toEqual([]);
   });
 
   it('counts nothing against a work whose run a person cancelled (#1192)', async () => {

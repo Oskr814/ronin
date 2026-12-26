@@ -189,37 +189,6 @@ describe('the pull requests of the active repo', () => {
     expect(repo.code.world.comments(ref)[0]?.body).toBe('Listo.');
   });
 
-  it('reads the failed checks with their logs, one that did not run among them', async () => {
-    // Arrange
-    const ref = await repo.open({ branch: 'ronin/5/slice-1', number: 10 });
-    repo.code.world.setCheck(ref, 'E2E', 'failure', undefined, undefined, '##[error]boom');
-    repo.code.world.setCheck(ref, 'Lint', 'failure');
-
-    // Act
-    const failed = await code.failedChecksOf(10);
-
-    // Assert
-    expect(failed).toEqual([
-      { name: 'E2E', log: '##[error]boom' },
-      { name: 'Lint', log: '' },
-    ]);
-  });
-
-  it('names the checks that fail with their link, only a web address, without its own statuses', async () => {
-    // Arrange
-    const ref = await repo.open({ branch: 'ronin/5/slice-1', number: 10 });
-    repo.code.world.setCheck(ref, 'E2E', 'failure', 'https://ci.example.com/jobs/1');
-    repo.code.world.setCheck(ref, 'Lint', 'failure', 'javascript:alert(1)');
-    repo.code.world.setCheck(ref, 'Build', 'success', 'https://ci.example.com/jobs/2');
-    repo.code.world.setCheck(ref, 'ronin/review', 'failure');
-
-    // Act
-    const failing = await code.failingChecksOf(10);
-
-    // Assert
-    expect(failing).toEqual([{ name: 'E2E', url: 'https://ci.example.com/jobs/1' }, { name: 'Lint' }]);
-  });
-
   it('lists the files a pull request touches', async () => {
     // Arrange
     const ref = await repo.open({ branch: 'ronin/9/slice-1', files: { 'docs/total.md': '# Total' }, number: 9 });

@@ -27,7 +27,6 @@ const FOLLOW = new Set([
   'plan',
   'implement-slice',
   'fix-issue',
-  'fix-e2e',
   'fix-findings',
   'resolve-conflicts',
   'spike',

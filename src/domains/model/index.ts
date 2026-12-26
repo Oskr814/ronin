@@ -91,8 +91,6 @@ export {
   closePr,
   commentOnPr,
   decisionWithoutRule,
-  failedChecksOf,
-  failingChecksOf,
   mergeApprovedPr,
   openPrs,
   openRoninPrs,

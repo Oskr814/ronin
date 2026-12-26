@@ -38,6 +38,23 @@ describe('attention', () => {
     expect(found.review).toEqual([]);
   });
 
+  it('says which PRs have failing checks, the longest waiting first, but a draft or one with an agent on it', () => {
+    const failing = { ...passing, checks: [{ outcome: 'passed' }, { outcome: 'failed' }] };
+    const items = [
+      item('recent', { pr: failing, lastRun: { endedAt: '2026-10-21T14:00:00Z' } }),
+      item('old', { pr: { ...failing, reviewDecision: 'CHANGES_REQUESTED' }, lastRun: { endedAt: '2026-10-20T09:00:00Z' } }),
+      item('draft', { pr: { ...failing, isDraft: true } }),
+      item('working', { pr: failing, status: 'running' }),
+      item('pending', { pr: { ...passing, checks: [{ outcome: 'pending' }] } }),
+      item('green'),
+    ];
+
+    const found = attention({ items, previews: [] }, NOW);
+
+    expect(found.failing.map((i) => i.id)).toEqual(['old', 'recent']);
+    expect(found.review.map((i) => i.id)).toEqual(['green']);
+  });
+
   it('puts the longest waiting review first', () => {
     const items = [
       item('recent', { lastRun: { endedAt: '2026-10-21T14:00:00Z' } }),

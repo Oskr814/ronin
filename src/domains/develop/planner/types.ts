@@ -9,10 +9,6 @@ import type { WorkTarget } from '@domains/model/types.js';
 // other domains use (#824). The ones a single file uses stay in it.
 
 export interface Limits {
-  // The same CI failure coming back, and attempts when the checks can't say why.
-  e2eRetries: number;
-  // fix-e2e attempts on a change, each failing differently.
-  e2eHard: number;
   // Passes with the checks still running.
   checksPending: number;
   // Passes waiting for the bottom change's base to be the root branch.
@@ -20,14 +16,6 @@ export interface Limits {
 }
 
 export type ChecksState = 'passing' | 'pending' | 'failing';
-
-// Why the checks of a change fail, read only when the decision needs it.
-export interface Failure {
-  // Its fingerprint (failure-signature.ts); null when the checks can't be read.
-  signature: string | null;
-  // How many times that signature was seen before.
-  seen: number;
-}
 
 export interface ChangeView {
   // Its key in the code integration: owner/repo#N.
@@ -41,7 +29,6 @@ export interface ChangeView {
   attempts: number;
   checksPendingCount: number;
   internalReviewDue: boolean;
-  failure?: Failure;
   // What was asked from the tablero on it and waits for an answer.
   requests: number;
 }
@@ -78,12 +65,14 @@ export interface WorkSnapshot {
   paused: boolean;
 }
 
-export type WaitReason = 'draft' | 'base' | 'approved' | 'changes_requested' | 'quota' | 'turn' | 'checks_running' | 'review' | 'paused' | 'plan';
+export type WaitReason =
+  'draft' | 'base' | 'approved' | 'changes_requested' | 'quota' | 'turn' | 'checks_running' | 'checks_failing' | 'review' | 'paused' | 'plan';
 
-// Why it blocks: the causes Métricas groups the blocks by, but the tick's own.
-export type BlockReason = Exclude<BlockCause, 'needs_info' | 'exception'>;
+// Why it blocks: the causes Métricas groups the blocks by, but the tick's own
+// and the ones only old blocks have, from when ronin fixed failing checks on its own.
+export type BlockReason = Exclude<BlockCause, 'needs_info' | 'exception' | 'checks_failing' | 'same_failure' | 'not_converging'>;
 
-// What a wait or an agent's run counts: an attempt of the change, or one
+// What a wait counts: an attempt of the change, or one
 // more pass with its checks running.
 export type Count = 'attempts' | 'checks_pending';
 
@@ -94,15 +83,12 @@ export type Action =
   | { kind: 'plan' }
   | { kind: 'finish' }
   // What it counts before blocking, as the tick does: the attempt that
-  // went over the limit, and the failure that came back.
-  | { kind: 'block'; reason: BlockReason; change?: string; count?: Count; signature?: string }
+  // went over the limit.
+  | { kind: 'block'; reason: BlockReason; change?: string; count?: Count }
   | { kind: 'wait'; reason: WaitReason; change?: string; count?: Count }
   | { kind: 'internal_review'; change: string }
-  | { kind: 'fix_checks'; change: string; signature: string | null }
   // Answer what was asked from the tablero on it.
-  | { kind: 'answer'; change: string }
-  // Deciding needs why its checks fail: read it and decide again.
-  | { kind: 'read_failure'; change: string };
+  | { kind: 'answer'; change: string };
 
 export interface Effects {
   startTask(position: number): Promise<void>;
@@ -111,24 +97,16 @@ export interface Effects {
   finish(): Promise<void>;
   block(reason: BlockReason, change: string | null): Promise<void>;
   internalReview(change: string): Promise<void>;
-  fixChecks(change: string): Promise<void>;
   // What was asked from the tablero on the change.
   answer(change: string): Promise<void>;
   count(change: string, what: Count): Promise<void>;
-  uncount(change: string): Promise<void>;
-  recordFailure(change: string, signature: string): Promise<void>;
-  forgetFailure(change: string, signature: string): Promise<void>;
   resetChecksPending(change: string): Promise<void>;
   // It waits for the agent's quota: its block in the model (quota-blocks.ts).
   waitQuota(change: string | null): Promise<void>;
-  // The run was cut for nothing of the work's: out of quota (#508), or cancelled (#1192).
-  isCut(error: unknown): boolean;
 }
 
 export interface PlannerDeps extends SnapshotDeps {
   limits: Limits;
-  // Why the checks of the PR fail.
-  failure: (prNumber: number) => Promise<Failure>;
 }
 
 export interface SnapshotDeps {
@@ -152,7 +130,6 @@ export interface SnapshotDeps {
 // ronin's own counters per PR number (platform/state/local-state.ts).
 export interface Counters {
   checksPendingCounts: Record<string, number>;
-  failureSignatures: Record<string, Record<string, number>>;
   internalReviewedSha: Record<string, string>;
   internalReviewFailed: Record<string, string>;
   internalReviewSeeded?: boolean;

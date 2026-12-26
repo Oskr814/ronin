@@ -78,7 +78,7 @@ En cada vuelta, ronin mira el pull request de la parte en curso:
 | Si… | ronin… |
 |---|---|
 | Una persona pidió cambios en una review de GitHub | Espera. ronin no atiende una review de GitHub por su cuenta: los cambios se le piden al compañero del pull request, desde [Archivos](/ronin/guias/revisar-un-pr/#pedir-cambios-al-compañero), o con **Atenderlos ahora** al mandar una revisión desde el tablero, que recorre los hilos abiertos. |
-| El CI falla | Lo arregla. Si la misma falla se repite, se bloquea y avisa. |
+| El CI falla | Espera, y el tablero lo muestra en **Necesitan tu atención**. No lo arregla por su cuenta: se relanzan los checks, o se pide el arreglo en el chat con `/fix-ci`. Cuando pasan, sigue solo. |
 | El CI pasa y todavía no revisó ese commit | Revisa su propio código sin publicar nada: corrige lo crítico e importante y deja las decisiones como preguntas en la descripción. Ver [la review de ronin](/ronin/como-funciona/review/#los-pull-requests-de-ronin). |
 | Está aprobado, en verde, revisado y sin preguntas | Lo mergea el auto-merge, o espera a que lo mergee una persona. |
 | Lo mergeó una persona | Marca la parte como mergeada (cierra la de su parte en el tracker, o la marca en el checklist del issue) y sigue con la siguiente. |

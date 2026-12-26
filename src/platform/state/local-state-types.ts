@@ -30,15 +30,6 @@ export interface LocalState {
   // arrived got recorded as reviewed on their head, so only new work goes
   // through it (seedInternalReviews). Undefined means "never seeded".
   internalReviewSeeded?: boolean;
-  // PR number -> failure signature (failure-signature.ts) -> how many times
-  // its checks were seen failing that way. Never reset on a green run, like
-  // fabro's circuit breaker: "fix, pass, break the same way again" is still
-  // not converging. Losing it only means more patience, never less — the
-  // attempts label keeps the hard limit (docs/BLOCKING.md).
-  failureSignatures: Record<string, Record<string, number>>;
-  // PR number -> what each run that tried to fix its checks reported, the
-  // oldest first ('' when it said nothing): what a block says was tried.
-  fixReports: Record<string, string[]>;
   // App → the night (local date) its nightly exploration was last started.
   // One start per app per night, success or not: a run that fails must not
   // be relaunched every tick until morning — see domains/explorations/schedule.ts.
@@ -113,7 +104,7 @@ export interface BlockRecord {
   at: string;
 }
 
-// `url`: only a web address (failingChecksOf).
+// `url`: only a web address (of blocks from when failing checks blocked).
 export interface BlockCheck {
   name: string;
   url?: string;

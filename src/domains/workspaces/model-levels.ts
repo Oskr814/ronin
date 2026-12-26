@@ -73,7 +73,9 @@ export function exceptionsOf(integrations: string[], own: Array<{ task_type: str
   const out: TaskLevelView[] = [];
   for (const integration of integrations) {
     const mine = own.filter((r) => r.integration === integration);
-    for (const row of mine) if (isLevel(row.level)) out.push({ task: row.task_type, integration, level: row.level, ronin: false });
+    // One of a task type that's gone (fix-e2e) isn't shown: nothing runs with it.
+    for (const row of mine)
+      if (isLevel(row.level) && TASK_TYPES.includes(row.task_type)) out.push({ task: row.task_type, integration, level: row.level, ronin: false });
     for (const [task, level] of Object.entries(RONIN_TASK_LEVELS))
       if (!mine.some((r) => r.task_type === task)) out.push({ task, integration, level, ronin: true });
   }
