@@ -4893,7 +4893,9 @@ details.sec > summary::before {
 details.sec[open] > summary::before {
   content: '▾';
 }
-details.sec > summary h3 {
+/* Also inside a chip's panel, whose titles carry a margin (.menu.info h3). */
+details.sec > summary h3,
+.menu.info details.sec > summary h3 {
   margin: 0;
 }
 details.sec > summary .m {
