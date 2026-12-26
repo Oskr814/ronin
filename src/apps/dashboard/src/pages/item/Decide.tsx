@@ -3,7 +3,7 @@ import { ApiError, client, ok, type ItemCommand } from '@apps/dashboard/src/api.
 import { showCommand } from './Commands.js';
 import { changed, reviewed, unreviewed, useSession, useShell, useShellVersion, useWords } from '@apps/dashboard/src/shell/hooks.js';
 import { checksChip, itemParam, oneOr, type ItemPage } from './model.js';
-import { questionsOf } from './Questions.js';
+import { isPending, unresolved, useFindings } from './files/findings/model.js';
 import { clickTimer } from '@apps/dashboard/src/lib/click-timing.js';
 
 // Deciding a PR (#195): its page asks what's decided, not how to review it:
@@ -129,6 +129,31 @@ export function DecideDrop({ v, decide }: { v: ItemPage; decide: Decide }) {
   return decide.p && <Drop v={v} decide={decide} p={decide.p} />;
 }
 
+// What's still to look at in Archivos (#1450): said before approving, and
+// nothing waits for it. Null while it isn't read, or with nothing left.
+function FindingsLeft({ id }: { id: string }) {
+  const left = (useFindings(id, true).data?.findings ?? []).filter(isPending);
+  const n = left.length;
+  if (!n) return null;
+
+  const decisions = left.filter((f) => f.kind === 'decision').length;
+  const which = !decisions
+    ? ''
+    : n === 1
+      ? ', una decisión'
+      : decisions === n
+        ? ', todos decisiones'
+        : `, ${oneOr(decisions, '1 es una decisión', `${decisions} son decisiones`)}`;
+
+  return (
+    <span className="warn">
+      {' '}
+      {oneOr(n, 'Queda', 'Quedan')} {unresolved(n)}
+      {which}, en Archivos.
+    </span>
+  );
+}
+
 function Drop({ v, decide, p }: { v: ItemPage; decide: Decide; p: Deciding }) {
   const session = useSession();
   const w = useWords()(v.item.repo);
@@ -191,24 +216,18 @@ function Drop({ v, decide, p }: { v: ItemPage; decide: Decide; p: Deciding }) {
   if (p.kind === 'approve') {
     const checks = checksChip(v.item.pr?.checks);
     const autoMerge = !pr.autoMerge && pr.mergeable !== 'CONFLICTING';
-    const asking = questionsOf(v);
-    const asks = asking?.on === 'pr' ? asking.questions.length : 0;
-    const when = asks ? (
-      <span className="warn">
-        {oneOr(asks, 'Tiene una pregunta sin responder', `Tiene ${asks} preguntas sin responder`)}: no se va a mergear hasta que{' '}
-        {oneOr(asks, 'la contestes', 'las contestes')}, arriba en la página.
-      </span>
-    ) : pr.mergeable === 'CONFLICTING' ? (
-      <>Tiene conflictos con {pr.baseRefName ?? 'la base'}: no se va a mergear hasta que se resuelvan.</>
-    ) : checks?.[0] === 'crit' ? (
-      <>
-        <span className="crit">Un check falla: no se va a mergear hasta que pase.</span>
-      </>
-    ) : checks?.[0] === 'run' ? (
-      'Se mergea apenas pasen los checks.'
-    ) : (
-      'Se mergea en el próximo tick.'
-    );
+    const when =
+      pr.mergeable === 'CONFLICTING' ? (
+        <>Tiene conflictos con {pr.baseRefName ?? 'la base'}: no se va a mergear hasta que se resuelvan.</>
+      ) : checks?.[0] === 'crit' ? (
+        <>
+          <span className="crit">Un check falla: no se va a mergear hasta que pase.</span>
+        </>
+      ) : checks?.[0] === 'run' ? (
+        'Se mergea apenas pasen los checks.'
+      ) : (
+        'Se mergea en el próximo tick.'
+      );
     // It doesn't hold the merge back (#491): said before approving.
     const unreviewed = v.detail?.data?.internalReviewFailed ? (
       <span className="warn">
@@ -222,6 +241,7 @@ function Drop({ v, decide, p }: { v: ItemPage; decide: Decide; p: Deciding }) {
           Lo apruebas como <b>{me}</b>
           {autoMerge && ' y pides el auto-merge'}. {when}
           {unreviewed}
+          <FindingsLeft id={v.item.id} />
           {n > 0 && (
             <p className="warnbox">
               {oneOr(n, 'Tu comentario', `Tus ${n} comentarios`)} de Archivos {n === 1 ? 'va' : 'van'} con la aprobación, pero no{' '}

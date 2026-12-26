@@ -272,9 +272,6 @@ export interface ItemDetail {
   pr?: Discussion;
   // The issue's Linear issue, from the Linear bot's comment on it (#101).
   linear?: LinearRef;
-  // The questions ronin's internal review left in its PR's description
-  // (#194), with their suggested answers: the page asks them.
-  questions?: PrQuestion[];
   // The ones ronin left on the issue (#660), in its body (a spike) or in
   // the comment where it stopped to ask, with their suggested answers.
   issueQuestions?: PrQuestion[];

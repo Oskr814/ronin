@@ -44,6 +44,9 @@ vi.mock('../work.js', () => ({
 }));
 // Its spec, if any, is in the repo: none approved in ronin (#1141).
 vi.mock('./approved-specs.js', () => ({ askedOfPart: async () => ({}) }));
+// Whether it goes on without a person's review (#1450): not, unless a test says.
+const aloneOf = vi.fn(async (..._args: unknown[]) => ({}));
+vi.mock('./alone.js', () => ({ aloneOf: (...args: unknown[]) => aloneOf(...args) }));
 
 const presentStaged = vi.fn(async (..._args: unknown[]) => {});
 const keepStagedPresentation = vi.fn(async (..._args: unknown[]) => {});

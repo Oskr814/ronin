@@ -258,6 +258,7 @@ describe('toEntries / fromEntries', () => {
       lastReviewedSha: { 31: 'abc' },
       internalReviewedSha: { 32: 'def' },
       internalReviewFailed: { 33: 'fed' },
+      internalReviewUnfixed: { 32: 'def' },
       internalReviewSeeded: true,
       failureSignatures: { 30: { h1: 2 } },
       fixReports: { 30: ['Cambié el puerto del test.'] },

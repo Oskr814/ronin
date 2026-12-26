@@ -4,6 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetShell, showPage, testShell } from '@apps/dashboard/src/test-shell.js';
 import { filesKey, type FilesRead } from './files/model.js';
 import { Item } from './Item.js';
+import { finding } from './files/findings/test-findings.js';
+import type { Finding } from './files/findings/model.js';
 import type { ItemDetail, SnapshotItem } from '@apps/dashboard/src/shell/hooks.js';
 import { detail, doc, headAction, inMenu, item, itemRead, NOW, type ItemRead } from './test-view.js';
 import { commandsKey, S } from '@apps/dashboard/src/shell/state.js';
@@ -19,11 +21,14 @@ let snap: unknown;
 // A write held until it's let go, and one GitHub says no to (#368).
 let gate: Promise<void> | null = null;
 let failNext: string | null = null;
+// The findings of its PR's code (#1450): none, unless a test says.
+let left: Finding[] = [];
 let failStatus = 502;
 // What Delegar a ronin offers to run with (#1137): nothing, unless a test says.
 let runChoices: unknown = {};
 beforeEach(() => {
   runChoices = {};
+  left = [];
   gate = null;
   failNext = null;
   failStatus = 502;
@@ -40,6 +45,7 @@ beforeEach(() => {
         // Archivos, read again after a review; the item and the snapshot, after writing.
         if (url.endsWith('/files/mine')) return json({ viewed: [], review: null });
         if (url.endsWith('/files')) return json({ pr: 42, author: 'beto-dev', headSha: 'abc', files: [], threads: [] });
+        if (url.endsWith('/files/findings')) return json({ headSha: 'abc', findings: left });
         if (url.endsWith('/detail')) return json(detail());
         if (url.endsWith('/preview-vars')) return json({ vars: [], suggested: ['API_TOKEN'], up: false });
         if (url === '/api/snapshot') return json(snap);
@@ -191,29 +197,39 @@ describe('an item’s page', () => {
     expect(container.querySelector('.psec.decis h3')?.textContent).toBe('Para revisar');
   });
 
-  it('puts the questions under the head, answered with their options or in words, and warns on approving', async () => {
-    const questions = [
-      { text: '¿Va también en el listado?', options: ['Sí, en las dos', 'No, solo en la ficha'] },
-      { text: '¿Con código de país?', options: [] },
-    ];
-    const { container } = show({ detail: { ...detail(), questions } });
-    expect(container.querySelector('.pqs h3')?.textContent).toContain('2 preguntas para ti');
-    fireEvent.click(screen.getByRole('button', { name: 'No, solo en la ficha' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Responder' }));
-    fireEvent.change(container.querySelector('.pqs textarea')!, { target: { value: 'Sí, +504' } });
-    fireEvent.click(screen.getByRole('button', { name: /^Aprobar/ }));
-    expect(container.querySelector('.drop .dt')?.textContent).toContain('Tiene 2 preguntas sin responder');
-    fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Enviar 2 respuestas' }));
-    await waitFor(() => expect(posted).toHaveLength(1));
-    expect(posted[0]).toEqual([
-      '/api/items/acme%2Ftienda%2341/decision',
-      {
-        decision: 'answer',
-        text: 'Respuestas a las preguntas de la descripción:\n\n1. ¿Va también en el listado?\n   Respuesta: No, solo en la ficha\n2. ¿Con código de país?\n   Respuesta: Sí, +504',
-      },
-    ]);
-    await waitFor(() => expect(container.querySelector('.pqs-sent')).not.toBeNull());
+  describe('approving with findings still to look at (#1450)', () => {
+    const approving = (findings: Finding[]) => {
+      left = findings;
+      const { container } = show();
+      fireEvent.click(screen.getByRole('button', { name: /^Aprobar/ }));
+
+      return container;
+    };
+
+    it('says how many are left and how many are decisions, and still approves', async () => {
+      const container = approving([
+        finding(),
+        finding({ id: 'f2', kind: 'decision', status: 'stale' }),
+        finding({ id: 'f3', status: 'resolved' }),
+        finding({ id: 'f4', kind: 'covered' }),
+      ]);
+
+      await waitFor(() =>
+        expect(container.querySelector('.drop .dt')?.textContent).toContain('Quedan 2 hallazgos sin resolver, 1 es una decisión, en Archivos.'),
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'Aprobar y mergear' }));
+
+      await waitFor(() => expect(posted).toHaveLength(1));
+      expect(posted[0]![1]).toMatchObject({ decision: 'approve' });
+    });
+
+    it('says nothing with none left', async () => {
+      const container = approving([finding({ status: 'fixed' })]);
+
+      await waitFor(() => expect(asked.some((url) => url.endsWith('/files/findings'))).toBe(true));
+
+      expect(container.querySelector('.drop .dt')?.textContent).not.toContain('hallazgo');
+    });
   });
 
   describe("an issue's questions (#661)", () => {

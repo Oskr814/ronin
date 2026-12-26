@@ -10,7 +10,7 @@ export function decisionRoutes({ wake }: { wake?: Wake } = {}) {
   return (
     new Hono<DashboardEnv>()
       .onError(onError)
-      // { decision: approve | merge | adjust-line | close | answer | notes | draft | ready, text?, headSha?, closeIssue?, path?, subject?, side?, line?, startLine?, notes? }
+      // { decision: approve | merge | adjust-line | close | notes | draft | ready, text?, headSha?, closeIssue?, path?, subject?, side?, line?, startLine?, notes? }
       .post('/:id/decision', onlyJson, jsonBody(MAX_BODY, 'falta el pedido'), anyObject(), async (c) => {
         const person = { session: c.env.session, access: c.env.access };
 

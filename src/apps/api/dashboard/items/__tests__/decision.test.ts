@@ -144,20 +144,6 @@ describe('runDecision', () => {
     expect(autoMergeDirect).not.toHaveBeenCalled();
   });
 
-  it('answers the questions to ronin, leaving the pending comments of Archivos alone', async () => {
-    // Arrange
-    await leavePending();
-
-    // Act
-    const done = await run({ decision: 'answer', text: 'Respuestas:\n1. ¿Sí?\n   Respuesta: Sí' });
-
-    // Assert
-    expect(done).toEqual({ command: { id: 'C1' } });
-    expect(createCommand).toHaveBeenCalledWith(null, expect.objectContaining({ kind: 'answer', args: { text: 'Respuestas:\n1. ¿Sí?\n   Respuesta: Sí' } }));
-    expect(await pendingNow()).not.toBeNull();
-    await expect(run({ decision: 'answer', text: ' ' })).rejects.toThrow('al menos una respuesta');
-  });
-
   it('closes the PR with its reason, dropping the pending review, and the issue only when asked', async () => {
     // Arrange
     await leavePending();
@@ -264,17 +250,6 @@ describe('runDecision with the pending review kept', () => {
     // Assert
     expect(await commentsSent()).toEqual([{ by: 'oskr814', body: 'otro enfoque' }]);
     expect(await stateOf()).toBe('closed');
-  });
-
-  it("doesn't read it for an answer, which never carries it", async () => {
-    // Arrange
-    const read = vi.spyOn(fake.pendingReviews!, 'pendingReview');
-
-    // Act
-    await run({ decision: 'answer', text: 'Sí' });
-
-    // Assert
-    expect(read).not.toHaveBeenCalled();
   });
 });
 

@@ -8,46 +8,40 @@ import { ApiError, client, ok } from '@apps/dashboard/src/api.js';
 import { type ItemDetail, useShell, useWords } from '@apps/dashboard/src/shell/hooks.js';
 import { itemParam, oneOr, type ItemPage } from './model.js';
 
-// The questions ronin left for a person, under the head of the page, so on
-// every tab, each with its suggested answers (the hidden block under it)
-// and room for another:
-// - its PR's, from its internal review (#194): auto-merge waits while
-//   there's one. They go to ronin in one request, which applies them and
-//   takes the questions out.
-// - else its issue's (#661), a spike's in its body or the ones of the run
-//   that stopped to ask: answering a blocked issue unblocks it with the
-//   answers (Destrabar); one that isn't keeps them in ronin for its next
-//   run. Never on GitHub. Once answered they aren't asked again.
+// The questions ronin left on an issue for a person (#661), under the head of
+// the page, so on every tab, each with its suggested answers (the hidden
+// block under it) and room for another: a spike's in its body, or the ones
+// of the run that stopped to ask. Answering a blocked issue unblocks it with
+// the answers (Destrabar); one that isn't keeps them in ronin for its next
+// run. Never on GitHub. Once answered they aren't asked again. A pull
+// request asks nothing (#1450): what its review left is on its code.
 
-type PrQuestion = NonNullable<ItemDetail['questions']>[number];
+type Question = NonNullable<ItemDetail['issueQuestions']>[number];
 export interface Asking {
-  on: 'pr' | 'issue';
-  questions: PrQuestion[];
-  // An issue's: ronin waits for them (it's blocked), and answering unblocks it.
+  questions: Question[];
+  // ronin waits for them (it's blocked), and answering unblocks it.
   blocked: boolean;
 }
 
 // What was asked already answers a question when it quotes it (answersText).
-const answered = (q: PrQuestion, said: string[]) => {
+const answered = (q: Question, said: string[]) => {
   const first = q.text.split('\n')[0]!.trim();
   return said.some((text) => text.includes(first) && text.includes('Respuesta:'));
 };
 
-// The questions the page asks: its PR's, when the page decides it (ronin's,
-// open); else its issue's not answered yet, in a request or a comment.
+// The questions the page asks: the ones not answered yet, in a request or a comment.
 export function questionsOf(v: ItemPage, commands: ItemCommand[] = []): Asking | null {
   const d = v.detail?.data;
-  if (v.heads.length > 0 && d?.questions?.length) return { on: 'pr', questions: d.questions, blocked: false };
   // The questions of the run that stopped (#1189): kept in its block, not on the issue.
   const block = v.item.status === 'blocked' ? v.item.block?.questions : undefined;
-  if (block?.length) return { on: 'issue', questions: block, blocked: Boolean(d?.actions?.some((a) => a.id === 'unblock')) };
+  if (block?.length) return { questions: block, blocked: Boolean(d?.actions?.some((a) => a.id === 'unblock')) };
   if (!d?.issue || !d.issueQuestions?.length) return null;
   const said = [
     ...commands.filter((c) => c.kind === 'unblock' || c.kind === 'issue-answers').map((c) => (typeof c.args.text === 'string' ? c.args.text : '')),
     ...d.issue.comments.map((c) => c.body),
   ];
   const open = d.issueQuestions.filter((q) => !answered(q, said));
-  return open.length ? { on: 'issue', questions: open, blocked: Boolean(d.actions?.some((a) => a.id === 'unblock')) } : null;
+  return open.length ? { questions: open, blocked: Boolean(d.actions?.some((a) => a.id === 'unblock')) } : null;
 }
 
 // Answers just sent, per item, so the card says so until ronin takes the
@@ -56,12 +50,12 @@ const SENT_SHOWN_MS = 30 * 60_000;
 const sent = new Map<string, { at: number; url?: string }>();
 
 // The comment: each answered question (its first line) with its answer.
-export function answersText(questions: PrQuestion[], answers: Record<number, string>, on: 'pr' | 'issue' = 'pr'): string {
+export function answersText(questions: Question[], answers: Record<number, string>): string {
   const lines = questions.flatMap((q, i) => {
     const answer = answers[i]?.trim();
     return answer ? [`${i + 1}. ${q.text.split('\n')[0]}\n   Respuesta: ${answer}`] : [];
   });
-  return lines.length ? `Respuestas a las preguntas ${on === 'pr' ? 'de la descripción' : 'del issue'}:\n\n${lines.join('\n')}` : '';
+  return lines.length ? `Respuestas a las preguntas del issue:\n\n${lines.join('\n')}` : '';
 }
 
 export function Questions({ v }: { v: ItemPage }) {
@@ -77,7 +71,7 @@ export function Questions({ v }: { v: ItemPage }) {
   if (!asking) return null;
   const id = v.item.id;
   const done = sent.get(id);
-  const text = answersText(questions, answers, asking.on);
+  const text = answersText(questions, answers);
   const answered = questions.filter((_, i) => answers[i]?.trim()).length;
   const pick = (i: number, answer: string, custom: boolean) => {
     setAnswers({ ...answers, [i]: answer });
@@ -88,12 +82,9 @@ export function Questions({ v }: { v: ItemPage }) {
     setSending(true);
     setError(null);
     try {
-      const answer =
-        asking.on === 'pr'
-          ? client.api.items[':id'].decision.$post({ param: itemParam(id), json: { decision: 'answer', text } })
-          : asking.blocked
-            ? client.api.items[':id'].actions.$post({ param: itemParam(id), json: { action: 'unblock', text } })
-            : client.api.items[':id'].answers.$post({ param: itemParam(id), json: { text } });
+      const answer = asking.blocked
+        ? client.api.items[':id'].actions.$post({ param: itemParam(id), json: { action: 'unblock', text } })
+        : client.api.items[':id'].answers.$post({ param: itemParam(id), json: { text } });
       const r = (await ok(answer)) as { url?: string; command?: ItemCommand };
       sent.set(id, { at: Date.now(), url: r.url });
       setAnswers({});
@@ -101,13 +92,7 @@ export function Questions({ v }: { v: ItemPage }) {
       // Straight to ronin (#446): under the activity, not on GitHub.
       if (r.command) showCommand(id, r.command);
       shell.toast(
-        asking.on === 'issue'
-          ? asking.blocked
-            ? 'Destrabaste el issue con tus respuestas: el trabajo sigue.'
-            : 'Guardaste tus respuestas: las lee la próxima corrida de este issue.'
-          : r.command
-            ? 'Enviaste las respuestas. Lo que se haga con ellas queda en Corridas.'
-            : 'Enviaste las respuestas.',
+        asking.blocked ? 'Destrabaste el issue con tus respuestas: el trabajo sigue.' : 'Guardaste tus respuestas: las lee la próxima corrida de este issue.',
         r.url,
       );
     } catch (e) {
@@ -121,17 +106,11 @@ export function Questions({ v }: { v: ItemPage }) {
     <section className="pqs" aria-label="Preguntas">
       <h3>
         {oneOr(questions.length, 'Una pregunta para ti', `${questions.length} preguntas para ti`)}{' '}
-        <span className="m">
-          {asking.on === 'pr'
-            ? 'no se mergea hasta que estén respondidas'
-            : asking.blocked
-              ? 'el trabajo sigue cuando las respondas'
-              : `se leen al trabajar en ${w.issue.the}`}
-        </span>
+        <span className="m">{asking.blocked ? 'el trabajo sigue cuando las respondas' : `se leen al trabajar en ${w.issue.the}`}</span>
       </h3>
       {done && Date.now() - done.at < SENT_SHOWN_MS && (
         <p className="pqs-sent">
-          {asking.on === 'pr' ? 'Ya enviaste respuestas: se aplican y las preguntas se van.' : 'Ya respondiste.'}{' '}
+          Ya respondiste.{' '}
           {done.url && (
             <a href={done.url} target="_blank" rel="noopener">
               Ver ↗
@@ -159,11 +138,7 @@ export function Questions({ v }: { v: ItemPage }) {
       </ol>
       {error && <p className="bad">{error}</p>}
       <footer>
-        <span className="m">
-          {asking.on === 'pr'
-            ? 'No se publican en GitHub, y la respuesta queda aquí.'
-            : `No se publican en GitHub${asking.blocked ? `, y destraban ${w.issue.the}` : ''}.`}
-        </span>
+        <span className="m">{`No se publican en GitHub${asking.blocked ? `, y destraban ${w.issue.the}` : ''}.`}</span>
         <button className="btn-s primary" disabled={!text || sending} onClick={() => void send()}>
           {sending ? 'Enviando…' : answered ? `Enviar ${oneOr(answered, 'la respuesta', `${answered} respuestas`)}` : 'Enviar'}
         </button>
