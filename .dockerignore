@@ -21,7 +21,6 @@ updates-*
 updates*.log
 .worktrees
 reports
-ronin-source
 .ronin-state.json*
 .ronin-slots
 .preview-reservations

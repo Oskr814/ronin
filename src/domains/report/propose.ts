@@ -10,7 +10,7 @@ import { repoAccount } from '@platform/agents/repo-agent.js';
 import { runModelFor, type RunModel } from '@platform/agents/run-model.js';
 import { requireAgentQuota } from '@platform/quotas/gate.js';
 import { cleanDraft } from './create.js';
-import { filesSaying, indexOf, quoted, readFiles, readySource, sourceFiles } from './source.js';
+import { filesSaying, indexOf, quoted, readFiles, sourceFiles, sourceRef } from './source.js';
 import { PAGES, RONIN_REPO } from './template.js';
 import type { IssueDraft, Proposal, ProposalRequest, ReportPage } from './types.js';
 
@@ -143,11 +143,11 @@ export async function propose({ text, page, change }: ProposalRequest): Promise<
     try {
       if (change) return parseProposal(await ask(changePrompt(change.draft, change.ask)));
 
-      const source = await readySource();
-      const files = await sourceFiles(source);
-      const hits = await filesSaying(source, files, quoted(text));
+      const ref = sourceRef();
+      const files = await sourceFiles(ref);
+      const hits = await filesSaying(files, quoted(text));
       const chosen = parseFiles(await ask(filesPrompt(text, page, indexOf(files), hits)));
-      const read = await readFiles(source, files, chosen, MAX_FILES);
+      const read = await readFiles(ref, files, chosen, MAX_FILES);
 
       return parseProposal(await ask(proposalPrompt(text, page, read)));
     } finally {

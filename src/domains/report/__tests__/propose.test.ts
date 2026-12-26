@@ -1,10 +1,6 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ProposalRequest } from '../types.js';
 
-const root = vi.hoisted(() => ({ dir: '' }));
 const asked: Array<Record<string, any>> = [];
 const answers: string[] = [];
 let repo: Record<string, unknown> = { productRepo: 'northwind/shoppingcart' };
@@ -15,9 +11,6 @@ vi.mock('@platform/config/config.js', () => ({
   config: {
     version: 'v2026.12.25-6',
     githubApiUrl: 'https://api.github.com',
-    get reportSourceDir() {
-      return root.dir;
-    },
   },
 }));
 vi.mock('@platform/agents/repo-context.js', () => ({
@@ -39,22 +32,29 @@ vi.mock('@platform/agents/aside.js', () => ({
 }));
 const { parseProposal, propose } = await import('../propose.js');
 
-root.dir = mkdtempSync(join(tmpdir(), 'report-source-'));
-const file = (path: string, text: string) => {
-  const full = join(root.dir, 'v2026.12.25-6', path);
-  mkdirSync(join(full, '..'), { recursive: true });
-  writeFileSync(full, text);
+// ronin's repository on GitHub, at the version installed.
+const FILES: Record<string, string> = {
+  'src/apps/api/routes.ts': "const missing = 'no existe';",
+  'src/apps/api/routes.test.ts': 'a test',
+  'src/ui/Card.tsx': 'the card',
+  '.env.example': 'SECRET=1',
 };
-file('src/apps/api/routes.ts', "const missing = 'no existe';");
-file('src/apps/api/routes.test.ts', 'a test');
-file('src/ui/Card.tsx', 'the card');
-file('.env', 'SECRET=1');
-afterAll(() => rmSync(root.dir, { recursive: true, force: true }));
+const read: string[] = [];
+const github = async (url: string) => {
+  read.push(url);
+  if (url.includes('/git/trees/')) return Response.json({ tree: Object.keys(FILES).map((path) => ({ path, type: 'blob' })) });
+  const text = FILES[url.split('/v2026.12.25-6/')[1]!];
+
+  return new Response(text ?? '', { status: text === undefined ? 404 : 200 });
+};
+afterAll(() => vi.unstubAllGlobals());
 
 const request = (more: Partial<ProposalRequest> = {}): ProposalRequest => ({ text: 'El chat dice «no existe»', page: 'item', change: null, ...more });
 const proposal = { title: 'El chat dice «no existe»', steps: '1. Abrir un issue', cause: 'Parece que falta la ruta (src/apps/api/routes.ts)' };
 
 beforeEach(() => {
+  vi.stubGlobal('fetch', github);
+  read.length = 0;
   asked.length = 0;
   answers.length = 0;
   repo = { productRepo: 'northwind/shoppingcart' };
@@ -64,7 +64,7 @@ beforeEach(() => {
 
 describe('propose', () => {
   it('asks which files to read and completes the issue from them, without tools and at low effort', async () => {
-    answers.push('Estos:\n["src/apps/api/routes.ts", "../../.env", ".env", "src/no-existe.ts"]', `\`\`\`json\n${JSON.stringify(proposal)}\n\`\`\``);
+    answers.push('Estos:\n["src/apps/api/routes.ts", "../../.env", ".env.example", "src/no-existe.ts"]', `\`\`\`json\n${JSON.stringify(proposal)}\n\`\`\``);
 
     const out = await propose(request());
 
@@ -77,6 +77,10 @@ describe('propose', () => {
     expect(asked[0]!.prompt).not.toContain('routes.test.ts');
     expect(asked[1]!.prompt).toContain("const missing = 'no existe';");
     expect(asked[1]!.prompt).not.toContain('SECRET');
+    expect(read).toEqual([
+      'https://api.github.com/repos/Oskr814/ronin/git/trees/v2026.12.25-6?recursive=1',
+      'https://raw.githubusercontent.com/Oskr814/ronin/v2026.12.25-6/src/apps/api/routes.ts',
+    ]);
     expect(asked[1]!.maxDurationMs).toBeLessThanOrEqual(55_000);
   });
 
@@ -86,6 +90,7 @@ describe('propose', () => {
     await propose(request({ change: { draft: { ...proposal, what: 'No carga', logs: '' }, ask: 'agrega que pasa en Firefox' } }));
 
     expect(asked).toHaveLength(1);
+    expect(read).toEqual([]);
     expect(asked[0]!.prompt).toContain('agrega que pasa en Firefox');
   });
 
