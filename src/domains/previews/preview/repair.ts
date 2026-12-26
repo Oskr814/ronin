@@ -4,7 +4,7 @@ import { runAgentTask } from '@platform/agents/agent-task.js';
 import { refreshWorkshop } from '@platform/agents/workshop.js';
 import { host } from '@platform/host/host.js';
 import { log } from '@platform/logger.js';
-import { appStateDir, maskVars, type AppVars } from '@domains/runtime/app.js';
+import { appDown, appStateDir, maskVars, type AppVars } from '@domains/runtime/app.js';
 import { confineSteps } from '@domains/runtime/confine.js';
 import { APP_MANIFEST_FILE, parseAppManifest, type AppManifest } from '@domains/runtime/manifest.js';
 import { RONIN_AUTHOR, saveManifestVersion } from '@domains/runtime/manifest-store.js';
@@ -12,6 +12,8 @@ import { previewTask } from '../prompts.js';
 import type { PreviewCheck } from '../types.js';
 import type { PreviewProblem } from './check.js';
 import { previewStack, withOutputDir } from './data.js';
+import type { DraftStore } from './draft.js';
+import { manifestTries, type TryManifest } from './try-up.js';
 
 // How the app comes up is ronin's to keep (#925): when a preview's app fails
 // on a step, an agent reads the failure and the repo and fixes the
@@ -19,6 +21,9 @@ import { previewStack, withOutputDir } from './data.js';
 // same agent writes the first one. What brings the app up is saved as the
 // manifest's new version, with the agent's reason. So it goes for an app that
 // comes up and doesn't work (check.ts). See docs/DESIGN.md §11.2.
+//
+// The agent tries what it writes before leaving it (#1442, try-up.ts), and
+// what a preview that failed got to stays as the PR's draft (draft.ts).
 
 // How many times a failure is handed to the agent, per preview.
 export const MAX_REPAIRS = 2;
@@ -69,7 +74,8 @@ export interface RepairRequest {
 // A manifest and why, or why the manifest has nothing to do with it.
 export type AgentAnswer = { text: string; reason: string } | { diagnosis: string };
 
-export type AskForManifest = (request: RepairRequest) => Promise<AgentAnswer>;
+// `tryUp`: how a manifest does, for the agent to try it while it works.
+export type AskForManifest = (request: RepairRequest, tryUp: TryManifest) => Promise<AgentAnswer>;
 
 // The agent's manifest, checked before anything of it runs: a manifest, the
 // app the preview chose still in it, and, in an agent's checkout, steps that
@@ -81,6 +87,9 @@ export function validateAgentManifest(text: string, opts: { appName?: string; co
 
   return manifest;
 }
+
+// The reason of a manifest the agent tried and didn't get to leave with its own.
+const UNFINISHED = 'Lo último que se probó en la preview anterior';
 
 const firstLine = (text: string) => text.split('\n')[0].trim().slice(0, 300);
 
@@ -127,28 +136,41 @@ export async function failureLogs(dir: string, vars: AppVars = {}, maxChars = 6_
 // reason in its output dir. Whatever it tried in the checkout goes back to
 // the PR's branch after (ignored files, like node_modules, stay).
 export function agentForManifest(opts: { prNumber: number; dir: string; branch: string; confined: boolean }): AskForManifest {
-  return async (request) => {
+  return async (request, tryUp) => {
     try {
       return await withOutputDir(opts.prNumber, 'manifest', async (out) => {
-        const app = request.running ? await previewStack(opts.dir, opts.prNumber) : null;
-        await runAgentTask(
-          previewTask({
-            type: 'preview-app-manifest',
-            prNumber: opts.prNumber,
-            checkoutDir: opts.dir,
-            outputDir: out,
-            current: request.current,
-            ...(request.appName ? { appName: request.appName } : {}),
-            ...(request.failure ? { failure: request.failure } : {}),
-            ...(request.tried.length ? { tried: request.tried } : {}),
-            ...(app ? { app } : {}),
-            confined: opts.confined,
-          }),
-        );
         const read = (name: string) =>
           host()
             .fs.readFile(join(out, name), 'utf8')
             .catch(() => null);
+        const tries = manifestTries({
+          read: () => read(APP_MANIFEST_FILE),
+          validate: (text) => void validateAgentManifest(text, { ...(request.appName ? { appName: request.appName } : {}), confined: opts.confined }),
+          tryUp,
+          cut: () => appDown(opts.dir),
+        });
+        const stack = await previewStack(opts.dir, opts.prNumber);
+
+        try {
+          await runAgentTask(
+            previewTask({
+              type: 'preview-app-manifest',
+              prNumber: opts.prNumber,
+              checkoutDir: opts.dir,
+              outputDir: out,
+              current: request.current,
+              ...(request.appName ? { appName: request.appName } : {}),
+              ...(request.failure ? { failure: request.failure } : {}),
+              ...(request.tried.length ? { tried: request.tried } : {}),
+              app: { ...stack, up: tries.up },
+              ...(request.running ? { running: true } : {}),
+              confined: opts.confined,
+            }),
+          );
+        } finally {
+          // Nothing else touches the app while a try is on it.
+          await tries.close();
+        }
 
         const diagnosis = firstLine((request.running && (await read(DIAGNOSIS_FILE))) || '');
         if (diagnosis) return { diagnosis };
@@ -181,6 +203,8 @@ interface UpWithRepair<T> {
   check?: (value: T) => Promise<PreviewProblem | null>;
   ask: AskForManifest;
   save?: (text: string, reason: string) => Promise<void>;
+  // What an earlier preview of the PR got to, and where this one leaves it.
+  draft?: DraftStore;
   stopped?: () => Promise<boolean>;
 }
 
@@ -213,27 +237,58 @@ async function attempt<T>(opts: UpWithRepair<T>, manifest: string): Promise<Atte
 // manifest's. Then it's on the first manifest that came up, not on one the
 // agent tried in vain, which isn't saved. Only if that one doesn't come up
 // this time does it fail, saying what was wrong before too.
+//
+// What the agent leaves is brought up once more after its run, on the clean
+// checkout: a try of its own may have counted on something it left there.
 export async function upWithRepair<T>(opts: UpWithRepair<T>): Promise<{ value: T; manifest: string; learned?: string; problem?: PreviewCheck }> {
   const save = opts.save ?? saveRepairedManifest;
-  const tried: string[] = [];
+  let draft = (await opts.draft?.read()) ?? null;
+  const tried: string[] = draft ? [...draft.tried] : [];
+  // The last of `tried` is of a manifest that hasn't been brought up yet.
+  let untold = false;
   let manifest = opts.manifest;
   let reason: string | undefined;
-  if (manifest === null) {
+  // The last manifest of the agent's that was brought up, for the draft, and
+  // whether the app was left as one of its tries.
+  let latest: { text: string; reason: string } | null = draft;
+  let touched = false;
+  const tryUp: TryManifest = async (text) => {
+    touched = true;
+    latest = { text, reason: UNFINISHED };
+    const out = await attempt(opts, text);
+
+    return 'failure' in out ? { failed: out.failure.message, logs: out.failure.logs } : { problem: out.problem?.evidence ?? null };
+  };
+  const fail = async (failure: AppUpFailure, attempts: string[]): Promise<Error> => {
+    if (latest && !(await opts.stopped?.())) await opts.draft?.write({ ...latest, tried });
+
+    return giveUp(failure, attempts);
+  };
+
+  if (manifest === null && draft) {
+    ({ text: manifest, reason } = draft);
+    draft = null;
+    log.info(`preview pull request #${opts.prNumber}: sigue desde el manifiesto que dejó la preview anterior (${reason})`);
+  } else if (manifest === null) {
     try {
-      const first = await opts.ask({ current: null, tried: [...tried] });
+      const first = await opts.ask({ current: null, tried: [...tried] }, tryUp);
       if ('diagnosis' in first) throw new Error(first.diagnosis);
       ({ text: manifest, reason } = first);
     } catch (error) {
       log.error(`preview pull request #${opts.prNumber}: el agente no pudo escribir el manifiesto`, error);
+      if (latest) await opts.draft?.write({ ...latest, tried });
       throw new ManifestRepairFailed((opts.missing ?? (error as Error)).message, [`Escribir uno desde el repositorio: ${firstLine((error as Error).message)}`]);
     }
     log.info(`preview pull request #${opts.prNumber}: el agente escribió el manifiesto (${reason})`);
     tried.push(reason);
+    untold = true;
   }
 
   const handOver = async (value: T, up: { manifest: string; reason?: string }, problem?: PreviewCheck) => {
     if (up.reason)
       await save(up.manifest, up.reason).catch((error) => log.error(`preview pull request #${opts.prNumber}: no se pudo guardar el manifiesto`, error));
+
+    await opts.draft?.drop();
 
     return { value, manifest: up.manifest, ...(up.reason ? { learned: up.reason } : {}), ...(problem ? { problem } : {}) };
   };
@@ -241,27 +296,43 @@ export async function upWithRepair<T>(opts: UpWithRepair<T>): Promise<{ value: T
   let first: AppUpFailure | null = null;
   // The first manifest that came up, and what was wrong with it.
   let served: { manifest: string; reason?: string; problem: PreviewProblem; before: number } | null = null;
-  for (let repairs = 0; ; repairs++) {
-    const out = await attempt(opts, manifest);
+  let repairs = 0;
+  for (;;) {
+    touched = false;
+    if (reason) latest = { text: manifest, reason };
+    const out = await attempt(opts, manifest).catch(async (error: unknown) => {
+      // Not a step's: a draft that can't even be tried would only get in the way again.
+      if (manifest !== opts.manifest) await opts.draft?.drop();
+      throw error;
+    });
     const up = 'value' in out;
     if (up && !out.problem?.repairable) return handOver(out.value, { manifest, reason }, out.problem ? { problems: out.problem.lines } : undefined);
 
     const wrong = up ? out.problem!.lines[0] : firstLine(out.failure.message);
-    if (tried.length) tried[tried.length - 1] += ` → siguió fallando: ${wrong}`;
+    if (untold) tried[tried.length - 1] += ` → siguió fallando: ${wrong}`;
+    untold = false;
     if (up) served ??= { manifest, reason, problem: out.problem!, before: tried.length };
     else first ??= out.failure;
 
+    // The PR's draft goes before asking: it's already past this failure.
+    if (!up && draft) {
+      ({ text: manifest, reason } = draft);
+      draft = null;
+      log.info(`preview pull request #${opts.prNumber}: prueba el manifiesto que dejó la preview anterior (${reason})`);
+      continue;
+    }
+
     const current = manifest;
     const giveIn = async (diagnosis?: string) => {
-      if (!served) throw giveUp(first!, tried);
+      if (!served) throw await fail(first!, tried);
 
       const { problem, before } = served;
       const since = tried.slice(before);
       const again = async () =>
-        opts.up(served!.manifest).catch((error: unknown) => {
-          throw error instanceof AppUpFailure ? giveUp(error, [...problem.lines, ...since]) : error;
+        opts.up(served!.manifest).catch(async (error: unknown) => {
+          throw error instanceof AppUpFailure ? await fail(error, [...problem.lines, ...since]) : error;
         });
-      const value = up && current === served.manifest ? out.value : await again();
+      const value = up && !touched && current === served.manifest ? out.value : await again();
 
       return handOver(value, served, {
         problems: problem.lines,
@@ -271,14 +342,18 @@ export async function upWithRepair<T>(opts: UpWithRepair<T>): Promise<{ value: T
     };
     if (repairs >= MAX_REPAIRS || (await opts.stopped?.())) return giveIn();
 
+    repairs++;
     let answer: AgentAnswer;
     try {
-      answer = await opts.ask({
-        current,
-        ...(up ? { running: true } : { appName: out.failure.appName }),
-        failure: up ? { error: out.problem!.evidence, logs: '' } : { error: out.failure.message, logs: out.failure.logs },
-        tried: [...tried],
-      });
+      answer = await opts.ask(
+        {
+          current,
+          ...(up ? { running: true } : { appName: out.failure.appName }),
+          failure: up ? { error: out.problem!.evidence, logs: '' } : { error: out.failure.message, logs: out.failure.logs },
+          tried: [...tried],
+        },
+        tryUp,
+      );
     } catch (askError) {
       log.error(`preview pull request #${opts.prNumber}: el agente no pudo arreglar el manifiesto`, askError);
       tried.push(`No se pudo ajustar: ${firstLine((askError as Error).message)}`);
@@ -292,6 +367,7 @@ export async function upWithRepair<T>(opts: UpWithRepair<T>): Promise<{ value: T
     ({ text: manifest, reason } = answer);
     log.info(`preview pull request #${opts.prNumber}: el agente ajustó el manifiesto (${reason}), se vuelve a intentar`);
     tried.push(reason);
+    untold = true;
   }
 }
 

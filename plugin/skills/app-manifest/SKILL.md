@@ -13,7 +13,7 @@ La corrida te dice cuál de los dos trabajos te toca y te da sus datos: el manif
 
 - **Estás en el checkout de la preview,** la cabeza del PR, como un usuario sin Docker. Puedes correr lo que no necesita Docker para probar tu idea: instalar dependencias, construir, mirar qué hace un script. Lo que instales o construyas (como `node_modules`) puede quedar; ayuda al paso siguiente.
 - **El código no se toca:** nunca edites, commitees ni subas archivos del repo. El arreglo va en el manifiesto, no en el código. Si cambias un archivo para probar algo, vuélvelo a dejar como estaba. Nunca escribas en GitHub.
-- **Nada de Docker:** no corras `docker` ni `docker compose` (solo `app.exec`, y solo cuando la app está arriba); ronin levanta el stack. Lo que pasa adentro de un contenedor lo deduces de los compose y los Dockerfiles.
+- **Nada de Docker:** no corras `docker` ni `docker compose`; ronin levanta el stack. Tú lo pides con `app.up`, y con la app arriba la miras con `app.exec`. Lo que pasa adentro de un contenedor lo deduces de los compose y los Dockerfiles.
 - **Un cambio chico y con motivo.** Arregla lo que falló y lo que vas a ver que falla después, sin reescribir lo que funciona. Si el mismo arreglo ya se intentó (te lo dice la corrida), prueba otro camino.
 - **Los usuarios son de seed,** de los archivos de seed del repo, nunca reales.
 
@@ -33,7 +33,18 @@ Una app por cada cosa que una persona abre en el navegador (una web, un backoffi
 1. **Lee el error y el log:** el error dice el comando del paso que falló y su salida; los logs de los `start` dicen por qué un dev server no respondió.
 2. **Reprodúcelo** si no necesita Docker: corre el comando en el checkout y mira la salida completa.
 3. **Busca la causa en el repo,** no solo en el mensaje. Un ejemplo real: `pnpm turbo run build --filter=...` falló con «Exec format error» porque turbo ejecutaba un binario de pnpm que era un placeholder sin shebang. El arreglo fue construir con pnpm directo lo que la app necesita: `pnpm --filter '{./apps/dashboard}^...' --if-present run build`.
-4. **Prueba el arreglo** corriéndolo en el checkout, cuando no necesita Docker.
+4. **Prueba el arreglo** corriéndolo en el checkout, cuando no necesita Docker, y después con `app.up`.
+
+## Pruébalo antes de terminar
+
+`ronin-act app.up` levanta la app con el `ronin.app.json` de tu carpeta de salida y la comprueba como a una preview. Tarda minutos. Responde:
+
+- `running`: sigue levantando. Llámala otra vez, sin cambiar el archivo: espera esa misma prueba.
+- `failed`: con `error` y `logs`. Busca la causa, corrige el manifiesto y pruébalo otra vez.
+- `up-with-problems`: levantó y no funciona; `problems` dice qué. Es la sección que sigue.
+- `up`: funciona. Escribe el motivo y termina.
+
+Cada prueba baja lo anterior y empieza de cero, con una base vacía. Antes de cada una, corrige también lo que ya ves que va a fallar después: las pruebas y el tiempo tienen un tope. Si lo alcanzas, deja tu mejor manifiesto con su motivo: la próxima preview sigue desde ahí. No dejes la app dependiendo de un archivo tuyo en el checkout: ronin lo limpia al terminar y la levanta otra vez con lo que dejaste.
 
 ## La app levantó, pero no funciona
 
@@ -46,7 +57,7 @@ Todos los pasos pasaron, y después ronin entró a la app con un usuario del see
 2. **El login falla:** un usuario o una contraseña que no son los del seed, un selector que ya no existe, un seed que no corrió, una variable que la API necesita. Compáralo con el código del login y el seed.
 3. **Si no es del manifiesto,** no lo cambies: un error del código del PR, una falla de un servicio externo. Deja solo `diagnostico.txt` en tu carpeta de salida, con la causa en una línea, en español, para quien va a probar la preview. Ante la duda entre un cambio que no puedes justificar y el diagnóstico, el diagnóstico.
 
-Errores comunes: un puerto fijo donde va `{{port.<nombre>}}`; un dev server que escucha solo en `localhost` y no en `0.0.0.0`; una variable de entorno que falta (la dice el `.env.example`); un `build` de los paquetes internos que falta antes del `dev` de la app; un `wait` con poco `timeoutSeconds` para una API que migra al arrancar; un paso que usa el stack de una forma que no se permite en un checkout de agente (abajo).
+Errores comunes: un puerto fijo donde va `{{port.<nombre>}}`; un dev server que escucha solo en `localhost` y no en `0.0.0.0`; una variable de entorno que falta (la dice el `.env.example`); un `build` de los paquetes internos que falta antes del `dev` de la app; un `wait` con poco `timeoutSeconds` para una API que migra al arrancar; un paso que usa la base antes de que acepte conexiones (el compose arranca el contenedor, pero no espera a que esté lista); un paso que usa el stack de una forma que no se permite en un checkout de agente (abajo).
 
 ## El formato
 
@@ -97,4 +108,4 @@ En tu carpeta de salida:
 - `ronin.app.json`: el manifiesto entero, en JSON válido.
 - `motivo.txt`: una línea, en español, que dice qué cambiaste y por qué, para quien lea el historial. Por ejemplo: «El build con turbo fallaba con Exec format error: ahora construye las dependencias de apps/dashboard con pnpm --filter».
 
-ronin lo valida, levanta la app con él y, si levanta, lo guarda como la versión nueva con tu motivo. Si no levanta, te vuelve a llamar con el error nuevo.
+Al terminar, ronin lo valida, levanta la app con él y, si levanta, lo guarda como la versión nueva con tu motivo.

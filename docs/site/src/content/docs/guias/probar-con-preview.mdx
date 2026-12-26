@@ -75,7 +75,7 @@ Que cada paso termine bien no alcanza: la página puede abrir y llamar a una API
 - respuestas con error de la aplicación;
 - servicios que se cayeron, y si fue por falta de memoria.
 
-Si puede ser por cómo se levanta, su agente recibe lo que se encontró, mira la aplicación, ajusta el manifiesto y ronin la levanta y la comprueba otra vez, hasta dos veces. El ajuste se guarda para las próximas previews solo si funciona. Si no lo consigue, o si el problema es del código o de la memoria, entrega la preview igual y dice qué no funciona y por qué.
+Si puede ser por cómo se levanta, su agente recibe lo que se encontró, mira la aplicación, ajusta el manifiesto y [lo prueba antes de entregarlo](/ronin/referencia/app-json/#lo-mantiene-ronin); ronin la levanta y la comprueba otra vez, hasta dos veces. El ajuste se guarda para las próximas previews solo si funciona. Si no lo consigue, o si el problema es del código o de la memoria, entrega la preview igual y dice qué no funciona y por qué.
 
 **Si un servicio se cae después,** ronin lo vuelve a arrancar una vez. Si se vuelve a caer, el panel de la preview lo dice, con el motivo.
 

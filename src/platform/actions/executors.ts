@@ -96,6 +96,8 @@ export interface RunServices {
 export interface RunApp {
   // `stdin`: what the command reads, as a SQL script for psql.
   exec(service: string, command: string, oneOff: boolean, stdin?: string): Promise<{ exitCode: number; output: string }>;
+  // Brings it up with the manifest the run is writing (app.up, #1442): only for a run that writes one.
+  up?(): Promise<ActionResult>;
 }
 
 // The bitácora of the repo and its apps, for a run that changes code
@@ -433,6 +435,10 @@ export async function executeAction(
       // tone: keep, an answer to the agent.
       if (!app) throw new ActionRefused('esta corrida no tiene una app levantada');
       return await app.exec(action.input.service, action.input.command, action.input.oneOff, action.input.stdin);
+    case 'app.up':
+      // tone: keep, an answer to the agent.
+      if (!app?.up) throw new ActionRefused('esta corrida no prueba un manifiesto');
+      return await app.up();
     case 'knowledge.show':
       if (!knowledge || !scope.startSha) throw new ActionRefused('esta corrida no tiene bitácora');
       return await knowledge.show(scope.startSha, action.input.bitacora, action.input.ids);

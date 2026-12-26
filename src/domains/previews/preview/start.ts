@@ -10,6 +10,7 @@ import { appsTouched, parseAppManifest, publicUrl } from '@domains/runtime/manif
 import { parsePortRange } from '../reservations.js';
 import { checkPreview } from './check.js';
 import { previewCheckout } from './checkout.js';
+import { manifestDraft } from './draft.js';
 import { prepareData, saveData, seedOnlyData } from './data.js';
 import { legacyPreviewDirFor } from './dirs.js';
 import { makeRoom } from './room.js';
@@ -175,6 +176,7 @@ export async function startPreview(
       up: bringUp,
       check,
       ask: agentForManifest({ prNumber, dir, branch: pr.branch, confined: Boolean(as) }),
+      draft: manifestDraft(dir),
       stopped: async () => !(await host().fs.exists(dir)),
     }));
   } catch (error) {
