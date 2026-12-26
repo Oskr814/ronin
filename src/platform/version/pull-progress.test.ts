@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { amount, hear, layersOf } from './pull-progress.js';
+import { amount, hear, isManifest, layersOf, leaveOut } from './pull-progress.js';
 
 const id = (n: number) => String(n).repeat(12);
 const layers = (...sizes: number[]) => ({ layers: sizes.map((size, i) => ({ digest: `sha256:${id(i + 1)}resto`, size })) });
@@ -26,4 +26,17 @@ it('does not go back while a layer is unpacked', () => {
   hear(read, { id: id(1), status: 'Extracting', progressDetail: { current: 3 } });
 
   expect(amount(read).bytes).toBe(100);
+});
+
+it('leaves out what the installed version shares, before Docker says anything', () => {
+  const read = layersOf(MANIFESTS, 'amd64');
+  const installed = { Descriptor: { platform: { architecture: 'amd64' } }, OCIManifest: layers(100, 50) };
+
+  leaveOut(read, layersOf(installed, 'amd64'));
+
+  expect(amount(read)).toEqual({ bytes: 0, total: 30 });
+});
+
+it('tells a manifest from an event', () => {
+  expect([MANIFESTS, MANIFESTS[0]!, { id: id(1), status: 'Downloading' }].map(isManifest)).toEqual([true, true, false]);
 });

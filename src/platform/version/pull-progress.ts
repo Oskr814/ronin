@@ -1,13 +1,14 @@
 // How much of an image has come (#1357), out of what Docker's API says while
 // it pulls: a line per layer and event. The sizes come from its manifest, so
-// the total is known from the start; what this machine already has doesn't count.
+// the total is known from the start; what this machine already has doesn't count:
+// neither what the installed version shares with it nor what Docker says it has.
 
 interface Layer {
   size: number;
   got: number;
 }
 
-interface Manifest {
+export interface Manifest {
   Descriptor?: { platform?: { architecture?: string } };
   SchemaV2Manifest?: { layers?: ManifestLayer[] };
   OCIManifest?: { layers?: ManifestLayer[] };
@@ -26,6 +27,14 @@ export function layersOf(manifests: Manifest | Manifest[], arch: string): Map<st
   const layers = (mine?.SchemaV2Manifest ?? mine?.OCIManifest)?.layers ?? [];
 
   return new Map(layers.map((l) => [shortId(l.digest), { size: l.size, got: 0 }]));
+}
+
+export const isManifest = (line: object): line is Manifest | Manifest[] => Array.isArray(line) || 'Descriptor' in line;
+
+// Docker only says a layer was already here once it gets to it: until then, the
+// total would be the whole image's.
+export function leaveOut(layers: Map<string, Layer>, installed: Map<string, Layer>): void {
+  for (const id of installed.keys()) layers.delete(id);
 }
 
 const WHOLE = new Set(['Verifying Checksum', 'Download complete', 'Extracting', 'Pull complete']);
