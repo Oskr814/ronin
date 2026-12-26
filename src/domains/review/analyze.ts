@@ -44,7 +44,6 @@ export async function keepReview(candidate: ReviewCandidate, run: ReviewRun, key
       summary: [],
       files: [],
       findings: shown,
-      questions: [],
       dropped: [],
       ...leftBy(shown, saved.ids),
       ...(commits !== undefined ? { commits, ...closed } : {}),

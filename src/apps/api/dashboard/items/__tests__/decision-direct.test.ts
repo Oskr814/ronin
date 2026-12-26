@@ -60,21 +60,6 @@ describe.skipIf(!TEST_DATABASE_URL)('deciding a PR straight to ronin', () => {
     await db.deleteFrom('commands').execute();
   });
 
-  it('keeps an answer as a command and wakes the PR and its issue, without a comment', async () => {
-    const done = await runDecision(ENTRY, target(), SESSION, { decision: 'answer', text: '1. Sí' }, 'ronin-agent', wake);
-
-    expect(done.command).toMatchObject({
-      repo: 'acme/product',
-      number: 918,
-      kind: 'answer',
-      requestedBy: 'ana-dev',
-      args: { text: '1. Sí' },
-      status: 'queued',
-    });
-    expect(wake).toHaveBeenCalledWith('acme/product', ['pr-918', 'issue-912']);
-    expect(await written()).toEqual({ comments: [], reviews: [] });
-  });
-
   it("asks a change from a file on a PR a person opened, waking the review's flow, which pushes to that branch", async () => {
     const files = { ...FILES, files: [{ path: 'src/total.ts', status: 'modified' as const, additions: 1, deletions: 0 }] };
 

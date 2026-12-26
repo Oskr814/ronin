@@ -1,7 +1,7 @@
 import type { ChangedFile } from '@platform/integrations/contract/code-content.js';
 import { isCode, rowsOf } from './diff.js';
 import { gravity, kindOf } from '../findings/types.js';
-import { CATEGORIES, type Category, type Finding, type Presentation, type PresentedFile, type Suggested } from './types.js';
+import { CATEGORIES, type Category, type Finding, type Presentation, type PresentedFile } from './types.js';
 
 // What the companion answers when asked to present its PR (#898, part 3),
 // checked against the diff before anyone sees it. Lenient: a file the PR
@@ -10,8 +10,8 @@ import { CATEGORIES, type Category, type Finding, type Presentation, type Presen
 // the diff's, not the agent's. The findings (#1149) go from the gravest,
 // up to LIMITS.findings, each with the piece of its line it's about.
 
-export const LIMITS = { summary: 3, findings: 8, questions: 5 };
-const MAX = { summary: 1200, fileSummary: 400, title: 120, text: 1200, question: 300, snippet: 300 };
+export const LIMITS = { summary: 3, findings: 8 };
+const MAX = { summary: 1200, fileSummary: 400, title: 120, text: 1200, snippet: 300 };
 
 // Fewer changed lines with code than this, and a file is trivial.
 export const TRIVIAL_LINES = 4;
@@ -150,16 +150,5 @@ export function parseLight(reply: string, files: ChangedFile[], opts: { covered?
     .map((s) => s.f);
   for (const f of ranked.slice(LIMITS.findings)) dropped.push(`hallazgo "${f.title}": pasa del tope de ${LIMITS.findings}`);
 
-  const questions: Suggested[] = [];
-  for (const x of list(r.questions)) {
-    const path = typeof x.path === 'string' ? x.path : '';
-    const file = byPath.get(path);
-    const question = text(x.question, MAX.question);
-    if (!file || !question) continue;
-
-    const lines = x.from === undefined ? null : linesIn(file, x.from, x.to, false);
-    if (questions.length < LIMITS.questions) questions.push({ question, path, ...(lines ?? {}) });
-  }
-
-  return { summary, files: sorted.map((s) => s.f), findings: ranked.slice(0, LIMITS.findings), questions, dropped };
+  return { summary, files: sorted.map((s) => s.f), findings: ranked.slice(0, LIMITS.findings), dropped };
 }

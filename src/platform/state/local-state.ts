@@ -126,10 +126,20 @@ export const approvedHere = (approvals: Record<string, OwnApproval>, pr: { numbe
   Boolean(pr.headRefOid) && approvals[pr.number]?.sha === pr.headRefOid;
 
 // Per PR, the head SHA the internal review is done with, and the one it
-// failed on.
-export async function getInternalReviews(): Promise<{ reviewed: Record<string, string>; failed: Record<string, string>; seeded: boolean }> {
+// failed on; `unfixed`, the one where it left a bug or a risk it couldn't fix (#1450).
+export async function getInternalReviews(): Promise<{
+  reviewed: Record<string, string>;
+  failed: Record<string, string>;
+  unfixed: Record<string, string>;
+  seeded: boolean;
+}> {
   const state = await readLocalState();
-  return { reviewed: state.internalReviewedSha, failed: state.internalReviewFailed, seeded: state.internalReviewSeeded === true };
+  return {
+    reviewed: state.internalReviewedSha,
+    failed: state.internalReviewFailed,
+    unfixed: state.internalReviewUnfixed,
+    seeded: state.internalReviewSeeded === true,
+  };
 }
 
 // The first time only: the PRs open then count as reviewed on their head,
@@ -146,12 +156,14 @@ export async function seedInternalReviews(open: Array<{ number: number; headRefO
   });
 }
 
-export async function setInternalReview(prNumber: number, outcome: { reviewed: string } | { failed: string }): Promise<void> {
+export async function setInternalReview(prNumber: number, outcome: { reviewed: string; unfixed?: boolean } | { failed: string }): Promise<void> {
   return withLocalStateLock(async () => {
     const state = await readLocalState();
     if ('reviewed' in outcome) {
       state.internalReviewedSha[prNumber] = outcome.reviewed;
       delete state.internalReviewFailed[prNumber];
+      if (outcome.unfixed) state.internalReviewUnfixed[prNumber] = outcome.reviewed;
+      else delete state.internalReviewUnfixed[prNumber];
     } else {
       state.internalReviewFailed[prNumber] = outcome.failed;
     }
@@ -174,7 +186,7 @@ export async function pruneInternalReviewedSha(openPrNumbers: number[]): Promise
   return withLocalStateLock(async () => {
     const state = await readLocalState();
     const keep = new Set(openPrNumbers.map(String));
-    for (const record of [state.internalReviewedSha, state.internalReviewFailed]) {
+    for (const record of [state.internalReviewedSha, state.internalReviewFailed, state.internalReviewUnfixed]) {
       for (const key of Object.keys(record)) if (!keep.has(key)) delete record[key];
     }
     await writeLocalState(state);

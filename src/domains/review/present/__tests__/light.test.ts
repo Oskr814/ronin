@@ -133,14 +133,4 @@ describe('the light presentation', () => {
       ['Otro', undefined],
     ]);
   });
-
-  it('keeps the suggested questions on a file of the PR, up to five', () => {
-    const asked = Array.from({ length: 7 }, (_, i) => ({ question: `¿Pregunta ${i}?`, path: 'src/orders.ts', from: 3, to: 4 }));
-    const reply = JSON.stringify({ questions: [{ question: '¿Y este?', path: 'src/fuera.ts' }, ...asked] });
-
-    const p = parseLight(reply, FILES);
-
-    expect(p.questions).toHaveLength(5);
-    expect(p.questions[0]).toEqual({ question: '¿Pregunta 0?', path: 'src/orders.ts', from: 3, to: 4 });
-  });
 });

@@ -15,6 +15,7 @@ import { presentOwnPr } from '@domains/review/present/own.js';
 import { keepStagedFindings, keepStagedPresentation, presentStaged } from '@domains/review/present/staged.js';
 import type { Presentation } from '@domains/review/present/types.js';
 import { keyOf, setState, targetOf } from '../work.js';
+import { aloneOf } from './alone.js';
 import { askedOfPart } from './approved-specs.js';
 
 // ronin publishes what a task's run staged (#1220): the branch, pushed
@@ -41,6 +42,7 @@ export async function publishWork(issue: TrackingIssue): Promise<boolean> {
         key: keyOf(issue),
         ...(issue.workId ? { workId: issue.workId } : {}),
         ...(await askedOfPart(issue, { position: staged.position })),
+        ...(await aloneOf(issue, staged.prNumber ?? undefined)),
       };
       try {
         if (staged.review?.sha !== staged.sha) await reviewStaged(work, staged);

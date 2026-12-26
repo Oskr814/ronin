@@ -26,6 +26,9 @@ export interface LocalState {
   // tick on the same commit (a new one does get its review), and auto-merge
   // keeps waiting, so a person merges it.
   internalReviewFailed: Record<string, string>;
+  // Per PR, the head on which it left a bug or a risk it couldn't fix (#1450):
+  // a change of ronin's isn't approved on its own there.
+  internalReviewUnfixed: Record<string, string>;
   // Set once the PRs that were already open when the internal review
   // arrived got recorded as reviewed on their head, so only new work goes
   // through it (seedInternalReviews). Undefined means "never seeded".

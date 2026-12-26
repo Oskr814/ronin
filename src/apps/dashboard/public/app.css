@@ -11770,7 +11770,7 @@ select.aj-in {
   }
 }
 
-/* The questions of a ronin PR's description (#194), under the page's head. */
+/* The questions ronin left on an issue (#661), under the page's head. */
 .pqs {
   flex: none;
   max-height: 40vh;

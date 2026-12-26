@@ -114,9 +114,9 @@ describe('the decisions, by the list', () => {
   it("leaves the ones that aren't in the list to their own rules", async () => {
     item.pr = { ...PR, authorRef: PERSON };
 
-    const answered = await decide({ decision: 'answer', text: 'Sí' });
+    const adjusted = await decide({ decision: 'adjust-line', text: 'Sí', path: 'src/a.ts', subject: 'file' });
 
-    expect(answered.status).toBe(200);
+    expect(adjusted.status).toBe(200);
   });
 });
 

@@ -15,7 +15,7 @@ import type { ReviewFinding } from './types.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
 import type { ActionInput } from '@platform/actions/catalog.js';
 import { lineTextIn } from './findings/anchor.js';
-import { filesLeft, openFindings, routeFindings, toFixFindings, type FindingOutcome, type Routed } from './findings/from-review.js';
+import { anyUnfixed, filesLeft, openFindings, routeFindings, toFixFindings, type FindingOutcome, type Routed } from './findings/from-review.js';
 import { saveFindings } from './findings/store.js';
 import { closeResolved, knownAt } from './analyze.js';
 import { branchFilesAt } from './present/local-files.js';
@@ -26,13 +26,15 @@ import type { ChangedFile } from '@platform/integrations/contract/code-content.j
 // written by AI, so before a person reviews one, the same review that ronin
 // runs on other people's PRs goes over it — but nothing of it is published.
 // ronin fixes the critical and important findings itself, on the PR's
-// branch, and leaves what only a person can decide as questions in the
-// description («## Preguntas»), which auto-merge waits on. Minor findings
-// and what was already there before the PR are left alone.
+// branch, takes the decisions it can, and leaves the rest as findings on the
+// PR's code (#1450): nothing of it holds the merge back. On a change that
+// goes on without a person (`alone`), it takes every decision, and only what
+// it couldn't fix leaves it for a review (develop/autonomy/changes.ts).
+// Minor findings and what was already there before the PR are left alone.
 //
 // Once per head commit: the head it ends on (its fix included) is recorded
 // as reviewed, so its own push doesn't start another round, and a later
-// commit (an answer to a question, a requested change) is reviewed
+// commit (a requested change) is reviewed
 // incrementally against it.
 
 // The same status as everything else ronin does on a PR (#836): one state per PR.
@@ -95,6 +97,8 @@ export interface ReviewedWork extends AskedWork {
   number: number | null;
   key: string;
   workId?: string;
+  // Its change goes on without a person's review (Libre, Tácita): ronin leaves no decision open (#1450).
+  alone?: boolean;
 }
 
 export async function runInternalReview(issue: ReviewedWork, pr: ReviewedPr): Promise<void> {
@@ -150,10 +154,11 @@ export async function runInternalReview(issue: ReviewedWork, pr: ReviewedPr): Pr
     await keepOnPr(pr, routed, outcomes, { reviewed: head, ended }).catch((error) =>
       log.error(`review interna pull request #${pr.number}: no se pudieron guardar sus hallazgos`, error),
     );
+    const unfixed = anyUnfixed(openFindings(routed, outcomes, NO_DIFFS));
     // Keeps the reviewed commit around for the next round, which is
     // incremental against it; a failure here only costs that.
     await pinReviewedSha(pr.number, ended).catch((error) => log.error(`review interna pull request #${pr.number}: no se pudo fijar el SHA revisado`, error));
-    await setInternalReview(pr.number, { reviewed: ended });
+    await setInternalReview(pr.number, { reviewed: ended, ...(unfixed ? { unfixed } : {}) });
     await setReviewStatus(pr.number, 'success', summaryOf(toFixFindings(routed).length), { sha: ended, context: STATUS_CONTEXT });
   } catch (error) {
     if (isQuotaWait(error)) {
@@ -174,6 +179,9 @@ export async function runInternalReview(issue: ReviewedWork, pr: ReviewedPr): Pr
     throw error;
   }
 }
+
+// To tell what was left open, not where.
+const NO_DIFFS = { before: [], after: [] };
 
 // What ronin fixes itself: the critical and important findings of the change, not what was there before.
 const toAttendOf = (findings: ReviewFinding[]) => findings.filter((f) => f.severity !== 'minor' && f.origin?.kind !== 'preexisting');
@@ -244,9 +252,10 @@ export async function reviewStaged(issue: ReviewedWork, staged: StagedChange): P
     const ended = await stagedSha(staged);
     // What's left for a person (#1244), kept with the change until its PR is open.
     const { findings } = await leftOpen(staged.base, routed, outcomes, { reviewed: staged.sha, ended }).catch((error: unknown) => {
-      log.error(`review interna de ${staged.branch}: no se pudieron guardar sus hallazgos`, error);
+      log.error(`review interna de ${staged.branch}: no se pudieron ubicar sus hallazgos`, error);
 
-      return { findings: [] };
+      // Where the review saw them: what it couldn't fix still counts (#1450).
+      return { findings: openFindings(routed, outcomes, NO_DIFFS) };
     });
 
     // What the new commits fixed, closed once they're on the pull request (publish.ts).
@@ -283,6 +292,7 @@ async function attend(
       ...(issue.workId ? { workId: issue.workId } : {}),
       prNumber: on.prNumber,
       findings: toFixFindings(routed),
+      ...(issue.alone ? { alone: true } : {}),
       ...(on.staged ? { staged: on.staged } : {}),
     }),
     onReport: (r) => {
@@ -327,6 +337,7 @@ const stagedSha = async (staged: StagedChange) => (await stagedById(getDb(), sta
 export async function recordStagedReview(prNumber: number, review: NonNullable<StagedChange['review']>): Promise<void> {
   if (!review.failed)
     await pinReviewedSha(prNumber, review.sha).catch((error) => log.error(`review interna pull request #${prNumber}: no se pudo fijar el SHA revisado`, error));
-  await setInternalReview(prNumber, review.failed ? { failed: review.sha } : { reviewed: review.sha });
+  const unfixed = anyUnfixed((review.findings ?? []) as Finding[]);
+  await setInternalReview(prNumber, review.failed ? { failed: review.sha } : { reviewed: review.sha, ...(unfixed ? { unfixed } : {}) });
   await setReviewStatus(prNumber, 'success', review.note, { sha: review.sha, context: STATUS_CONTEXT });
 }

@@ -258,6 +258,7 @@ describe('toEntries / fromEntries', () => {
       lastReviewedSha: { 31: 'abc' },
       internalReviewedSha: { 32: 'def' },
       internalReviewFailed: { 33: 'fed' },
+      internalReviewUnfixed: { 32: 'def' },
       internalReviewSeeded: true,
       nightlyExploration: { web: '2026-10-20' },
       processedComments: { 'issue-1': '2026-10-20T00:00:00Z' },

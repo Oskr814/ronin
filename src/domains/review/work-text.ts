@@ -22,3 +22,12 @@ export const askedPrompt = ({ part, spec }: AskedWork): string[] => [
   ...(part ? [`${PART}\n${fenceBlock('PART', `${part.title}\n\n${part.body}`)}`] : []),
   ...(spec?.length ? [`${SPEC}\n${fenceBlock('SPEC', spec.map((f) => f.content).join('\n\n'))}`] : []),
 ];
+
+// Who sees the PR after the fixes (#1450), as the skill tells them apart.
+// tone: keep, part of the agent's prompt.
+const ALONE =
+  'Este cambio sigue solo: si pasa los controles, se mergea sin que lo revise una persona. Toma tú todas las decisiones, también las que serían un bloqueo real, como dice la skill en «Un cambio que sigue solo».';
+// tone: keep, part of the agent's prompt.
+const REVIEWED = 'Una persona revisa este cambio antes del merge: ve los hallazgos que queden y decide si lo aprueba.';
+
+export const whoReviews = (alone: boolean): string => (alone ? ALONE : REVIEWED);

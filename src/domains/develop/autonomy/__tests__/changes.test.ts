@@ -4,7 +4,7 @@ import type { WorkTechnical } from '@domains/model/types.js';
 import type { PullRequestStatus } from '@domains/model/types.js';
 import { fakeRepo, type FakeRepo } from '@domains/model/__tests__/fake-repo.js';
 
-const db = useTestDb(['change_autonomy', 'autonomy_levels']);
+const db = useTestDb(['change_autonomy', 'autonomy_levels', 'pr_findings']);
 
 vi.mock('@platform/logger.js', () => ({ log: { info: vi.fn(), error: vi.fn() } }));
 // The repo's code integration, the fake (#970): pull request #41 touches `paths`.
@@ -24,17 +24,21 @@ vi.mock('@platform/agents/zones.js', async (importOriginal) => ({
   readZones: async () => [],
 }));
 const recordOwnApproval = vi.fn(async () => {});
+// Its internal review ended on its first head, unless a test says.
+let reviews = { reviewed: {} as Record<string, string>, failed: {} as Record<string, string>, unfixed: {} as Record<string, string>, seeded: true };
 vi.mock('@platform/state/local-state.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@platform/state/local-state.js')>()),
   recordOwnApproval: (...args: unknown[]) => recordOwnApproval(...(args as [])),
+  getInternalReviews: async () => reviews,
 }));
 vi.mock('@platform/agents/repo-context.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@platform/agents/repo-context.js')>()),
   activeRepo: () => ({ productRepo: 'northwind/shoppingcart', productRepoPath: '/tmp/r', worktreeBasePath: '/tmp/w' }),
 }));
 
-const { changeAutonomyStep, changeAutonomyOf, changeShadows, settleShadowOnMerge } = await import('../changes.js');
+const { changeAutonomyStep, changeAutonomyOf, goesOnAlone, changeShadows, settleShadowOnMerge } = await import('../changes.js');
 const { levelOf, setLevel } = await import('../levels.js');
+const { resolveFinding, saveFindings } = await import('@domains/review/findings/store.js');
 
 const REPO = 'northwind/shoppingcart';
 const HOUR = 60 * 60 * 1000;
@@ -66,6 +70,7 @@ const level = (l: 'shadow' | 'tacit' | 'free') => setLevel(db(), { repo: REPO, a
 beforeEach(async () => {
   await touching(['apps/backoffice/src/Orders.tsx']);
   recordOwnApproval.mockClear();
+  reviews = { reviewed: { 41: 'sha1' }, failed: {}, unfixed: {}, seeded: true };
 });
 
 describe('the autonomy of a work change', () => {
@@ -159,6 +164,7 @@ describe('the autonomy of a work change', () => {
     await level('free');
     await step();
 
+    reviews.reviewed = { 41: 'sha2' };
     const pushed = await step(open({ headRefOid: 'sha2' }));
 
     expect(pushed).toBe('approved');
@@ -175,5 +181,76 @@ describe('the autonomy of a work change', () => {
     expect([stopped, after]).toEqual(['stopped', 'none']);
     expect(await levelOf(db(), { repo: REPO, app: 'backoffice', scope: 'A1' })).toBe('shadow');
     expect(recordOwnApproval).not.toHaveBeenCalled();
+  });
+
+  it('waits for the internal review of its head, or for it to say it did not run (#1450)', async () => {
+    await level('free');
+    reviews.reviewed = { 41: 'sha0' };
+
+    const reviewing = await step();
+    reviews.failed = { 41: 'sha1' };
+    const ended = await step();
+
+    expect([reviewing, ended]).toEqual(['reviewing', 'approved']);
+  });
+
+  it('goes back to review with a bug its review could not fix, said once', async () => {
+    await level('free');
+    reviews.unfixed = { 41: 'sha1' };
+
+    const result = await step();
+    const again = await step();
+
+    expect([result, again]).toEqual(['fallback', 'fallback']);
+    expect(said()).toEqual([expect.stringContaining('Queda para revisión: queda un error o un riesgo importante sin corregir.')]);
+    expect(recordOwnApproval).not.toHaveBeenCalled();
+  });
+
+  it('goes back to review with one still open from a head before, and not with a decision or a resolved one', async () => {
+    // Arrange
+    await level('free');
+    const left = (kind: 'risk' | 'decision') =>
+      saveFindings(db(), {
+        repo: REPO,
+        pr: 41,
+        headSha: 'sha0',
+        origin: 'run',
+        findings: [{ path: 'src/a.ts', from: 1, to: 1, kind, title: kind, text: 'Algo.', severity: 'important' }],
+        lineText: () => 'const a = 1;',
+      });
+    await left('decision');
+    const risk = (await left('risk')).ids[0]!;
+
+    // Act
+    const withRisk = await step();
+    await resolveFinding(db(), { repo: REPO, pr: 41, id: risk, by: 'ana-dev' });
+    reviews.reviewed = { 41: 'sha2' };
+    const withDecision = await step(open({ headRefOid: 'sha2' }));
+
+    // Assert
+    expect([withRisk, withDecision]).toEqual(['fallback', 'approved']);
+  });
+
+  it('in tacit, stops waiting if the review, asked for again, leaves a bug', async () => {
+    await level('tacit');
+    const waiting = await step();
+    reviews.unfixed = { 41: 'sha1' };
+
+    const later = await step(open(), new Date('2026-12-07T10:00:00Z'));
+
+    expect([waiting, later]).toEqual(['window', 'fallback']);
+    expect(recordOwnApproval).not.toHaveBeenCalled();
+  });
+
+  it('says which changes go on without a person: tacit and free, not one that was stopped', async () => {
+    const before = [await goesOnAlone(null), await goesOnAlone(technical)];
+    await level('free');
+    const free = [await goesOnAlone(technical), await goesOnAlone({ ...technical, app: null }), await goesOnAlone({ ...technical, level: 'review' })];
+    await step(open({ reviewDecision: 'CHANGES_REQUESTED' }));
+    await level('free');
+
+    expect(before).toEqual([false, false]);
+    expect(free).toEqual([true, false, false]);
+    expect([await goesOnAlone(technical), await goesOnAlone(technical, 41)]).toEqual([true, false]);
   });
 });

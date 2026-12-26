@@ -69,6 +69,23 @@ describe('GithubCode.listBranches', () => {
     expect(gh.requests()).toEqual(['graphql BranchesList', 'graphql BranchesList']);
   });
 
+  it('reads a single page in a quick search, with the one named exactly that first', async () => {
+    gh.on('graphql BranchesList', {
+      body: {
+        repository: {
+          exact: branch('fix', '2026-01-01T09:00:00Z'),
+          refs: { nodes: [branch('a/fix', '2026-12-13T09:00:00Z'), branch('b/fix', '2026-12-14T09:00:00Z')], pageInfo: { hasNextPage: true, endCursor: 'c1' } },
+        },
+      },
+    });
+
+    const branches = await code.listBranches(project, { query: 'fix', first: 2, quick: true });
+
+    expect(branches.map((b) => b.name)).toEqual(['fix', 'b/fix']);
+    expect(gh.requests()).toEqual(['graphql BranchesList']);
+    expect(gh.one('graphql BranchesList').variables).toMatchObject({ query: 'fix', exact: 'refs/heads/fix', quick: true });
+  });
+
   it('says the repository is not there', async () => {
     gh.on('graphql BranchesList', { body: { repository: null } });
 

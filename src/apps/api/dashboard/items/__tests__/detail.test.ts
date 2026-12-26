@@ -300,15 +300,7 @@ describe('itemDetail', () => {
     expect(await itemDetail(ENTRY, { kind: 'issue', number: 844 })).not.toHaveProperty('linear');
   });
 
-  it("brings the questions of the PR's description, with their options, also on its issue's page", async () => {
-    const body = '## Preguntas\n1. ¿Se cobra el envío?\n   <!-- ronin:opciones ["Sí", "No"] -->\n';
-    await fake.updateChange(code.repo.change(849), { body });
-    expect((await itemDetail(ENTRY, { kind: 'issue', number: 844, pr: 849 })).questions).toEqual([{ text: '¿Se cobra el envío?', options: ['Sí', 'No'] }]);
-    resetDetailCache();
-    expect(await itemDetail(ENTRY, { kind: 'issue', number: 844 })).not.toHaveProperty('questions');
-  });
-
-  it("brings the issue's questions, its body's and the ones ronin asked in a comment, apart from the PR's (#660)", async () => {
+  it("brings the issue's questions, its body's and the ones ronin asked in a comment (#660)", async () => {
     const ask = (q: string) => `## Preguntas\n1. ¿${q}?\n   <!-- ronin:opciones ["Sí", "No"] -->\n`;
     getDiscussion.mockImplementation(async (kind: string, number: number) => ({
       ...discussion(number),
@@ -323,7 +315,6 @@ describe('itemDetail', () => {
     const detail = await itemDetail(ENTRY, { kind: 'issue', number: 844, pr: 849 });
 
     expect(detail.issueQuestions?.map((q) => q.text)).toEqual(['¿Cuentan los pacientes?', '¿Se excluyen los demo?']);
-    expect(detail).not.toHaveProperty('questions');
   });
 
   it("keeps a PR's reviews and threads, also on its issue's page", async () => {

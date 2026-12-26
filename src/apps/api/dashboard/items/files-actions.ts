@@ -215,7 +215,6 @@ export async function runFilesAction(
           entry.productRepo,
           { prNumber, pr: { author: files.author } },
           session.login,
-          'adjust',
           fixCommentsRequest(''),
           wake,
           botLogin,

@@ -211,10 +211,11 @@ describe('autoMergeBlockers', () => {
     expect(changesAsked).toEqual(['que se resuelvan los cambios pedidos y lo aprueben']);
   });
 
-  it('waits while the description has questions for a person', () => {
+  it("doesn't wait for what the internal review left open, nor for questions of a description of before (#1450)", () => {
     const body = '## Qué cambió\nAlgo.\n\n## Preguntas\n1. ¿El descuento aplica también a los envíos?\n\n## Fuera de alcance\nNada.';
     const slice = candidate({ number: 20, headRefName: 'ronin/5/slice-1', headRefOid: 'h2', body });
-    expect(autoMergeBlockers(slice, none, { 20: 'h2' }).waits).toEqual(['que se respondan las preguntas de la descripción']);
+
+    expect(autoMergeBlockers(slice, none, { 20: 'h2' }).waits).toEqual([]);
   });
 });
 

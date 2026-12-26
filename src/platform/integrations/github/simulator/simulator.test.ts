@@ -415,6 +415,7 @@ describe('simulador de GitHub: lo demás que lee el tablero', () => {
 
     const all = await code().listBranches({ repo: REPO });
     const some = await code().listBranches({ repo: REPO }, { query: 'feature' });
+    const quick = await code().listBranches({ repo: REPO }, { query: 'feature/a', quick: true });
 
     expect(all.map((b) => [b.name, b.change?.number ?? null]).sort()).toEqual([
       ['arreglo/b', null],
@@ -422,6 +423,7 @@ describe('simulador de GitHub: lo demás que lee el tablero', () => {
       ['main', null],
     ]);
     expect(some.map((b) => b.name)).toEqual(['feature/a']);
+    expect(quick.map((b) => [b.name, b.change?.number])).toEqual([['feature/a', a.number]]);
   });
 
   it('da la actividad de los pull requests y de los issues, con sus reviews', async () => {

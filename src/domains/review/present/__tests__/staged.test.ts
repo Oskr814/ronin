@@ -140,7 +140,7 @@ describe('the presentation of a staged change (#1220)', () => {
   it('is saved under its PR once open, with its findings on their lines', async () => {
     // Arrange
     const staged = await setup();
-    const data = { summary: ['Suma el IVA.'], files: [], findings: [{ kind: 'risk' }], questions: [], dropped: [] } as never;
+    const data = { summary: ['Suma el IVA.'], files: [], findings: [{ kind: 'risk' }], dropped: [] } as never;
     const key = { repo: 'northwind/shoppingcart', pr: 52, headSha: staged.sha };
 
     // Act

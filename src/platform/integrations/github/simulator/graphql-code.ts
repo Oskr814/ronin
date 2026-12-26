@@ -28,8 +28,8 @@ import {
 // The GraphQL of what the dashboard reads and writes of a pull request
 // (#1018, github/code/*.ts), joined to graphql.ts's operations:
 //
-//   BranchesList($owner, $name, $query?, $first, $after?)
-//       → { repository: { refs } }, alphabetical, each with its open pull request
+//   BranchesList($owner, $name, $query?, $first, $after?, $exact, $quick)
+//       → { repository: { exact?, refs } }, alphabetical, each with its open pull request
 //   ChangesList($owner, $name, $states?, $base?, $head?, $first, $after?)
 //       → { repository: { pullRequests } }, the last updated first
 //   ChangeThreads / PendingReview($owner, $name, $number, $after?)
@@ -176,7 +176,7 @@ operation('BranchesList', (ctx) => {
   const names = [...repo.branches.keys()].filter((b) => b.toLowerCase().includes(query)).sort();
   const page = connection(names, ctx);
 
-  const nodes = page.nodes.map((name) => {
+  const nodeOf = (name: string) => {
     const open = [...repo.items.values()].find((i) => i.pull?.head === name && i.state === 'open');
 
     return {
@@ -184,9 +184,15 @@ operation('BranchesList', (ctx) => {
       target: { committedDate: ctx.sim.git?.commitOf(fullName, repo.branches.get(name)!)?.committer.date ?? null },
       associatedPullRequests: { nodes: open ? [{ number: open.number, title: open.title }] : [] },
     };
-  });
+  };
+  const exact = String(ctx.variables.exact ?? '').replace(/^refs\/heads\//, '');
 
-  return { repository: { refs: { ...page, nodes } } };
+  return {
+    repository: {
+      ...(ctx.variables.quick ? { exact: repo.branches.has(exact) ? nodeOf(exact) : null } : {}),
+      refs: { ...page, nodes: page.nodes.map(nodeOf) },
+    },
+  };
 });
 
 operation('ChangesList', (ctx) => {

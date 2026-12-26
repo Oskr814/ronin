@@ -10,6 +10,8 @@ import { itemContext } from '../service.js';
 import { NO_ITEM } from './shared.js';
 
 const query = zValidator('query', z.object({ repo: z.string().max(200).optional() }));
+// `q`: what's searched among the branches; without it, only the main one.
+const search = zValidator('query', z.object({ repo: z.string().max(200).optional(), q: z.string().max(200).optional() }));
 
 // What Delegar a ronin offers, of the item's repo or of the one picked
 // among its workspace's (#699): the branches to start from (#1040), and
@@ -17,11 +19,11 @@ const query = zValidator('query', z.object({ repo: z.string().max(200).optional(
 export function branchesRoutes() {
   return new Hono<DashboardEnv>()
     .onError(onError)
-    .get('/:id/branches', query, async (c) => {
+    .get('/:id/branches', search, async (c) => {
       const entry = await entryOf(c, c.req.param('id'), c.req.valid('query').repo);
       if (entry instanceof Response) return entry;
 
-      return c.json(await repoBranches(entry), 200);
+      return c.json(await repoBranches(entry, c.req.valid('query').q), 200);
     })
     .get('/:id/run-choices', query, async (c) => {
       const entry = await entryOf(c, c.req.param('id'), c.req.valid('query').repo);

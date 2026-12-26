@@ -192,7 +192,6 @@ const PRESENTED = {
       { path: 'web/src/orden.ts', category: 'logic', summary: '', trivial: true, additions: 1, deletions: 0 },
     ],
     findings: [{ path: 'web/src/Lista.tsx', from: 2, to: 3, kind: 'risk', title: 'Sin fecha', text: 'Un pedido sin fecha queda al final.' }],
-    questions: [{ question: '¿Por qué 4?', path: 'web/src/Lista.tsx', from: 3, to: 3 }],
     dropped: [],
   },
 };

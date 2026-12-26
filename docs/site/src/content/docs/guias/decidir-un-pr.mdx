@@ -11,11 +11,10 @@ Un pull request que abrió ronin se decide leyendo su descripción, no recorrien
 |---|---|
 | **Qué entrega** | Qué se puede hacer ahora o qué se comporta distinto, con capturas cuando se ve. |
 | **Para revisar** | Solo lo que alguien podría querer distinto: un comportamiento que el pedido no definía, un riesgo, algo por confirmar. Si no hay nada, no aparece. |
-| **Preguntas** | Solo si su review interna dejó un bloqueo real, algo que tiene que decidir una persona. El tablero las pone arriba de la ficha (ver [Las preguntas](#las-preguntas)); mientras quede alguna, el auto-merge espera. |
 | **Fuera de alcance** | Lo que vio y dejó para otro pull request. Si no hay nada, no aparece. |
 | **Cómo se verificó** | Lo que probó, en una o dos líneas, y siempre lo que no. Al final, plegado, **Cómo probar**: los datos que hacen falta y los pasos para probarlo, con qué rol, en qué pantalla y qué se debería ver, y a veces el script SQL que deja esos datos en la preview. |
 
-Un pull request abierto antes de este formato conserva sus secciones (**Qué se pidió**, **Qué cambió**, **Decisiones propias**).
+Un pull request abierto antes de este formato conserva sus secciones (**Qué se pidió**, **Qué cambió**, **Decisiones propias**, **Preguntas**).
 
 ![La pestaña del pull request en el tablero, con la descripción por secciones y lo que hay para revisar destacado](../../../assets/capturas/pr-descripcion.png)
 
@@ -27,13 +26,11 @@ Los comentarios debajo se leen como en GitHub: el markdown, las tablas y lo que 
 
 ## Si el repositorio tiene su template
 
-Si el repositorio tiene un template de pull request (`.github/pull_request_template.md`, uno de `.github/PULL_REQUEST_TEMPLATE/` o, en GitLab, `.gitlab/merge_request_templates/Default.md`), ronin lo llena en lugar de usar sus secciones: con sus títulos, su orden, su checklist y su idioma, y con lo que va en cada sección igual de corto. Después del template suma solo lo suyo: **Para revisar**, si hay algo; **Preguntas**, si las hay, y al final, plegado, **Cómo probar**, que la preview usa para preparar sus datos. La pestaña **Descripción** muestra ese cuerpo tal como está.
+Si el repositorio tiene un template de pull request (`.github/pull_request_template.md`, uno de `.github/PULL_REQUEST_TEMPLATE/` o, en GitLab, `.gitlab/merge_request_templates/Default.md`), ronin lo llena en lugar de usar sus secciones: con sus títulos, su orden, su checklist y su idioma, y con lo que va en cada sección igual de corto. Después del template suma solo lo suyo: **Para revisar**, si hay algo, y al final, plegado, **Cómo probar**, que la preview usa para preparar sus datos. La pestaña **Descripción** muestra ese cuerpo tal como está.
 
-## Las preguntas
+## Los hallazgos sin resolver
 
-Si la descripción tiene preguntas, la ficha las muestra debajo del encabezado, en todas las pestañas, con las respuestas que sugiere ronin como botones. Se elige una, o **Otra respuesta** para escribir la tuya, y **Mandar** se las pasa a ronin directo, como un pedido bajo la actividad del ítem. ronin aplica las respuestas, saca las preguntas y, con el commit nuevo, vuelve a pasar la review interna.
-
-No hace falta contestarlas todas a la vez: las que no respondiste quedan. Mientras quede alguna, el pull request no se mergea solo, aunque lo apruebes: **Aprobar** te lo avisa.
+Lo que la [review interna](/ronin/como-funciona/review/#los-pull-requests-de-ronin) no corrigió y lo que eligió están en **Archivos**, como [hallazgos sobre el código](/ronin/guias/revisar-un-pr/#los-hallazgos-sobre-el-código). No frenan el merge: los miras y decides si lo apruebas. Si quieres algo distinto, **Agregar al chat** en la tarjeta del hallazgo y lo pides ahí.
 
 ## Las decisiones
 
@@ -41,7 +38,7 @@ Están en el encabezado de la ficha, en todas las pestañas, en cualquier pull r
 
 <CardGrid>
   <Card title="Aprobar · A" icon="approve-check-circle">
-    Aprueba el pull request y le pide el auto-merge a ronin, que lo mergea cuando pasen los checks. Si ya tiene auto-merge o tiene conflictos, solo aprueba. Si quedan preguntas, te avisa que no se va a mergear hasta que las contestes. En el [modo personal](/ronin/operar/modo-personal/#cómo-trabaja), un pull request tuyo se aprueba en ronin, porque GitHub no deja aprobar el propio, y ronin lo mergea igual. `↵` confirma.
+    Aprueba el pull request y le pide el auto-merge a ronin, que lo mergea cuando pasen los checks. Si ya tiene auto-merge o tiene conflictos, solo aprueba. Si quedan hallazgos sin resolver, te dice cuántos y cuántos son decisiones: aprobarlo así lo decides tú. En el [modo personal](/ronin/operar/modo-personal/#cómo-trabaja), un pull request tuyo se aprueba en ronin, porque GitHub no deja aprobar el propio, y ronin lo mergea igual. `↵` confirma.
   </Card>
   <Card title="Mergear" icon="rocket">
     En la cabecera, o en **Acciones** (`M`) si todavía puedes aprobarlo, cuando el pull request está listo: los checks pasaron, cumple las reglas del repositorio y tiene al menos una aprobación, sin cambios pedidos. Lo mergea ahora, con tu cuenta, y el panel dice con qué commit: el último que tienes en pantalla. Si llegó otro después, no se mergea y te lo dice, para que lo revises antes. Tu revisión pendiente no se manda al mergear. `↵` confirma.

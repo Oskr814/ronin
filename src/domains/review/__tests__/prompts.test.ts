@@ -436,7 +436,7 @@ describe('runAgentTask — fix-internal-review', () => {
     ...overrides,
   });
 
-  it('gives the problems to fix and the decisions apart, and asks for the questions in the description', async () => {
+  it('gives the problems to fix and the decisions apart, for a change a person reviews', async () => {
     await runAgentTask({
       type: 'fix-findings',
       from: 'agent',
@@ -449,7 +449,16 @@ describe('runAgentTask — fix-internal-review', () => {
     expect(prompt).toMatch(/<<<FINDINGS_START>>>[\s\S]*El total no descuenta el cupón[\s\S]*<<<FINDINGS_END>>>/);
     expect(prompt).toMatch(/<<<DECISIONS_START>>>[\s\S]*¿El cupón aplica al envío\?[\s\S]*<<<DECISIONS_END>>>/);
     expect(prompt).toContain('ronin:fix-findings');
+    expect(prompt).toContain('Una persona revisa este cambio antes del merge');
     expect(prompt).not.toContain('git push');
+  });
+
+  it('has it take every decision on a change that goes on without a person (#1450)', async () => {
+    await runAgentTask({ type: 'fix-findings', from: 'agent', issueNumber: 7, prNumber: 40, findings: [finding({ type: 'decision' })], alone: true });
+
+    const prompt = runAgent.mock.calls[0][0].prompt as string;
+    expect(prompt).toContain('Este cambio sigue solo');
+    expect(prompt).not.toContain('Una persona revisa este cambio');
   });
 
   it('publishes nothing: only the commit and the description', async () => {
