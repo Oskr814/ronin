@@ -1,4 +1,5 @@
 import { randomBytes, scrypt, timingSafeEqual, type ScryptOptions } from 'node:crypto';
+import { DomainError } from '@platform/errors.js';
 
 // The portal's passwords (#114), with scrypt: each one with its own salt, and
 // the parameters stored next to it so they can go up later without breaking
@@ -14,10 +15,42 @@ const MAX_MEM = 64 * 1024 * 1024;
 export const PASSWORD_MIN = 10;
 export const PASSWORD_MAX = 200;
 
+// Each check takes 32 MiB and a thread of the few that also read files and
+// resolve names, and anyone can ask for one: so many at a time, so many
+// waiting their turn, and the rest are told to come back.
+const AT_ONCE = 2;
+const WAITING = 20;
+let running = 0;
+const queue: Array<() => void> = [];
+
+export class PasswordBusyError extends DomainError {
+  constructor() {
+    super('Hay muchos intentos a la vez. Espera un momento y vuelve a intentarlo.', { status: 429 });
+  }
+}
+
+async function inTurn<T>(work: () => Promise<T>): Promise<T> {
+  if (running < AT_ONCE) running++;
+  else if (queue.length >= WAITING) throw new PasswordBusyError();
+  // Whoever ends hands over its place, still counted.
+  else await new Promise<void>((resolve) => queue.push(resolve));
+
+  try {
+    return await work();
+  } finally {
+    const next = queue.shift();
+    if (next) next();
+    else running--;
+  }
+}
+
 function derive(password: string, salt: Buffer, options: ScryptOptions & { N: number }, length: number): Promise<Buffer> {
-  return new Promise((resolve, reject) => {
-    scrypt(password.normalize('NFKC'), salt, length, { ...options, maxmem: MAX_MEM }, (error, key) => (error ? reject(error) : resolve(key)));
-  });
+  return inTurn(
+    () =>
+      new Promise((resolve, reject) => {
+        scrypt(password.normalize('NFKC'), salt, length, { ...options, maxmem: MAX_MEM }, (error, key) => (error ? reject(error) : resolve(key)));
+      }),
+  );
 }
 
 // Why a new password can't be used, or null when it can.
@@ -41,15 +74,15 @@ export async function verifyPassword(password: string, stored: string): Promise<
   try {
     const key = await derive(password, Buffer.from(salt, 'base64url'), { N: Number(n), r: Number(r), p: Number(p) }, expected.length);
     return timingSafeEqual(key, expected);
-  } catch {
+  } catch (error) {
+    if (error instanceof PasswordBusyError) throw error;
     return false;
   }
 }
 
 // Checked against when the email has no account (or no password yet), so
 // that answer takes as long as a wrong password and doesn't tell them apart.
-let dummy: Promise<string> | undefined;
+const NOBODY = ['scrypt', N, R, P, randomBytes(16).toString('base64url'), randomBytes(KEY_LENGTH).toString('base64url')].join('$');
 export async function burnPasswordCheck(password: string): Promise<void> {
-  dummy ??= hashPassword(randomBytes(12).toString('base64url'));
-  await verifyPassword(password, await dummy);
+  await verifyPassword(password, NOBODY);
 }

@@ -238,6 +238,20 @@ describe('request portal', () => {
     expect((await post('/api/portal/login', { email: 'mfernandez@example.com', password: 'clave-de-maria' })).status).toBe(429);
   });
 
+  it('counts the attempts of a burst before checking them, and not the ones that were right', async () => {
+    await maria();
+
+    const burst = await Promise.all(
+      Array.from({ length: 12 }, (_, i) => post('/api/portal/login', { email: 'mfernandez@example.com', password: `mala-clave-${i}` })),
+    );
+
+    expect(burst.filter((res) => res.status === 401)).toHaveLength(5);
+    expect(burst.filter((res) => res.status === 429)).toHaveLength(7);
+
+    resetPortalLimits();
+    for (let i = 0; i < 31; i++) expect((await post('/api/portal/login', { email: 'mfernandez@example.com', password: 'clave-de-maria' })).status).toBe(200);
+  });
+
   it('a session ends with a password change or when the account is disabled', async () => {
     const user = await maria();
     const cookie = cookieOf(await post('/api/portal/login', { email: user.email, password: 'clave-de-maria' }));
