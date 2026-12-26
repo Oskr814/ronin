@@ -50,21 +50,28 @@ La persona recibe un correo con un enlace para crear su contraseña, que vence a
 
 ## Pedidos en el tablero (experimental)
 
-El portal va a pasar al tablero, para que quien pide y el equipo usen lo mismo ([#1467](https://github.com/Oskr814/ronin/issues/1467)). Está en construcción y viene apagado: **el portal sigue funcionando igual**, esté encendido o no.
+Quien pide también puede hacerlo desde el tablero, con el rol **Pedidos**, en lugar del portal. Cómo se usa: ver [Pedir desde el tablero](/ronin/guias/pedidos-del-portal/#pedir-desde-el-tablero-experimental). Es experimental y viene apagado: **el portal sigue funcionando igual**, esté encendido o no, y se va a quitar cuando esto deje de ser experimental ([#1467](https://github.com/Oskr814/ronin/issues/1467)).
 
-- **Encenderlo:** *Ajustes → General → Experimental → Pedidos en el tablero*.
-- **El rol Pedidos** se da en *Ajustes → Usuarios*, al invitar a alguien o en la página de su cuenta. Con él, la persona entra al tablero con la misma contraseña del portal, y a quien se invita así, el enlace para crearla le llega del tablero.
-- **Qué ve:** sus pedidos y Novedades, y nada del equipo. Ni repositorios, ni issues, ni corridas, ni los pedidos de otras personas.
-- **Pedir algo** es escribirlo en el chat junto a la lista; en el teléfono, en la caja al pie. La aplicación sale de lo que escribe y, si no queda claro, se le pregunta. Si solo era una pregunta, se responde ahí mismo y queda en *Cerrados*.
-- **Las preguntas** van por pasos, con sus opciones, y cualquiera se puede dejar sin responder: el equipo la ve en **Antes de aprobar**, y ese pedido espera a un desarrollador aunque la autonomía permita seguir solo.
-- **La página de un pedido** dice en qué va, qué sigue, lo acordado y la actividad, con la conversación al lado.
-- **El prototipo** es una página que muestra cómo quedaría la pantalla, hecha en HTML y CSS sin levantar la aplicación. Sale al final de la conversación, en una tarjeta con **Editar en vivo**: se abre en otra pestaña con el chat encima, y ahí se piden ajustes, señalando la parte de la página si hace falta. Son hasta 20 por pedido, y quedan en la conversación. Después se puede **Aprobar** o **Pasarlo al equipo**. Un cambio más grande se pide en el chat del pedido, y sale otro prototipo.
-- **Lo que va contra el `DESIGN.md` de la aplicación no se hace:** la respuesta explica por qué y ofrece lo que sí encaja, y el prototipo queda como estaba. El equipo lo ve en **Antes de aprobar**, y ese pedido espera a un desarrollador. Si la aplicación no tiene un `DESIGN.md`, se compara con sus componentes y su CSS.
-- **El equipo** abre ese mismo prototipo desde el pedido, con **Ver el prototipo**. No trae un diff: el issue lleva la página, y el cambio se hace siguiéndola.
-- **Correos,** el tema y **Salir** están al pie del menú. Los correos de los pedidos que hizo en el tablero llevan al tablero; los de los que hizo en el portal, al portal. Cada pedido termina por el camino en que empezó.
+<Steps>
+
+1. **Enciéndelo** en *Ajustes → General → Experimental → Pedidos en el tablero*.
+
+2. **Da el rol Pedidos** en *Ajustes → Usuarios*: al invitar a alguien, o en la página de una cuenta que ya usa el portal. Las aplicaciones en las que puede pedir y su tope por día son los mismos. A quien se invita así, el enlace para crear la contraseña le llega del tablero.
+
+3. **Abre el acceso por red:** la persona necesita Tailscale y que la política de la tailnet le abra el puerto del tablero ([Quién lo ve en la red](/ronin/operar/tablero/#quién-lo-ve-en-la-red)).
+
+</Steps>
+
+| Rol | Qué ve | Se asigna por |
+|---|---|---|
+| **Administrador** | Todo | Instalación |
+| **Miembro** | El tablero, según su nivel en cada workspace | Workspace o repositorio |
+| **Pedidos** | Sus pedidos y Novedades, en el tablero y en el portal | Aplicación |
+| **Usuario** | Sus pedidos y Novedades, solo en el portal | Aplicación |
+
+- **No ve nada del equipo:** ni repositorios, ni issues, ni corridas, ni los pedidos de otras personas.
+- **Los dos conviven:** comparten las cuentas y los pedidos, y el equipo los ve en la misma lista. Cada pedido termina por el camino en que empezó, y sus correos llevan ahí. Con el ajuste apagado, todos llevan al portal.
 - **Para dejar de darlo:** quitarle el rol, desactivar la cuenta o apagar el ajuste cierran su sesión del tablero.
-
-Quien pide necesita llegar al tablero por la tailnet, y la política de Tailscale tiene que abrirle ese puerto. Conviene encenderlo solo para probarlo.
 
 ## Quién del equipo recibe los correos
 
