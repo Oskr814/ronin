@@ -20,7 +20,10 @@ case "$*" in
   "image inspect --format"*) echo ghcr.io/oskr814/ronin@sha256:abc ;;
   "image inspect"*) [ -e "$OUT/pulled" ] ;;
   "pull"*) [ -z "$NO_PULL" ] || { echo "$NO_PULL"; exit 1; }; touch "$OUT/pulled" ;;
-  "context inspect"*) echo tcp://otra ;;
+  "context inspect"*) echo "\${SOCKET:-tcp://otra}" ;;
+  "manifest inspect -v "*:${OLD}) [ -z "$NO_OLD" ] || exit 1; printf '{\\n"de": "la instalada"\\n}\\n' ;;
+  "manifest inspect"*) printf '{\\n"de": "la nueva"\\n}\\n' ;;
+  *"pull-progress.js"*) cat > "$OUT/counted" ;;
   "inspect -f {{.Config.Image}}"*) echo "ghcr.io/oskr814/ronin:${OLD}" ;;
   "inspect -f {{.RestartCount}}"*) if [ "$version" = "$FALLS" ]; then echo x >> "$OUT/falls"; wc -l < "$OUT/falls"; elif [ "$version" = "$BROKEN" ]; then echo 3; else echo 0; fi ;;
   "inspect -f {{.State.Status}} {{"*) echo "running 0" ;;
@@ -113,6 +116,18 @@ describe('an update asked for from the dashboard', () => {
     expect(order).not.toContain(-1);
     expect(done.env).toBe(envOf(NEW));
     expect(existsSync(at(box, 'inbox', 'request'))).toBe(false);
+  });
+
+  it.each([
+    ['{"de": "la instalada"}', {}],
+    ['', { NO_OLD: '1' }],
+  ])('counts the download without the layers of the version there is: %s', (installed, env) => {
+    const done = update({ SOCKET: 'unix:///docker.sock', ...env });
+
+    const lines = readFileSync(at('out', 'counted'), 'utf8').split('\n');
+    expect(done.status.state).toBe('done');
+    expect(lines.slice(0, 2)).toEqual(['{"de": "la nueva"}', installed]);
+    expect(lines[2]).toContain('https://');
   });
 
   it('waits for the runs before restarting, on one’s own machine', () => {

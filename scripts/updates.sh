@@ -257,14 +257,17 @@ code_ready() {
 }
 
 # Docker itself says how many bytes came; `docker pull` doesn't, without a
-# terminal. ronin's image counts them (src/apps/cli/pull-progress.ts). If any
-# of it can't be, the version is still downloaded, without the amount.
+# terminal. ronin's image counts them (src/apps/cli/pull-progress.ts), without
+# the layers of the version there is, which aren't downloaded again. If any of
+# it can't be, the version is still downloaded, without the amount.
 pull_counting() {
   local socket ref="$RONIN_REGISTRY:$WANTED"
   socket="${DOCKER_HOST:-$(docker context inspect --format '{{.Endpoints.docker.Host}}')}"
   case "$socket" in unix://*) ;; *) return 0 ;; esac
   {
     docker manifest inspect -v "$ref" | tr -d '\n' && echo
+    docker manifest inspect -v "$RONIN_REGISTRY:$FROM" | tr -d '\n' || true
+    echo
     curl -sN --unix-socket "${socket#unix://}" -X POST "http://docker/images/create?fromImage=$RONIN_REGISTRY&tag=$WANTED"
   } | docker run --rm -i --network none --entrypoint node "$RONIN_REGISTRY:$FROM" dist/apps/cli/pull-progress.js "$(docker version --format '{{.Server.Arch}}')" \
     | while read -r bytes total; do echo "$bytes $total" > "$WORK/bytes.new" && mv -f "$WORK/bytes.new" "$WORK/bytes"; done
