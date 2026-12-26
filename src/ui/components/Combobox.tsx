@@ -21,6 +21,7 @@ export function Combobox({
   onChange,
   inputRef,
   empty = 'Nada coincide.',
+  hint,
 }: {
   id: string;
   options: ComboOption[];
@@ -28,6 +29,8 @@ export function Combobox({
   onChange: (value: string) => void;
   inputRef?: RefObject<HTMLInputElement | null>;
   empty?: string;
+  // Under the options until something is typed: that there are more to find.
+  hint?: string;
 }) {
   const [open, setOpen] = useState(false);
   // What filters the list: what was typed, nothing right after focusing.
@@ -132,6 +135,7 @@ export function Combobox({
           ) : (
             <p className="m">{empty}</p>
           )}
+          {hint && !query.trim() && <p className="m">{hint}</p>}
         </div>
       )}
     </div>
