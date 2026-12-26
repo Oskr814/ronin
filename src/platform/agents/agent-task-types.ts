@@ -1,5 +1,5 @@
 import type { ActionInput, RunScope } from '../actions/catalog.js';
-import type { RunApp, RunComment, RunKnowledge, RunOpenChange, RunOpenIssue, RunServices, RunPropose, RunTasks } from '../actions/executors.js';
+import type { RunApp, RunComment, RunConfirm, RunKnowledge, RunOpenChange, RunOpenIssue, RunServices, RunPropose, RunTasks } from '../actions/executors.js';
 import type { RunStage } from '../actions/stage.js';
 import type { AgentUser } from './agent-user.js';
 
@@ -78,6 +78,8 @@ export interface PreparedTask {
   tasks?: RunTasks;
   // Where the work's technical proposal goes (work.propose, #839).
   propose?: RunPropose;
+  // Where a review's confirmed findings go before it ends (finding.confirm, #1470).
+  confirm?: RunConfirm;
   // How the PR of a work's task opens (pr.create).
   openChange?: RunOpenChange;
   // Instead, what git.push and pr.create leave for ronin to publish (#1220).

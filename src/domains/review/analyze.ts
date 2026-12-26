@@ -6,6 +6,7 @@ import { log } from '@platform/logger.js';
 import { isQuotaWait } from '@platform/quotas/gate.js';
 import { setLastReviewedSha } from '@platform/state/local-state.js';
 import { isRonin, reviewCode } from './code.js';
+import { confirmedOn, type Confirmed } from './confirmed.js';
 import { lineTextIn } from './findings/anchor.js';
 import { leftBy, shownOf } from './findings/from-review.js';
 import { followUp, listFindings, reanchor, saveFindings } from './findings/store.js';
@@ -25,7 +26,7 @@ type Key = { repo: string; pr: number; headSha: string };
 
 // What it found, kept on the PR's head, and the analysis made with it. What
 // was there before the PR isn't its to show. Returns how many it showed.
-export async function keepReview(candidate: ReviewCandidate, run: ReviewRun, key: Key, commits?: number): Promise<number> {
+export async function keepReview(candidate: ReviewCandidate, run: ReviewRun, key: Key, confirmed: Confirmed, commits?: number): Promise<number> {
   const db = getDb();
   const closed = await closeResolved(candidate, run, key);
   const shown = run.findings.filter((f) => f.origin?.kind !== 'preexisting').map(shownOf);
@@ -35,6 +36,7 @@ export async function keepReview(candidate: ReviewCandidate, run: ReviewRun, key
   const saved = shown.length
     ? await saveFindings(db, { ...key, origin: 'reading', findings: shown, lineText: lineTextIn(files) })
     : { added: 0, updated: 0, kept: 0, skipped: 0, ids: [] };
+  await confirmed.settle(saved.ids);
   log.info(
     `review de ${key.repo}#${key.pr} (${key.headSha.slice(0, 7)}): ${saved.added} hallazgos nuevos, ${saved.updated} al día, ${saved.skipped} sin líneas`,
   );
@@ -127,8 +129,9 @@ export async function analyzeAsked(row: PresentationRow): Promise<void> {
       ...(byRonin ? { byRonin: true } : {}),
     };
     if (since) candidate.known = await knownAt(candidate, key);
-    const run = await reviewPr(candidate);
-    await keepReview(candidate, run, key, since ? await commitsBetween(since, row.headSha) : undefined);
+    const confirmed = confirmedOn(candidate, key);
+    const run = await reviewPr(candidate, confirmed.show);
+    await keepReview(candidate, run, key, confirmed, since ? await commitsBetween(since, row.headSha) : undefined);
     // Someone else's: the automatic review doesn't read this head again.
     if (!byRonin) await setLastReviewedSha(row.pr, row.headSha);
   } catch (error) {
@@ -152,8 +155,9 @@ export async function reviewExternal(candidate: ReviewCandidate): Promise<number
   try {
     const known = candidate.previousSha ? await knownAt(candidate, key) : [];
     const reviewed = known.length ? { ...candidate, known } : candidate;
-    const run = await reviewPr(reviewed);
-    const shown = await keepReview(reviewed, run, key);
+    const confirmed = confirmedOn(reviewed, key);
+    const run = await reviewPr(reviewed, confirmed.show);
+    const shown = await keepReview(reviewed, run, key, confirmed);
     // Kept for the next incremental review; a failure here only costs that.
     await pinReviewedSha(candidate.prNumber, candidate.headSha).catch((error) =>
       log.error(`review de ${key.repo}#${key.pr}: no se pudo fijar el SHA revisado`, error),

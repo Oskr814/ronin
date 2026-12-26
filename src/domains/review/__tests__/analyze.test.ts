@@ -20,11 +20,13 @@ vi.mock('../present/local-files.js', () => ({
   branchFilesAt: async () => [{ path: 'src/a.ts', status: 'modified', additions: 2, deletions: 0, patch: PATCH }],
 }));
 const saveFindings = vi.fn(async (..._args: unknown[]) => ({ added: 2, updated: 0, kept: 0, skipped: 0, ids: ['f1', 'f2'] }));
+const withdrawFindings = vi.fn(async (..._args: unknown[]) => 1);
 const known = vi.hoisted(() => ({ findings: [] as Array<Record<string, unknown>> }));
 const reanchor = vi.fn(async (..._args: unknown[]) => 0);
 const followUp = vi.fn(async (_db: unknown, a: { said: { fixed: string[] } }) => ({ fixed: a.said.fixed, still: [] }));
 vi.mock('../findings/store.js', () => ({
   saveFindings: (...args: unknown[]) => saveFindings(...args),
+  withdrawFindings: (...args: unknown[]) => withdrawFindings(...args),
   listFindings: async () => known.findings,
   reanchor: (...args: unknown[]) => reanchor(...args),
   followUp: (db: unknown, a: { said: { fixed: string[] } }) => followUp(db, a),
@@ -107,6 +109,7 @@ describe('analyzeAsked', () => {
     // Assert
     expect(reviewPr).toHaveBeenCalledWith(
       expect.objectContaining({ prNumber: 30, headSha: 'h2', baseRefName: 'main', focus: 'los permisos', canExecute: true, mentions: [] }),
+      expect.any(Function),
     );
     expect(reviewPr.mock.calls[0]![0]).not.toHaveProperty('byRonin');
     expect(saveFindings).toHaveBeenCalledWith(
@@ -136,7 +139,7 @@ describe('analyzeAsked', () => {
     await analyzeAsked({ ...ROW, since: 'h1' });
 
     // Assert
-    expect(reviewPr).toHaveBeenCalledWith(expect.objectContaining({ previousSha: 'h1' }));
+    expect(reviewPr).toHaveBeenCalledWith(expect.objectContaining({ previousSha: 'h1' }), expect.any(Function));
     expect(store.finished[0]![1]).toMatchObject({ data: { commits: 2, fixed: [], still: [], left: [] } });
   });
 
@@ -159,6 +162,42 @@ describe('analyzeAsked', () => {
     expect(reviewPr.mock.calls[0]![0].known.map((f: { id: string }) => f.id)).toEqual(['k1', 'k2']);
     expect(followUp).toHaveBeenCalledWith({}, expect.objectContaining({ headSha: 'h2', said: { fixed: ['k1'], still: [] } }));
     expect(store.finished[0]![1]).toMatchObject({ data: { commits: 2, fixed: ['k1'], still: ['k2'] } });
+  });
+
+  it('shows each finding as it’s confirmed, and withdraws the ones the output no longer has (#1470)', async () => {
+    // Arrange
+    known.findings = [{ id: 'k1', status: 'open', kind: 'bug', path: 'src/a.ts' }];
+    const ids = ['f1', 'f9', 'k1'];
+    for (const id of ids) saveFindings.mockResolvedValueOnce({ added: 1, updated: 0, kept: 0, skipped: 0, ids: [id] });
+    reviewPr.mockImplementation(async (_candidate: unknown, show: (f: ReviewFinding) => Promise<boolean>) => {
+      for (const id of ids) expect(await show(finding({ title: id }))).toBe(true);
+      expect(store.finished).toEqual([]);
+
+      return { output: NO_OUTPUT, findings: [finding({ title: 'f1' })] };
+    });
+
+    // Act
+    await analyzeAsked(ROW);
+
+    // Assert: f1 is in the output (['f1', 'f2']), and k1 was there before this review.
+    expect(withdrawFindings).toHaveBeenCalledTimes(1);
+    expect(withdrawFindings).toHaveBeenCalledWith({}, { repo: 'northwind/shoppingcart', pr: 30, ids: ['f9'] });
+  });
+
+  it('keeps what it confirmed when the review fails halfway', async () => {
+    // Arrange
+    reviewPr.mockImplementation(async (_candidate: unknown, show: (f: ReviewFinding) => Promise<boolean>) => {
+      await show(finding({}));
+      throw new Error('timeout');
+    });
+
+    // Act
+    await analyzeAsked(ROW);
+
+    // Assert
+    expect(saveFindings).toHaveBeenCalledTimes(1);
+    expect(withdrawFindings).not.toHaveBeenCalled();
+    expect(store.finished[0]![1]).toEqual({ error: 'timeout' });
   });
 
   it('does nothing with one another process took', async () => {
@@ -195,7 +234,7 @@ describe('analyzeAsked', () => {
     await analyzeAsked(ROW);
 
     // Assert
-    expect(reviewPr).toHaveBeenCalledWith(expect.objectContaining({ byRonin: true }));
+    expect(reviewPr).toHaveBeenCalledWith(expect.objectContaining({ byRonin: true }), expect.any(Function));
     expect(setLastReviewedSha).not.toHaveBeenCalled();
   });
 });

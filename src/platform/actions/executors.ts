@@ -125,6 +125,9 @@ export type RunTasks = (slices: PlannedSlice[]) => Promise<void>;
 // in the model, with the scope it gives.
 export type RunPropose = (proposal: TechnicalProposal) => Promise<void>;
 
+// Where a finding a review confirmed goes before it ends (finding.confirm, #1470).
+export type RunConfirm = (finding: Record<string, unknown>) => Promise<ActionResult>;
+
 // How the PR of a work's task opens (pr.create, #501 B4): through the code
 // integration, with the line that ties it to the work on top, and written
 // in the model.
@@ -148,6 +151,7 @@ export interface RunTools {
   knowledge?: RunKnowledge;
   tasks?: RunTasks;
   propose?: RunPropose;
+  confirm?: RunConfirm;
   openChange?: RunOpenChange;
   stage?: RunStage;
   comment?: RunComment;
@@ -272,7 +276,7 @@ export async function executeAction(
   scope: RunScope,
   checkout: RunCheckout,
   action: ValidAction,
-  { services, app, knowledge, tasks, propose, openChange, stage, comment, openIssue }: RunTools = {},
+  { services, app, knowledge, tasks, propose, confirm, openChange, stage, comment, openIssue }: RunTools = {},
 ): Promise<ActionResult> {
   // What it answers on a published pull request waits for its commit (#1256).
   if (stage?.hold && (action.name === 'pr.reply' || action.name === 'pr.comment' || action.name === 'pr.resolve-thread')) {
@@ -461,6 +465,10 @@ export async function executeAction(
       await propose({ ...action.input, ruleDefined: true });
       return {};
     }
+    case 'finding.confirm':
+      // tone: keep, an answer to the agent.
+      if (!confirm) throw new ActionRefused('esta corrida no muestra hallazgos antes de terminar');
+      return await confirm(action.input.finding);
     case 'result.report':
       return {};
     default:

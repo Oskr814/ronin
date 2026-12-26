@@ -717,3 +717,20 @@ describe('work.propose (#839)', () => {
     await expect(executeAction(scope, checkout(''), { name: 'work.propose', input })).rejects.toThrow(ActionRefused);
   });
 });
+
+describe('finding.confirm (#1470)', () => {
+  const scope: RunScope = { prNumber: 7, threads: [], triggers: [], allowed: ['finding.confirm'] };
+  const action = { name: 'finding.confirm' as const, input: { finding: { title: 'Un cupón vencido se aplica' } } };
+
+  it('hands the finding to the review, and says whether it was shown', async () => {
+    const confirm = vi.fn(async () => ({ shown: true }));
+
+    expect(await executeAction(scope, rootCheckout('/tmp', '/tmp'), action, { confirm })).toEqual({ shown: true });
+
+    expect(confirm).toHaveBeenCalledWith(action.input.finding);
+  });
+
+  it('refuses it in a run that shows none', async () => {
+    await expect(executeAction(scope, rootCheckout('/tmp', '/tmp'), action)).rejects.toThrow(ActionRefused);
+  });
+});
