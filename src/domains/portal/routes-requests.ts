@@ -19,6 +19,8 @@ import { canReplyToTeam, replyToTeam } from './team-conversation.js';
 import { parsePriority } from './priority.js';
 import { personView, summaryView } from './person-view.js';
 import { RateLimit } from './rate-limit.js';
+import { readableIn } from './similar.js';
+import { viewFor } from './similar-view.js';
 import {
   activePriority,
   addPersonMessage,
@@ -27,6 +29,7 @@ import {
   createRequest,
   getRequest,
   listRequestsOf,
+  listWithTalksOf,
   requestImagePath,
   RequestError,
   startedToday,
@@ -92,14 +95,17 @@ export function requestRoutes(config: PortalConfig, deps: PortalDeps) {
   const own = createMiddleware<PersonEnv & Vars>(async (c, next) => {
     const n = c.req.param('n') ?? '';
     const request = /^\d+$/.test(n) ? await getRequest(Number(n)) : undefined;
-    if (!request || request.userId !== c.get('user').id) return c.json({ error: 'No existe ese pedido.' }, 404);
+    const theirs = request?.userId === c.get('user').id;
+    // Another person's, in the dashboard (#1467): to read it, or to be told when it's there.
+    const reads = c.req.method === 'GET' || c.req.path.endsWith('/follow');
+    const readable = Boolean(deps.inDashboard && request && reads && readableIn(c.get('apps'), request));
+    if (!request || !(theirs || readable)) return c.json({ error: 'No existe ese pedido.' }, 404);
     c.set('request', request);
     await next();
   });
 
   // The request as it is now, as the person sees it.
-  const fresh = async (apps: PortalApp[], request: PortalRequest) =>
-    personView((await getRequest(request.number)) ?? request, appOf(apps, request), deps.doing?.(request.number));
+  const fresh = async (apps: PortalApp[], request: PortalRequest) => viewFor((await getRequest(request.number)) ?? request, request.userId, apps, deps);
 
   const N = '/:n';
   return new Hono<PersonEnv & Vars>()
@@ -110,7 +116,9 @@ export function requestRoutes(config: PortalConfig, deps: PortalDeps) {
     .get('/', async (c) => {
       const apps = c.get('apps');
       // Newest first, the prioritarios still open above (#430).
-      const list = (await listRequestsOf(c.get('user').id)).map((r) => ({ r, priority: activePriority(r) ?? null, number: r.number })).sort(byPriority);
+      const list = (await (deps.inDashboard ? listWithTalksOf : listRequestsOf)(c.get('user').id))
+        .map((r) => ({ r, priority: activePriority(r) ?? null, number: r.number }))
+        .sort(byPriority);
       return c.json(
         list.map(({ r }) => summaryView(r, appOf(apps, r))),
         200,
@@ -145,7 +153,7 @@ export function requestRoutes(config: PortalConfig, deps: PortalDeps) {
       },
     )
 
-    .get(N, (c) => c.json(personView(c.get('request'), appOf(c.get('apps'), c.get('request')), deps.doing?.(c.get('request').number)), 200))
+    .get(N, async (c) => c.json(await viewFor(c.get('request'), c.get('user').id, c.get('apps'), deps), 200))
 
     .post(`${N}/messages`, jsonBody(MAX_REQUEST_BODY, 'El mensaje no llegó bien (¿imágenes muy pesadas?).'), body(messageSchema), async (c) => {
       const request = c.get('request');

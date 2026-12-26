@@ -14,6 +14,13 @@ vi.mock('@platform/agents/repo-context.js', () => ({ activeRepo: () => ({ produc
 const model = new Map<string, RequestProgress>();
 vi.mock('../tracker.js', () => ({ requestWorkProgress: async (_db: unknown, work: { id: string }) => model.get(work.id) ?? null }));
 
+const sendMail = vi.hoisted(() => vi.fn(async (_mail: { to: string; subject: string }) => {}));
+vi.mock('@platform/notify/notifier.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@platform/notify/notifier.js')>()),
+  sendMail,
+}));
+
+const { createUser } = await import('@domains/access/accounts.js');
 const { createRequest, getRequest, updateRequest } = await import('../requests.js');
 const { releaseRepos, syncRequestReleases } = await import('../releases.js');
 
@@ -56,6 +63,21 @@ describe('the releases of a request, from the model (#838)', () => {
     ]);
     expect((await getRequest(n))!.deployed).toEqual({ tag: 'v1.0.1', at: ENDED });
     expect(await releaseRepos()).toEqual([]);
+  });
+
+  it('tells whoever asked to hear it, once, when it is live (#1467)', async () => {
+    const reader = await createUser({ email: 'persona@gmail.com', name: 'Laura', grants: [{ repo: REPO, app: 'backoffice' }], createdBy: 'ana' });
+    await request({ status: 'done', pr: 3, followers: [reader.id, 'una-cuenta-que-ya-no-esta'] });
+
+    await publish('v1.0.1', [3]);
+    await syncRequestReleases();
+    const published = sendMail.mock.calls.length;
+    await settle('v1.0.1', 'deployed');
+    await syncRequestReleases();
+    await syncRequestReleases();
+
+    expect(published).toBe(0);
+    expect(sendMail.mock.calls.map(([mail]) => [mail.to, mail.subject])).toEqual([['persona@gmail.com', 'Ya está en la aplicación: El total en negrita']]);
   });
 
   it('notes a pre-release and a failed release, without taking them for live', async () => {

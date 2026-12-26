@@ -7,7 +7,7 @@ import { sendMail, type Mail } from '@platform/notify/notifier.js';
 import { getUser, mailPrefs } from '@domains/access/accounts.js';
 import type { PersonMail } from './types.js';
 import type { PortalUser } from '@domains/access/types.js';
-import { bigRequestMail, decideMail, PORTAL_FROM_NAME, teamRequestMail } from './mail.js';
+import { bigRequestMail, decideMail, followedMail, PORTAL_FROM_NAME, teamRequestMail } from './mail.js';
 import { activePriority, noteEvent, patchOf, prototypePatchPath, requestDir, type PortalRequest } from './requests.js';
 
 const isPersonMail = (m: Mail): m is PersonMail => 'topic' in m;
@@ -65,4 +65,17 @@ export async function awaitingDevMail(request: PortalRequest, user: PortalUser |
   );
   const to = [...new Set(lists.flatMap((list) => list.split(',').map((a) => a.trim())).filter(Boolean))].join(', ');
   await sendPortalMails(request, [{ ...decideMail(request, user, to, config.dashboard.url), team: true }]);
+}
+
+// It reached the application: whoever else asked to hear it (#1467). They
+// chose it on that request, so the groups they turned off don't hold it.
+export async function tellFollowers(request: PortalRequest): Promise<void> {
+  for (const id of request.followers ?? []) {
+    try {
+      const user = await getUser(id);
+      if (user) await sendMail(followedMail(request, user, config.portal.url), PORTAL_FROM_NAME);
+    } catch (error) {
+      log.error(`portal: no se pudo avisar que P-${request.number} está en la aplicación`, error);
+    }
+  }
 }

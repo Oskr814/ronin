@@ -9,6 +9,7 @@ import { hhmm, summaryRows } from '../model.js';
 import type { Sent } from '../useSent.js';
 import { Agreed } from './Agreed.js';
 import { Questions } from './Questions.js';
+import { SameButtons, Similar } from './Similar.js';
 import { Zoom } from './Zoom.js';
 
 const TEAM = 'Equipo de desarrollo';
@@ -18,23 +19,28 @@ const PHRASES: Record<string, string[]> = {
   reproducing: ['Reproduciendo el error', 'Siguiendo tus pasos'],
 };
 
+// Not a request yet: it may be only a question.
+const TALKING = ['Leyendo lo que escribiste', 'Revisando la aplicación'];
+
 // A request's messages, in the conversation every page shares (#964): the
 // person's on the right, the team's on the left with its name, and the
 // questions inside the answer that asks them.
-export function Messages({ d, name, sent }: { d: Detail; name: string; sent: Sent }) {
+export function Messages({ d, name, sent, open }: { d: Detail; name: string; sent: Sent; open: (n: number) => void }) {
   const last = d.messages.filter((m) => m.from === 'ronin').at(-1);
+  const asker = d.asker;
 
   return (
     <>
       {d.messages.map((m) => {
         // How they sent it on: a mark of the conversation, not something they wrote.
-        const mark = m.skipped ? 'Lo enviaste al equipo sin responder' : m.confirmed ? 'Confirmaste lo acordado' : m.stopped ? 'Detuviste la respuesta' : null;
+        const mark = markOf(m, asker !== null);
         const status: MessageStatus = mark ? 'notice' : 'done';
         const shown: Message = {
           id: String(m.id),
-          author: m.from === 'team' ? TEAM : name,
+          author: m.from === 'team' ? TEAM : (asker ?? name),
           fromAgent: m.from === 'ronin',
-          team: m.from === 'team',
+          // On the left too: someone else's.
+          team: m.from === 'team' || (asker !== null && m.from === 'person'),
           at: m.at,
           text: mark ?? m.text,
           status,
@@ -53,11 +59,12 @@ export function Messages({ d, name, sent }: { d: Detail; name: string; sent: Sen
                     Editar
                   </button>
                 ) : null,
-              text: () => <Said m={m} />,
+              text: () => <Said m={m} asks={d.asksIfSame && m === last} open={open} />,
               below: () => (
                 <>
                   <Images m={m} />
-                  {m.questions && <Questions key={m.id} d={d} m={m} open={d.status === 'interviewing' && m === last} />}
+                  {d.asksIfSame && m === last && <SameButtons n={d.number} />}
+                  {m.questions && <Questions key={m.id} d={d} m={m} open={!asker && d.status === 'interviewing' && m === last} />}
                 </>
               ),
             }}
@@ -67,11 +74,20 @@ export function Messages({ d, name, sent }: { d: Detail; name: string; sent: Sen
       {WORKING.includes(d.status) && (
         <MessageView
           m={{ id: 'working', author: '', fromAgent: true, at: d.messages.at(-1)?.at ?? d.updatedAt, text: '', status: 'working', steps: d.doing }}
-          parts={{ when: hhmm, text: () => null, phrases: PHRASES[d.status] }}
+          parts={{ when: hhmm, text: () => null, phrases: d.talk ? TALKING : PHRASES[d.status] }}
         />
       )}
     </>
   );
+}
+
+// How they sent it on: a mark, in the words of who reads it.
+function markOf(m: AskMessage, others: boolean): string | null {
+  if (m.skipped) return others ? 'Pasó al equipo sin responder' : 'Lo enviaste al equipo sin responder';
+  if (m.confirmed) return others ? 'Se confirmó lo acordado' : 'Confirmaste lo acordado';
+  if (m.stopped) return others ? 'Se detuvo la respuesta' : 'Detuviste la respuesta';
+
+  return null;
 }
 
 // To whom it goes, or, of a change asked live (#1467), where it was asked and what it left.
@@ -83,7 +99,7 @@ function noteOf(m: AskMessage): string | null {
   return m.live.version ? `prototipo v${m.live.version}` : null;
 }
 
-function Said({ m }: { m: AskMessage }) {
+function Said({ m, asks, open }: { m: AskMessage; asks: boolean; open: (n: number) => void }) {
   if (m.from === 'ronin') {
     // The portal's button has another name here.
     const text = m.text.replace('«No me sirve»', '«Pasarlo al equipo»');
@@ -91,6 +107,7 @@ function Said({ m }: { m: AskMessage }) {
     return (
       <>
         <div className="md" dangerouslySetInnerHTML={{ __html: cleanMarkdown(text, { images: false }) }} />
+        {m.similar && <Similar found={m.similar} asks={asks} open={open} />}
         {m.understood && <Agreed rows={summaryRows(m.understood)} />}
       </>
     );

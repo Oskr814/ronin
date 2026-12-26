@@ -24,6 +24,21 @@ export const STATUS: Record<string, [string, string]> = {
 // `stopped`: they stopped the answer, and nothing was said since.
 export const statusOf = (status: string, stopped = false): [string, string] => (stopped ? ['warn', 'Detenido'] : (STATUS[status] ?? ['idle', status]));
 
+// Another person's (#1467): the same states, without anything for whoever reads it.
+const OTHERS: Record<string, [string, string]> = {
+  thinking: ['run', 'Leyendo el pedido'],
+  asking: ['idle', 'Falta un detalle'],
+  interviewing: ['idle', 'Falta un detalle'],
+  confirming: ['idle', 'Por confirmar'],
+  proposed: ['idle', 'Por decidir'],
+};
+export const stateOf = (r: Pick<Row, 'status' | 'stopped' | 'asker' | 'replyToTeam'>): [string, string] => {
+  if (r.asker) return OTHERS[r.status] ?? statusOf(r.status);
+
+  return r.replyToTeam ? ['warn', 'El equipo te escribió'] : statusOf(r.status, r.stopped);
+};
+export const otherState = (status: string): string => (OTHERS[status] ?? statusOf(status))[1];
+
 // Waiting for them, and with nothing left to do.
 export const MINE = ['asking', 'interviewing', 'confirming', 'proposed'];
 export const CLOSED = ['answered', 'done', 'resolved', 'declined', 'cancelled'];
@@ -115,7 +130,15 @@ const HISTORY: Record<Detail['history'][number]['step'], string> = {
   cancelled: 'Se canceló',
   deployed: 'Llegó a la aplicación',
 };
-export const historyText = (step: Detail['history'][number]['step']) => HISTORY[step];
+const OTHERS_HISTORY: Partial<typeof HISTORY> = {
+  opened: 'Se abrió el pedido',
+  answered: 'Se respondieron las preguntas',
+  confirmed: 'Se confirmó lo acordado',
+  skipped: 'Pasó al equipo sin responder',
+  approved: 'Se aprobó',
+  passed: 'Pasó al equipo',
+};
+export const historyText = (step: Detail['history'][number]['step'], others = false) => (others && OTHERS_HISTORY[step]) || HISTORY[step];
 
 const plain = (text: string) =>
   ` ${text

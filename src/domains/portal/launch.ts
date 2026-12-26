@@ -1,7 +1,7 @@
 import { noted, trackedWorker } from '@platform/workers/tracked.js';
 import { repoQuotaOut } from '@platform/quotas/gate.js';
 import { needsIssue } from './issue.js';
-import { addEvent, listRequests, updateRequest, type PortalRequest } from './requests.js';
+import { addEvent, listWithTalks, updateRequest, type PortalRequest } from './requests.js';
 
 // The worker that reads a request and draws its prototype (worker.ts), its
 // pid noted on the request so the tick can tell when it died and launch
@@ -23,7 +23,7 @@ const worker = trackedWorker({
   name: 'domains/portal/worker',
   area: 'portal',
   subject: (n) => `el pedido P-${n}`,
-  list: listRequests,
+  list: listWithTalks,
   pending: (r) => r.status === 'thinking' || r.status === 'minor' || r.status === 'reproducing' || needsIssue(r),
   // Its issue needs no agent, but its tracker may have a quota of its own:
   // one that ran out (Linear's plan) is tried again once an hour, not on

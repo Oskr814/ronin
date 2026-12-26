@@ -123,6 +123,7 @@ describe("the chat's actions", () => {
       'read.issues',
       'read.runs',
       'read.meeting',
+      'read.requests',
       'read.models',
       'read.repos',
       'read.files',

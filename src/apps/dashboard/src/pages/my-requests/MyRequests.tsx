@@ -62,17 +62,41 @@ export function MyRequests() {
   };
 
   // Where the chat covers the page, a request that waits for an answer opens on it.
-  const answering = d && d.status !== 'proposed' && MINE.includes(d.status) ? d.number : null;
+  const answering = d && !d.asker && !d.talk && d.status !== 'proposed' && MINE.includes(d.status) ? d.number : null;
   useEffect(() => {
     if (answering !== null && chatOverlays(false)) showChat(false);
   }, [answering]);
 
+  // What's only a conversation has no page: it goes on beside the list.
+  const { setTalk } = chat;
+  const talking = d?.talk ? d.number : null;
+  useEffect(() => {
+    if (talking === null) return;
+
+    setTalk(talking);
+    navigate('/pedidos');
+    if (chatOverlays(false)) showChat(false);
+  }, [talking, setTalk, navigate]);
+
   if (!me) return null;
 
   const rows = list.data ?? [];
+  const asked = rows.filter((r) => !r.talk);
   const talks = place.page !== 'updates';
   const shown = talks && chatShown(false);
-  const others = { rows, start, pick: (to: number) => pick(`/pedidos/${to}`) };
+  const others = {
+    rows,
+    start,
+    pick: (to: number) => {
+      const talk = rows.some((r) => r.number === to && r.talk);
+      if (talk) {
+        chat.clear();
+        chat.setTalk(to);
+      }
+      pick(talk ? '/pedidos' : `/pedidos/${to}`);
+    },
+    open,
+  };
 
   return (
     <>
@@ -82,7 +106,7 @@ export function MyRequests() {
         style={{ '--chat-w': `${S.chat.width}px` } as CSSProperties}
         data-m={m}
       >
-        <Side me={me} rows={rows} place={place} go={go} />
+        <Side me={me} rows={asked} place={place} go={go} />
         <main className="center">
           <button className="back" onClick={() => (n === null ? setM('list') : go('/pedidos'))}>
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
@@ -93,15 +117,15 @@ export function MyRequests() {
           {place.page === 'updates' ? (
             <Updates />
           ) : place.page === 'list' ? (
-            <List rows={rows} open={open} />
-          ) : d ? (
+            <List rows={asked} open={open} />
+          ) : d && !d.talk ? (
             <Request d={d} chatShown={shown} onDecide={setDeciding} toList={() => go('/pedidos')} />
           ) : (
             <div className="today pd">{error ? <p className="bad">{error.message}</p> : <div className="empty">Cargando…</div>}</div>
           )}
         </main>
         {place.page === 'list' && <ListChat me={me} sent={sent} chat={chat} others={others} open={follow} />}
-        {d && place.page === 'request' && <Chat key={d.number} d={d} me={me} sent={sent} others={others} onDecide={setDeciding} />}
+        {d && !d.talk && place.page === 'request' && <Chat key={d.number} d={d} me={me} sent={sent} others={others} onDecide={setDeciding} />}
         {place.page === 'list' && !shown && (
           <button type="button" className="mr-ask" onClick={() => showChat(false)}>
             Cuenta qué necesitas

@@ -12,10 +12,11 @@ import { Column } from './Column.js';
 import { History, type Others } from './History.js';
 import { Messages } from './Messages.js';
 
-// The chat beside the list (#1467): what's written here starts a request.
+// The chat beside the list (#1467): what's written here
+// starts a conversation, which is a request once something is asked.
 // Which application it's for comes from the text, or is asked. While it's
 // read, the answer comes here, and stays here when it was only a question;
-// a request opens on its page. Its menu starts another meanwhile.
+// what turned out to be a request opens on its page. Its menu starts another meanwhile.
 export function ListChat({ me, sent, chat, others, open }: { me: Me; sent: Sent; chat: Talk; others: Others; open: (n: number) => void }) {
   const { talk, setTalk, waiting, setWaiting } = chat;
   const { act, sending, error, setError } = useAct();
@@ -25,7 +26,7 @@ export function ListChat({ me, sent, chat, others, open }: { me: Me; sent: Sent;
   const scroller = useRef<HTMLDivElement>(null);
   // Each request keeps what's being written to it, here and on its page.
   const draftKey = d ? requestDraft(me.email, d.number) : listDraft(me.email);
-  const isRequest = d && d.status !== 'thinking' && d.status !== 'answered' ? d.number : null;
+  const isRequest = d && !d.talk ? d.number : null;
   useEffect(() => {
     if (isRequest === null) return;
 
@@ -101,7 +102,7 @@ export function ListChat({ me, sent, chat, others, open }: { me: Me; sent: Sent;
     <Column title="Chat" tools={<History others={others} current={d?.number ?? null} started={started} />} scroller={scroller}>
       <Conversation label="Chat" composer={composer} {...(started ? {} : { start: { title: '¿Qué necesitas cambiar?' } })}>
         {d ? (
-          <Messages d={d} name={me.name} sent={sent} />
+          <Messages d={d} name={me.name} sent={sent} open={others.open} />
         ) : (
           waiting && (
             <WhichApp waiting={waiting} name={me.name} apps={me.apps} sending={sending || full} pick={(app) => void ask(app, waiting.text, waiting.images)} />

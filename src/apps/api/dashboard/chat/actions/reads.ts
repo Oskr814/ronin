@@ -9,6 +9,7 @@ import { filesIn } from './repo-files.js';
 import { readChecks } from './checks.js';
 import { readFindings } from './findings.js';
 import { readMeeting, readRuns } from './records.js';
+import { readRequests } from './read-requests.js';
 import { readModels } from './run-models.js';
 import { rootBranchOf } from '@apps/api/dashboard/items/actions/branches.js';
 import { filesContext, itemContext } from '@apps/api/dashboard/items/service.js';
@@ -33,6 +34,7 @@ export const READ_ACTIONS = new Set([
   'read.files',
   'read.runs',
   'read.meeting',
+  'read.requests',
   'read.models',
 ]);
 
@@ -239,6 +241,8 @@ export async function readFor(
       return readRuns(person, row.input.item === undefined ? row.item : itemId(row.input.item, row.repo), row.input.run as string | undefined);
     case 'read.meeting':
       return readMeeting(person, row.input.meeting as string | undefined);
+    case 'read.requests':
+      return readRequests(person, row.input.request as string | undefined);
     case 'read.models':
       return readModels(person, typeof row.input.repo === 'string' ? row.input.repo : row.repo);
     case 'read.repos':

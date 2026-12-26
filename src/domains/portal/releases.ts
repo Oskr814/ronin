@@ -2,6 +2,7 @@ import { activeRepo } from '@platform/agents/repo-context.js';
 import { getDb } from '@platform/db/db.js';
 import { log } from '@platform/logger.js';
 import { releasesOfPrs, type PrRelease } from '@domains/model/releases.js';
+import { tellFollowers } from './notify.js';
 import { addEvent, listRequests, updateRequest, type PortalRequest } from './requests.js';
 import { requestWorkProgress } from './tracker.js';
 
@@ -52,6 +53,7 @@ async function step(request: PortalRequest): Promise<boolean> {
       addEvent(r, { kind: 'deploy', tag: release.tag, state: release.state, prerelease: release.prerelease }, new Date(release.endedAt ?? release.at));
     if (live) r.deployed = live;
   });
+  if (live) await tellFollowers(request);
   log.info(`portal: P-${request.number} anotó ${fresh.map((r) => `${r.tag} (${r.state})`).join(', ') || 'su release'}${live ? `; está en ${live.tag}` : ''}`);
 
   return true;

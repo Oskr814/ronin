@@ -21,7 +21,7 @@ Las prioridades de los huecos siguen el roadmap ([#506](https://github.com/Oskr8
 | Actor                                                      | Qué puede hacer, por diseño                                                                                         |
 | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
 | Una persona del equipo                                     | Entra al tablero por la tailnet con su cuenta de GitHub y hace lo que su permiso en el repo y en el equipo le dejan |
-| Quien pide por el portal                                   | Tiene una cuenta que crea un admin. Ve y sigue solo sus pedidos                                                     |
+| Quien pide por el portal                                   | Tiene una cuenta que crea un admin. Ve y sigue solo sus pedidos; con el rol Pedidos, lee también los de otras personas en sus aplicaciones                                                     |
 | Quien escribe en un issue o un PR de un repo atendido      | Su texto llega a los agentes como dato                                                                              |
 | El agente                                                  | Corre una tarea en un worktree y pide a ronin lo que quiere escribir                                                |
 | Quien comparte la tailnet                                  | Llega a lo que la política de la tailnet le abre: el equipo, al tablero; un externo, a las previews                 |
