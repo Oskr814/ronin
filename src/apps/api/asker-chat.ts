@@ -1,6 +1,5 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { config } from '@platform/config/config.js';
 import { body } from '@platform/http/middleware.js';
 import { grantedApps } from '@domains/portal/apps.js';
 import { stopRequest, withdrawMessage } from '@domains/portal/asker-chat.js';

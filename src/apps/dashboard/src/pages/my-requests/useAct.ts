@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { ended, LIST_KEY, ME_KEY, requestKey, type Detail } from './api.js';
+import { ended, LIST_KEY, ME_KEY, requestKey, REQUESTS_KEY, type Detail } from './api.js';
 
 // Something the person does on a request: sent once at a time, with the
 // request as it is after it in the cache, or why it couldn't be.
@@ -23,6 +23,10 @@ export function useAct() {
       return next;
     } catch (e) {
       if (!ended(e)) setError((e as Error).message);
+      // Refused, or not known whether it went: the page may show it as it was
+      // (it moved on in another tab), and its box would refuse it again.
+      void queryClient.invalidateQueries({ queryKey: REQUESTS_KEY });
+      void queryClient.invalidateQueries({ queryKey: LIST_KEY });
 
       return null;
     } finally {

@@ -40,6 +40,8 @@ const QUESTIONS = [
 ];
 
 let requests: Array<ReturnType<typeof request>>;
+// What moves on elsewhere, so a send is refused.
+let refuse: (() => void) | null = null;
 let apps: ReturnType<typeof app>[];
 const posts: Array<[string, unknown]> = [];
 const json = (body: unknown) => new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } });
@@ -47,6 +49,7 @@ const json = (body: unknown) => new Response(JSON.stringify(body), { headers: { 
 beforeEach(() => {
   forgetViews();
   posts.length = 0;
+  refuse = null;
   apps = [app('backoffice', 'Backoffice'), app('webapp', 'Tienda en línea')];
   requests = [
     request(3, 'interviewing', {
@@ -64,6 +67,11 @@ beforeEach(() => {
       const path = new URL(String(input), 'http://x').pathname.replace('/api/portal', '');
       if (init?.method === 'POST') {
         posts.push([path, JSON.parse(String(init.body ?? '{}'))]);
+        if (refuse) {
+          refuse();
+
+          return new Response(JSON.stringify({ error: 'Este pedido no espera una respuesta ahora.' }), { status: 400 });
+        }
         if (path !== '/requests') return json(requests.find((r) => path.startsWith(`/requests/${r.number}/`)));
 
         const made = request(4, 'answered', { messages: [message(1, 'person', 'x'), message(2, 'ronin', 'Eso ya existe.')] });
@@ -272,5 +280,19 @@ describe('the requests of who has the role Pedidos', () => {
     dot();
 
     expect(S.chat.view).toBe('side');
+  });
+
+  it('shows the request as it is now when a message is refused, and keeps what was written', async () => {
+    requests = [request(5, 'asking')];
+    open('/pedidos/5');
+    await screen.findByText('Conversación');
+    refuse = () => void (requests = [working()]);
+
+    write('El de pendientes');
+
+    expect(await screen.findByRole('textbox', { name: 'Escribir' })).toBeTruthy();
+    await waitFor(() => expect(screen.queryByText(/no espera una respuesta/)).toBeNull());
+    expect(box().value).toBe('El de pendientes');
+    fireEvent.change(box(), { target: { value: '' } });
   });
 });

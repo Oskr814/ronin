@@ -44,6 +44,8 @@ export function Chat({ d, me, sent, onDecide }: { d: Detail; me: Me; sent: Sent;
   const scroller = useRef<HTMLDivElement>(null);
   const thread = useRef<HTMLDivElement>(null);
   const { act, sending, error, setError } = useAct();
+  // What couldn't be was said of how it was: it moved on, and the box says what goes now.
+  useEffect(() => setError(null), [d.status, setError]);
   useLayoutEffect(() => {
     const el = scroller.current;
     if (el) el.scrollTop = el.scrollHeight;
