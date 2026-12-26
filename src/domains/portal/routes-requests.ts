@@ -30,6 +30,7 @@ import {
   requestImagePath,
   RequestError,
   startedToday,
+  workingNow,
   TEXT_MAX,
   WORKING,
   type PortalRequest,
@@ -128,6 +129,9 @@ export function requestRoutes(config: PortalConfig, deps: PortalDeps) {
         const limit = user.dailyLimit ?? config.dailyLimit;
         if ((await startedToday(user.id)) >= limit)
           return c.json({ error: `Llegaste al tope de ${limit} ${limit === 1 ? 'pedido' : 'pedidos'} por hoy. Mañana puedes enviar más.` }, 429);
+        if (deps.inDashboard && (await workingNow(user.id)) >= config.atOnceLimit)
+          return c.json({ error: 'Se está trabajando en el máximo de pedidos a la vez. Este se puede enviar cuando termine uno.' }, 429);
+
         const request = await createRequest({
           userId: user.id,
           repo: app.repo,

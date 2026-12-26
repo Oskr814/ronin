@@ -12,6 +12,7 @@ export function Box({
   placeholder,
   label,
   sending,
+  blocked = false,
   error,
   setError,
   onSend,
@@ -22,6 +23,8 @@ export function Box({
   placeholder: string;
   label: string;
   sending: boolean;
+  // It's written, and can't go yet.
+  blocked?: boolean;
   error: string | null;
   setError: (error: string | null) => void;
   onSend: (text: string, images: string[]) => Promise<boolean>;
@@ -52,7 +55,7 @@ export function Box({
       label={label}
       maxLength={4000}
       disabled={sending}
-      canSend={Boolean(text.trim() || images.length)}
+      canSend={!blocked && Boolean(text.trim() || images.length)}
       {...(onStop ? { onStop, stopTitle: 'Detener la respuesta' } : {})}
       onKeyDown={(e) => {
         if (e.key !== 'Escape' || !onEdit) return;

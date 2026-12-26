@@ -239,4 +239,6 @@ export interface HistoryEntry {
   title: string | null;
   activeAt: string;
   unread: boolean;
+  // Still being answered.
+  busy: boolean;
 }

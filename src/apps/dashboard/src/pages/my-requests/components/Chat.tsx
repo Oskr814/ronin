@@ -7,10 +7,12 @@ import { payload } from '../answers.js';
 import { client, params, type Detail, type Me } from '../api.js';
 import { openQuestions } from '../model.js';
 import { useAct } from '../useAct.js';
+import { requestDraft } from '../talk.js';
 import type { Sent } from '../useSent.js';
 import { Box } from './Box.js';
 import { Column } from './Column.js';
 import { DecisionButtons, type Deciding } from './Decide.js';
+import { History, type Others } from './History.js';
 import { Messages } from './Messages.js';
 import { Prototype } from './Prototype.js';
 import { pickedFor } from './Questions.js';
@@ -40,7 +42,7 @@ function quiet(d: Detail): string {
 }
 
 // A request's conversation, in the right column (#1467).
-export function Chat({ d, me, sent, onDecide }: { d: Detail; me: Me; sent: Sent; onDecide: (how: Deciding) => void }) {
+export function Chat({ d, me, sent, others, onDecide }: { d: Detail; me: Me; sent: Sent; others: Others; onDecide: (how: Deciding) => void }) {
   const scroller = useRef<HTMLDivElement>(null);
   const thread = useRef<HTMLDivElement>(null);
   const { act, sending, error, setError } = useAct();
@@ -52,7 +54,7 @@ export function Chat({ d, me, sent, onDecide }: { d: Detail; me: Me; sent: Sent;
   }, [d.number]);
   useEffect(() => followEnd(scroller.current, thread.current), [d.number]);
 
-  const draftKey = `${me.email}:${d.number}`;
+  const draftKey = requestDraft(me.email, d.number);
   const send = async (text: string, images: string[]) => {
     const at = params(d.number);
     const questions = openQuestions(d);
@@ -76,7 +78,7 @@ export function Chat({ d, me, sent, onDecide }: { d: Detail; me: Me; sent: Sent;
   const box = boxFor(d);
 
   return (
-    <Column title="Conversación" sub={`P-${d.number}`} scroller={scroller}>
+    <Column title="Conversación" sub={`P-${d.number}`} tools={<History others={others} current={d.number} started />} scroller={scroller}>
       <Conversation
         label="Conversación del pedido"
         ref={thread}

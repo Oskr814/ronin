@@ -30,6 +30,14 @@ export const useDraft = (key: string): Draft => useSyncExternalStore(listen, () 
 
 export const MAX_IMAGES = 4;
 
+// What a box had, which goes away.
+export function takeDraft(key: string): Draft {
+  const draft = draftOf(key);
+  keepDraft(key, EMPTY);
+
+  return draft;
+}
+
 // A message taken back, over what was written since.
 export function returnToBox(key: string, sent: Draft): void {
   const now = draftOf(key);

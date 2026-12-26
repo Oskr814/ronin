@@ -2,35 +2,29 @@ import { useEffect, useRef } from 'react';
 import { ok } from '@ui/api-client.js';
 import { Conversation } from '@ui/components/conversation/Conversation.js';
 import { MessageView } from '@ui/components/conversation/Thread.js';
-import { useViewState } from '@apps/dashboard/src/lib/view-state.js';
-import { client, params, useRequest, type AskApp, type Me } from '../api.js';
+import { client, params, useRequest, WORKING, type AskApp, type Me } from '../api.js';
 import { appFor, appKey, hhmm } from '../model.js';
 import { useAct } from '../useAct.js';
+import { listDraft, requestDraft, type Talk, type Waiting } from '../talk.js';
 import type { Sent } from '../useSent.js';
 import { Box } from './Box.js';
 import { Column } from './Column.js';
+import { History, type Others } from './History.js';
 import { Messages } from './Messages.js';
-
-interface Waiting {
-  text: string;
-  images: string[];
-  at: string;
-}
 
 // The chat beside the list (#1467): what's written here starts a request.
 // Which application it's for comes from the text, or is asked. While it's
 // read, the answer comes here, and stays here when it was only a question;
-// a request opens on its page.
-export function ListChat({ me, sent, open }: { me: Me; sent: Sent; open: (n: number) => void }) {
-  const [talk, setTalk] = useViewState<number | null>('my-requests.talk', null);
-  // Written, and missing its application.
-  const [waiting, setWaiting] = useViewState<Waiting | null>('my-requests.waiting', null);
+// a request opens on its page. Its menu starts another meanwhile.
+export function ListChat({ me, sent, chat, others, open }: { me: Me; sent: Sent; chat: Talk; others: Others; open: (n: number) => void }) {
+  const { talk, setTalk, waiting, setWaiting } = chat;
   const { act, sending, error, setError } = useAct();
   const { data: asked } = useRequest(talk);
   // Taken back as it was sent, there's no conversation.
   const d = asked?.status === 'cancelled' ? undefined : asked;
   const scroller = useRef<HTMLDivElement>(null);
-  const draftKey = `${me.email}:list`;
+  // Each request keeps what's being written to it, here and on its page.
+  const draftKey = d ? requestDraft(me.email, d.number) : listDraft(me.email);
   const isRequest = d && d.status !== 'thinking' && d.status !== 'answered' ? d.number : null;
   useEffect(() => {
     if (isRequest === null) return;
@@ -45,7 +39,7 @@ export function ListChat({ me, sent, open }: { me: Me; sent: Sent; open: (n: num
 
     setWaiting(null);
     setTalk(made.number);
-    sent.hold(made, draftKey, { text, images });
+    sent.hold(made, listDraft(me.email), { text, images }, requestDraft(me.email, made.number));
 
     return true;
   };
@@ -70,6 +64,8 @@ export function ListChat({ me, sent, open }: { me: Me; sent: Sent; open: (n: num
     : over && !d
       ? `Llegaste al tope de ${me.today.limit} ${me.today.limit === 1 ? 'pedido' : 'pedidos'} por hoy. Mañana se puede pedir más.`
       : null;
+  // As many as can be worked at once: this one is written, and waits.
+  const full = !d && others.rows.filter((r) => WORKING.includes(r.status)).length >= me.atOnce;
   const busy = sending || waiting !== null;
   const stop = () => act(() => ok(client.requests[':n'].stop.$post(params(d!.number))));
   const composer = (
@@ -77,37 +73,39 @@ export function ListChat({ me, sent, open }: { me: Me; sent: Sent; open: (n: num
       {why ? (
         <p className="ctx-ro">{why}</p>
       ) : (
-        <Box
-          draftKey={draftKey}
-          placeholder={d?.interruptible ? 'Agrega o corrige algo' : d ? 'Escribe un mensaje' : 'Cuenta qué necesitas y en qué pantalla'}
-          label="Enviar"
-          sending={busy}
-          error={error ?? sent.error}
-          setError={setError}
-          onSend={send}
-          onStop={d?.interruptible ? () => void stop() : undefined}
-          onEdit={d && sent.held?.n === d.number ? () => void sent.edit() : undefined}
-        />
+        <>
+          {full && (
+            <p className="mr-full" role="status">
+              Se está trabajando en {me.atOnce} {me.atOnce === 1 ? 'pedido' : 'pedidos'}, el máximo a la vez. Este se puede enviar cuando termine uno.
+            </p>
+          )}
+          <Box
+            draftKey={draftKey}
+            placeholder={d?.interruptible ? 'Agrega o corrige algo' : d ? 'Escribe un mensaje' : 'Cuenta qué necesitas y en qué pantalla'}
+            label="Enviar"
+            sending={busy}
+            blocked={full}
+            error={error ?? sent.error}
+            setError={setError}
+            onSend={send}
+            onStop={d?.interruptible ? () => void stop() : undefined}
+            onEdit={d && sent.held?.n === d.number ? () => void sent.edit() : undefined}
+          />
+        </>
       )}
     </div>
-  );
-  const tools = d?.status === 'answered' && (
-    <button type="button" title="Conversación nueva" aria-label="Conversación nueva" onClick={() => setTalk(null)}>
-      <svg viewBox="0 0 24 24" aria-hidden="true">
-        <path d="M12 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6" />
-        <path d="M17.5 2.5a2.1 2.1 0 0 1 3 3L12 14l-4 1 1-4z" />
-      </svg>
-    </button>
   );
   const started = Boolean(d || waiting);
 
   return (
-    <Column title="Chat" tools={tools} scroller={scroller}>
+    <Column title="Chat" tools={<History others={others} current={d?.number ?? null} started={started} />} scroller={scroller}>
       <Conversation label="Chat" composer={composer} {...(started ? {} : { start: { title: '¿Qué necesitas cambiar?' } })}>
         {d ? (
           <Messages d={d} name={me.name} sent={sent} />
         ) : (
-          waiting && <WhichApp waiting={waiting} name={me.name} apps={me.apps} sending={sending} pick={(app) => void ask(app, waiting.text, waiting.images)} />
+          waiting && (
+            <WhichApp waiting={waiting} name={me.name} apps={me.apps} sending={sending || full} pick={(app) => void ask(app, waiting.text, waiting.images)} />
+          )
         )}
       </Conversation>
     </Column>

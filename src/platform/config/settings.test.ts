@@ -71,6 +71,7 @@ describe('values', () => {
     expect(keys).toEqual([
       'dashboard.sessionDays',
       'portal.dailyLimit',
+      'portal.atOnceLimit',
       'portal.priorityDailyLimit',
       'portal.sessionDays',
       'portal.remindHours',

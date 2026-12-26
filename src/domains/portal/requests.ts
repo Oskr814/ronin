@@ -8,7 +8,7 @@ import { documentStore } from '@platform/store/document-store.js';
 import { getDb } from '@platform/db/db.js';
 import { keepPortalRequest } from '@domains/model/requests/keep.js';
 import { DomainError } from '@platform/errors.js';
-import { changingLive, LIVE_BUSY, MAX_EVENTS, MAX_PROTOTYPES, roundsSinceRedirect, writable } from './requests-rules.js';
+import { changingLive, LIVE_BUSY, MAX_EVENTS, MAX_PROTOTYPES, roundsSinceRedirect, WORKING, writable } from './requests-rules.js';
 import { stillCounts } from './turn-context.js';
 
 // The portal's requests (#114): what a person asked, the conversation with
@@ -84,6 +84,9 @@ export async function startedToday(userId: string, now = new Date()): Promise<nu
   const today = dayIn(now, config.exploreTimezone);
   return (await listRequestsOf(userId)).filter((r) => dayIn(new Date(r.createdAt), config.exploreTimezone) === today).length;
 }
+
+// Theirs that ronin is at now: the ones waiting for them or for the team don't count.
+export const workingNow = async (userId: string): Promise<number> => (await listRequestsOf(userId)).filter((r) => WORKING.includes(r.status)).length;
 
 // Requests the person marked prioritario today, even if the team took it
 // away: they count against portal.priorityDailyLimit.

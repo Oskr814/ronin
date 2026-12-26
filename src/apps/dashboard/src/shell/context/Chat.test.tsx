@@ -49,8 +49,8 @@ const message = (n: number, login: string | null, text: string, more: Record<str
 });
 const HISTORY = {
   conversations: [
-    { id: 'c7', title: 'Ideas para el envío', activeAt: AT, unread: true },
-    { id: 'c8', title: null, activeAt: AT, unread: false },
+    { id: 'c7', title: 'Ideas para el envío', activeAt: AT, unread: true, busy: true },
+    { id: 'c8', title: null, activeAt: AT, unread: false, busy: false },
   ],
   more: false,
 };
@@ -517,7 +517,11 @@ describe('the chat in the right column (#1078)', () => {
     await open('/');
     fireEvent.click(await screen.findByRole('button', { name: 'Conversaciones' }));
     const items = await screen.findAllByRole('menuitemradio');
-    const shown = items.map((b) => [b.querySelector('b')?.textContent, Boolean(b.querySelector('.unr'))]);
+    const shown = items.map((b) => [
+      b.querySelector('b')?.textContent,
+      Boolean(b.querySelector('.unr')),
+      b.querySelector('.d')?.textContent === 'Respondiendo',
+    ]);
 
     // Act
     fireEvent.click(items[0]!);
@@ -527,12 +531,35 @@ describe('the chat in the right column (#1078)', () => {
 
     // Assert
     expect(shown).toEqual([
-      ['Ideas para el envío', true],
-      ['Sin título', false],
+      ['Ideas para el envío', true, true],
+      ['Sin título', false, false],
     ]);
     const sent = await waitFor(() => posts.find((p) => p.path === '/api/chat/messages')!.body as FormData);
     expect([sent.get('conversation'), sent.get('item')]).toEqual(['c7', null]);
     answerSend(json({ conversation: 'c7', n: 1 }, 201));
+  });
+
+  it('starts another conversation from the same menu, once this one has something', async () => {
+    // Arrange
+    const add = async () => {
+      fireEvent.click(await screen.findByRole('button', { name: 'Conversaciones' }));
+
+      return (await screen.findByRole('menuitem', { name: 'Nueva conversación' })) as HTMLButtonElement;
+    };
+    await open('/');
+    const empty = (await add()).disabled;
+    chat = chatView({ id: 'c7', kind: 'workspace', messages: [message(1, 'ana-dev', 'Hola')] });
+    fireEvent.click((await screen.findAllByRole('menuitemradio'))[0]!);
+    await waitFor(() => expect(document.querySelector('.ctx .msg')).not.toBeNull());
+    chat = chatView({ kind: 'workspace', messages: [] });
+
+    // Act
+    fireEvent.click(await add());
+
+    // Assert
+    expect(empty).toBe(true);
+    await waitFor(() => expect(document.querySelector('.ctx .msg')).toBeNull());
+    expect(screen.queryByRole('menu')).toBeNull();
   });
 });
 

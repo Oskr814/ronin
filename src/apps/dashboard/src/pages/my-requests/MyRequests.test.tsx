@@ -87,6 +87,7 @@ beforeEach(() => {
           today: { used: 0, limit: 5, priorityUsed: 0, priorityLimit: 1 },
           mails: { answer: true, updates: true, deployed: true },
           updates: 0,
+          atOnce: 2,
         });
       if (path === '/requests') return json(requests.map((r) => ({ ...r, messages: r.messages.length })));
 
@@ -293,6 +294,54 @@ describe('the requests of who has the role Pedidos', () => {
     expect(await screen.findByRole('textbox', { name: 'Escribir' })).toBeTruthy();
     await waitFor(() => expect(screen.queryByText(/no espera una respuesta/)).toBeNull());
     expect(box().value).toBe('El de pendientes');
+    fireEvent.change(box(), { target: { value: '' } });
+  });
+
+  const menu = async () => {
+    fireEvent.click(await screen.findByRole('button', { name: 'Tus pedidos' }));
+
+    return within(screen.getByRole('menu'));
+  };
+
+  it('starts another request from the menu while one is read, which goes on', async () => {
+    requests = [working()];
+    open('/pedidos/5');
+    await screen.findByText('Conversación');
+    fireEvent.change(box(), { target: { value: 'Y por fecha' } });
+
+    fireEvent.click((await menu()).getByRole('menuitem', { name: 'Nuevo pedido' }));
+
+    expect(await screen.findByText('¿Qué necesitas cambiar?')).toBeTruthy();
+    expect(box().value).toBe('');
+    write('En la tienda en línea, un filtro');
+    await waitFor(() => expect(posts.map(([path]) => path)).toEqual(['/requests']));
+    fireEvent.click((await menu()).getByRole('menuitemradio', { name: /Pedido 5/ }));
+    await waitFor(() => expect(box().value).toBe('Y por fecha'));
+    fireEvent.change(box(), { target: { value: '' } });
+  });
+
+  it('says how each one stands in the menu, and marks the one on screen', async () => {
+    open('/pedidos/3');
+    await screen.findByText('Conversación');
+
+    const items = (await menu()).getAllByRole('menuitemradio');
+
+    expect(items.map((i) => [i.querySelector('b')?.textContent, i.querySelector('.d')?.textContent, i.getAttribute('aria-checked')])).toEqual([
+      ['Pedido 3', 'Te toca responder', 'true'],
+      ['Pedido 2', 'Te toca decidir', 'false'],
+      ['Pedido 1', 'Listo', 'false'],
+    ]);
+  });
+
+  it('at the most that can be worked at once, keeps what is written and does not send it', async () => {
+    requests = [working(), request(6, 'minor'), request(3, 'asking')];
+    open('/');
+
+    expect(await screen.findByText(/Se está trabajando en 2 pedidos/)).toBeTruthy();
+    write('Otro en la tienda en línea');
+
+    expect(posts).toEqual([]);
+    expect(box().value).toBe('Otro en la tienda en línea');
     fireEvent.change(box(), { target: { value: '' } });
   });
 });

@@ -177,7 +177,10 @@ describe.skipIf(!TEST_DATABASE_URL)("the chat's routes", () => {
     const theirs = (await (await call('/history', 'luis-qa')).json()) as ChatHistory;
 
     // Assert
-    expect(mine).toEqual({ conversations: [{ id: own.id, title: 'Ideas para el envío', activeAt: expect.any(String), unread: false }], more: false });
+    expect(mine).toEqual({
+      conversations: [{ id: own.id, title: 'Ideas para el envío', activeAt: expect.any(String), unread: false, busy: true }],
+      more: false,
+    });
     expect(theirs).toEqual({ conversations: [], more: false });
   });
 

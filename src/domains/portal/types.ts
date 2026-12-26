@@ -316,6 +316,8 @@ export interface PortalConfig {
   dailyLimit: number;
   // Of those, the ones they may approve as prioritario per day.
   priorityDailyLimit: number;
+  // Being worked at once, before starting another in the dashboard (#1467).
+  atOnceLimit: number;
 }
 
 export interface PortalDeps {

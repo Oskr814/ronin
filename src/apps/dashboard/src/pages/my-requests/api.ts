@@ -27,6 +27,8 @@ export const requestKey = (n: number) => [...REQUESTS_KEY, n];
 export const params = (n: number) => ({ param: { n: String(n) } });
 
 const LIST_MS = 15_000;
+// Something in it is being worked: soon it isn't, and another can start.
+const LIST_WORKING_MS = 5000;
 const WORKING_MS = 2000;
 const TEAM_MS = 15_000;
 // It waits for them, who may answer in another tab or on their phone.
@@ -60,7 +62,11 @@ export function useMe() {
 }
 
 export function useRequests() {
-  const query = useQuery({ queryKey: LIST_KEY, queryFn: () => ok(api.requests.$get()), refetchInterval: LIST_MS });
+  const query = useQuery({
+    queryKey: LIST_KEY,
+    queryFn: () => ok(api.requests.$get()),
+    refetchInterval: (q) => (q.state.data?.some((r) => WORKING.includes(r.status)) ? LIST_WORKING_MS : LIST_MS),
+  });
   useEnded(query.error);
 
   return query;

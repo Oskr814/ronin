@@ -319,6 +319,20 @@ describe('the chat of a request', () => {
     expect(((await back.json()) as { messages: unknown[] }).messages).toHaveLength(1);
   });
 
+  it('starts no more than the ones that can be worked at once: those waiting for them do not count', async () => {
+    const { user, cookie } = await entered();
+    const start = () => call('POST', '/api/portal/requests', { cookie, body: { repo: REPO, app: 'backoffice', text: 'Otro' } });
+    const [first] = [await ask(user.id), await ask(user.id), await ask(user.id)];
+
+    const over = await start();
+    await updateRequest(first!.number, (r) => void (r.status = 'interviewing'));
+    const free = await start();
+
+    expect(over.status).toBe(429);
+    expect(((await over.json()) as { error: string }).error).toContain('cuando termine uno');
+    expect(free.status).toBe(200);
+  });
+
   it("does not exist for another person's", async () => {
     const other = await account('otra@example.com');
     const { cookie } = await entered();

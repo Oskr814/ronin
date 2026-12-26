@@ -35,6 +35,8 @@ export const askerApp = new Hono<PersonEnv>()
     c.json(
       {
         ...(await personOverview(c.env.person!, config.portal, deps)),
+        // How many are worked at once before they can start another.
+        atOnce: config.portal.atOnceLimit,
         // Where the portal is, while both live together.
         portalUrl: missingPortalConfig(config.portal).length ? null : config.portal.url,
       },
