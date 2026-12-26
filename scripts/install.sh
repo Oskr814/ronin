@@ -75,7 +75,8 @@ check_origin() {
   fi
   digest="$(grep -m1 "^$1@" < <(docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$1:$2" 2>/dev/null) || true)"
   if [ -n "$digest" ] && gh attestation verify "oci://$digest" --repo Oskr814/ronin \
-    --signer-workflow Oskr814/ronin/.github/workflows/publish.yml --source-ref "refs/tags/$2" >/dev/null; then
+    --cert-identity-regex "^https://github\.com/(?i:oskr814)/ronin/\.github/workflows/publish\.yml@refs/tags/${2//./\\.}\$" \
+    --source-ref "refs/tags/$2" >/dev/null; then
     echo "ronin: la imagen es la que publicó Oskr814/ronin como $2"
     return 0
   fi

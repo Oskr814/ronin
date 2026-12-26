@@ -107,6 +107,8 @@ download_version() {
 # version's tag: neither someone else's image nor an older version under a
 # newer name. It needs a gh with `attestation` and a session; without them,
 # it says it wasn't checked.
+# The signature keeps the owner's name as it was written that day, and gh
+# compares it exactly: Oskr814 and oskr814 are the same account.
 can_check_origin() { gh attestation --help >/dev/null 2>&1 && gh auth status --hostname github.com >/dev/null 2>&1; }
 
 check_origin() {
@@ -117,7 +119,8 @@ check_origin() {
   fi
   digest="$(grep -m1 "^$RONIN_REGISTRY@" < <(docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$RONIN_REGISTRY:$1" 2>/dev/null) || true)"
   if [ -n "$digest" ] && gh attestation verify "oci://$digest" --repo Oskr814/ronin \
-    --signer-workflow Oskr814/ronin/.github/workflows/publish.yml --source-ref "refs/tags/$1" >/dev/null; then
+    --cert-identity-regex "^https://github\.com/(?i:oskr814)/ronin/\.github/workflows/publish\.yml@refs/tags/${1//./\\.}\$" \
+    --source-ref "refs/tags/$1" >/dev/null; then
     echo "ronin: la imagen es la que publicó Oskr814/ronin como $1"
     return 0
   fi

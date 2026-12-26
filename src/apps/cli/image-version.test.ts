@@ -88,9 +88,24 @@ describe('where a downloaded image comes from', () => {
     const done = run('local.sh', []);
 
     expect(done.code).toBe(0);
-    expect(done.docker).toContain(
-      `gh attestation verify oci://ghcr.io/oskr814/ronin@sha256:abc --repo Oskr814/ronin --signer-workflow Oskr814/ronin/.github/workflows/publish.yml --source-ref refs/tags/${LATEST}`,
-    );
+    expect(done.docker).toContain('gh attestation verify oci://ghcr.io/oskr814/ronin@sha256:abc --repo Oskr814/ronin --cert-identity-regex ');
+    expect(done.docker).toContain(`--source-ref refs/tags/${LATEST}`);
+  });
+
+  it.each(['image.sh', 'install.sh'])('is signed by the same account however its name is written, and by nobody else (%s)', (script) => {
+    const text = readFileSync(join(ROOT, 'scripts', script), 'utf8');
+    const quoted = /--cert-identity-regex ("[^\n]*") \\\n/.exec(text)![1]!;
+    const signer = (owner: string, workflow = 'publish.yml', tag = LATEST) =>
+      `https://github.com/${owner}/ronin/.github/workflows/${workflow}@refs/tags/${tag}`;
+
+    const regex = new RegExp(execFileSync('bash', ['-c', `printf %s ${quoted}`, 'bash', LATEST, LATEST], { encoding: 'utf8' }));
+
+    expect(signer('Oskr814')).toMatch(regex);
+    expect(signer('oskr814')).toMatch(regex);
+    expect(signer('northwind')).not.toMatch(regex);
+    expect(signer('oskr814', 'ci.yml')).not.toMatch(regex);
+    expect(signer('oskr814', 'publish.yml', `${LATEST}0`)).not.toMatch(regex);
+    expect(signer('oskr814', 'publish.yml', LATEST.replaceAll('.', 'x'))).not.toMatch(regex);
   });
 
   it('is thrown away when it is not the published one, and nothing starts', () => {

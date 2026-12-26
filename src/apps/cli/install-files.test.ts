@@ -121,7 +121,8 @@ describe('the image scripts/install.sh downloads', () => {
     const verify = (file: string) =>
       readFileSync(join(ROOT, 'scripts', file), 'utf8')
         .match(/gh attestation verify[^>]*/)![0]
-        .replaceAll('$1', '$2');
+        .replaceAll('$1', '$2')
+        .replaceAll('${1/', '${2/');
 
     expect(verify('install.sh')).toBe(verify('image.sh'));
   });
