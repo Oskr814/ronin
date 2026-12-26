@@ -28,6 +28,8 @@ export function Now({ d, chatShown, onDecide }: { d: Detail; chatShown: boolean;
   );
   if (d.replyToTeam) return card('waiting', team, 'El equipo te escribió', 'Su mensaje está en el chat. Se le puede responder ahí mismo.', toChat);
 
+  if (d.stopped) return card('waiting', mine, 'Se detuvo', 'Se puede seguir desde el chat, o cancelar el pedido.', toChat);
+
   const mail = 'Cuando esté, llega un correo.';
   switch (d.status) {
     case 'thinking':

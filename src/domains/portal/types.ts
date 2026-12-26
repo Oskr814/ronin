@@ -43,6 +43,8 @@ export interface PortalMessage {
   understood?: Understood;
   skipped?: true;
   confirmed?: true;
+  // The person stopped ronin there (#1467): a mark, without a text.
+  stopped?: true;
   // The person's correction to that summary.
   correction?: true;
   // A change asked live over the prototype (#1467), or ronin's answer to it.
@@ -259,6 +261,14 @@ export interface PortalRequest extends RequestRecord {
   // The agent's session that reads it (#841): the next read resumes it,
   // told only what came after the first `seen` messages.
   agent?: { session: string; seen: number };
+  // Moves on each time the person writes, stops ronin or takes a message
+  // back in the dashboard (#1467): what a worker began before is out of date (turn.ts).
+  turn?: number;
+  // The last message sent there, which can be taken back for a moment
+  // (HOLD_MS), and the status it found; null, it opened the request.
+  held?: { message: number; at: string; before: RequestStatus | null };
+  // Opened and taken back at once: it was never asked, and no list has it.
+  withdrawn?: true;
   events?: RequestEvent[];
   // The release its change went out in, once its workflow deployed it (#158).
   deployed?: { tag: string; at: string };
@@ -306,11 +316,15 @@ export interface PortalConfig {
   dailyLimit: number;
   // Of those, the ones they may approve as prioritario per day.
   priorityDailyLimit: number;
+  // Being worked at once, before starting another in the dashboard (#1467).
+  atOnceLimit: number;
 }
 
 export interface PortalDeps {
   // Whose requests are asked in the dashboard (#1467).
   inDashboard?: true;
+  // What ronin is doing with one now, for its page (doing.ts).
+  doing?: (n: number) => string[];
   entries: () => Promise<RepoEntry[]>;
   send?: Send;
   // Starts the worker that reads a request (domains/portal/launch.ts).

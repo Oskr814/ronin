@@ -3,6 +3,7 @@ import { useEffect } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ApiError, jsonFetch, ok } from '@ui/api-client.js';
 import type { AskerApi } from '@apps/api/asker.js';
+import { CLOSED } from './model.js';
 import { showLogin } from '@apps/dashboard/src/shell/state/api.js';
 
 // The API of whoever has the role Pedidos (#1467), typed from its routes
@@ -21,12 +22,17 @@ export type Change = InferResponseType<typeof api.updates.$get, 200>['changes'][
 export const ME_KEY = ['asks', 'me'];
 export const LIST_KEY = ['asks', 'list'];
 export const UPDATES_KEY = ['asks', 'updates'];
-export const requestKey = (n: number) => ['asks', 'request', n];
+export const REQUESTS_KEY = ['asks', 'request'];
+export const requestKey = (n: number) => [...REQUESTS_KEY, n];
 export const params = (n: number) => ({ param: { n: String(n) } });
 
 const LIST_MS = 15_000;
+// Something in it is being worked: soon it isn't, and another can start.
+const LIST_WORKING_MS = 5000;
 const WORKING_MS = 2000;
 const TEAM_MS = 15_000;
+// It waits for them, who may answer in another tab or on their phone.
+const WAITING_MS = 15_000;
 // Its prototype may be changing in another tab, live.
 const SHOWN_MS = 5000;
 // Something goes on by itself, asked again every few seconds; and the team
@@ -56,7 +62,11 @@ export function useMe() {
 }
 
 export function useRequests() {
-  const query = useQuery({ queryKey: LIST_KEY, queryFn: () => ok(api.requests.$get()), refetchInterval: LIST_MS });
+  const query = useQuery({
+    queryKey: LIST_KEY,
+    queryFn: () => ok(api.requests.$get()),
+    refetchInterval: (q) => (q.state.data?.some((r) => WORKING.includes(r.status)) ? LIST_WORKING_MS : LIST_MS),
+  });
   useEnded(query.error);
 
   return query;
@@ -73,7 +83,7 @@ export function useRequest(n: number | null) {
 
       if (status === 'proposed' && q.state.data?.prototype) return q.state.data.changing ? WORKING_MS : SHOWN_MS;
 
-      return WORKING.includes(status) ? WORKING_MS : TEAM.includes(status) ? TEAM_MS : false;
+      return WORKING.includes(status) ? WORKING_MS : TEAM.includes(status) ? TEAM_MS : CLOSED.includes(status) && status !== 'answered' ? false : WAITING_MS;
     },
   });
   useEnded(query.error);

@@ -3712,13 +3712,43 @@ details.ev-box .tc {
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: var(--hanko);
+  background: var(--muted);
 }
 .ctx-hist-l button .d {
   grid-column: 1;
 }
 .ctx-hist-l p.d {
   padding: var(--s-2) var(--s-3);
+}
+/* Plain: how each one stands is read, without colours. */
+.cpop.cmenu.ctx-hist-l button[aria-checked='true'] b::after {
+  color: var(--muted);
+}
+.cpop.cmenu.ctx-hist-l .add {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-height: 36px;
+  margin-bottom: var(--s-2);
+  border-bottom: 1px solid var(--rule);
+  border-radius: 0;
+  font-weight: 600;
+}
+.cpop.cmenu.ctx-hist-l .add:disabled {
+  color: var(--muted);
+  cursor: default;
+}
+.mr-full {
+  margin: 0 0 var(--s-2);
+  font-size: 12.5px;
+  color: var(--warn);
+}
+@media (max-width: 760px) {
+  .ctx .ctx-tools > button,
+  .ctx .ctx-hist > button {
+    width: 36px;
+    height: 36px;
+  }
 }
 .ctx-hist-l .more {
   color: var(--muted);
@@ -16926,6 +16956,15 @@ table.fdiff tr.inctx.flash td {
 .shell.mr.chat-over .ctx {
   bottom: 0;
 }
+/* Right under the title: there's no line of its own between them. */
+.shell.mr .pd-search {
+  margin-top: var(--s-3);
+}
+/* Over the page, what's decided on it goes in the conversation too. */
+.shell.mr.chat-full .mr-decide {
+  display: flex;
+  gap: var(--s-2);
+}
 .shell.mr > .chat-open {
   bottom: var(--s-4);
 }
@@ -17101,6 +17140,14 @@ table.fdiff tr.inctx.flash td {
   .shell.mr .side,
   .shell.mr .center {
     min-height: 100vh;
+  }
+  /* It takes the whole screen already. */
+  .shell.mr .ctx-full {
+    display: none;
+  }
+  .shell.mr .pd-search {
+    max-width: none;
+    min-height: 40px;
   }
   .mr-me .link,
   .msg.ai .ask .qskip .link {

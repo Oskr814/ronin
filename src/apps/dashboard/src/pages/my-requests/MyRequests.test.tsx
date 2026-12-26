@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { S } from '@apps/dashboard/src/shell/state/store.js';
+import { forgetViews } from '@apps/dashboard/src/lib/view-state.js';
 import { MyRequests } from './MyRequests.js';
 
 // The pages of the role Pedidos (#1467). Invented data.
@@ -26,6 +27,10 @@ const request = (number: number, status: string, over = {}) => ({
   createdAt: at,
   updatedAt: at,
   history: [{ step: 'opened', at }],
+  interruptible: false,
+  doing: [] as string[],
+  takeBack: null as { message: number; ms: number } | null,
+  stopped: false,
   messages: [message(1, 'person', 'Un filtro')],
   ...over,
 });
@@ -35,12 +40,16 @@ const QUESTIONS = [
 ];
 
 let requests: Array<ReturnType<typeof request>>;
+// What moves on elsewhere, so a send is refused.
+let refuse: (() => void) | null = null;
 let apps: ReturnType<typeof app>[];
 const posts: Array<[string, unknown]> = [];
 const json = (body: unknown) => new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } });
 
 beforeEach(() => {
+  forgetViews();
   posts.length = 0;
+  refuse = null;
   apps = [app('backoffice', 'Backoffice'), app('webapp', 'Tienda en línea')];
   requests = [
     request(3, 'interviewing', {
@@ -58,6 +67,11 @@ beforeEach(() => {
       const path = new URL(String(input), 'http://x').pathname.replace('/api/portal', '');
       if (init?.method === 'POST') {
         posts.push([path, JSON.parse(String(init.body ?? '{}'))]);
+        if (refuse) {
+          refuse();
+
+          return new Response(JSON.stringify({ error: 'Este pedido no espera una respuesta ahora.' }), { status: 400 });
+        }
         if (path !== '/requests') return json(requests.find((r) => path.startsWith(`/requests/${r.number}/`)));
 
         const made = request(4, 'answered', { messages: [message(1, 'person', 'x'), message(2, 'ronin', 'Eso ya existe.')] });
@@ -73,6 +87,7 @@ beforeEach(() => {
           today: { used: 0, limit: 5, priorityUsed: 0, priorityLimit: 1 },
           mails: { answer: true, updates: true, deployed: true },
           updates: 0,
+          atOnce: 2,
         });
       if (path === '/requests') return json(requests.map((r) => ({ ...r, messages: r.messages.length })));
 
@@ -84,6 +99,7 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   S.asker = null;
+  Object.assign(S.chat, { view: 'side', over: false });
 });
 
 function open(path: string) {
@@ -192,5 +208,140 @@ describe('the requests of who has the role Pedidos', () => {
     const last = [...document.querySelectorAll('.msg')].at(-1)!;
     expect(last.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.getByText(/en el prototipo · «Total»/)).toBeTruthy();
+  });
+
+  const working = (over = {}) => request(5, 'thinking', { interruptible: true, ...over });
+  const box = () => document.querySelector<HTMLTextAreaElement>('#chat-text')!;
+
+  it('searches by number, title or application, and says when none matches', async () => {
+    requests = [request(12, 'asking', { title: 'Exportación de facturas' }), request(3, 'asking'), request(1, 'done', { title: 'Factura vieja' })];
+    open('/');
+    const search = await screen.findByRole('searchbox', { name: 'Buscar un pedido' });
+
+    fireEvent.change(search, { target: { value: 'exportacion backoffice' } });
+    expect(screen.getAllByRole('row')).toHaveLength(2);
+    fireEvent.change(search, { target: { value: 'P-3' } });
+    expect(within(screen.getByRole('table')).getByText('Pedido 3')).toBeTruthy();
+    fireEvent.change(search, { target: { value: 'vieja' } });
+    expect(screen.getByText(/Ninguno coincide aquí\. Hay 1 en/)).toBeTruthy();
+    fireEvent.change(search, { target: { value: 'nada' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Borrar la búsqueda' }));
+
+    expect(screen.getAllByRole('row')).toHaveLength(3);
+  });
+
+  it('writes while it works, says what it is doing, and stops it with nothing written', async () => {
+    requests = [working({ doing: ['Leyó la guía de diseño'] })];
+    open('/pedidos/5');
+
+    expect((await screen.findAllByText(/Ley(endo|ó) la guía de diseño/)).length).toBeGreaterThan(0);
+    write('Y por fecha');
+    await waitFor(() => expect(posts).toEqual([['/requests/5/messages', { text: 'Y por fecha', images: [] }]]));
+    await waitFor(() => expect(box().value).toBe(''));
+    fireEvent.click(screen.getByRole('button', { name: 'Detener' }));
+
+    await waitFor(() => expect(posts.at(-1)![0]).toBe('/requests/5/stop'));
+  });
+
+  it('takes back the message just sent with Esc, to the box it came from', async () => {
+    requests = [working({ takeBack: { message: 1, ms: 3000 } })];
+    open('/pedidos/5');
+    await screen.findByText('Conversación');
+    write('Un filtro');
+
+    expect(await screen.findByRole('button', { name: 'Editar' })).toBeTruthy();
+    fireEvent.keyDown(box(), { key: 'Escape' });
+
+    await waitFor(() => expect(posts.at(-1)).toEqual(['/requests/5/withdraw', { message: 1 }]));
+    await waitFor(() => expect(box().value).toBe('Un filtro'));
+    fireEvent.change(box(), { target: { value: '' } });
+  });
+
+  it('keeps what is being written while they look at another page', async () => {
+    open('/pedidos/3');
+    await screen.findByText('Conversación');
+
+    fireEvent.change(box(), { target: { value: 'A medias' } });
+    fireEvent.click(screen.getByRole('button', { name: /^Novedades/ }));
+    fireEvent.click(screen.getAllByRole('button', { name: /Pedido 3/ })[0]!);
+
+    await waitFor(() => expect(box()?.value).toBe('A medias'));
+    fireEvent.change(box(), { target: { value: '' } });
+  });
+
+  it('opens the chat over the page, and . hides and shows it', async () => {
+    open('/pedidos/3');
+    await screen.findByText('Conversación');
+    const dot = () => fireEvent.keyDown(document.body, { key: '.' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Pantalla completa' }));
+    expect(S.chat.view).toBe('full');
+    dot();
+    expect(S.chat.view).toBe('hidden');
+    dot();
+
+    expect(S.chat.view).toBe('side');
+  });
+
+  it('shows the request as it is now when a message is refused, and keeps what was written', async () => {
+    requests = [request(5, 'asking')];
+    open('/pedidos/5');
+    await screen.findByText('Conversación');
+    refuse = () => void (requests = [working()]);
+
+    write('El de pendientes');
+
+    expect(await screen.findByRole('textbox', { name: 'Escribir' })).toBeTruthy();
+    await waitFor(() => expect(screen.queryByText(/no espera una respuesta/)).toBeNull());
+    expect(box().value).toBe('El de pendientes');
+    fireEvent.change(box(), { target: { value: '' } });
+  });
+
+  const menu = async () => {
+    fireEvent.click(await screen.findByRole('button', { name: 'Tus pedidos' }));
+
+    return within(screen.getByRole('menu'));
+  };
+
+  it('starts another request from the menu while one is read, which goes on', async () => {
+    requests = [working()];
+    open('/pedidos/5');
+    await screen.findByText('Conversación');
+    fireEvent.change(box(), { target: { value: 'Y por fecha' } });
+
+    fireEvent.click((await menu()).getByRole('menuitem', { name: 'Nuevo pedido' }));
+
+    expect(await screen.findByText('¿Qué necesitas cambiar?')).toBeTruthy();
+    expect(box().value).toBe('');
+    write('En la tienda en línea, un filtro');
+    await waitFor(() => expect(posts.map(([path]) => path)).toEqual(['/requests']));
+    fireEvent.click((await menu()).getByRole('menuitemradio', { name: /Pedido 5/ }));
+    await waitFor(() => expect(box().value).toBe('Y por fecha'));
+    fireEvent.change(box(), { target: { value: '' } });
+  });
+
+  it('says how each one stands in the menu, and marks the one on screen', async () => {
+    open('/pedidos/3');
+    await screen.findByText('Conversación');
+
+    const items = (await menu()).getAllByRole('menuitemradio');
+
+    expect(items.map((i) => [i.querySelector('b')?.textContent, i.querySelector('.d')?.textContent, i.getAttribute('aria-checked')])).toEqual([
+      ['Pedido 3', 'Te toca responder', 'true'],
+      ['Pedido 2', 'Te toca decidir', 'false'],
+      ['Pedido 1', 'Listo', 'false'],
+    ]);
+  });
+
+  it('at the most that can be worked at once, keeps what is written and does not send it', async () => {
+    requests = [working(), request(6, 'minor'), request(3, 'asking')];
+    open('/');
+
+    expect(await screen.findByText(/Se está trabajando en 2 pedidos/)).toBeTruthy();
+    write('Otro en la tienda en línea');
+
+    expect(posts).toEqual([]);
+    expect(box().value).toBe('Otro en la tienda en línea');
+    fireEvent.change(box(), { target: { value: '' } });
   });
 });

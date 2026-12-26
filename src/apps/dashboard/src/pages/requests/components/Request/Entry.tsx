@@ -72,19 +72,21 @@ export function EntryView({ d, e }: { d: Detail; e: Entry }) {
               ? `${d.person} confirmó el resumen`
               : m.skipped
                 ? `${d.person} lo envió sin responder`
-                : m.questions
-                  ? 'Le dejó preguntas'
-                  : m.understood
-                    ? 'Le mostró lo que entendió'
-                    : m.from === 'person'
-                      ? e.first
-                        ? `${d.person} abrió el pedido`
-                        : `${d.person} escribió`
-                      : e.prototype
-                        ? `Le mostró el prototipo ${e.prototype}`
-                        : tried
-                          ? `Le contó lo que encontró (intento ${tried.round})`
-                          : 'Le respondió';
+                : m.stopped
+                  ? `${d.person} detuvo la respuesta`
+                  : m.questions
+                    ? 'Le dejó preguntas'
+                    : m.understood
+                      ? 'Le mostró lo que entendió'
+                      : m.from === 'person'
+                        ? e.first
+                          ? `${d.person} abrió el pedido`
+                          : `${d.person} escribió`
+                        : e.prototype
+                          ? `Le mostró el prototipo ${e.prototype}`
+                          : tried
+                            ? `Le contó lo que encontró (intento ${tried.round})`
+                            : 'Le respondió';
     const side = m.from === 'person' ? 'person' : 'ronin';
     return (
       <Item

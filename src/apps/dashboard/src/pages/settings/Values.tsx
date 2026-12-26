@@ -97,6 +97,7 @@ export function General({ d }: { d: Page }) {
       >
         <Fixed label="Dirección" value={d.portal.url || '—'} env="PORTAL_URL" />
         {row('portal.dailyLimit')}
+        {row('portal.atOnceLimit')}
         {row('portal.priorityDailyLimit')}
         {row('portal.sessionDays')}
         {row('portal.remindHours')}

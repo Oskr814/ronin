@@ -21,7 +21,8 @@ export const STATUS: Record<string, [string, string]> = {
   declined: ['idle', 'No se hará'],
   cancelled: ['idle', 'Cancelado'],
 };
-export const statusOf = (status: string): [string, string] => STATUS[status] ?? ['idle', status];
+// `stopped`: they stopped the answer, and nothing was said since.
+export const statusOf = (status: string, stopped = false): [string, string] => (stopped ? ['warn', 'Detenido'] : (STATUS[status] ?? ['idle', status]));
 
 // Waiting for them, and with nothing left to do.
 export const MINE = ['asking', 'interviewing', 'confirming', 'proposed'];
@@ -34,6 +35,18 @@ export const FILTERS: Array<[Filter, string]> = [
   ['cerrados', 'Cerrados'],
   ['todos', 'Todos'],
 ];
+// Searching: its number (P-12 or 12), its title and its application. Every
+// word has to be there, in any order, with or without accents.
+export function matches(q: string, r: Pick<Row, 'number' | 'title' | 'appName'>): boolean {
+  const text = plain(`${r.title} ${r.appName}`);
+
+  return plain(q.replace(/\bp-(?=\d)/gi, '#'))
+    .trim()
+    .split(' ')
+    .filter(Boolean)
+    .every((word) => text.includes(word) || word === String(r.number));
+}
+
 export function inFilter(filter: Filter, r: Pick<Row, 'status'>): boolean {
   if (filter === 'todos') return true;
   if (filter === 'mine') return MINE.includes(r.status);

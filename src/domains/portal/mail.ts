@@ -430,6 +430,7 @@ export function teamRequestMail(request: PortalRequest, user: PortalUser | undef
   const kind = teamKind(request);
   const who = user ? `${user.name} <${user.email}>` : request.userId;
   const conversation = request.messages
+    .filter((m) => !m.stopped)
     .map(
       (m) =>
         `${m.from === 'ronin' ? 'ronin' : m.from === 'team' ? `${TEAM_NAME} (${m.by})` : (user?.name ?? 'Persona')} (${m.at.slice(0, 16).replace('T', ' ')} UTC):\n${m.text}${m.images.length ? `\n[${m.images.length} imagen(es)]` : ''}`,

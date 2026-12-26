@@ -1,9 +1,11 @@
 import { dirname } from 'node:path';
 import type { AgentTask, PreparedTask } from '@platform/agents/agent-task.js';
+import { stepText, type RunStep } from '@platform/agents/run-record.js';
 import type { RunApp } from '@platform/actions/executors.js';
 import type { Findings } from './requests.js';
 import type { KnowledgeForRun } from '@domains/knowledge/types.js';
 import { precedentsLine } from './precedents.js';
+import { currentTurn } from './turn-context.js';
 import type { Precedent } from './types.js';
 import type { PrototypeBrowser } from '@domains/runtime/types.js';
 import { runningApp } from '@domains/runtime/app-run.js';
@@ -163,7 +165,18 @@ export function findingsText(findings: Findings): string {
 }
 
 export function portalTask(task: PortalTask): AgentTask & PortalTask {
-  return { ...task, prepare: async () => withAppPath(task.appName, await buildPortalTask(task)) };
+  // In a turn of the dashboard's (#1467): which run to stop, and what it's doing.
+  const turn = currentTurn();
+  const heard = turn && {
+    onRun: async (id: string) => {
+      turn.run = id;
+    },
+    onStep: (step: RunStep) => {
+      if (step.kind === 'tool') turn.onStep(stepText({ type: step.kind, name: step.name, summary: step.summary }));
+    },
+  };
+
+  return { ...task, ...heard, prepare: async () => withAppPath(task.appName, await buildPortalTask(task)) };
 }
 
 // The app's folder, from the checkout's ronin.app.json (or ronin's, #925):

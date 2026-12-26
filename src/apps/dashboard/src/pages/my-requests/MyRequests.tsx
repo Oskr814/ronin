@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useState, type CSSProperties } from 'react';
 import { ChatOpen } from '@apps/dashboard/src/shell/context/ChatOpen.js';
 import { S } from '@apps/dashboard/src/shell/state/store.js';
-import { chatClass, chatOverlays, chatShown, hideChat, showChat } from '@apps/dashboard/src/shell/state/chat.js';
+import { chatClass, chatOverlays, chatShown, focusText, hideChat, showChat, uncoverPage } from '@apps/dashboard/src/shell/state/chat.js';
 import { useMe, useRequest, useRequests } from './api.js';
 import { MINE } from './model.js';
 import { usePlace } from './path.js';
+import { useTalk } from './talk.js';
+import { useKeys } from './useKeys.js';
+import { useSent } from './useSent.js';
 import { Chat } from './components/Chat.js';
 import { Decide, type Deciding } from './components/Decide.js';
 import { List } from './components/List.js';
@@ -28,16 +31,35 @@ export function MyRequests() {
   const list = useRequests();
   const n = place.page === 'request' ? place.n : null;
   const { data: d, error } = useRequest(n);
+  const sent = useSent();
+  useKeys(place.page !== 'updates', sent);
   const go = useCallback(
     (path: string) => {
       setM('detail');
       setDeciding(null);
-      if (chatOverlays(false)) hideChat(false);
+      // What was picked is seen: over the page, the chat goes.
+      if (S.chat.view === 'full') uncoverPage();
+      else if (chatOverlays(false)) hideChat(false);
       navigate(path);
     },
     [navigate],
   );
   const open = useCallback((to: number) => go(`/pedidos/${to}`), [go]);
+  // What was asked in the chat goes on in it, as wide as it was.
+  const follow = useCallback((to: number) => (S.chat.view === 'full' ? navigate(`/pedidos/${to}`) : open(to)), [navigate, open]);
+
+  const chat = useTalk(me?.email ?? '');
+  // From the chat's menu, which stays as it is over the page.
+  const pick = (path: string) => {
+    setM('detail');
+    setDeciding(null);
+    navigate(path);
+  };
+  const start = () => {
+    chat.clear();
+    pick('/pedidos');
+    focusText();
+  };
 
   // Where the chat covers the page, a request that waits for an answer opens on it.
   const answering = d && d.status !== 'proposed' && MINE.includes(d.status) ? d.number : null;
@@ -48,12 +70,18 @@ export function MyRequests() {
   if (!me) return null;
 
   const rows = list.data ?? [];
-  const chat = place.page !== 'updates';
-  const shown = chat && chatShown(false);
+  const talks = place.page !== 'updates';
+  const shown = talks && chatShown(false);
+  const others = { rows, start, pick: (to: number) => pick(`/pedidos/${to}`) };
 
   return (
     <>
-      <div className={`shell mr${chat ? chatClass(false) : ' chat-hidden'}`} id="shell" style={{ '--chat-w': `${S.chat.width}px` } as CSSProperties} data-m={m}>
+      <div
+        className={`shell mr${talks ? chatClass(false) : ' chat-hidden'}`}
+        id="shell"
+        style={{ '--chat-w': `${S.chat.width}px` } as CSSProperties}
+        data-m={m}
+      >
         <Side me={me} rows={rows} place={place} go={go} />
         <main className="center">
           <button className="back" onClick={() => (n === null ? setM('list') : go('/pedidos'))}>
@@ -72,14 +100,14 @@ export function MyRequests() {
             <div className="today pd">{error ? <p className="bad">{error.message}</p> : <div className="empty">Cargando…</div>}</div>
           )}
         </main>
-        {place.page === 'list' && <ListChat me={me} open={open} />}
-        {d && place.page === 'request' && <Chat key={d.number} d={d} name={me.name} onDecide={setDeciding} />}
+        {place.page === 'list' && <ListChat me={me} sent={sent} chat={chat} others={others} open={follow} />}
+        {d && place.page === 'request' && <Chat key={d.number} d={d} me={me} sent={sent} others={others} onDecide={setDeciding} />}
         {place.page === 'list' && !shown && (
           <button type="button" className="mr-ask" onClick={() => showChat(false)}>
             Cuenta qué necesitas
           </button>
         )}
-        {chat && !shown && <ChatOpen unread={false} where={location.pathname} onOpen={() => showChat(false)} />}
+        {talks && !shown && <ChatOpen unread={false} where={location.pathname} onOpen={() => showChat(false)} />}
       </div>
       {deciding && d && <Decide how={deciding} d={d} me={me} close={() => setDeciding(null)} />}
     </>

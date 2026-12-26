@@ -35,6 +35,7 @@ const PAGE = {
       setting('dashboard.sessionDays', 7),
       setting('portal.dailyLimit', 8, { source: 'tablero', base: 5 }),
       { key: 'metrics.enabled', type: 'bool', value: false, base: false, source: 'defecto' },
+      setting('portal.atOnceLimit', 3),
       setting('portal.priorityDailyLimit', 1),
       setting('portal.sessionDays', 30),
       setting('portal.remindHours', 12),

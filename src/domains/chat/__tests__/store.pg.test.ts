@@ -323,6 +323,24 @@ describe.skipIf(!TEST_DATABASE_URL)('what the chat keeps', () => {
       expect(next).toMatchObject({ conversations: [{ id: second.id }], more: false });
     });
 
+    it('say which are still being answered', async () => {
+      // Arrange
+      const own = { workspaceId, owner: 'ana-dev', repo: REPO };
+      const waits = await startConversation(db, { ...own, text: 'Espera' });
+      const answers = await startConversation(db, { ...own, text: 'Responde' });
+      const done = await startConversation(db, { ...own, text: 'Lista' });
+      await addMessage(db, waits, said('ana-dev', 'Espera'));
+      await addMessage(db, answers, { kind: 'ronin', author: null, text: '', status: 'working' });
+      await addMessage(db, done, { kind: 'ronin', author: null, text: 'Listo', status: 'done' });
+
+      // Act
+      const { conversations } = await listHistory(db, workspaceId, 'ana-dev');
+
+      // Assert
+      const busy = (id: string) => conversations.find((c) => c.id === id)!.busy;
+      expect([busy(waits.id), busy(answers.id), busy(done.id)]).toEqual([true, true, false]);
+    });
+
     it('always say whose they are: the database refuses one that does not', async () => {
       // Arrange
       const orphan = () => db.insertInto('conversations').values({ kind: 'workspace', workspace_id: workspaceId, repo: REPO }).execute();

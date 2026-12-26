@@ -12,6 +12,7 @@ import { insideDir } from '@platform/fs/inside-dir.js';
 import { getUser } from '@domains/access/accounts.js';
 import { MAX_QUESTIONS } from './classify.js';
 import { replyMail } from './mail.js';
+import { superseded } from './turn-context.js';
 import { awaitingDevMail, handOverMail, sendPortalMails } from './notify.js';
 import {
   addEvent,
@@ -300,6 +301,7 @@ export async function reproduceRequest(n: number): Promise<void> {
       if (done.status === 'awaiting-dev') await awaitingDevMail(done, user);
       return;
     } catch (error) {
+      if (superseded()) return;
       // Without quota it isn't a failure, nor the team's: it waits (#508).
       if (isQuotaWait(error)) {
         await waitForQuota(n, error).catch((e) => log.error(`portal: no se pudo dejar el pedido P-${n} esperando la cuota`, e));

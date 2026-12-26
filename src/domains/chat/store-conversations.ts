@@ -163,6 +163,13 @@ export async function dropConversation(db: Db, id: string): Promise<void> {
 
 const HISTORY = 30;
 
+// An answer on its way in conversation `c`, or a message waiting for one.
+const beingAnswered = sql<boolean>`exists (
+  select 1 from conversation_messages m
+  where m.conversation_id = c.id
+    and ((m.kind = 'ronin' and m.status = 'working') or (m.kind = 'person' and m.status in ('queued', 'taken', 'told')))
+)`;
+
 // A person's own conversations in a workspace, the last used first. `before`:
 // the last one already shown.
 export async function listHistory(
@@ -178,6 +185,7 @@ export async function listHistory(
     .leftJoin('conversation_sessions as s', (join) => join.onRef('s.conversation_id', '=', 'c.id').on('s.login', '=', owner))
     .select(['c.id', 'c.title', 'c.active_at'])
     .select(hasUnread(owner).as('unread'))
+    .select(beingAnswered.as('busy'))
     .where('c.kind', '=', 'workspace')
     .where('c.workspace_id', '=', workspaceId)
     .where('c.owner', '=', owner)
@@ -190,7 +198,7 @@ export async function listHistory(
     .execute();
 
   return {
-    conversations: rows.slice(0, limit).map((r) => ({ id: r.id, title: r.title, activeAt: r.active_at.toISOString(), unread: r.unread })),
+    conversations: rows.slice(0, limit).map((r) => ({ id: r.id, title: r.title, activeAt: r.active_at.toISOString(), unread: r.unread, busy: r.busy })),
     more: rows.length > limit,
   };
 }

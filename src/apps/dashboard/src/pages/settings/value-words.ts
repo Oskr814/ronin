@@ -9,6 +9,11 @@ export const settings = (words: Words): Record<string, [string, string, string]>
     'días',
   ],
   'portal.dailyLimit': ['Pedidos por día', 'Los que puede empezar cada persona del portal por día, salvo que su cuenta tenga otro tope.', 'pedidos'],
+  'portal.atOnceLimit': [
+    'Pedidos a la vez',
+    'En cuántos pedidos de una persona con el rol Pedidos se trabaja a la vez antes de que pueda empezar otro. No cuentan los que esperan su respuesta o al equipo.',
+    'pedidos',
+  ],
   'portal.priorityDailyLimit': [
     'Prioritarios por día',
     'Los pedidos que cada persona del portal puede marcar como prioritarios al aprobarlos, por día. 0 apaga la opción.',

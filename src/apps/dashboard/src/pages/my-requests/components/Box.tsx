@@ -1,26 +1,38 @@
-import { useState } from 'react';
 import { attach } from '@ui/images.js';
 import { Composer } from '@ui/components/conversation/Composer.js';
+import { keepDraft, useDraft } from '../draft.js';
 
 // The box of a request's conversation (#1467): the text and its images, up
-// to four. `onSend` says whether it went, and then the box empties.
+// to four, kept by `draftKey` while the person is elsewhere. `onSend` says
+// whether it went, and then the box empties. `onStop`: ronin is at it, and
+// with nothing written the round button stops it. `onEdit`: the message just
+// sent can come back, with Esc.
 export function Box({
+  draftKey,
   placeholder,
   label,
   sending,
+  blocked = false,
   error,
   setError,
   onSend,
+  onStop,
+  onEdit,
 }: {
+  draftKey: string;
   placeholder: string;
   label: string;
   sending: boolean;
+  // It's written, and can't go yet.
+  blocked?: boolean;
   error: string | null;
   setError: (error: string | null) => void;
   onSend: (text: string, images: string[]) => Promise<boolean>;
+  onStop?: (() => void) | undefined;
+  onEdit?: (() => void) | undefined;
 }) {
-  const [text, setText] = useState('');
-  const [images, setImages] = useState<string[]>([]);
+  const { text, images } = useDraft(draftKey);
+  const setImages = (next: string[]) => keepDraft(draftKey, { text, images: next });
   const add = async (files: File[]) => {
     const { pending, error: problem } = await attach(images, files);
     setImages(pending);
@@ -29,22 +41,28 @@ export function Box({
   const send = async () => {
     if (!(await onSend(text.trim(), images))) return;
 
-    setText('');
-    setImages([]);
+    keepDraft(draftKey, { text: '', images: [] });
   };
 
   return (
     <Composer
       id="chat-text"
       text={text}
-      onText={setText}
+      onText={(next) => keepDraft(draftKey, { text: next, images })}
       onSend={() => void send()}
       sendKey="enter"
       placeholder={placeholder}
       label={label}
       maxLength={4000}
       disabled={sending}
-      canSend={Boolean(text.trim() || images.length)}
+      canSend={!blocked && Boolean(text.trim() || images.length)}
+      {...(onStop ? { onStop, stopTitle: 'Detener la respuesta' } : {})}
+      onKeyDown={(e) => {
+        if (e.key !== 'Escape' || !onEdit) return;
+
+        e.preventDefault();
+        onEdit();
+      }}
       onFiles={(files) => void add(files)}
       accept="image/png,image/jpeg,image/webp,image/gif"
       attachLabel="Adjuntar capturas"

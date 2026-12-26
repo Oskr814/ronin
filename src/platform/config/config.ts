@@ -346,6 +346,9 @@ export const config = {
     dataDir: resolve(process.env.PORTAL_DATA_DIR || 'portal-data'),
     // Requests a person can start per day unless the admin set theirs.
     dailyLimit: 5 as number,
+    // Requests of a person ronin is at, at once, before they can start
+    // another in the dashboard (#1467).
+    atOnceLimit: 3 as number,
     // Of the requests a person approves in a day, how many may go as
     // prioritario: first in the tablero, with its own email. 0: none.
     priorityDailyLimit: 1 as number,

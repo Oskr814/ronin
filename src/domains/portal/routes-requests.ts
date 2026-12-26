@@ -11,31 +11,28 @@ import type { PortalUser } from '@domains/access/types.js';
 import { grantedApps } from './apps.js';
 import { cancelRequest } from './cancel.js';
 import { personOf } from './http.js';
-import { personHistory } from './person-history.js';
 import { IMAGE_TYPES, MAX_IMAGE_BYTES, MAX_IMAGES, parseImages } from './images.js';
-import { answerInterview, confirmUnderstood, MAX_CORRECTIONS, MAX_ROUNDS, skipInterview } from './interview.js';
+import { answerInterview, confirmUnderstood, skipInterview } from './interview.js';
 import { launchPortalWorker } from './launch.js';
 import { decideRequest } from './prototype.js';
 import { canReplyToTeam, replyToTeam } from './team-conversation.js';
 import { parsePriority } from './priority.js';
+import { personView, summaryView } from './person-view.js';
+import { RateLimit } from './rate-limit.js';
 import {
   activePriority,
   addPersonMessage,
   byPriority,
-  changingLive,
-  pageOf,
-  pointedAt,
-  CANCELLABLE,
   prioritizedToday,
   createRequest,
   getRequest,
   listRequestsOf,
-  MAX_PROTOTYPES,
-  roundsSinceRedirect,
   requestImagePath,
   RequestError,
   startedToday,
+  workingNow,
   TEXT_MAX,
+  WORKING,
   type PortalRequest,
 } from './requests.js';
 
@@ -56,80 +53,6 @@ import {
 
 const MAX_REQUEST_BODY = MAX_IMAGES * Math.ceil((MAX_IMAGE_BYTES * 4) / 3) + 64 * 1024;
 
-function expiredHow(r: PortalRequest): 'unanswered' | 'answered' | null {
-  if (r.status !== 'cancelled') return null;
-  const e = r.events?.filter((x) => x.kind === 'expired').at(-1);
-  return e?.kind === 'expired' ? (e.answered ? 'answered' : 'unanswered') : null;
-}
-
-// What the person sees of a request: never the team's technical summary,
-// the prototype's instruction or its diff.
-function personView(r: PortalRequest, app: PortalApp | undefined) {
-  return {
-    number: r.number,
-    title: r.title,
-    repo: r.repo,
-    app: r.app,
-    appName: app ? `${app.org} · ${app.name}` : r.app,
-    status: r.status,
-    // What it turned out to be, once read: its steps change with it (#1467).
-    kind: r.bug ? ('error' as const) : (r.verdict?.kind ?? null),
-    // Whether it offers "Cancelar": for the team's, the server still checks
-    // no one assigned its issue.
-    cancellable: CANCELLABLE.includes(r.status),
-    // Cancelled on its own (#404): nobody answered, or nothing was left to do.
-    expired: expiredHow(r),
-    // Whether they can answer the team now (#353): the team has it and wrote to them.
-    replyToTeam: canReplyToTeam(r),
-    // Approved as prioritario (#430): why, and whether the team took it away.
-    priority: r.priority
-      ? {
-          impact: r.priority.impact,
-          ...(r.priority.deadline ? { deadline: r.priority.deadline } : {}),
-          reason: r.priority.reason,
-          removed: Boolean(r.priority.removed),
-        }
-      : null,
-    // It goes first in their list.
-    prioritized: Boolean(activePriority(r)),
-    // Adjustments the person may still ask for on the proposal.
-    adjustmentsLeft: Math.max(0, MAX_PROTOTYPES - roundsSinceRedirect(r)),
-    // The proposal on screen is in words only, without a prototype (#409).
-    worded: r.verdict?.kind === 'minor' && r.verdict.prototype === false,
-    // The interview (#225): the round on screen, of how many, and the
-    // corrections to the summary still allowed.
-    interview: { round: r.interview?.rounds ?? 0, rounds: MAX_ROUNDS, correctionsLeft: Math.max(0, MAX_CORRECTIONS - (r.interview?.corrections ?? 0)) },
-    createdAt: r.createdAt,
-    updatedAt: r.updatedAt,
-    // The page of the prototype on screen (#1467), and whether it's changing.
-    prototype: pageOf(r),
-    changing: changingLive(r),
-    history: personHistory(r),
-    messages: r.messages.map((m) => ({
-      id: m.id,
-      // The team signs as one: who of them wrote stays in the tablero.
-      from: m.from,
-      ...(m.to ? { to: m.to } : {}),
-      text: m.text,
-      at: m.at,
-      images: m.images.map((file) => `/api/portal/requests/${r.number}/images/${file}`),
-      ...(m.captions ? { captions: m.captions } : {}),
-      ...(m.questions ? { questions: m.questions } : {}),
-      ...(m.answers ? { answers: m.answers } : {}),
-      ...(m.understood ? { understood: m.understood } : {}),
-      ...(m.skipped ? { skipped: true } : {}),
-      ...(m.confirmed ? { confirmed: true } : {}),
-      ...(m.correction ? { correction: true } : {}),
-      ...(m.live ? { live: { ...(m.live.pick ? { on: pointedAt(m.live.pick) } : {}), ...(m.live.version ? { version: m.live.version } : {}) } } : {}),
-    })),
-  };
-}
-
-function summaryView(r: PortalRequest, app: PortalApp | undefined) {
-  const { messages, history: _history, ...rest } = personView(r, app);
-  return { ...rest, messages: messages.length };
-}
-
 // A text the person wrote, trimmed; anything else counts as none.
 const written = (tooLong: string) =>
   z
@@ -146,6 +69,9 @@ function message(given: z.infer<typeof messageSchema>) {
   if (!given.text && !images.length) throw new RequestError('Escribe qué necesitas o adjunta una imagen.');
   return { text: given.text, images };
 }
+
+// Written while ronin is at it, in the dashboard (#1467): each one has it read again.
+const meanwhile = new RateLimit(10, 60_000);
 
 type Vars = { Variables: { user: PortalUser; apps: PortalApp[]; request: PortalRequest } };
 
@@ -172,7 +98,8 @@ export function requestRoutes(config: PortalConfig, deps: PortalDeps) {
   });
 
   // The request as it is now, as the person sees it.
-  const fresh = async (apps: PortalApp[], request: PortalRequest) => personView((await getRequest(request.number)) ?? request, appOf(apps, request));
+  const fresh = async (apps: PortalApp[], request: PortalRequest) =>
+    personView((await getRequest(request.number)) ?? request, appOf(apps, request), deps.doing?.(request.number));
 
   const N = '/:n';
   return new Hono<PersonEnv & Vars>()
@@ -202,6 +129,9 @@ export function requestRoutes(config: PortalConfig, deps: PortalDeps) {
         const limit = user.dailyLimit ?? config.dailyLimit;
         if ((await startedToday(user.id)) >= limit)
           return c.json({ error: `Llegaste al tope de ${limit} ${limit === 1 ? 'pedido' : 'pedidos'} por hoy. Mañana puedes enviar más.` }, 429);
+        if (deps.inDashboard && (await workingNow(user.id)) >= config.atOnceLimit)
+          return c.json({ error: 'Se está trabajando en el máximo de pedidos a la vez. Este se puede enviar cuando termine uno.' }, 429);
+
         const request = await createRequest({
           userId: user.id,
           repo: app.repo,
@@ -215,7 +145,7 @@ export function requestRoutes(config: PortalConfig, deps: PortalDeps) {
       },
     )
 
-    .get(N, (c) => c.json(personView(c.get('request'), appOf(c.get('apps'), c.get('request'))), 200))
+    .get(N, (c) => c.json(personView(c.get('request'), appOf(c.get('apps'), c.get('request')), deps.doing?.(c.get('request').number)), 200))
 
     .post(`${N}/messages`, jsonBody(MAX_REQUEST_BODY, 'El mensaje no llegó bien (¿imágenes muy pesadas?).'), body(messageSchema), async (c) => {
       const request = c.get('request');
@@ -223,6 +153,10 @@ export function requestRoutes(config: PortalConfig, deps: PortalDeps) {
       // While the team has it, their answer is for the team, not for ronin (#353).
       if (canReplyToTeam(request)) await replyToTeam(request.number, text, images);
       else {
+        if (WORKING.includes(request.status)) {
+          if (meanwhile.blocked(request.userId)) return c.json({ error: 'Son muchos mensajes seguidos. Se puede volver a intentar en un minuto.' }, 429);
+          meanwhile.hit(request.userId);
+        }
         await addPersonMessage(request.number, text, images);
         await launch(request.number);
       }

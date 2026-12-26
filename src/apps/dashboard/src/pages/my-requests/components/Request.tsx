@@ -10,7 +10,7 @@ import { Now } from './Now.js';
 // comes next, what was agreed and what happened.
 export function Request({ d, chatShown, onDecide, toList }: { d: Detail; chatShown: boolean; onDecide: (how: Deciding) => void; toList: () => void }) {
   const now = useNow();
-  const [cls, label] = d.replyToTeam ? ['warn', 'El equipo te escribió'] : statusOf(d.status);
+  const [cls, label] = d.replyToTeam ? ['warn', 'El equipo te escribió'] : statusOf(d.status, d.stopped);
   const rows = agreed(d);
 
   return (

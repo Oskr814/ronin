@@ -2,6 +2,7 @@ import type { ActionInput, RunScope } from '../actions/catalog.js';
 import type { RunApp, RunComment, RunConfirm, RunKnowledge, RunOpenChange, RunOpenIssue, RunServices, RunPropose, RunTasks } from '../actions/executors.js';
 import type { RunStage } from '../actions/stage.js';
 import type { AgentUser } from './agent-user.js';
+import type { RunStep } from './run-record.js';
 
 // What a feature hands agent-task.ts to run: where it runs, its prompt and
 // what the run may do.
@@ -134,6 +135,8 @@ export interface AgentTask {
   prepare(): Promise<PreparedTask>;
   // Told the run's id once its record exists, for whoever shows its transcript.
   onRun?(runId: string): Promise<void>;
+  // Each step of its agent, as it takes it.
+  onStep?(step: RunStep): void;
   // Told what the run reported with result.report, once it ended well: a
   // slice that stopped keeps it in its block (#1189).
   onReport?(report: ActionInput<'result.report'>): Promise<void> | void;

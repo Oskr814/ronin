@@ -1,5 +1,6 @@
 import { decideHint } from '../classify.js';
-import { addRoninMessage, getRequest, roundsSinceRedirect, updateUnlessClosed } from '../requests.js';
+import { addRoninMessage, getRequest, restoreProposed, roundsSinceRedirect, updateUnlessClosed } from '../requests.js';
+import { currentTurn } from '../turn-context.js';
 import type { PortalRequest } from '../types.js';
 import { openMaker, type PageMade } from './maker.js';
 import { readPage, withPoints, writePage } from './pages.js';
@@ -12,7 +13,12 @@ import { readPage, withPoints, writePage } from './pages.js';
 export async function drawPage(request: PortalRequest, round: number): Promise<PortalRequest | undefined> {
   const n = request.number;
   const from = await readPage(request, request.prototypes?.at(-1));
-  const maker = await openMaker(request, { ...(from !== undefined ? { from } : {}), now: async () => (await getRequest(n)) ?? request });
+  const turn = currentTurn();
+  const maker = await openMaker(request, {
+    ...(from !== undefined ? { from } : {}),
+    ...(turn ? { signal: turn.over.signal, onStep: turn.onStep } : {}),
+    now: async () => (await getRequest(n)) ?? request,
+  });
   try {
     const made = await maker.make({
       instruction: request.verdict?.instruction ?? request.verdict?.proposal ?? '',
@@ -43,11 +49,7 @@ export async function deliverPage(n: number, round: number, made: PageMade, now 
     // It left the page as it was, and says why: what was proposed before is
     // what's still on screen to decide on, not what they asked now.
     if (html === null) {
-      if (last?.proposed) {
-        r.verdict = last.proposed.verdict;
-        if (last.proposed.technical) r.technical = last.proposed.technical;
-        else delete r.technical;
-      }
+      restoreProposed(r);
       if (last) last.team = withPoints(last, made.team);
       addRoninMessage(r, made.said || 'Ese cambio no se hizo: el prototipo queda como estaba.', now);
       return;

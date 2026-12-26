@@ -244,7 +244,7 @@ export function parseQuestions(raw: unknown): InterviewQuestion[] {
 
 // A message of the interview as the agent reads it in the conversation: the
 // questions it left, or the person's answers in words.
-export function interviewText(m: Pick<PortalMessage, 'text' | 'questions' | 'answers' | 'understood' | 'skipped' | 'confirmed'>): string {
+export function interviewText(m: Pick<PortalMessage, 'text' | 'questions' | 'answers' | 'understood' | 'skipped' | 'confirmed' | 'stopped'>): string {
   if (m.questions) {
     const form = m.questions
       .map(
@@ -270,6 +270,7 @@ export function interviewText(m: Pick<PortalMessage, 'text' | 'questions' | 'ans
   }
   if (m.skipped) return '[They sent it to the team without answering.]';
   if (m.confirmed) return '[They confirmed your summary.]';
+  if (m.stopped) return '[They stopped you before you answered.]';
   return m.text;
 }
 

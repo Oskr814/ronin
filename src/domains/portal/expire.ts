@@ -27,10 +27,11 @@ export const EXPIRED_ANSWERED_REPLY = 'Cerramos este pedido. Si necesitas algo m
 
 const HOUR = 3600_000;
 
-// When its wait started: ronin's last message, while it waits on the person.
+// When its wait started: ronin's last message, or when they stopped it
+// (#1467), while it waits on the person.
 export function waitingSince(r: Pick<PortalRequest, 'status' | 'messages' | 'updatedAt'>): Date | null {
   if (!EXPIRING.includes(r.status)) return null;
-  return new Date(r.messages.filter((m) => m.from === 'ronin').at(-1)?.at ?? r.updatedAt);
+  return new Date(r.messages.filter((m) => m.from === 'ronin' || m.stopped).at(-1)?.at ?? r.updatedAt);
 }
 
 export interface Expiry {
