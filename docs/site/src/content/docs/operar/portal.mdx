@@ -29,7 +29,7 @@ El portal es para que la gente que usa las aplicaciones le pida a ronin ajustes 
 
    Las claves de `apps` son las de [`ronin.app.json`](/ronin/referencia/app-json/). El nombre y las aplicaciones también se cambian desde [Ajustes → Workspaces → el repositorio](/ronin/operar/ajustes/#administración).
 
-3. **El proxy** tiene que pasarle al `SERVER_PORT` todas las rutas del dominio del portal, no solo la de los webhooks.
+3. **El proxy** tiene que pasarle al `SERVER_PORT` todas las rutas del dominio del portal, no solo la de los webhooks. También tiene que agregar a `X-Forwarded-For` la IP de quien se conecta (en nginx, `$proxy_add_x_forwarded_for`), porque los intentos de entrar se limitan por IP. Con un túnel o un proxy en la misma máquina o en una red privada no hay que configurar nada. Si llega desde una IP pública, por ejemplo con el proxy de Cloudflare sin túnel, pon sus rangos en `RONIN_TRUSTED_PROXIES`, junto a los de tu red.
 
 4. `pnpm build` y `systemctl --user restart ronin-server`.
 

@@ -60,7 +60,10 @@ Cruzan: GitHub con los webhooks, las personas del portal y cualquiera en Interne
 
 - El listener público solo conoce los webhooks y el portal: ninguna ruta del tablero ni de administración se alcanza desde ahí.
 - El portal no tiene alta abierta: las cuentas las crea un admin.
-- Las contraseñas van con scrypt, con límites de intentos por correo y por IP, y la misma respuesta para un correo que no existe.
+- Las contraseñas van con scrypt, con límites de intentos por correo y por IP, y la misma respuesta para un correo que no existe. El intento se cuenta antes de comprobarlo, se comprueban pocas contraseñas a la vez y, con la cola llena, se responde 429. Vale también para el login del tablero.
+- La cantidad de correos e IPs que recuerdan esos límites tiene un tope.
+- La IP de quien entra sale de `X-Forwarded-For` solo si quien se conecta es un proxy de confianza (`RONIN_TRUSTED_PROXIES`), y se toma la que anotó el proxy, no la que mandó el cliente.
+- El cuerpo de un webhook tiene un tope de tamaño (25 MB, el de GitHub) y de tiempo, y los que se leen a la vez, un tope en conjunto. Sin una firma con la forma esperada, no se lee.
 - La sesión del portal es una cookie firmada, `HttpOnly`, `Secure` y `SameSite=Lax`, con una versión que se comprueba en cada pedido.
 - El enlace para elegir contraseña es aleatorio, se guarda solo su hash, vence a las 24 horas y sirve una vez.
 - Los POST del portal exigen JSON y un `Origin` propio.
@@ -77,6 +80,7 @@ Cruzan: el equipo, quien pide con el rol Pedidos, los externos que prueban previ
 - Lo que el tablero hace en GitHub como la persona va con la cuenta de GitHub que ella conectó en «Mis cuentas», sellada en la base con `RONIN_CONNECTIONS_KEY`. Sin conectarla, no se hace.
 - Cada pedido mira qué repos ve la persona: con su cuenta de GitHub conectada, los que GitHub le da; sin ella, los que le dio un admin. Cada escritura pasa por los permisos del equipo. Ajustes, Métricas y las cuentas del portal son solo de admins.
 - Quien tiene el rol Pedidos (#1467, experimental y apagado por defecto) entra al tablero sin ser del equipo: su sesión no lleva un usuario, y la atiende una API aparte, que solo tiene sus pedidos, Novedades y sus preferencias de correo. Las rutas del tablero no existen para esa sesión, y un test las recorre todas. Quitarle el rol, desactivar la cuenta o apagar el ajuste termina la sesión. El prototipo de sus pedidos es HTML que escribió un agente, servido en el origen del tablero: su CSP no deja correr ningún script de la página ni alcanzar nada de afuera, y solo lo abre quien lo pidió y el equipo que ve el repositorio. Lo escribe un agente sin terminal, en un checkout de un usuario propio.
+- El cuerpo de un pedido a la API tiene un tope de tamaño que se aplica mientras llega, además del de cada ruta.
 - Lo que no es GET necesita un `Origin` propio, y el tablero sirve una CSP estricta, `frame-ancestors 'none'` y `nosniff`.
 - Las previews se publican en un nodo de Tailscale propio, otro host que el del tablero, así que el navegador no les manda las cookies del tablero.
 - A los externos la política de la tailnet les abre solo el rango de puertos de las previews, y solo en el nodo de las previews. Al nodo del tablero llega solo el equipo y, si se enciende el rol Pedidos, quien pide con él: para esas personas, lo que las separa del resto del tablero es su rol, no la red.

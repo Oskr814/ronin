@@ -5,9 +5,10 @@ import { parseCookies } from '@platform/http/cookies.js';
 import { findUserByEmail, normalizeEmail, recordLogin, redeemLink, userForLink } from '@domains/access/accounts.js';
 import { askerSession, entersToAsk, isAskerSession } from '@domains/access/askers.js';
 import type { PortalUser } from '@domains/access/types.js';
-import { burnPasswordCheck, hashPassword, passwordProblem, verifyPassword } from '@domains/access/password.js';
-import { RateLimit } from '@domains/portal/rate-limit.js';
-import { clientIp } from '@domains/portal/http.js';
+import { burnPasswordCheck, hashPassword, PasswordBusyError, passwordProblem, verifyPassword } from '@domains/access/password.js';
+import { RateLimit, takeAttempt, undoAttempt, type Attempt } from '@domains/portal/rate-limit.js';
+import { clientIp } from '@platform/http/client-ip.js';
+import { readCapped } from '@platform/http/read-body.js';
 import { sendDashboardLink } from '@domains/access/dashboard-accounts.js';
 import type { Send } from '@domains/access/types.js';
 import { accountOf, forgetAccount } from '@domains/access/account-cache.js';
@@ -175,15 +176,8 @@ const BODY_MAX = 16 * 1024;
 // The request's JSON object, or null when it isn't one (or too big).
 async function readBody(req: IncomingMessage): Promise<Record<string, unknown> | null> {
   if (!(req.headers['content-type'] ?? '').startsWith('application/json')) return null;
-  const chunks: Buffer[] = [];
-  let size = 0;
-  for await (const chunk of req) {
-    size += (chunk as Buffer).length;
-    if (size > BODY_MAX) return null;
-    chunks.push(chunk as Buffer);
-  }
   try {
-    const parsed = JSON.parse(Buffer.concat(chunks).toString('utf8')) as unknown;
+    const parsed = JSON.parse((await readCapped(req, { max: BODY_MAX })).toString('utf8')) as unknown;
     return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : null;
   } catch {
     return null;
@@ -192,7 +186,7 @@ async function readBody(req: IncomingMessage): Promise<Record<string, unknown> |
 
 const str = (value: unknown) => (typeof value === 'string' ? value : '');
 
-// Failed logins: per email, what stops guessing one account's password; per
+// Failed logins, and the ones being checked: per email, what stops guessing one account's password; per
 // IP, what stops trying many. The links to change a password, fewer.
 const WINDOW_MS = 15 * 60_000;
 const HOUR_MS = 60 * 60_000;
@@ -244,6 +238,23 @@ export async function handleAuth(
   sessions: SessionStore = sessionStore,
   deps: AuthDeps = {},
 ): Promise<boolean> {
+  try {
+    return await authRoutes(req, res, path, config, sessions, deps);
+  } catch (error) {
+    if (!(error instanceof PasswordBusyError)) throw error;
+    json(res, error.status, { error: error.message });
+    return true;
+  }
+}
+
+async function authRoutes(
+  req: IncomingMessage,
+  res: ServerResponse,
+  path: string,
+  config: AuthConfig,
+  sessions: SessionStore,
+  deps: AuthDeps,
+): Promise<boolean> {
   const method = req.method ?? 'GET';
   const ip = () => clientIp(req);
 
@@ -251,20 +262,33 @@ export async function handleAuth(
     const body = (await readBody(req)) ?? {};
     const email = normalizeEmail(str(body.email));
     const password = str(body.password);
-    if (loginByEmail.blocked(email) || loginByIp.blocked(ip())) {
+    const attempt: Attempt = [
+      [loginByEmail, email],
+      [loginByIp, ip()],
+    ];
+    if (!takeAttempt(attempt)) {
       json(res, 429, { error: TOO_MANY });
       return true;
     }
-    const user = email ? await findUserByEmail(email) : undefined;
-    const right = user?.passwordHash && !user.disabled ? await verifyPassword(password, user.passwordHash) : (await burnPasswordCheck(password), false);
+
+    let user: PortalUser | undefined;
+    let right: boolean;
+    try {
+      user = email ? await findUserByEmail(email) : undefined;
+      right = user?.passwordHash && !user.disabled ? await verifyPassword(password, user.passwordHash) : (await burnPasswordCheck(password), false);
+    } catch (error) {
+      // It wasn't checked, so it doesn't count.
+      undoAttempt(attempt);
+      throw error;
+    }
+
     if (!right || !user) {
-      loginByEmail.hit(email);
-      loginByIp.hit(ip());
       authLog(`login fallido para ${email || '(sin correo)'} desde ${ip()}`);
       json(res, 401, { error: BAD_LOGIN, entry: 'password' });
       return true;
     }
     loginByEmail.clear(email);
+    loginByIp.undo(ip());
     const login = entryOf(config, user);
     if (!login) {
       authLog(`login rechazado para ${user.email}: su cuenta no entra al tablero`);

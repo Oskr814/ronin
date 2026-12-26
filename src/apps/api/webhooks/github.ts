@@ -13,6 +13,7 @@ import { EventDebouncer } from './debounce.js';
 import { appWebhookSecrets } from '@platform/integrations/registry/identities.js';
 import { verifyAnySignature, scopeForEvent, comesInBursts, type EventPayload } from './events.js';
 import { applyGithubChange, githubChangeOf } from '@apps/api/dashboard/items/freshness.js';
+import { BodyBudget, BodyRefusedError, readCapped, REFUSED_HEADERS } from '@platform/http/read-body.js';
 import { log } from '@platform/logger.js';
 import type { EventHandlerRequest } from './handler.js';
 
@@ -36,20 +37,30 @@ async function startHandler(request: EventHandlerRequest): Promise<void> {
   if (joined) log.info(`webhook: ya había uno en cola para ${request.scope.resources.join(', ')}; se le suman ${request.scope.flows.join(', ')}`);
 }
 
-function readBody(req: IncomingMessage): Promise<Buffer> {
-  return new Promise((resolve, reject) => {
-    const chunks: Buffer[] = [];
-    req.on('data', (chunk) => chunks.push(chunk));
-    req.on('end', () => resolve(Buffer.concat(chunks)));
-    req.on('error', reject);
-  });
-}
+// The signature covers the body, so it's read before knowing who sends it:
+// GitHub's own maximum, a little more than the 10 s it waits for an answer,
+// and a few of the biggest at once.
+const BODY = { max: 25 * 1024 * 1024, timeoutMs: 15_000, budget: new BodyBudget(100 * 1024 * 1024) };
+const SIGNATURE = /^sha256=[0-9a-f]{64}$/;
 
 export async function handleGithubWebhook(req: IncomingMessage, res: ServerResponse): Promise<void> {
+  // Without a signature to check, there's nothing to read.
+  const signature = req.headers['x-hub-signature-256'];
+  if (typeof signature !== 'string' || !SIGNATURE.test(signature)) {
+    log.info('webhook: sin firma, rechazado');
+    res.writeHead(401, REFUSED_HEADERS).end();
+    return;
+  }
+
   let rawBody: Buffer;
   try {
-    rawBody = await readBody(req);
+    rawBody = await readCapped(req, BODY);
   } catch (error) {
+    if (error instanceof BodyRefusedError) {
+      log.info(`webhook: rechazado, ${error.message}`);
+      res.writeHead(error.status, REFUSED_HEADERS).end();
+      return;
+    }
     log.error('webhook: fallo leyendo el body', error);
     res.writeHead(400).end();
     return;
@@ -57,9 +68,7 @@ export async function handleGithubWebhook(req: IncomingMessage, res: ServerRespo
 
   // The repos' webhooks are signed with WEBHOOK_SECRET; the GitHub App's
   // (#610), with the App's own secret.
-  const signature = req.headers['x-hub-signature-256'];
-  const signed = typeof signature === 'string' ? signature : undefined;
-  if (!verifyAnySignature(rawBody, signed, [config.webhookSecret, config.githubApp.webhookSecret, ...appWebhookSecrets()])) {
+  if (!verifyAnySignature(rawBody, signature, [config.webhookSecret, config.githubApp.webhookSecret, ...appWebhookSecrets()])) {
     log.info('webhook: firma inválida, rechazado');
     res.writeHead(401).end();
     return;
