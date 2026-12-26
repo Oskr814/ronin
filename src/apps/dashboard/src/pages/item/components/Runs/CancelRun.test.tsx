@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetShell, showPage, testShell } from '@apps/dashboard/src/test-shell.js';
 import { Item } from '@apps/dashboard/src/pages/item/Item.js';
@@ -109,7 +109,7 @@ describe('cancelling a run where it is watched', () => {
     };
     const { container } = show({ runs: [ended], run: { runId: 'r1', summary: ended, lines: [] } });
 
-    fireEvent.click(container.querySelector('.head .run-l')!);
+    fireEvent.click(screen.getByRole('tab', { name: /^Corridas/ }));
     fireEvent.click(container.querySelector('.hist .hrow')!);
 
     expect(document.body.textContent).toContain('Cancelada. La canceló ana-dev. Quedó sin subir: 2 commits.');

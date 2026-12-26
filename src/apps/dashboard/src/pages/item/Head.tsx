@@ -1,7 +1,5 @@
 import { type ReactNode } from 'react';
 import { useProjectColor, useRepoColor, useShell, useSnapshot, useWords } from '@apps/dashboard/src/shell/hooks.js';
-import { currentCycleOf } from '@apps/dashboard/src/shell/state.js';
-import { endDay } from '@apps/dashboard/src/lib/format.js';
 import { capital } from '@apps/dashboard/src/lib/words.js';
 import { XplHead } from '../explorations/model.js';
 import { DecidedNote, DecideDrop, type Decide } from './Decide.js';
@@ -19,32 +17,18 @@ import { TrackerChip } from './components/Item/TrackerChips.js';
 // and Acciones, components/Head/HeadButtons.tsx), and where it stands. An
 // exploration PR's page is its app's (#155), headed as the app's.
 
-// The project and cycle in Linear (#101), for a repo with a Linear key.
-function LinearChips({ v }: { v: ItemPage }) {
+// Its project in Linear (#101), when it has one. Its cycle, and that it has
+// none of them, are not said here: they are Linear's.
+function ProjectChip({ v }: { v: ItemPage }) {
   const projectColor = useProjectColor();
-  const l = v.item.linear;
-  if (!l) return null;
-  const current = l.cycle?.current ? currentCycleOf(v.item.repo) : null;
+  const project = v.item.linear?.project;
+  if (!project) return null;
 
   return (
-    <>
-      {l.project ? (
-        <span className="chip plain">
-          <i className="pdot" style={{ background: projectColor(l.project.id), margin: 0 }} />
-          {l.project.name}
-        </span>
-      ) : (
-        <span className="chip plain">sin proyecto</span>
-      )}
-      {l.cycle ? (
-        <span className={`chip ${l.cycle.current ? 'run' : 'plain'}`} title={current ? `Termina el ${endDay(current.endsAt)}` : undefined}>
-          {l.cycle.name || `Ciclo ${l.cycle.number}`}
-          {l.cycle.current ? ', el actual' : ''}
-        </span>
-      ) : (
-        <span className="chip plain">sin ciclo</span>
-      )}
-    </>
+    <span className="chip plain">
+      <i className="pdot" style={{ background: projectColor(project.id), margin: 0 }} />
+      {project.name}
+    </span>
   );
 }
 
@@ -67,7 +51,7 @@ export function Head({
   actions: ReactNode;
   decide: Decide;
   review: Review;
-  // What runs or waits on it, or when its last run was (RunChip).
+  // What runs or waits on it, or its last run if it failed (RunChip).
   run?: ReactNode;
   // Its preview, with what its tab showed under ▾ (#1082).
   preview?: ReactNode;
@@ -193,7 +177,7 @@ export function Head({
             del pedido P-{d.pedido.number}
           </button>
         )}
-        <LinearChips v={v} />
+        <ProjectChip v={v} />
         <Chips chips={chips} />
         <ChecksChip item={item} prefix={waiting ? `parte ${waiting.index + 1}: ` : ofPr} />
         <Chips chips={reviewed} />

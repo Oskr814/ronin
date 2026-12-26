@@ -62,7 +62,7 @@ describe("the chips of the head's state", () => {
     expect(screen.getByRole('link', { name: 'Issue #41 ↗' }).getAttribute('href')).toBe('https://github.com/acme/tienda/issues/41');
   });
 
-  it('links to Linear, with its state and who has it in the dropdown, and its project and cycle as chips', () => {
+  it('links a GitHub issue to Linear, with its state and who has it in the dropdown, and its project as a chip, not its cycle', () => {
     const linear = {
       id: 'TND-12',
       url: 'https://linear.app/acme/issue/TND-12',
@@ -82,11 +82,12 @@ describe("the chips of the head's state", () => {
     expect(link.getAttribute('href')).toBe(linear.url);
     expect(before).toBeNull();
     expect(shown).toEqual({ Estado: 'En curso', Asignado: 'Ana' });
-    expect(chips(container)).toEqual(expect.arrayContaining(['Pagos', 'Ciclo 7']));
+    expect(chips(container)).toContain('Pagos');
+    expect(chips(container).join()).not.toContain('Ciclo');
     expect(container.querySelector('[role="dialog"]')).toBeNull();
   });
 
-  it("links to another tracker's work, with its state", () => {
+  it("leaves a tracker's own issue to its tab, which has its link and its state", () => {
     const work = {
       key: 'APP-30',
       tracker: 'JIRA',
@@ -98,11 +99,22 @@ describe("the chips of the head's state", () => {
       comments: [],
     };
 
-    show({ item: { number: undefined, key: 'APP-30' }, detail: detail({ issue: undefined, work } as never), doc: 'issue' });
-    fireEvent.click(screen.getByRole('button', { name: 'Estado en JIRA' }));
+    const { container } = show({ item: { number: undefined, key: 'APP-30' }, detail: detail({ issue: undefined, work } as never), doc: 'issue' });
 
-    expect(screen.getByRole('link', { name: 'JIRA APP-30 ↗' }).getAttribute('href')).toBe(work.url);
-    expect(facts(screen.getByRole('dialog'))).toEqual({ Estado: 'En revisión' });
+    expect(chips(container).join()).not.toContain('APP-30');
+    expect(screen.getByRole('link', { name: /APP-30 en JIRA ↗/ }).getAttribute('href')).toBe(work.url);
+    expect(container.querySelector('.page .meta')?.textContent).toBe('En revisión');
+  });
+
+  it('says nothing of a project or a cycle its Linear issue does not have', () => {
+    // Arrange
+    const linear = { id: 'TND-12', url: 'https://linear.app/acme/issue/TND-12', state: { name: 'En curso' }, project: null, cycle: null };
+
+    // Act
+    const { container } = show({ item: { linear } as unknown as ItemRead['item'] });
+
+    // Assert
+    expect(chips(container).join()).not.toMatch(/sin proyecto|sin ciclo/);
   });
 
   it('says how the checks went, with each one in the dropdown', () => {
@@ -134,7 +146,7 @@ describe("the chips of the head's state", () => {
     expect(links).toEqual([['test ↗', 'https://ci.example.com/jobs/1', '_blank']]);
   });
 
-  it('says whether the checks are running in place of when the last run was', () => {
+  it('says whether the checks are running', () => {
     // Arrange
     const checks = [{ name: 'test', outcome: 'pending' }];
     const pr = { number: 42, author: 'ronin-bot', isDraft: false, reviewDecision: '', checks };
@@ -145,16 +157,16 @@ describe("the chips of the head's state", () => {
 
     // Assert
     expect(shown).toContain('checks corriendo ▾');
-    expect(shown.some((c) => c?.startsWith('última corrida'))).toBe(false);
   });
 
-  it('says when the last run was, and opens Corridas', () => {
+  it('leaves the runs that ended well to Corridas', () => {
+    // Act
     const { container } = show({ runs: [ended, { ...ended, runId: 'r0', startedAt: iso(80), endedAt: iso(70) }] });
+    const shown = container.querySelector('.head .run-l');
+    fireEvent.click(screen.getByRole('tab', { name: /^Corridas/ }));
 
-    fireEvent.click(screen.getByRole('button', { name: /^última corrida/ }));
-
-    expect(chips(container)).toContain('última corrida hace 1m');
-    expect(container.querySelector('.doctab[aria-selected="true"]')?.textContent).toMatch(/^Corridas/);
+    // Assert
+    expect(shown).toBeNull();
     expect(container.querySelectorAll('.hist .hrow')).toHaveLength(2);
   });
 });
