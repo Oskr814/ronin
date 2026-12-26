@@ -3,6 +3,7 @@ import type { ChatAction } from '@domains/chat/actions/store.js';
 import { askSpec } from '@apps/api/dashboard/spec/ask.js';
 import { approveSpec, localSpecOfItem } from '@apps/api/dashboard/spec/approve.js';
 import { commentFor, decideFor, filesActionFor, itemActionFor, type Person } from '@apps/api/dashboard/items/service/acts.js';
+import type { AskedRun } from '@apps/api/dashboard/items/actions/run-choice.js';
 import { editFor } from '@apps/api/dashboard/items/service/edit.js';
 import type { Wake } from '@apps/api/dashboard/items/types.js';
 import { runReplies } from './replies.js';
@@ -77,6 +78,7 @@ async function run(person: Person, row: ChatAction, wake?: Wake, app?: string): 
           ...(str(input.repo) ? { repo: str(input.repo) } : {}),
           ...(str(input.text) ? { text: input.text } : {}),
           ...(str(input.base) ? { base: str(input.base) } : {}),
+          ...(input.run ? { run: input.run as AskedRun } : {}),
         },
         wake,
       );

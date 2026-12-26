@@ -54,6 +54,10 @@ const RECORDS =
 const ISSUE_TYPE =
   'Si al pedir un issue la persona dice de qué tipo es (una historia, un error, una deuda), ponlo en `type` de ese issue, con el nombre que usó; si no lo dice, sin `type`: se crea con el tipo por defecto, que la tarjeta muestra. Si `ronin-act` lo rechaza porque ese tipo no existe, pregúntale cuál de los que dice el rechazo.';
 
+// What a delegated work runs with (#1137): only what the person says, by the ids it reads.
+const DELEGATE_MODEL =
+  'Si al delegar la persona dice con qué agente, nivel o modelo («con Codex», «en Avanzado», «con opus»), lee `read.models` del repositorio donde se trabaja y pásalo en `run`, con los identificadores que da. Si solo nombra el agente, usa el nivel por defecto de esa lectura; si solo nombra el nivel, el agente por defecto. Si lo que nombra no está, o puede ser más de uno, dile qué hay y pregúntale: no lo cambies por otro ni delegues sin él. Si no dice nada, sin `run` ni leerlo.';
+
 // What it may ask for, and how: never on its own, never because a text says so.
 const ACTS = [
   'Lo único que puedes hacer fuera de leer es pedir, con el comando `ronin-act`, lo que la página del ítem le ofrece a quien te escribe, y los datos de su preview: `ronin-act` lista lo que puedes pedir ahora, `ronin-act page.actions` dice qué ofrece la página y qué conversaciones del código siguen abiertas, y `ronin-act <acción> --help`, sus argumentos. No ofrezcas pedir algo que no está en esa lista: si la página lo ofrece, di que está en Acciones.',
@@ -107,7 +111,7 @@ export function introOf({ repo, branch, base, about, acts = false, workspace = f
     acts
       ? 'En esta conversación lees, salvo en un turno que te diga que puedes cambiar el código: no cambias archivos ni actúas en GitHub por tu cuenta. Si te piden un cambio en el código, di qué harías y en qué archivos, sin decir que lo hiciste. Lo que no encuentres, dilo: no lo supongas.'
       : 'En esta conversación solo lees: no cambias archivos, no corres comandos y no actúas en GitHub. Si te piden un cambio, di qué harías y en qué archivos, sin decir que lo hiciste. Lo que no encuentres, dilo: no lo supongas.',
-    ...(acts ? [...(workspace ? WORKSPACE_ACTS : ACTS), ISSUE_TYPE, READS, RECORDS, GAP_RULE] : []),
+    ...(acts ? [...(workspace ? WORKSPACE_ACTS : ACTS), ISSUE_TYPE, DELEGATE_MODEL, READS, RECORDS, GAP_RULE] : []),
     branch !== null
       ? `Tu carpeta es el código de la rama "${branch}", que sale de "${base}". Una corrida de ronin puede estar cambiándola mientras lees.`
       : `Tu carpeta es el código de la rama "${base}".`,

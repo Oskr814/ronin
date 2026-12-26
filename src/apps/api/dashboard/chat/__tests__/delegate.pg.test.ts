@@ -107,12 +107,14 @@ const { takeChatAction } = await import('../actions/take.js');
 const { workspaceItem, workspaceOffered } = await import('../workspace.js');
 const { NO_ITEM, NOT_SEEN, ONLY_THIS, notItsRepo, whichRepo } = await import('../actions/delegate.js');
 const { NO_PERMISSION } = await import('../actions/check.js');
+const { NO_MODELS, notOffered } = await import('../actions/run-models.js');
 
 describe.skipIf(!TEST_DATABASE_URL)("delegating an issue that exists from the workspace's chat", () => {
   let drop: () => Promise<void>;
   let workspace = '';
   let conversation = '';
   let message = 0;
+  let claude = '';
 
   beforeAll(async () => {
     ({ db, drop } = await testDb());
@@ -137,6 +139,28 @@ describe.skipIf(!TEST_DATABASE_URL)("delegating an issue that exists from the wo
         { workspace_id: workspace, repo: ADMIN, config: '{}' },
         { workspace_id: workspace, repo: API, config: '{}' },
       ])
+      .execute();
+    claude = String(
+      (
+        await db!
+          .insertInto('connections')
+          .values({
+            integration: 'claude',
+            name: 'Claude',
+            roles: ['agent'],
+            actor_profile: 'personal',
+            credential_kind: 'none',
+            config: JSON.stringify({ account: 'tienda' }),
+          })
+          .returning('id')
+          .executeTakeFirstOrThrow()
+      ).id,
+    );
+    await db!.insertInto('workspace_agents').values({ workspace_id: workspace, connection_id: claude }).execute();
+    await db!.updateTable('workspaces').set({ default_agent_connection_id: claude }).where('id', '=', workspace).execute();
+    await db!
+      .insertInto('agent_levels')
+      .values({ integration: 'claude', account: 'tienda', level: 'advanced', model: 'opus', effort: 'high', updated_by: 'jefa' })
       .execute();
   });
 
@@ -184,6 +208,94 @@ describe.skipIf(!TEST_DATABASE_URL)("delegating an issue that exists from the wo
 
     // Assert
     expect(row).toMatchObject({ status: 'refused', error: 'No hay ninguna rama relase/2.3 en northwind/shoppingcart.' });
+  });
+
+  it('runs with the level the person chose, said on the card, as Modelo in Delegar does (#1137)', async () => {
+    // Arrange
+    const run = { agent: claude, level: 'advanced' };
+
+    // Act
+    const row = await asked({ item: 'SAN-39', run });
+
+    // Assert
+    expect(row.status).toBe('done');
+    expect(row.card?.notes).toEqual([`Se trabaja en ${SHOP}.`, 'Lo toma enseguida.', 'Corre con Claude, en Avanzado (opus · high).']);
+    expect(acts.itemActionFor).toHaveBeenCalledExactlyOnceWith(expect.anything(), 'tienda/SAN-39', { action: 'assign', run }, undefined);
+  });
+
+  it('runs with a model outside the levels, in the repository it’s delegated in', async () => {
+    // Arrange
+    const run = { agent: claude, model: 'sonnet' };
+
+    // Act
+    const row = await asked({ item: 'SAN-50', repo: API, run });
+
+    // Assert
+    expect(row).toMatchObject({ status: 'done', repo: API });
+    expect(row.card?.notes).toContain('Corre con Claude, con el modelo sonnet.');
+    expect(acts.itemActionFor).toHaveBeenCalledExactlyOnceWith(expect.anything(), 'tienda/SAN-50', { action: 'assign', repo: API, run }, undefined);
+  });
+
+  it('refuses an agent or a model its workspace doesn’t offer, without delegating it', async () => {
+    // Act
+    const model = await asked({ item: 'SAN-39', run: { agent: claude, model: 'gpt-9' } });
+    const agent = await asked({ item: 'SAN-39', run: { agent: '999999', level: 'advanced' } });
+
+    // Assert
+    expect(model).toMatchObject({ status: 'refused', error: notOffered(SHOP), card: null });
+    expect(agent).toMatchObject({ status: 'refused', error: notOffered(SHOP), card: null });
+    expect(acts.itemActionFor).not.toHaveBeenCalled();
+  });
+
+  it('reads what it can be delegated with, only where the person has acciones', async () => {
+    // Arrange
+    const read = async (input: Record<string, unknown>) => {
+      const row = await askChatAction(db!, {
+        conversationId: conversation,
+        messageN: message,
+        repo: SHOP,
+        item: workspaceItem(workspace),
+        name: 'read.models',
+        action: 'read.models',
+        input,
+        askedBy: 'persona',
+      });
+      await takeChatAction(row.id);
+
+      return getChatAction(db!, row.id);
+    };
+
+    // Act
+    const own = await read({});
+    const seenOnly = await read({ repo: ADMIN });
+    const unseen = await read({ repo: 'contoso/payroll' });
+
+    // Assert
+    expect(own).toMatchObject({ status: 'done', card: null });
+    expect(own?.result).toEqual({
+      repo: SHOP,
+      default: { agent: claude, level: 'balanced' },
+      agents: [
+        {
+          agent: claude,
+          name: 'Claude',
+          levels: [
+            { level: 'fast', name: 'Rápido' },
+            { level: 'balanced', name: 'Equilibrado' },
+            { level: 'advanced', name: 'Avanzado', model: 'opus', effort: 'high' },
+            { level: 'ultra', name: 'Ultra', model: 'opus', effort: 'high' },
+          ],
+          otherModels: [
+            { model: 'sonnet', name: 'sonnet' },
+            { model: 'haiku', name: 'haiku' },
+          ],
+        },
+      ],
+    });
+    expect([seenOnly, unseen]).toEqual([
+      expect.objectContaining({ status: 'refused', error: NO_MODELS }),
+      expect.objectContaining({ status: 'refused', error: NO_MODELS }),
+    ]);
   });
 
   it('offers it in the workspace where the person has acciones', async () => {
