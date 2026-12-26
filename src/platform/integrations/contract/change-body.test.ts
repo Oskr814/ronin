@@ -1,14 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import {
-  closingRefs,
-  commentQuestions,
-  HELP_FOOTER_MARKER,
-  issueQuestions,
-  openQuestions,
-  questionsIn,
-  reviewSaysSomething,
-  visibleMarkdown,
-} from './change-body.js';
+import { closingRefs, commentQuestions, issueQuestions, questionsIn, reviewSaysSomething, visibleMarkdown } from './change-body.js';
 
 describe('visibleMarkdown', () => {
   it('is empty when the text is only an HTML comment', () => {
@@ -32,34 +23,12 @@ describe('reviewSaysSomething', () => {
   });
 });
 
-describe('openQuestions', () => {
-  it('reads the «Preguntas» section up to the next one', () => {
-    const body = '## Decisiones propias\nNinguna.\n\n## Preguntas\n1. ¿Se cobra el envío?\n2. ¿Cuántos días?\n\n## Fuera de alcance\nNada.';
-    expect(openQuestions(body)).toBe('1. ¿Se cobra el envío?\n2. ¿Cuántos días?');
-  });
-
-  it('stops at the help footer when it is the last section', () => {
-    expect(openQuestions(`## Preguntas\n1. ¿Sí?\n\n${HELP_FOOTER_MARKER}\n| comando |`)).toBe('1. ¿Sí?');
-  });
-
-  it('is empty without the section, or with nothing in it', () => {
-    expect(openQuestions('## Qué cambió\nAlgo.')).toBe('');
-    expect(openQuestions('## Preguntas\n\n## Fuera de alcance\nNada.')).toBe('');
-  });
-
-  it('leaves out the hidden options, so a section with only them has no questions', () => {
-    expect(openQuestions('## Preguntas\n1. ¿Sí?\n   <!-- ronin:opciones ["Sí", "No"] -->\n')).toBe('1. ¿Sí?');
-    expect(openQuestions('## Preguntas\n<!-- ronin:opciones ["Sí"] -->\n\n## Fuera de alcance')).toBe('');
-  });
-});
-
 describe('questionsIn', () => {
   // #740: in a repo with a template, the questions go right before the folded block.
   it('stops at the folded «Cómo probar», whose steps are not questions', () => {
     const body = '## Preguntas\n1. ¿Se cobra el envío?\n\n<details><summary>Cómo probar</summary>\n\n**Pasos:**\n1. Abrir /pedidos.\n\n</details>';
 
     expect(questionsIn(body)).toEqual([{ text: '¿Se cobra el envío?', options: [] }]);
-    expect(openQuestions(body)).toBe('1. ¿Se cobra el envío?');
   });
 
   it('goes on after any other folded block, so no open question is lost', () => {

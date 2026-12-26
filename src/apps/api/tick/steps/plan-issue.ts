@@ -8,6 +8,7 @@ import { sliceTask, type SpecText } from '@domains/develop/slices/prompts.js';
 import { getDb } from '@platform/db/db.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
 import { approvedFiles, approvedSpecOf } from '@domains/spec/approve.js';
+import { aloneOf } from './alone.js';
 import { askedOfPart } from './approved-specs.js';
 import { toStackedPrs, prsForIssue, sliceIndexFromBranch } from '@domains/model/stack.js';
 import type { PullRequestStatus, StackedPr, TrackingIssue } from '@domains/model/types.js';
@@ -193,6 +194,7 @@ export async function planIssue(issue: TrackingIssue, openPrs: PullRequestStatus
             key: keyOf(issue),
             ...(issue.workId ? { workId: issue.workId } : {}),
             ...(await askedOfPart(issue, { pr: pr.number })),
+            ...(await aloneOf(issue, pr.number)),
           },
           pr,
         );

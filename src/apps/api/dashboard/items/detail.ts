@@ -1,5 +1,5 @@
 import type { ExternalRef } from '@platform/integrations/contract/common.js';
-import { issueQuestions, questionsIn, visibleMarkdown } from '@platform/integrations/contract/change-body.js';
+import { issueQuestions, visibleMarkdown } from '@platform/integrations/contract/change-body.js';
 import { linearRefFrom } from '@platform/linear/linear.js';
 import type { RepoEntry } from '@platform/agents/repo-context.js';
 import { ReadCache } from '@platform/cache/read-cache.js';
@@ -150,7 +150,6 @@ async function fetchWorkDetail(entry: RepoEntry, ref: WorkItemRef): Promise<Item
     issues.comments(ref.tracker, { last: MAX_COMMENTS }),
     ref.pr !== undefined ? readPrDoc(entry, ref.pr) : undefined,
   ]);
-  const questions = pr ? questionsIn(pr.body) : [];
   const asked = issueQuestions(work.body, comments);
   return {
     fetchedAt: new Date().toISOString(),
@@ -166,7 +165,6 @@ async function fetchWorkDetail(entry: RepoEntry, ref: WorkItemRef): Promise<Item
       comments: shown(comments.map((c) => ({ author: c.author ?? '', body: c.body, createdAt: c.createdAt.toISOString(), url: c.ref.url ?? work.url }))),
     },
     ...(pr ? { pr: { ...pr, comments: shown(pr.comments) } } : {}),
-    ...(questions.length ? { questions } : {}),
     ...(asked.length ? { issueQuestions: asked } : {}),
   };
 }
@@ -203,7 +201,6 @@ async function fetchDetail(entry: RepoEntry, ref: ItemRef): Promise<ItemDetail> 
   // comments under the issue, the PR's comments and reviews under the PR.
   const trim = (d: Discussion): Discussion => ({ ...d, comments: shown(d.comments) });
   const linear = issue ? linearRefFrom(issue.comments) : null;
-  const questions = pr ? questionsIn(pr.body) : [];
   const asked = issue ? issueQuestions(issue.body, issue.comments) : [];
 
   return {
@@ -211,7 +208,6 @@ async function fetchDetail(entry: RepoEntry, ref: ItemRef): Promise<ItemDetail> 
     ...(linear ? { linear } : {}),
     ...(issue ? { issue: trim(issue) } : {}),
     ...(pr ? { pr: trim(pr) } : {}),
-    ...(questions.length ? { questions } : {}),
     ...(asked.length ? { issueQuestions: asked } : {}),
   };
 }

@@ -15,7 +15,6 @@ import {
   type OwnApproval,
 } from '@platform/state/local-state.js';
 import { publishQuietly } from '@platform/events/bus.js';
-import { openQuestions } from '@platform/integrations/contract/change-body.js';
 import { log } from '@platform/logger.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
 import { config } from '@platform/config/config.js';
@@ -60,8 +59,8 @@ export interface AutoMergeBlockers {
 // stacked on another one (its base is that one's branch) — merging it now
 // would land it in that branch, not in the root. `internalReviewed`: per
 // PR, the head its internal review (#194, domains/review/internal.ts) is
-// done with — a slice PR waits for the one of its head, and for the
-// questions it left in the description to be answered. `internalFailed`:
+// done with — a slice PR waits for the one of its head. What it left open
+// doesn't hold it (#1450): whoever approves decides. `internalFailed`:
 // the head it failed on, which it doesn't wait for (#491): the tablero says
 // it didn't run, and someone can ask for it again. `ownApprovals`: the ones
 // given in ronin (#658), an approval while the PR is on their head.
@@ -92,10 +91,7 @@ export function autoMergeBlockers(
   if (pr.checksPending) waits.push('que terminen los checks');
   else if (!pr.checksPassing) waits.push('que pasen los checks que están fallando');
   else if (!pr.mergeable) waits.push('que GitHub lo dé por mergeable');
-  if (slice) {
-    if (internalReviewed[pr.number] !== pr.headRefOid && internalFailed[pr.number] !== pr.headRefOid) waits.push('la review interna');
-    if (openQuestions(pr.body)) waits.push('que se respondan las preguntas de la descripción');
-  }
+  if (slice && internalReviewed[pr.number] !== pr.headRefOid && internalFailed[pr.number] !== pr.headRefOid) waits.push('la review interna');
   return { waits };
 }
 

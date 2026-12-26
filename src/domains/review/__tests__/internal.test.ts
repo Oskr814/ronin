@@ -222,6 +222,21 @@ describe('runInternalReview', () => {
     expect(statuses().at(-1)).toEqual(['success', '1 hallazgo atendido', fixed]);
   });
 
+  it("notes a bug it couldn't fix, and tells the fixes when nobody reviews the change (#1450)", async () => {
+    // Arrange
+    reviewPr.mockResolvedValue({ output: NO_OUTPUT, findings: [finding()], scope: { mode: 'full' }, agentMs: 1 });
+    runAgentTask.mockImplementation(async (task: { onReport: (r: unknown) => void }) =>
+      task.onReport({ summary: 'listo', findings: [{ n: 1, outcome: 'open', note: 'Falta el límite.' }] }),
+    );
+
+    // Act
+    await runInternalReview({ number: 7, key: 'acme/web#7', alone: true }, pr);
+
+    // Assert
+    expect(runAgentTask).toHaveBeenCalledWith(expect.objectContaining({ alone: true }));
+    expect(setInternalReview).toHaveBeenCalledWith(pr.number, { reviewed: pr.headRefOid, unfixed: true });
+  });
+
   it('reviews only what changed since the last reviewed commit, when it is still around', async () => {
     reviews = { reviewed: { [pr.number]: 'head0' }, failed: {}, seeded: true };
 
@@ -432,6 +447,24 @@ describe('the internal review of a staged change (#1220)', () => {
     expect(staged.marked).toEqual([['41', expect.objectContaining({ sha: 'b2', failed: false, resolved: ['k1'] })]]);
     expect(followUp).not.toHaveBeenCalled();
     known.findings = [];
+  });
+
+  it("notes on its PR, once open, the bug it couldn't fix, even if its lines couldn't be read (#1450)", async () => {
+    // Arrange
+    reviewPr.mockResolvedValue({ output: NO_OUTPUT, findings: [finding()], scope: { mode: 'full' }, agentMs: 1 });
+    runAgentTask.mockImplementation(async (task: { onReport: (r: unknown) => void }) =>
+      task.onReport({ summary: 'listo', findings: [{ n: 1, outcome: 'open', note: 'Falta el límite.' }] }),
+    );
+    branchFilesAt.mockRejectedValueOnce(new Error('sin diff'));
+
+    // Act
+    await reviewStaged(ISSUE, STAGED);
+    const review = (staged.marked[0] as [string, Parameters<typeof recordStagedReview>[1]])[1];
+    await recordStagedReview(52, review);
+
+    // Assert
+    expect(review.findings).toEqual([expect.objectContaining({ kind: 'bug', path: 'src/a.ts', from: 3, text: 'Falta el límite.' })]);
+    expect(setInternalReview).toHaveBeenCalledWith(52, { reviewed: 'b2', unfixed: true });
   });
 
   it('waits without quota, marking nothing, and goes out saying it did not run when it fails', async () => {

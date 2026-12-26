@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ChangedFile } from '@platform/integrations/contract/code-content.js';
 import type { ReviewFinding } from '@domains/review/types.js';
-import { kindOfReview, openFindings, routeFindings, shownOf, toFixFindings } from '../from-review.js';
+import { anyUnfixed, kindOfReview, openFindings, routeFindings, shownOf, toFixFindings } from '../from-review.js';
 
 const finding = (over: Partial<ReviewFinding>): ReviewFinding => ({
   path: 'src/a.ts',
@@ -71,17 +71,22 @@ describe('shownOf', () => {
     expect(shownOf(finding({ type: 'decision', confidence: 'high' }))).not.toHaveProperty('confidence');
   });
 
-  it('says no confidence on a bug left open, shown as a decision', () => {
+  it('keeps a bug it could not fix as the bug it is, and one it chose to leave as a decision (#1450)', () => {
     // Arrange
-    const routed = routeFindings([finding({ confidence: 'high' })]);
-    const outcomes = [{ n: 1, outcome: 'open' as const, note: 'Falta saber el límite.' }];
+    const routed = routeFindings([finding({ confidence: 'high' }), finding({ confidence: 'high' })]);
+    const outcomes = [
+      { n: 1, outcome: 'open' as const, note: 'Falta saber el límite.' },
+      { n: 2, outcome: 'decided' as const, note: 'Se deja: el issue lo pide.' },
+    ];
 
     // Act
-    const [open] = openFindings(routed, outcomes, { before: [BEFORE], after: [BEFORE] });
+    const [open, chosen] = openFindings(routed, outcomes, { before: [BEFORE], after: [BEFORE] });
 
     // Assert
-    expect(open).toMatchObject({ kind: 'decision', severity: 'important' });
-    expect(open).not.toHaveProperty('confidence');
+    expect(open).toMatchObject({ kind: 'bug', severity: 'important', confidence: 'high', text: 'Falta saber el límite.' });
+    expect(chosen).toMatchObject({ kind: 'decision' });
+    expect(chosen).not.toHaveProperty('confidence');
+    expect([anyUnfixed([open!]), anyUnfixed([chosen!])]).toEqual([true, false]);
   });
 
   it('leaves out the fix proposed before when the run said what it chose', () => {
@@ -149,6 +154,6 @@ describe('openFindings', () => {
     const open = openFindings(routed, outcomes, { before: [BEFORE], after: [AFTER] });
 
     // Assert
-    expect(open).toEqual([{ path: 'src/a.ts', from: 4, to: 4, kind: 'decision', title: 'no se pudo', text: 'Falta saber el límite.', severity: 'important' }]);
+    expect(open).toEqual([{ path: 'src/a.ts', from: 4, to: 4, kind: 'bug', title: 'no se pudo', text: 'Falta saber el límite.', severity: 'important' }]);
   });
 });

@@ -171,7 +171,7 @@ El botón **+** de cada repositorio, en la barra lateral, crea un issue en GitHu
 Si el workspace del repositorio tiene los issues en otro tracker (por ejemplo, Linear), el issue se crea allí y no en GitHub: lo escribe la cuenta de la integración, con tu nombre al pie de la descripción, y queda en ronin como un trabajo del workspace. Al crearlo, el tablero abre su página (`/<workspace>/issues/ENG-12`). Ofrece *Solo crearlo*, *Delegar* y *Pedir un spec*, que abre su conversación. No ofrece el spike, que un trabajo de otro tracker no admite. Con [Linear](/ronin/operar/linear/) eliges, si quieres, el proyecto y el ciclo. Si el tracker tiene tipos de incidencia y el proyecto ofrece más de uno (JIRA: Tarea, Error, Historia…), el campo **Tipo** elige con cuál se crea; viene marcado el [tipo por defecto](/ronin/operar/ajustes/#integraciones) de la conexión.
 
 <Aside type="note">
-Un cambio en un pull request se le pide al compañero, en su taller: desde [Archivos](/ronin/guias/revisar-un-pr/#pedir-cambios-al-compañero) o desde el chat de la preview. Las respuestas a las preguntas de ronin se mandan desde [la ficha](/ronin/guias/decidir-un-pr/#las-preguntas).
+Un cambio en un pull request se le pide al compañero, en su taller: desde [Archivos](/ronin/guias/revisar-un-pr/#pedir-cambios-al-compañero) o desde el chat de la preview. Las preguntas que ronin dejó en un issue se responden en [su ficha](/ronin/empezar/el-tablero/).
 </Aside>
 
 ## Qué hace cada pedido
@@ -206,7 +206,7 @@ Si en un ajuste le pides abrir un issue, ronin lo abre en el tracker del workspa
 
 ### Auto-merge
 
-Lo activa en ronin y responde qué falta. Apenas el pull request está aprobado, en verde y mergeable, lo mergea: con la aprobación, al terminar el CI, al terminar la review interna o, si no, en el próximo tick. Un pull request de una parte espera además a la [review interna](/ronin/como-funciona/review/#los-pull-requests-de-ronin) de su último commit y a que no queden preguntas en su descripción. Desactivarlo desde el tablero lo cancela.
+Lo activa en ronin y responde qué falta. Apenas el pull request está aprobado, en verde y mergeable, lo mergea: con la aprobación, al terminar el CI, al terminar la review interna o, si no, en el próximo tick. Un pull request de una parte espera además a la [review interna](/ronin/como-funciona/review/#los-pull-requests-de-ronin) de su último commit. Los hallazgos que queden no lo frenan. Desactivarlo desde el tablero lo cancela.
 
 - Un pull request apilado espera a que se mergee el de abajo.
 - Si tiene conflictos o el merge falla, ronin lo desactiva y avisa en el pull request. El de una parte no se desactiva por conflictos: espera a que se resuelvan (con **Resolver conflictos**) y se mergea solo.

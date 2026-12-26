@@ -58,17 +58,10 @@ export function bodyKeepsWhatItMust(current: string, next: string): string | nul
   return null;
 }
 
-// The section where ronin leaves what only a person can decide: in a PR's
-// description, its internal review (#194), and while it has a question,
-// auto-merge waits (domains/develop/auto-merge.ts); in an issue (#660),
-// a spike in its body or a run that stopped to ask in a comment.
+// The section of an issue (#660) where ronin leaves what only a person can
+// decide: a spike in its body, or a run that stopped to ask in a comment. A
+// pull request has none (#1450): its findings are on its code.
 export const QUESTIONS_SECTION = 'Preguntas';
-
-// What the «Preguntas» section of a PR body says, up to the next section, the
-// folded «Cómo probar» (its steps are numbered too) or the footer, without its hidden options; empty when there is none.
-export function openQuestions(body: string): string {
-  return visibleMarkdown(questionsSection(body));
-}
 
 // What GitHub shows of a comment or a review: HTML comments (`<!-- … -->`)
 // are markers, not the text. A review that is only one of those is empty.
@@ -84,19 +77,20 @@ export function reviewSaysSomething(body: string, state: string): boolean {
   return Boolean(visibleMarkdown(body) || DECIDED.includes(state));
 }
 
+// Up to the next section, the folded «Cómo probar» (its steps are numbered too) or the footer.
 function questionsSection(body: string): string {
   const lines = body.split('\n');
   const start = lines.findIndex((l) => new RegExp(`^##[ \\t]+${QUESTIONS_SECTION}[ \\t]*$`).test(l));
   if (start === -1) return '';
   const rest = lines.slice(start + 1);
-  // Only that block: another folded one may have questions after it, and auto-merge waits for them.
+  // Only that block: another folded one may have questions after it.
   const testSteps = (i: number) => /^<details>\s*<summary>Cómo probar<\/summary>/.test(rest.slice(i, i + 2).join('\n'));
   const end = rest.findIndex((l, i) => /^##[ \t]/.test(l) || l.startsWith(HELP_FOOTER_MARKER) || testSteps(i));
   return (end === -1 ? rest : rest.slice(0, end)).join('\n');
 }
 
 // Each question's suggested answers go right under it, hidden from GitHub's
-// view of the description: `<!-- ronin:opciones ["…", "…"] -->`. The
+// view: `<!-- ronin:opciones ["…", "…"] -->`. The
 // dashboard shows them as buttons; removing a question removes them with it.
 export const OPTIONS_MARKER = 'ronin:opciones';
 
@@ -107,8 +101,7 @@ export interface PrQuestion {
 }
 
 // The open questions one by one, with their options (none when they have
-// no hidden block, or it can't be read): of a PR's description, an issue's
-// body or a comment.
+// no hidden block, or it can't be read): of an issue's body or a comment.
 export function questionsIn(body: string): PrQuestion[] {
   return questionsSection(body)
     .split(/^(?=\d+\.[ \t])/m)

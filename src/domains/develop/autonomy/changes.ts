@@ -3,12 +3,13 @@ import { config } from '@platform/config/config.js';
 import type { Db } from '@platform/db/db.js';
 import { commentOnPr, prFileStatuses } from '@domains/model/repo-code.js';
 import { log } from '@platform/logger.js';
-import { recordOwnApproval } from '@platform/state/local-state.js';
+import { getInternalReviews, recordOwnApproval } from '@platform/state/local-state.js';
 import { SCOPES, type Scope } from '@platform/agents/scope.js';
 import { readZones } from '@platform/agents/zones.js';
 import type { PullRequestStatus, WorkTechnical } from '@domains/model/types.js';
+import { hasUnfixed } from '@domains/review/findings/store.js';
 import { gateOf } from './gate.js';
-import { autonomyDb, LEVEL_NAME, LEVELS, levelOf, lowerLevel, tacitWindowOf } from './levels.js';
+import { autonomyDb, goesAlone, LEVEL_NAME, LEVELS, levelOf, lowerLevel, tacitWindowOf } from './levels.js';
 import type { ReviewLevel, Shadowed } from './types.js';
 
 // Each change of any work by the autonomy of its app and scope (#839), as
@@ -19,9 +20,13 @@ import type { ReviewLevel, Shadowed } from './types.js';
 //   review: nothing changes.
 //   shadow: the gates on each head say whether ronin would have let it go,
 //           and the person's review (or their merge) whether they agreed.
-//   tacit:  the gates on each head; passed, a window of the scope's hours
-//           from the first time, and then ronin approves it in ronin.
-//   free:   the gates on each head; passed, ronin approves it.
+//   tacit:  the gates on each head, once its internal review ended; passed,
+//           a window of the scope's hours from the first time, and then
+//           ronin approves it in ronin.
+//   free:   the same gates; passed, ronin approves it.
+//
+// A bug or a risk ronin couldn't fix is one more gate (#1450): the change
+// waits for a person. What it decided isn't: it's told on the PR's code.
 //
 // The approval is the one the auto-merge counts, on that head: a new push
 // gates again. Someone asking for changes on a tacit or free one stops it
@@ -45,7 +50,7 @@ export interface ChangeAutonomy {
   stoppedAt: string | null;
 }
 
-export type ChangeStep = 'none' | 'shadow' | 'agreed' | 'fallback' | 'window' | 'approved' | 'stopped';
+export type ChangeStep = 'none' | 'shadow' | 'agreed' | 'reviewing' | 'fallback' | 'window' | 'approved' | 'stopped';
 
 type SeenPr = Pick<PullRequestStatus, 'number' | 'state' | 'reviewDecision' | 'headRefOid'>;
 
@@ -104,6 +109,35 @@ async function gate(technical: WorkTechnical, level: ReviewLevel, pr: number) {
     files: await prFileStatuses(pr),
     zones: await readZones(entry.productRepoPath, entry.worktreeBaseRef ?? config.worktreeBaseRef),
   });
+}
+
+// The internal review of the PR's head: whether it ended, or didn't run (#491).
+async function reviewEnded(pr: SeenPr): Promise<boolean> {
+  const { reviewed, failed } = await getInternalReviews();
+
+  return reviewed[pr.number] === pr.headRefOid || failed[pr.number] === pr.headRefOid;
+}
+
+// What it couldn't fix, on this head or still there from one before.
+const UNFIXED = 'queda un error o un riesgo importante sin corregir';
+async function unfixedOn(db: Db, repo: string, pr: SeenPr): Promise<string[]> {
+  const { unfixed } = await getInternalReviews();
+
+  return unfixed[pr.number] === pr.headRefOid || (await hasUnfixed(db, repo, pr.number)) ? [UNFIXED] : [];
+}
+
+// Whether a change goes on without a person's review, if it passes its
+// gates: its internal review then leaves no decision open (#1450). `pr`:
+// its pull request, if it has one, whose level is the one it started with.
+export async function goesOnAlone(technical: WorkTechnical | null, pr?: number): Promise<boolean> {
+  if (!technical?.app) return false;
+
+  const db = autonomyDb();
+  const repo = activeRepo().productRepo;
+  const known = pr === undefined ? null : await changeAutonomyOf(db, repo, pr);
+  if (known?.stoppedAt) return false;
+
+  return goesAlone(known?.level ?? technical.level ?? (await levelOf(db, { repo, app: technical.app, scope: technical.estimate.scope })));
 }
 
 // What a person reads on the PR when ronin stops going on by itself, or
@@ -167,9 +201,10 @@ async function shadowStep(db: Db, change: ChangeAutonomy, technical: WorkTechnic
 
   // What it would have done: going on alone at the most its scope reaches.
   const gated = await gate(technical, 'tacit', pr.number);
-  await save(db, { ...change, gatedSha: pr.headRefOid, wouldRelease: gated.pass, reasons: gated.reasons });
+  const reasons = [...gated.reasons, ...(await unfixedOn(db, change.repo, pr))];
+  await save(db, { ...change, gatedSha: pr.headRefOid, wouldRelease: reasons.length === 0, reasons });
   log.info(
-    `autonomía: pull request #${pr.number} en sombra: ronin ${gated.pass ? 'lo habría dejado seguir' : `lo habría dejado a un dev (${gated.reasons.join('; ')})`}`,
+    `autonomía: pull request #${pr.number} en sombra: ronin ${reasons.length ? `lo habría dejado a un dev (${reasons.join('; ')})` : 'lo habría dejado seguir'}`,
   );
 
   return 'shadow';
@@ -189,12 +224,18 @@ async function aloneStep(db: Db, change: ChangeAutonomy, technical: WorkTechnica
 
   if (change.approvedSha === pr.headRefOid) return 'none';
 
+  // What its review couldn't fix counts, so it ends first.
+  if (!(await reviewEnded(pr))) return 'reviewing';
+
   const gated = change.gatedSha === pr.headRefOid;
-  const result = gated ? { pass: change.reasons.length === 0, reasons: change.reasons } : await gate(technical, change.level, pr.number);
-  if (!result.pass) {
-    if (!gated) {
-      await save(db, { ...change, gatedSha: pr.headRefOid, reasons: result.reasons });
-      await say(pr.number, `Queda para revisión: ${result.reasons.join('; ')}.`);
+  const held = gated && change.reasons.length > 0;
+  // The diff's gates once per head; the review's every time: it may have been asked for again on the same one.
+  const onDiff = gated ? change.reasons : (await gate(technical, change.level, pr.number)).reasons;
+  const reasons = held ? onDiff : [...onDiff, ...(await unfixedOn(db, change.repo, pr))];
+  if (reasons.length > 0) {
+    if (!held) {
+      await save(db, { ...change, gatedSha: pr.headRefOid, reasons });
+      await say(pr.number, `Queda para revisión: ${reasons.join('; ')}.`);
     }
 
     return 'fallback';

@@ -2,13 +2,13 @@ import { Md } from '@apps/dashboard/src/lib/markdown.js';
 import { Body } from './Body.js';
 
 // The sections of a PR ronin opens (PR_BODY_SECTIONS in
-// platform/agents/prompts.ts, #740), each under its heading, plus the
-// questions its internal review left for a person (#194); what a person may
-// want different and what it asks stand out, they're what most needs a look.
-// The PRs opened before #740 keep the sections they have. A body without any
+// platform/agents/prompts.ts, #740), each under its heading; what a person
+// may want different stands out, it's what most needs a look. The PRs opened
+// before keep the sections they have: the ones of before #740, and the
+// questions of before #1450. A body without any
 // of them shows as it is.
-const PR_SECTIONS = ['Qué entrega', 'Para revisar', 'Preguntas', 'Fuera de alcance', 'Cómo se verificó'];
-const OLDER_SECTIONS = ['Qué se pidió', 'Qué cambió', 'Decisiones propias'];
+const PR_SECTIONS = ['Qué entrega', 'Para revisar', 'Fuera de alcance', 'Cómo se verificó'];
+const OLDER_SECTIONS = ['Qué se pidió', 'Qué cambió', 'Decisiones propias', 'Preguntas'];
 const KNOWN = new Set([...PR_SECTIONS, ...OLDER_SECTIONS]);
 const STANDS_OUT = new Set(['Para revisar', 'Decisiones propias', 'Preguntas']);
 

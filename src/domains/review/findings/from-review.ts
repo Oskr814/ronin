@@ -9,7 +9,8 @@ import { lineTextIn, place } from './anchor.js';
 // What a person sees of ronin's internal review on its own PR (#1244): the
 // review and the findings are one step. What ronin fixes isn't shown; what
 // it decided, couldn't fix, or only a person can judge stays open on the
-// PR's code, with the kinds of the tablero.
+// PR's code, with the kinds of the tablero: what it couldn't fix, as the bug
+// or the risk it is (#1450).
 
 // What a finding is when the review didn't say (one written before #1244).
 export function kindOfReview(f: Pick<ReviewFinding, 'kind' | 'type'>): ReviewKind {
@@ -98,7 +99,7 @@ export function filesLeft(r: Routed, outcomes: FindingOutcome[] | undefined): st
 
 // What the card shows of it besides its text. With a note of the run (what it
 // chose, or what's missing), the fix proposed before is no longer the answer.
-// `shown` is the kind it's shown as: a bug left open is a decision, which has no confidence.
+// `shown` is the kind it's shown as: a risk it chose to leave is a decision, which has no confidence.
 function detailOf(f: ReviewFinding, shown: ReviewKind, noted = false): FindingDetail {
   return {
     severity: f.severity,
@@ -120,6 +121,9 @@ export const shownOf = (f: ReviewFinding): Finding => ({
   ...(f.focus ? { focus: true } : {}),
 });
 
+// Whether the review left something it couldn't fix (#1450): a change with it isn't approved without a person.
+export const anyUnfixed = (findings: Array<Pick<Finding, 'kind'>>): boolean => findings.some((f) => f.kind === 'bug' || f.kind === 'risk');
+
 // The findings left open on the commit the review ended on, for its PR.
 export function openFindings(r: Routed, outcomes: FindingOutcome[] | undefined, d: ReviewDiffs): Finding[] {
   const byN = new Map((outcomes ?? []).map((o) => [o.n, o]));
@@ -133,15 +137,17 @@ export function openFindings(r: Routed, outcomes: FindingOutcome[] | undefined, 
     const open = o ? o.outcome === 'decided' || o.outcome === 'open' : decision;
     if (!open) return;
 
+    // What it couldn't fix is still a bug or a risk; what it chose, a decision.
+    const kind = !decision && o?.outcome === 'open' ? kindOfReview(f) : 'decision';
     const at = reported(o, d) ?? { path: f.path, ...moved(f.path, linesOf(f), d) };
     left.push({
       path: at.path,
       from: at.from,
       to: at.to,
-      kind: 'decision',
+      kind,
       title: f.title,
       text: o?.note || f.impact,
-      ...detailOf(f, 'decision', Boolean(o?.note)),
+      ...detailOf(f, kind, Boolean(o?.note)),
     });
   });
 

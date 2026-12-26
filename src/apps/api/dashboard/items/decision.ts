@@ -38,9 +38,6 @@ import { mergeAsPerson } from '@domains/develop/merge.js';
 
 export class DecisionError extends DomainError {}
 
-// `answer`: the answers to the questions its internal review left in the
-// description (#194), a mention like an adjustment's, without the pending
-// comments of Archivos.
 // `adjust-line`: an adjustment asked from a line, a range or a file of
 // Archivos (#491), straight to ronin with where it is, without the pending
 // comments.
@@ -51,7 +48,7 @@ export class DecisionError extends DomainError {}
 // `merge`: merged now, as the person (#1081), on the head they saw
 // (`headSha`; without it, the one last read).
 // `draft`, `ready`: back to a draft or out of it (#1198), as the person.
-export type Decision = 'approve' | 'merge' | 'adjust-line' | 'close' | 'answer' | 'notes' | 'draft' | 'ready';
+export type Decision = 'approve' | 'merge' | 'adjust-line' | 'close' | 'notes' | 'draft' | 'ready';
 
 export type NoteKind = 'comment' | 'change' | 'ask';
 interface Note {
@@ -204,18 +201,17 @@ export async function askRonin(
   repo: string,
   target: Pick<DecisionTarget, 'prNumber' | 'issueNumber'> & { pr: Pick<DecisionTarget['pr'], 'author'> },
   login: string,
-  kind: 'adjust' | 'answer',
   text: string,
   wake: Wake,
   botLogin: string,
 ): Promise<{ command: Command }> {
   const db = getDb()!;
-  const { command } = await createCommand(db, { repo, number: target.prNumber, kind, args: { text }, requestedBy: login });
+  const { command } = await createCommand(db, { repo, number: target.prNumber, kind: 'adjust', args: { text }, requestedBy: login });
   const woken = same(target.pr.author, botLogin)
     ? wake(repo, [prResource(target.prNumber), ...(target.issueNumber !== undefined ? [issueResource(target.issueNumber)] : [])])
     : wake(repo, [prResource(target.prNumber)], ['review']);
   await woken.catch((error) => log.error(`tablero: no se pudo despertar el pull request #${target.prNumber}; lo toma el próximo tick`, error));
-  log.info(`tablero: ${login} pidió ${kind} en ${repo}#${target.prNumber} (comando ${command.id})`);
+  log.info(`tablero: ${login} pidió un ajuste en ${repo}#${target.prNumber} (comando ${command.id})`);
   return { command };
 }
 
@@ -368,12 +364,7 @@ export async function runDecision(
         const text = textOf(body);
         if (!text) throw new DecisionError('escribe qué debería cambiar');
         const asked = `${whereOf(body, files)}\n\n${text}`;
-        return askRonin(repo, target, session.login, 'adjust', asked, wake, botLogin);
-      }
-      case 'answer': {
-        const text = textOf(body);
-        if (!text) throw new DecisionError('elige o escribe al menos una respuesta');
-        return askRonin(repo, target, session.login, 'answer', text, wake, botLogin);
+        return askRonin(repo, target, session.login, asked, wake, botLogin);
       }
       case 'notes': {
         const notes = notesOf(body.notes, files);
@@ -384,7 +375,7 @@ export async function runDecision(
         if (!asked.length) return sent;
 
         const text = notesRequest(session.login, asked);
-        return { ...sent, ...(await askRonin(repo, target, session.login, 'adjust', text, wake, botLogin)) };
+        return { ...sent, ...(await askRonin(repo, target, session.login, text, wake, botLogin)) };
       }
       case 'close': {
         const reason = textOf(body);

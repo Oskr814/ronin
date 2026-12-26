@@ -190,6 +190,24 @@ export async function getFinding(db: Db, k: Key): Promise<StoredFinding | null> 
   return row ? toFinding(row) : null;
 }
 
+// Whether ronin's own review left on the PR a bug or a risk it couldn't fix,
+// still there (#1450): on this head or on one before.
+export async function hasUnfixed(db: Db, repo: string, pr: number): Promise<boolean> {
+  const row = await db
+    .selectFrom('pr_findings')
+    .select('id')
+    .where('repo', '=', repo)
+    .where('pr', '=', pr)
+    .where('origin', '=', 'run')
+    .where('kind', 'in', ['bug', 'risk'])
+    .where('severity', 'in', ['critical', 'important'])
+    .where('status', 'in', OPEN)
+    .limit(1)
+    .executeTakeFirst();
+
+  return Boolean(row);
+}
+
 // By a person. What marks the covered code isn't pending, and isn't resolved.
 export async function resolveFinding(db: Db, k: Key & { by: string }): Promise<StoredFinding | null> {
   const row = await db

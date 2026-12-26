@@ -190,7 +190,6 @@ describe('runFilesAction', () => {
       'acme/product',
       { prNumber: number, pr: { author: 'ronin[bot]' } },
       'oskr814',
-      'adjust',
       '/fix-comments',
       expect.any(Function),
       'ronin-agent',

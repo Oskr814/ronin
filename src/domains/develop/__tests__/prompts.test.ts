@@ -170,8 +170,9 @@ describe('the sections the skills write in a PR body (#740)', () => {
     expect(read('fix-findings')).toContain('si el PR ya tiene «## Decisiones propias», ahí');
   });
 
-  it('put the questions before «Cómo se verificó»', () => {
-    expect(read('fix-findings')).toContain('justo antes de «## Cómo se verificó»');
+  it('leave no questions in it: what a person decides is in the report (#1450)', () => {
+    expect(read('fix-findings')).not.toContain('ronin:opciones');
+    expect(read('fix-findings')).toContain('no lo escribas en la descripción');
   });
 
   it('say where «Para revisar» goes when the body has none yet', () => {
