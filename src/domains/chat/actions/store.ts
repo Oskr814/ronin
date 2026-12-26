@@ -27,6 +27,8 @@ export interface ChatActionCard {
   title: string;
   // The page's own label.
   button: string;
+  // A second button, and what it changes in what's asked (#1467): spec instead of direct.
+  other?: { label: string; input: Record<string, unknown> };
   // What it publishes on the person's behalf, whole.
   text?: { label: string; value: string };
   notes: string[];

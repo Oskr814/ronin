@@ -13,6 +13,8 @@ export interface ChatActionView {
   title: string;
   // The page's own label.
   button: string;
+  // The card's second button, when it offers two ways (#1467).
+  other?: string;
   // What it publishes on the person's behalf, whole.
   text?: { label: string; value: string };
   notes: string[];
@@ -56,7 +58,7 @@ function outcomeOf(action: ChatAction): string | undefined {
     case 'done':
       if (action.result?.from === 'page' && action.decidedBy) return `Lo hizo ${action.decidedBy} desde la página.`;
 
-      return 'Hecho.';
+      return typeof action.result?.said === 'string' ? action.result.said : 'Hecho.';
     case 'cancelled':
       // A held answer whose changes were discarded says why (#1080).
       return action.error ?? 'Sin hacer.';
@@ -100,6 +102,7 @@ export function chatActionView(row: ChatAction, login: string): ChatActionView {
     status: action.status === 'asking' ? 'running' : action.status,
     title: card.title,
     button: card.button,
+    ...(card.other ? { other: card.other.label } : {}),
     ...(card.text ? { text: card.text } : {}),
     notes: card.notes,
     ...(card.warnings?.length ? { warnings: card.warnings } : {}),

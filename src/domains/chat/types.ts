@@ -23,8 +23,8 @@ export interface Conversation {
 // An item of the dashboard, with the others its conversation may already be under.
 export interface ItemPlace {
   item: string;
-  kind: 'issue' | 'change';
-  // An issue's PRs; a PR's issue.
+  kind: 'issue' | 'change' | 'request';
+  // An issue's PRs; a PR's issue; a request's (P-12), its issue first, once it has one.
   related: string[];
 }
 
@@ -230,6 +230,8 @@ export interface ChangeText {
 
 export interface About {
   items: ItemText[];
+  // The person's request it's about (P-12, #1467): its agent reads it with read.requests.
+  request?: string;
   change: ChangeText | null;
 }
 

@@ -7,6 +7,7 @@ import { Center, route } from './Center.js';
 import { lazyNamed, preloadPages } from './lazy.js';
 import { Context } from './context/Context.js';
 import { chatClass, hideChat, setWideShown, toggleChat } from './state/chat.js';
+import { chatItem } from './state/chat-item.js';
 import { tickClocks } from './Live.js';
 import { ExploreNowLayer, KeysHelp, NewIssueLayer, Relogin, Toast } from './Overlays.js';
 import { Login } from './Login.js';
@@ -14,7 +15,6 @@ import { ShellContext, useShellVersion } from './hooks.js';
 import { Sidebar } from './sidebar/Sidebar.js';
 import { StatusBar } from './StatusBar.js';
 import {
-  itemById,
   boot,
   changed,
   closeNewIssue,
@@ -72,7 +72,7 @@ function nextPrKey(event: KeyboardEvent) {
 }
 
 // Whose chat the right column shows (Context.tsx).
-const openItem = () => itemById(S.sel)?.id ?? null;
+const openItem = chatItem;
 
 function onKey(event: KeyboardEvent) {
   if (!S.booted) return;

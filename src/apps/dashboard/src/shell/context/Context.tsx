@@ -2,7 +2,8 @@ import { Suspense, useRef } from 'react';
 import { useChat } from '@apps/dashboard/src/lib/chat/api.js';
 import { useSpec } from '@apps/dashboard/src/lib/spec.js';
 import type { SpecShown } from '@apps/dashboard/src/pages/item/SpecThread.js';
-import { itemById, S } from '../state.js';
+import { S } from '../state.js';
+import { chatItem, requestOf } from '../state/chat-item.js';
 import { chatShown, hideChat, showChat } from '../state/chat.js';
 import { ChatOpen } from './ChatOpen.js';
 import { ChatThread } from './ChatThread.js';
@@ -17,7 +18,7 @@ import { History } from './History.js';
 const ReportChat = lazyNamed(() => import('../report/ReportChat.js'), 'ReportChat');
 
 // The right column: the chat with ronin (#1078). The open item's
-// conversation, or the workspace's when none is open. Its buttons go in a
+// conversation, a request's on its page (#1467), or the workspace's when none is open. Its buttons go in a
 // row of their own on the right, above what scrolls, with the column's
 // background: without an item, the person's conversations in the workspace,
 // with starting another. Hidden, a button on the right edge shows it again, with a
@@ -27,10 +28,11 @@ const ReportChat = lazyNamed(() => import('../report/ReportChat.js'), 'ReportCha
 // theirs, the runner and the previews in the status bar, and the person's
 // access in Ajustes.
 export function Context({ wide }: { wide: boolean }) {
-  const item = itemById(S.sel)?.id ?? null;
+  const item = chatItem();
+  const request = requestOf(item);
   const { data, error } = useChat(item);
   // An issue's spec is part of its conversation (#1086).
-  const spec = useSpec(item ?? '', item !== null).data;
+  const spec = useSpec(item ?? '', item !== null && request === null).data;
   const scroller = useRef<HTMLDivElement>(null);
   const shown = chatShown(wide);
   const full = S.chat.view === 'full';
@@ -44,6 +46,11 @@ export function Context({ wide }: { wide: boolean }) {
           {/* A spec's chat is one (#1209), whichever of its pages is open. */}
           {report && <div className="ctx-title">Reportar un error</div>}
           {!report && data?.thread && <ChatTitle thread={data.thread} repo={data.repo} />}
+          {!report && request !== null && !data?.thread && (
+            <div className="ctx-title" title="Quien hizo el pedido no ve esta conversación">
+              {item} <span>solo el equipo</span>
+            </div>
+          )}
           {!report && !item && <History started={Boolean(data?.messages.length)} />}
           {report ? (
             <button type="button" title="Volver al chat" aria-label="Volver al chat" onClick={closeReport}>

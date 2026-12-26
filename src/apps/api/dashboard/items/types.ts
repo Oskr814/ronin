@@ -71,7 +71,11 @@ export type ActionId =
   | 'plan-edit-part'
   | 'plan-add-part'
   | 'plan-remove-part'
-  | 'plan-read';
+  | 'plan-read'
+  // Deciding a person's request, and writing to them (#1467): in its page's chat.
+  | 'request-propose'
+  | 'request-decide'
+  | 'request-message';
 
 export interface ActionView {
   id: ActionId;

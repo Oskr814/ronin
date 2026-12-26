@@ -243,6 +243,7 @@ export function requestDetail(r: PortalRequest, user: PortalUser | undefined, en
           ...(r.devDecision.approach ? { approach: r.devDecision.approach } : {}),
         }
       : null,
+    direct: r.direct ?? null,
     // The questions the person left for the team, for «Antes de aprobar» (#1467).
     undecided: leftToTeam(r),
     // What ronin plans to touch and the scope the rules give it (#739).

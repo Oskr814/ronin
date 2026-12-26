@@ -8329,6 +8329,9 @@ button.brow:hover {
   color: var(--ink-2);
   margin-top: var(--s-1);
 }
+.pd-now .d.lead {
+  margin: var(--s-3) 0;
+}
 .pd-now .feed,
 .pd-now .err {
   margin-top: var(--s-2);
@@ -9432,6 +9435,12 @@ button.brow:hover {
 }
 @media (max-width: 1100px) {
   .pd-cols {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+/* A request with its chat beside it (#1467): its facts go under it. */
+@media (max-width: 1500px) {
+  .shell:not(.chat-hidden, .chat-over) .pd-rq {
     grid-template-columns: minmax(0, 1fr);
   }
 }

@@ -252,14 +252,14 @@ describe.skipIf(!TEST_DATABASE_URL)("the chat's actions, taken by the API", () =
   });
 
   // Nuevo issue isn't in the item's list but the «+» of its repo: workspace.pg.test.ts (#1086). The reads are no button: reads.pg.test.ts (#959).
-  // Nor the parts of a plan (#1241): plan-change.pg.test.ts. Nor is analyzing a PR or marking its code (#1149): below. Nor its preview's variables: preview-vars.pg.test.ts (#1162). Nor a change for another part: thread.pg.test.ts (#1209). Nor undoing the last change: undo.test.ts (#1146).
+  // Nor the parts of a plan (#1241): plan-change.pg.test.ts. Nor is analyzing a PR or marking its code (#1149): below. Nor its preview's variables: preview-vars.pg.test.ts (#1162). Nor a change for another part: thread.pg.test.ts (#1209). Nor undoing the last change: undo.test.ts (#1146). Nor deciding a person's request (#1467): requests.pg.test.ts.
   it.each(
     Object.keys(CHAT_ACTION_OF).filter(
       (name) =>
         // Asking someone for a review (#1146): ask-review.test.ts.
         name !== 'pr.ask-review' &&
         CHAT_ACTION_OF[name as ChatActionName] !== null &&
-        !/^(plan\.|read\.plan)/.test(name) &&
+        !/^(plan\.|read\.plan|request\.)/.test(name) &&
         !['issues.create', 'pr.analyze', 'pr.mark', 'preview.vars', 'part.change', 'changes.undo'].includes(name),
     ) as ChatActionName[],
   )('refuses %s with the reason when the page doesn’t offer it', async (name) => {

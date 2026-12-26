@@ -52,6 +52,38 @@ describe.skipIf(!TEST_DATABASE_URL)('what the chat keeps', () => {
     await drop();
   });
 
+  describe("a person's request (#1467)", () => {
+    const request = (n: number, ...related: string[]): ItemPlace => ({ item: `P-${n}`, kind: 'request', related });
+
+    it("opens its issue's conversation, whichever is opened first", async () => {
+      // Arrange
+      const ofIssue = await openConversation(db, REPO, issue(911));
+      const fromRequest = await openConversation(db, REPO, request(22, `${REPO}#912`));
+
+      // Act
+      const [first, second] = await Promise.all([openConversation(db, REPO, request(21, `${REPO}#911`)), openConversation(db, REPO, issue(912))]);
+
+      // Assert
+      expect(first.id).toBe(ofIssue.id);
+      expect(second.id).toBe(fromRequest.id);
+    });
+
+    it('talked over before it had an issue, shares its conversation with it, unless that one has its own', async () => {
+      // Arrange
+      const [before, other] = [await openConversation(db, REPO, request(23)), await openConversation(db, REPO, request(24))];
+      const own = await openConversation(db, REPO, issue(914));
+
+      // Act
+      await findConversation(db, request(23, `${REPO}#913`));
+      const kept = await findConversation(db, request(24, `${REPO}#914`));
+      const [shared, apart] = await Promise.all([findConversation(db, issue(913)), findConversation(db, issue(914))]);
+
+      // Assert
+      expect(shared?.id).toBe(before.id);
+      expect([kept?.id, apart?.id]).toEqual([other.id, own.id]);
+    });
+  });
+
   describe('a message just sent, taken back to edit it', () => {
     const held = (author: string, text: string) => ({ ...said(author, text), holdMs: 60_000 });
 

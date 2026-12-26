@@ -26,8 +26,9 @@ import { useDecision } from './DevDecide/useDecision.js';
 // issue, and ronin follows them.
 // A big one already in the team's issue, without its PR, is decided here
 // too (#772): its spec is asked for — a conversation with ronin in that
-// issue, which ends when its pull request is merged — or it closes with
-// the reason. While its spec goes on, this says so and opens the issue.
+// issue, which ends when its pull request is merged —, its issue is
+// delegated as it is (#1467), or it closes with the reason. How big it is
+// is seen first in the chat beside it. While its spec goes on, this says so and opens the issue.
 
 // `opens`: a button to open its issue, for a big one; `item`, that issue's
 // item in the tablero, where its spec is talked over.
@@ -48,7 +49,7 @@ export function DevDecide({ d, opens, item }: { d: Detail; opens?: ReactNode; it
     <div className="pd-now pd-dc">
       <div className="k">{talking ? 'Ahora · con el equipo' : canAct ? 'Ahora · te toca decidir' : 'Ahora · espera la decisión de un dev'}</div>
       <div className="t">
-        {talking ? `El spec se conversa en ${issue}` : big ? '¿Cómo sigue este pedido?' : d.bug ? '¿Se hace este arreglo?' : '¿Se hace este cambio?'}
+        {talking ? `El spec se conversa en ${issue}` : big ? '¿Cómo se hace este pedido?' : d.bug ? '¿Se hace este arreglo?' : '¿Se hace este cambio?'}
       </div>
       <div className="meta">
         {talking
@@ -60,6 +61,7 @@ export function DevDecide({ d, opens, item }: { d: Detail; opens?: ReactNode; it
               : `Ajuste chico · ${who} aprobó ${d.worded ? 'la propuesta, sin prototipo' : d.prototypes.length > 1 ? `el ${d.prototypes.length}.º prototipo` : 'el prototipo'}`}
         {since ? ` · espera ${ago(since, now)}` : ''}
       </div>
+      {big && canAct && !talking && !open && <div className="d lead">Se puede ver el alcance en el chat antes de elegir.</div>}
 
       {big ? (
         <Row label="Por qué es grande">{d.verdict?.kind === 'big' && d.verdict.reason ? <p>{d.verdict.reason}</p> : null}</Row>

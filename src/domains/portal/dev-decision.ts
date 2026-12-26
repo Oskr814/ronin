@@ -97,8 +97,26 @@ function parseAnswers(raw: unknown): DevAnswer[] {
   });
 }
 
-// A big one the team can still decide: in its issue, and nobody opened its PR.
-export const decidableBig = (r: Pick<PortalRequest, 'status' | 'issue' | 'work' | 'pr'>) => r.status === 'big' && hasIssue(r) && !r.pr;
+// A big one the team can still decide: in its issue, nobody opened its PR, and it isn't being done already.
+export const decidableBig = (r: Pick<PortalRequest, 'status' | 'issue' | 'work' | 'pr' | 'direct'>) => r.status === 'big' && hasIssue(r) && !r.pr && !r.direct;
+
+// Its issue's spec, if one is going on.
+export async function specGoingOn(r: Pick<PortalRequest, 'repo' | 'issue' | 'work'>) {
+  const issue = r.issue ? String(r.issue.number) : r.work ? branchIdOf(r.work.key) : null;
+
+  return issue ? openSessionOf(getDb(), r.repo, issue) : null;
+}
+
+// Done without a spec (#1467): its issue was just delegated, by `by`. It
+// goes on as big, so it ends when that issue does.
+export async function takenDirect(n: number, by: string, now = new Date()): Promise<PortalRequest> {
+  return updateRequest(n, (r) => {
+    r.direct = { by, at: now.toISOString() };
+    addEvent(r, { kind: 'direct', by }, now);
+
+    return r;
+  });
+}
 
 const decisionOf = (input: DevDecisionInput, at: Date): NonNullable<PortalRequest['devDecision']> => ({
   kind: input.decision,
@@ -150,12 +168,12 @@ export async function devDecide(n: number, input: DevDecisionInput, launch = lau
   return decided;
 }
 
-// A big one (#772) is decided by asking for its spec, from the dashboard
-// (POST /api/spec), or by not doing it. Not doing it stops a spec under way.
+// A big one (#772) is decided by asking for its spec (POST /api/spec), by
+// delegating its issue as it is (takenDirect), both from the dashboard, or by not doing it. Not doing it stops a spec under way.
 async function decideBig(seen: PortalRequest, input: DevDecisionInput): Promise<PortalRequest> {
   if (!decidableBig(seen)) throw new RequestError('Este pedido ya no espera la decisión del equipo.');
   if (input.decision === 'redirect') throw new RequestError('Un pedido grande no tiene una propuesta que rehacer.');
-  if (input.decision !== 'decline') throw new RequestError('Un pedido grande se decide pidiendo su spec, o no haciéndolo.');
+  if (input.decision !== 'decline') throw new RequestError('Un pedido grande se decide pidiendo su spec, haciéndolo directo o no haciéndolo.');
 
   const closed = await teamClose(seen.number, { reason: input.reason!, by: input.by });
   await stopSpecOf(seen, input.by).catch((error: unknown) => log.error(`portal: no se pudo detener el spec del pedido P-${seen.number}`, error));
@@ -165,10 +183,8 @@ async function decideBig(seen: PortalRequest, input: DevDecisionInput): Promise<
 
 // Its issue's spec, if one is going on: stopped, since its issue closed.
 async function stopSpecOf(r: PortalRequest, by: string): Promise<void> {
-  const db = getDb();
-  const issue = r.issue ? String(r.issue.number) : r.work ? branchIdOf(r.work.key) : null;
-  const open = issue ? await openSessionOf(db, r.repo, issue) : null;
-  if (open) await stopSpec(db, open, by);
+  const open = await specGoingOn(r);
+  if (open) await stopSpec(getDb(), open, by);
 }
 
 // The token of the dev who chose to deploy it, while ronin still needs it;

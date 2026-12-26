@@ -8,6 +8,7 @@ import { HISTORY_DAYS } from '@platform/agents/runs.js';
 import { decisionScope, requestDetail, requestImage, requestPage, requestPatch, requestRow, withTeamPr } from '@domains/portal/board.js';
 import { repoGithub } from '@apps/api/dashboard/items/github.js';
 import { plainPage } from '../live-page.js';
+import type { Wake } from './items/types.js';
 import type { RepoEntry } from '@platform/agents/repo-context.js';
 import { createAccount, editAccount, portalAdminView, sendAccountLink } from '@domains/portal/admin.js';
 import type { PortalAdminContext } from '@domains/portal/types.js';
@@ -17,6 +18,8 @@ import { listUsers } from '@domains/access/accounts.js';
 import { requestWorkChanges, requestWorkItem } from '@domains/portal/tracker.js';
 import { getDb } from '@platform/db/db.js';
 import { devDecide, parseDevDecision } from '@domains/portal/dev-decision.js';
+import { decideRequest } from './requests/decide.js';
+import { personFrom } from './chat/actions/check.js';
 import { seenByTeam, writeToPerson } from '@domains/portal/team-conversation.js';
 import { parseCloseReason, teamClose } from '@domains/portal/team-close.js';
 import { removePriority } from '@domains/portal/priority.js';
@@ -38,7 +41,7 @@ const MAX_MESSAGE_BODY = MAX_IMAGES * Math.ceil((MAX_IMAGE_BYTES * 4) / 3) + 64 
 // GET /api/requests/<n>/prototype/<round>     a prototype's diff
 // GET /api/requests/<n>/prototypes/<round>/page  a fast prototype's page, only to look at (#1467)
 // GET /api/requests/<n>/reproduction/<round>  a reproduction's diff
-// POST /api/requests/<n>/decision           { decision: deploy|review|decline|redirect, reason?, approach? }: a dev decides it (#353, #739), or a big one in its issue
+// POST /api/requests/<n>/decision           { decision: deploy|review|decline|redirect, reason?, approach? }: a dev decides it (#353, #739), or a big one in its issue: review, done without a spec (#1467)
 // POST /api/requests/<n>/messages           { text, images? }: the team writes to the person (#353)
 // POST /api/requests/<n>/close              { reason }: the team closes it, without an issue (#404)
 // POST /api/requests/<n>/priority/remove    { reason }: the team takes its prioritario away (#430)
@@ -89,7 +92,7 @@ async function detailOf(access: Access, given: PortalRequest) {
   return { ...detail, workItem };
 }
 
-export function requestsRoutes() {
+export function requestsRoutes({ wake }: { wake?: Wake } = {}) {
   const missing = { error: 'no existe ese pedido' };
   return (
     new Hono<DashboardEnv>()
@@ -180,6 +183,12 @@ export function requestsRoutes() {
           if (refused) return refused;
         }
         const { session } = c.env;
+        // A big one done without a spec (#1467): its issue, delegated.
+        if (input.decision === 'review' && request.status === 'big') {
+          const { request: taken } = await decideRequest(personFrom(session, c.env.access), request.number, { how: 'direct', text: input.note }, wake);
+
+          return c.json(await detailOf(c.env.access, taken), 200);
+        }
         // Declining a big one closes its GitHub issue as whoever declines it.
         await devDecide(request.number, {
           ...input,

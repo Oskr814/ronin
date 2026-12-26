@@ -8,6 +8,7 @@ import { checkChatAction } from './check.js';
 import { runChatAction } from './execute.js';
 import { takeChatAction } from './take.js';
 import { isPartChange, runPartChange } from './part-change.js';
+import { isRequestAct, runRequestAct } from './request.js';
 import { isPlanChange, PLAN_MOVED, planMoved, runPlanChange } from './plan-change.js';
 import { isVars, varsGiven } from './vars.js';
 import { checkIssuesAction, failedWith, isIssuesAction, retriedIssuesInput, runWorkspaceAction } from './workspace.js';
@@ -53,7 +54,8 @@ async function asItIs(id: string, login: string, error: string): Promise<Answere
   return answered(row, login, error);
 }
 
-export async function confirmChatAction(person: Person, id: string, wake?: Wake): Promise<Answered> {
+// `other`: with the card's second button.
+export async function confirmChatAction(person: Person, id: string, wake?: Wake, other = false): Promise<Answered> {
   const db = getDb();
   const login = person.session.login;
   const row = await cardFor(person, id);
@@ -69,6 +71,8 @@ export async function confirmChatAction(person: Person, id: string, wake?: Wake)
     return saved ? answered(saved, login) : asItIs(id, login, NOT_PENDING);
   }
 
+  // How a person's request is done (#1467), or the message to them.
+  if (isRequestAct(row)) return confirmOwn(person, row, (running) => runRequestAct(running, person, wake), other ? row.card?.other?.input : undefined);
   // The person's message in the part in progress (#1209).
   if (isPartChange(row)) return confirmOwn(person, row, runPartChange);
   // A part of the plan (#1241).
@@ -103,10 +107,10 @@ export async function confirmChatAction(person: Person, id: string, wake?: Wake)
 }
 
 // One that isn't in the page's list: what it checks, it checks as it runs.
-async function confirmOwn(person: Person, row: ChatAction, run: typeof runPartChange): Promise<Answered> {
+async function confirmOwn(person: Person, row: ChatAction, run: typeof runPartChange, choice?: Record<string, unknown>): Promise<Answered> {
   const db = getDb();
   const login = person.session.login;
-  const running = await moveChatAction(db, row.id, ['pending'], 'running', { decidedBy: login });
+  const running = await moveChatAction(db, row.id, ['pending'], 'running', { decidedBy: login, ...(choice ? { input: { ...row.input, ...choice } } : {}) });
   if (!running) return asItIs(row.id, login, NOT_PENDING);
 
   try {

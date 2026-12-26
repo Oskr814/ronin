@@ -49,8 +49,9 @@ export function ActionCard({ card, item, me, repo }: { card: ChatActionView; ite
           <button type="button" className="btn-s primary" disabled={busy !== null || unwritten} onClick={() => void answer('confirm')}>
             {busy === 'confirm' ? `${card.button}…` : card.button}
           </button>
-          <button type="button" className="btn-s" disabled={busy !== null} onClick={() => void answer('cancel')}>
-            Cancelar
+          {/* Two ways to go on (#1467): neither is undone, so there's nothing to cancel. */}
+          <button type="button" className="btn-s" disabled={busy !== null} onClick={() => void answer(card.other ? 'other' : 'cancel')}>
+            {card.other ? (busy === 'other' ? `${card.other}…` : card.other) : 'Cancelar'}
           </button>
         </>
       );
@@ -122,7 +123,7 @@ export function ActionCard({ card, item, me, repo }: { card: ChatActionView; ite
       )}
       {card.text && (
         <div className="cv-said">
-          <b>{card.text.label}</b>
+          {card.text.label && <b>{card.text.label}</b>}
           <Md text={card.text.value} repo={repo} mentions />
         </div>
       )}

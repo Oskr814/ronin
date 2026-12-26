@@ -75,13 +75,29 @@ async function conversationUnder(db: Db, items: string[], opts: { withoutIssue?:
   return rows.find((r) => r.item === first)?.conversation_id ?? null;
 }
 
+// A request talked over before it had an issue: that one opens the same
+// conversation, unless it has its own already.
+async function shareWithIssue(db: Db, conversation: string, issue: string | undefined): Promise<void> {
+  if (issue === undefined) return;
+
+  await db
+    .insertInto('conversation_items')
+    .values({ item: issue, conversation_id: conversation, kind: 'issue' })
+    .onConflict((oc) => oc.column('item').doNothing())
+    .execute();
+}
+
 // The conversation the item opens: its own; a PR's, its issue's; an issue's,
 // the one its PR already had before it was linked, unless that one is
 // another issue's. Found by the other half, it's the item's from then on:
 // a PR closed long ago, which no longer says its issue, still opens it.
 export async function findConversation(db: Db, place: ItemPlace): Promise<Conversation | null> {
   const own = await conversationUnder(db, [place.item]);
-  if (own) return getConversation(db, own);
+  if (own) {
+    if (place.kind === 'request') await shareWithIssue(db, own, place.related[0]);
+
+    return getConversation(db, own);
+  }
 
   const shared = await conversationUnder(db, place.related, { withoutIssue: place.kind === 'issue' });
   if (!shared) return null;
@@ -98,7 +114,7 @@ export async function findConversation(db: Db, place: ItemPlace): Promise<Conver
 }
 
 // The item's conversation, made the first time someone writes in it. A PR's
-// is its issue's too, so both open the same one.
+// is its issue's too, and so is a request's, so both open the same one.
 export async function openConversation(db: Db, repo: string, place: ItemPlace): Promise<Conversation> {
   for (let attempt = 0; ; attempt++) {
     const found = await findConversation(db, place);
@@ -107,7 +123,7 @@ export async function openConversation(db: Db, repo: string, place: ItemPlace): 
     try {
       const id = await db.transaction().execute(async (trx) => {
         const row = await trx.insertInto('conversations').values({ kind: 'item', repo }).returning('id').executeTakeFirstOrThrow();
-        const issue = place.kind === 'change' ? place.related[0] : undefined;
+        const issue = place.kind !== 'issue' ? place.related[0] : undefined;
         const items = [
           { item: place.item, conversation_id: row.id, kind: place.kind },
           ...(issue !== undefined ? [{ item: issue, conversation_id: row.id, kind: 'issue' }] : []),

@@ -2,7 +2,8 @@
 import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { detailKey } from '@apps/dashboard/src/shell/state.js';
+import { detailKey, queryClient } from '@apps/dashboard/src/shell/state.js';
+import * as chat from '@apps/dashboard/src/lib/chat/api.js';
 import { detail, doc, item } from '../item/test-view.js';
 import { resetShell, showPage, testShell, testSnapshot } from '@apps/dashboard/src/test-shell.js';
 import { Request } from './Request.js';
@@ -445,7 +446,8 @@ describe('Pedidos, in React', () => {
     show(<Request n={9} />);
 
     // Act
-    fireEvent.click(await screen.findByRole('button', { name: 'Pedir un spec' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Acciones/ }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /^Pedir un spec/ }));
     fireEvent.change(screen.getByRole('textbox', { name: /Por dónde empezar/ }), { target: { value: 'Primero el filtro.' } });
     fireEvent.click(screen.getByRole('button', { name: 'Pedir el spec' }));
 
@@ -455,6 +457,36 @@ describe('Pedidos, in React', () => {
     expect(screen.queryByRole('button', { name: 'Hacerlo de otra forma' })).toBeNull();
     await waitFor(() => expect(decided).toEqual([{ item: 'acme/tienda#109', app: 'web', text: 'Primero el filtro.' }]));
     await waitFor(() => expect(shell.openItem).toHaveBeenCalledWith('acme/tienda#109'));
+  });
+
+  it('a big one is done without a spec, with what the team writes for its issue (#1467)', async () => {
+    // Arrange
+    show(<Request n={9} />);
+
+    // Act
+    fireEvent.click(await screen.findByRole('button', { name: /^Acciones/ }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /^Hacerlo directo/ }));
+    fireEvent.change(screen.getByRole('textbox', { name: /Nota para el issue #109/ }), { target: { value: 'Solo en Facturas.' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Hacerlo directo' }));
+
+    // Assert
+    await waitFor(() => expect(decided).toEqual([{ decision: 'review', note: 'Solo en Facturas.' }]));
+    await waitFor(() => expect(shell.toast).toHaveBeenCalledWith('P-9 se está haciendo en #109.'));
+  });
+
+  it('Ver el alcance asks how big it is in its chat, once (#1467)', async () => {
+    // Arrange
+    const said = vi.spyOn(chat, 'sayInChat').mockResolvedValue();
+    queryClient.setQueryData(['chat', 'P-9'], { canWrite: true, messages: [] });
+    show(<Request n={9} />);
+
+    // Act
+    fireEvent.click(await screen.findByRole('button', { name: 'Ver el alcance' }));
+    queryClient.setQueryData(['chat', 'P-9'], { canWrite: true, messages: [{ n: 1 }] });
+    fireEvent.click(screen.getByRole('button', { name: 'Ver el alcance' }));
+
+    // Assert
+    expect(said.mock.calls).toEqual([['P-9', expect.any(String), 'ask', '¿Qué tan grande es? ¿Hace falta un spec?']]);
   });
 
   it('a big one whose spec is going on says so, opens its issue, and can still not be done', async () => {
@@ -477,7 +509,8 @@ describe('Pedidos, in React', () => {
     const open = await screen.findByRole('button', { name: 'RED-12' });
 
     fireEvent.click(open);
-    fireEvent.click(screen.getByRole('button', { name: 'No hacerlo' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Acciones/ }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /^No hacerlo/ }));
     const said = screen.getByText(/El issue RED-12 se cierra como no planeado/);
     fireEvent.change(screen.getByPlaceholderText(/esa pantalla se rehace/), { target: { value: 'Lo cubre otro pedido.' } });
     fireEvent.click(screen.getAllByRole('button', { name: 'No hacerlo' }).at(-1)!);

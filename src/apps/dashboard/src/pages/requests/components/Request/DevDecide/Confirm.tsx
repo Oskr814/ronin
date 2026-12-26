@@ -110,7 +110,11 @@ export function Confirm({ kind, d, f, dec }: { kind: Kind; d: Detail; f: Facts; 
     );
   }
   const text =
-    kind === 'deploy' ? (
+    kind === 'direct' ? (
+      <>
+        Se delega el issue {issue}, sin un spec, y se abre {w.change.the}.
+      </>
+    ) : kind === 'deploy' ? (
       <>
         ronin {big ? `toma el issue ${issue} y abre` : 'abre el issue y'} {w.change.the}, <b>lo aprueba a tu nombre</b> ({session.me}) y lo mergea cuando el CI
         esté en verde. Sale en el próximo despliegue.
@@ -149,7 +153,7 @@ export function Confirm({ kind, d, f, dec }: { kind: Kind; d: Detail; f: Facts; 
       </label>
       <div className="acts">
         <button className="btn-s primary" disabled={sending} onClick={() => void send(kind)}>
-          {sending ? SENDING[kind] : kind === 'deploy' ? 'Aprobar y desplegar' : 'Aprobar con revisión'}
+          {sending ? SENDING[kind] : kind === 'direct' ? 'Hacerlo directo' : kind === 'deploy' ? 'Aprobar y desplegar' : 'Aprobar con revisión'}
         </button>
         <button className="btn-s" disabled={sending} onClick={() => setOpen(null)}>
           Volver

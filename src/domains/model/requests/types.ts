@@ -111,6 +111,8 @@ export type RequestEvent = { at: string } &
     // approval left on the PR ronin opened (ok: false when their token no
     // longer worked: the PR waits for an approval).
     | { kind: 'dev-decided'; decision: DevDecisionKind; by: string; approach?: string }
+    // A big one the team chose to do without a spec (#1467), its issue delegated.
+    | { kind: 'direct'; by: string }
     // What the autonomy of its app and scope did with it (#739).
     | { kind: 'autonomy'; step: 'alone' | 'shadow' | 'window' | 'approved' | 'fallback' | 'stopped'; level?: string; text?: string }
     | { kind: 'pr-approved'; number: number; by: string; ok: boolean }
@@ -176,6 +178,7 @@ export interface RequestRecord {
     approach?: string;
     autonomy?: 'tacit' | 'free';
   };
+  direct?: { by: string; at: string };
   shadow?: { scope: string; wouldRelease: boolean; at: string; agreed?: boolean; points?: number };
   redirects?: Array<{ approach: string; by: string; at: string; roundsBefore: number }>;
   issue?: { number: number; url: string };
