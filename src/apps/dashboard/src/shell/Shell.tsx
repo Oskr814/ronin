@@ -1,15 +1,14 @@
 import { canEdit, editSent } from '@apps/dashboard/src/lib/chat/held.js';
 import { useQuery } from '@tanstack/react-query';
-import { useEffect, useState, type CSSProperties } from 'react';
+import { Suspense, useEffect, useState, type CSSProperties } from 'react';
 import { onAnnounce } from '../lib/motion.js';
 import { shellActions } from './actions.js';
 import { Center, route } from './Center.js';
-import { preloadPages } from './lazy.js';
+import { lazyNamed, preloadPages } from './lazy.js';
 import { Context } from './context/Context.js';
 import { chatClass, hideChat, setWideShown, toggleChat } from './state/chat.js';
 import { tickClocks } from './Live.js';
 import { ExploreNowLayer, KeysHelp, NewIssueLayer, Relogin, Toast } from './Overlays.js';
-import { Asker } from './Asker.js';
 import { Login } from './Login.js';
 import { ShellContext, useShellVersion } from './hooks.js';
 import { Sidebar } from './sidebar/Sidebar.js';
@@ -40,6 +39,9 @@ import {
 // The dashboard (#65): the login, or the shell (the sidebar, the page, the
 // right column and the status bar) with what opens on top of it. All of
 // it from the API, behind ronin's own login (Login.tsx).
+
+// The pages of the role Pedidos (#1467), read only for who has it.
+const MyRequests = lazyNamed(() => import('../pages/my-requests/MyRequests.js'), 'MyRequests');
 
 // ]p and [p, the next or the previous PR that waits on a decision, from
 // anywhere: the second key of a sequence is waited for a moment. True when
@@ -184,23 +186,29 @@ export function Shell() {
   return (
     <ShellContext.Provider value={shellActions}>
       <Login />
-      {S.asker && !S.login ? <Asker name={S.asker.name} /> : null}
-      <div
-        className={`shell${at?.wide ? ' wide' : ''}${S.page === 'ajustes' ? ' aj' : ''}${S.rail ? ' rail' : ''}${at ? chatClass(at.wide) : ''}`}
-        id="shell"
-        style={{ '--chat-w': `${S.chat.width}px` } as CSSProperties}
-        data-m={S.m}
-        hidden={!at || Boolean(S.login)}
-      >
-        {at ? (
-          <>
-            <Sidebar />
-            <Center at={at} />
-            <Context wide={at.wide} />
-            <StatusBar />
-          </>
-        ) : null}
-      </div>
+      {S.asker && !S.login ? (
+        <Suspense fallback={null}>
+          <MyRequests />
+        </Suspense>
+      ) : null}
+      {S.asker ? null : (
+        <div
+          className={`shell${at?.wide ? ' wide' : ''}${S.page === 'ajustes' ? ' aj' : ''}${S.rail ? ' rail' : ''}${at ? chatClass(at.wide) : ''}`}
+          id="shell"
+          style={{ '--chat-w': `${S.chat.width}px` } as CSSProperties}
+          data-m={S.m}
+          hidden={!at || Boolean(S.login)}
+        >
+          {at ? (
+            <>
+              <Sidebar />
+              <Center at={at} />
+              <Context wide={at.wide} />
+              <StatusBar />
+            </>
+          ) : null}
+        </div>
+      )}
       {at ? (
         <>
           <NewIssueLayer />

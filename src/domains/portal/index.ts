@@ -17,7 +17,7 @@ export { sweepPortalSessions } from './sessions.js';
 export { removePriority } from './priority.js';
 export { RateLimit } from './rate-limit.js';
 export { TEXT_MAX, byPriority, getRequest, listRequests } from './requests.js';
-export { personOverview, portalRoutes } from './routes.js';
+export { mailsSchema, personOverview, portalRoutes } from './routes.js';
 export type { PortalApi } from './routes.js';
 export { requestRoutes } from './routes-requests.js';
 export { updateRoutes } from './routes-updates.js';

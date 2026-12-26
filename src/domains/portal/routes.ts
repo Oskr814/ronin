@@ -82,6 +82,8 @@ const text = z
   .unknown()
   .optional()
   .transform((value) => (typeof value === 'string' ? value : ''));
+// The emails about their requests they want (#461): one switch or more.
+export const mailsSchema = z.object({ answer: z.boolean().optional(), updates: z.boolean().optional(), deployed: z.boolean().optional() }).strict();
 const json = () => jsonBody(MAX_BODY, BAD_BODY);
 const tooMany = (c: Context) => c.json({ error: TOO_MANY }, 429);
 
@@ -101,22 +103,17 @@ export function portalRoutes(config: PortalConfig, deps: PortalDeps) {
     })
 
     // The emails about their requests they want (#461): one switch or more.
-    .post(
-      '/mails',
-      json(),
-      body(z.object({ answer: z.boolean().optional(), updates: z.boolean().optional(), deployed: z.boolean().optional() }).strict()),
-      async (c) => {
-        const user = await portalUser(c.env.incoming, config);
-        if (!user) return c.json({ error: 'sin sesión' }, 401);
-        const mails = await setMailPrefs(user.id, c.req.valid('json'));
-        log.info(
-          `portal: ${user.email} eligió sus correos: ${Object.entries(mails)
-            .map(([k, v]) => `${k}=${v ? 'sí' : 'no'}`)
-            .join(', ')}`,
-        );
-        return c.json({ mails }, 200);
-      },
-    )
+    .post('/mails', json(), body(mailsSchema), async (c) => {
+      const user = await portalUser(c.env.incoming, config);
+      if (!user) return c.json({ error: 'sin sesión' }, 401);
+      const mails = await setMailPrefs(user.id, c.req.valid('json'));
+      log.info(
+        `portal: ${user.email} eligió sus correos: ${Object.entries(mails)
+          .map(([k, v]) => `${k}=${v ? 'sí' : 'no'}`)
+          .join(', ')}`,
+      );
+      return c.json({ mails }, 200);
+    })
 
     .post('/logout', (c) => {
       c.header('Set-Cookie', portalCookie('', 0));

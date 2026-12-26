@@ -21,7 +21,7 @@ function Avatar({ w }: { w: Pick<WorkspaceOption, 'slug' | 'name'> }) {
   );
 }
 
-function toggleTheme() {
+export function toggleTheme() {
   const next = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
   document.documentElement.dataset.theme = next;
   try {

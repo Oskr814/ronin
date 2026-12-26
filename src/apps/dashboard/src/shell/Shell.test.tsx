@@ -103,6 +103,15 @@ const SNAP = {
   ],
 };
 
+const ASKER = {
+  name: 'Laura',
+  email: 'persona@gmail.com',
+  apps: [],
+  today: { used: 0, limit: 5, priorityUsed: 0, priorityLimit: 1 },
+  mails: { answer: true, updates: true, deployed: true },
+  updates: 0,
+};
+
 let snap: Record<string, unknown>;
 let follows: unknown[] = [];
 let me: Record<string, unknown> = {};
@@ -147,7 +156,8 @@ beforeEach(() => {
       }
       gets.push(path);
       if (path === '/api/auth/me') return json(me);
-      if (path === '/api/portal/me') return json({ name: 'Laura', apps: [], portalUrl: 'https://pedidos.example.com' });
+      if (path === '/api/portal/me') return json(ASKER);
+      if (path === '/api/portal/requests') return json([]);
       if (path === '/api/snapshot') return json(snap);
       if (path === '/api/follows') return json({ follows });
       if (/^\/api\/items\/[^/]+$/.test(path)) return json({ runs: [] });
@@ -190,10 +200,9 @@ describe('the shell, in React', () => {
       </QueryClientProvider>,
     );
 
-    expect((await screen.findByRole('link', { name: 'Ir al portal' })).getAttribute('href')).toBe('https://pedidos.example.com');
-    expect(screen.getByRole('heading', { name: 'Mis pedidos' })).toBeTruthy();
-    expect(view.container.querySelector('#shell:not([hidden])')).toBeNull();
-    expect(gets).toEqual(['/api/auth/me', '/api/portal/me']);
+    expect(await screen.findByRole('heading', { name: 'Mis pedidos' })).toBeTruthy();
+    expect(view.container.querySelectorAll('#shell')).toHaveLength(1);
+    expect(gets.filter((path) => path !== '/api/auth/me' && !path.startsWith('/api/portal/'))).toEqual([]);
   });
 
   it('routes each path to its page, as app.js did', async () => {

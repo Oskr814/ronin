@@ -6,7 +6,7 @@ import { useBusy } from '../lib/busy.js';
 import { Composer, useDraft } from '../components/Composer.js';
 import { InterviewForm, missing, openQuestions, payload, progress, type Answers } from '../components/Interview.js';
 import { Chip } from '../components/Chip.js';
-import { NO_PRIORITY, PriorityOption, priorityPayload, priorityProblem, type PriorityDraft } from '../components/Priority.js';
+import { NO_PRIORITY, PriorityOption, priorityPayload, priorityProblem, type PriorityDraft } from '@ui/components/Priority.js';
 import { CLOSED, EXPIRED, TEAM_HELD, TEAM_POLL_MS, WORKING } from '../lib/text.js';
 import { Confirm } from './components/RequestView/Confirm.js';
 import { Decision } from './components/RequestView/Decision.js';

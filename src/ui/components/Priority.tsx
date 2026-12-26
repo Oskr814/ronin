@@ -1,8 +1,7 @@
-import type { Me } from '../api.js';
-
 // Approving, the person may mark it prioritario (#430): it goes first for
 // the team, who also gets an email. Why it can't wait is required. Up to
 // the day's limit; without one left, the box is off and says when it comes back.
+// The portal's and the dashboard's (#1467): the page's CSS styles .prio-opt.
 
 export type Impact = 'blocks' | 'customers' | 'deadline';
 export interface PriorityDraft {
@@ -36,7 +35,13 @@ const today = () => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
 
-export function PriorityOption({ me, value, onChange }: { me: Me; value: PriorityDraft; onChange: (next: PriorityDraft) => void }) {
+// Of today's prioritarios, how many they marked and how many they may.
+export interface PriorityToday {
+  priorityUsed: number;
+  priorityLimit: number;
+}
+
+export function PriorityOption({ me, value, onChange }: { me: { today: PriorityToday }; value: PriorityDraft; onChange: (next: PriorityDraft) => void }) {
   const { priorityUsed, priorityLimit } = me.today;
   if (priorityLimit <= 0) return null;
   const left = Math.max(0, priorityLimit - priorityUsed);

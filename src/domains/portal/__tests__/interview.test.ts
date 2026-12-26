@@ -30,6 +30,7 @@ const {
   confirmUnderstood,
   CONFIRMED_REPLY,
   interviewText,
+  leftToTeam,
   MAX_CORRECTIONS,
   MAX_INTERVIEW_QUESTIONS,
   openQuestions,
@@ -302,5 +303,37 @@ describe('what ronin understood, as the agent wrote it', () => {
         understood: { decisions: [{ topic: 'Quién', decision: 'Ventas' }], out: ['La factura'], team: ['Los avisos'] },
       }),
     ).toBe('Así lo entendí.\n[The summary you showed them:]\n- Quién: Ventas\nLeft out: La factura\nFor the team to decide: Los avisos');
+  });
+});
+
+describe('the word of a question, and what is left to the team (#1467)', () => {
+  it('reads the word of its step, cut to fit, and goes without it', () => {
+    const questions = parseQuestions([
+      { id: 'a', tipo: 'texto', pregunta: '¿Cuándo?', tema: ' Cuándo ' },
+      { id: 'b', tipo: 'texto', pregunta: '¿Dónde?', tema: 'Un tema demasiado largo para un paso' },
+      { id: 'c', tipo: 'texto', pregunta: '¿Quién?' },
+    ]);
+
+    expect(questions.map((q) => q.header)).toEqual(['Cuándo', expect.any(String), undefined]);
+    expect(questions[1]!.header!.length).toBeLessThanOrEqual(16);
+  });
+
+  it('keeps for the team what was left without an answer, in any round', async () => {
+    const n = await interviewing();
+
+    await answerInterview(
+      n,
+      {
+        answers: [
+          { id: 'quien', choices: [0] },
+          { id: 'donde', unsure: true },
+        ],
+        note: '',
+        images: [],
+      },
+      launch,
+    );
+
+    expect(leftToTeam((await getRequest(n))!)).toEqual(['¿Dónde deben verse esos precios?']);
   });
 });

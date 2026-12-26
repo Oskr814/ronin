@@ -16,6 +16,7 @@ import {
   type Verdict,
 } from './requests.js';
 import { patchScope } from './team-notes.js';
+import { leftToTeam } from './interview.js';
 import type { RunSummary } from '@platform/agents/runs.js';
 import { expiry } from './expire.js';
 
@@ -242,6 +243,8 @@ export function requestDetail(r: PortalRequest, user: PortalUser | undefined, en
           ...(r.devDecision.approach ? { approach: r.devDecision.approach } : {}),
         }
       : null,
+    // The questions the person left for the team, for «Antes de aprobar» (#1467).
+    undecided: leftToTeam(r),
     // What ronin plans to touch and the scope the rules give it (#739).
     technical: r.technical
       ? { scope: r.technical.estimate.scope, reasons: r.technical.estimate.reasons, approach: r.technical.proposal.approach, files: r.technical.proposal.files }

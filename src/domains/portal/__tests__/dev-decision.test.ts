@@ -176,7 +176,7 @@ describe("a dev's decision on a request (#353)", () => {
     expect(parseDevDecision({ decision: 'deploy', note: ' Igual que en Reportes. ' })).toEqual({ decision: 'deploy', note: 'Igual que en Reportes.' });
     expect(parseDevDecision({ decision: 'decline', reason: 'No', note: 'x' })).toEqual({ decision: 'decline', reason: 'No' });
     expect(() => parseDevDecision({ decision: 'review', note: 'x'.repeat(2001) })).toThrow(/nota/);
-    expect(() => parseDevDecision({ decision: 'deploy', answers: Array(11).fill({ question: 'q', answer: 'a' }) })).toThrow(/hasta 10/);
+    expect(() => parseDevDecision({ decision: 'deploy', answers: Array(21).fill({ question: 'q', answer: 'a' }) })).toThrow(/hasta 20/);
     const n = await waiting();
     const r = await devDecide(
       n,

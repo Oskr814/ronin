@@ -89,6 +89,9 @@ function tabFromPath(id: string) {
 
 // Back and forward.
 export function followPath() {
+  // The role Pedidos has its own pages, which follow the address themselves (#1467).
+  if (S.asker) return;
+
   const from = itemFromPath();
   if (from) tabFromPath(from.id);
   // The same item: only what its address says of it changed (a file shown whole).
