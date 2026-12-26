@@ -5,7 +5,9 @@ description: "Activar el tablero en la tailnet, las cuentas para entrar y quién
 
 import { Aside, Steps } from '@astrojs/starlight/components';
 
-El tablero lo sirve el [servidor de ronin](/ronin/operar/servidor/), en un listener que escucha en `127.0.0.1:<SERVER_TAILNET_PORT>` y que `pnpm server:setup` publica en la tailnet con `tailscale serve`, en `DASHBOARD_TAILNET_HTTPS_PORT`. Mientras falte alguna de las variables de abajo, queda apagado y el servidor solo atiende los webhooks. Para usarlo, ver [El tablero](/ronin/empezar/el-tablero/## Activarlo
+El tablero lo sirve el [servidor de ronin](/ronin/operar/servidor/), en un listener que escucha en `127.0.0.1:<SERVER_TAILNET_PORT>` y que `pnpm server:setup` publica en la tailnet con `tailscale serve`, en `DASHBOARD_TAILNET_HTTPS_PORT`. Mientras falte alguna de las variables de abajo, queda apagado y el servidor solo atiende los webhooks. Para usarlo, ver [El tablero](/ronin/empezar/el-tablero/).
+
+## Activarlo
 
 <Steps>
 
@@ -16,7 +18,9 @@ El tablero lo sirve el [servidor de ronin](/ronin/operar/servidor/), en un liste
 
 2. `pnpm build && pnpm server:setup`.
 
-3. **Crea la cuenta del primer administrador:**
+3. **Crea la cuenta del primer administrador.** Con su correo en `DASHBOARD_ADMIN_EMAIL`, se crea sola al arrancar, para el primero de `DASHBOARD_ADMINS`, mientras nadie tenga cuenta en el tablero. Le llega el enlace para crear la contraseña; si el correo no sale, queda en el log. Si el enlace vence sin usarse, el siguiente arranque manda otro. Una vez que alguien tiene cuenta, la variable no hace nada más.
+
+   A mano:
 
    ```sh
    pnpm accounts invite <usuario> persona@gmail.com --admin

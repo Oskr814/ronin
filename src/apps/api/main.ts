@@ -21,6 +21,7 @@ import { missingPortalConfig } from '@domains/portal/http.js';
 import { createPublicHandler } from './http/public.js';
 import { createTailnetHandler } from './http/tailnet.js';
 import { alignWithAccounts, linkByEmail } from '@domains/access/dashboard-accounts.js';
+import { inviteFirstAdmin } from '@domains/access/first-admin.js';
 import { loadTeam } from '@domains/access/team.js';
 import { warmDashboard } from '@apps/api/dashboard/items/service.js';
 import { startChatActionListener } from '@apps/api/dashboard/chat/actions/listener.js';
@@ -149,6 +150,8 @@ if (missing.length > 0) {
   await loadTeam();
   // The accounts of the team with a known email join the one ronin has with it (#617).
   if (install.people !== 'one') await linkByEmail().catch((error) => log.error('tablero: no se pudieron unir las cuentas por correo', error));
+  // The first administrator's account (#1390), when nobody has one yet.
+  if (install.people !== 'one') await inviteFirstAdmin().catch((error) => log.error('tablero: no se pudo crear la cuenta del primer administrador', error));
   // One email and one name per person (#663): their account's.
   await alignWithAccounts().catch((error) => log.error('equipo: no se pudieron alinear los correos con las cuentas', error));
   // With one person (#503, #617), the dev with their token, by a link of one use (local-login.ts).
