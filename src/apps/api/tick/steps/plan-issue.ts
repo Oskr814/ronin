@@ -3,8 +3,7 @@ import { isIntegrationError } from '@platform/integrations/contract/errors.js';
 import { readPrStatus } from '@domains/model/repo-code.js';
 import { readRepoIssue } from '@domains/model/repo-issues.js';
 import { notifyBlocker } from '@platform/notify/notifier.js';
-import { runAgentTask } from '@platform/agents/agent-task.js';
-import { sliceTask, type SpecText } from '@domains/develop/slices/prompts.js';
+import type { SpecText } from '@domains/develop/slices/prompts.js';
 import { getDb } from '@platform/db/db.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
 import { approvedFiles, approvedSpecOf } from '@domains/spec/approve.js';
@@ -14,19 +13,12 @@ import { toStackedPrs, prsForIssue, sliceIndexFromBranch } from '@domains/model/
 import type { PullRequestStatus, StackedPr, TrackingIssue } from '@domains/model/types.js';
 import { runInternalReview } from '@domains/review/internal.js';
 import { presentOwnPr } from '@domains/review/present/own.js';
-import { isCancelled, isRunCut } from '@platform/agents/errors.js';
+import { isCancelled } from '@platform/agents/errors.js';
 import { isQuotaWait, logQuotaWait, quotaWait } from '@platform/quotas/gate.js';
-import {
-  incrementChecksPendingCount,
-  resetChecksPendingCount,
-  recordFailureSignature,
-  forgetFailureSignature,
-  recordFixReport,
-} from '@platform/state/local-state.js';
+import { incrementChecksPendingCount, resetChecksPendingCount } from '@platform/state/local-state.js';
 import { sweepAutoMerge, sweepOwnApproved } from '@domains/develop/auto-merge.js';
 import { config } from '@platform/config/config.js';
 import { modelWrites } from '@domains/model/writes.js';
-import type { WorkTarget } from '@domains/model/types.js';
 import { plannerDeps } from '../planner-deps.js';
 import { describeAction } from '@domains/develop/planner/decide.js';
 import type { BlockReason, Effects } from '@domains/develop/planner/types.js';
@@ -34,11 +26,10 @@ import { execute } from '@domains/develop/planner/execute.js';
 import { planWork } from '@domains/develop/planner/planner.js';
 import { log } from '@platform/logger.js';
 import { install } from '@platform/config/reach.js';
-import { targetOf, branchOf, nameOf, keyOf, taskIssueOf, prUrl, setState, finish, countAttempt, uncountAttempt, getSlices, rootBranchName } from '../work.js';
+import { targetOf, branchOf, nameOf, keyOf, taskIssueOf, prUrl, setState, finish, countAttempt, getSlices, rootBranchName } from '../work.js';
 import { followWorkBase } from '@domains/develop/base-landing.js';
 import { runPlan, specPathsOf } from './specs.js';
 import { startSlice } from './assign.js';
-import { FAILING, failingBlock } from './failing-block.js';
 import { publishWork } from './publish.js';
 import { recordSlice, answerMentions, syncMergedSlices, followAutonomy } from './slice-pr.js';
 
@@ -86,12 +77,6 @@ function blockReason(reason: BlockReason, pr: StackedPr | null): string {
       return 'Feedback de review sin converger tras el límite de intentos';
     case 'checks_never_reported':
       return 'CI nunca reportó resultados tras el límite de reintentos';
-    case 'checks_failing':
-      return 'E2E fallando persistentemente tras el límite de reintentos';
-    case 'same_failure':
-      return 'La misma falla de CI se repite: fix-e2e no la está cambiando';
-    case 'not_converging':
-      return 'E2E sin converger: cada intento falla distinto, pero se agotó el tope de intentos';
   }
 }
 
@@ -179,7 +164,6 @@ export async function planIssue(issue: TrackingIssue, openPrs: PullRequestStatus
       await notifyBlocker({
         issueUrl: issue.url,
         ...(pr ? { prUrl: prUrl(pr.number), excerpt: `Pull request #${pr.number}` } : {}),
-        ...(pr && FAILING.includes(reason) ? await failingBlock(pr.number) : {}),
         reason: blockReason(reason, pr),
         cause: reason,
       });
@@ -218,13 +202,6 @@ export async function planIssue(issue: TrackingIssue, openPrs: PullRequestStatus
       if (now?.state === 'OPEN')
         await presentOwnPr(now.number, now.headRefOid).catch((error) => log.error(`presentación del pull request #${pr.number}: no se pudo pedir`, error));
     },
-    fixChecks: async (change) => {
-      const number = numberOf(change);
-      let summary = '';
-      const task = sliceTask({ type: 'fix-e2e', issue: taskIssueOf(issue), prNumber: number });
-      await onPr(targetOf(issue), number, () => runAgentTask({ ...task, onReport: (report) => void (summary = report.summary) }));
-      await recordFixReport(number, summary);
-    },
     // As the tick answers them: its status on the PR, the run, and the PR read again.
     answer: async (change) => {
       const pr = await prOf(change);
@@ -234,19 +211,11 @@ export async function planIssue(issue: TrackingIssue, openPrs: PullRequestStatus
       if (what === 'attempts') await countAttempt(targetOf(issue), numberOf(change));
       else await incrementChecksPendingCount(numberOf(change));
     },
-    uncount: async (change) => {
-      await uncountAttempt(targetOf(issue), numberOf(change)).catch((e) =>
-        log.info(`${change}: no se pudo descontar el intento (${(e as Error).message.split('\n')[0]})`),
-      );
-    },
-    recordFailure: async (change, signature) => void (await recordFailureSignature(numberOf(change), signature)),
-    forgetFailure: (change, signature) => forgetFailureSignature(numberOf(change), signature),
     resetChecksPending: (change) => resetChecksPendingCount(numberOf(change)),
     waitQuota: async (change) => {
       const waiting = await quotaWait();
       if (waiting) await modelWrites().quotaWait(targetOf(issue), waiting, change ? numberOf(change) : undefined);
     },
-    isCut: isRunCut,
   };
   await execute(planned.snapshot, planned.actions, effects);
   if (!planned.actions.some((a) => a.kind === 'answer')) return;
@@ -256,17 +225,6 @@ export async function planIssue(issue: TrackingIssue, openPrs: PullRequestStatus
   if (!planned) return;
   log.info(`${nameOf(issue)}: el planificador decide ${planned.actions.map(describeAction).join(', ') || 'nada'}`);
   await execute(planned.snapshot, planned.actions, effects);
-}
-
-// An agent's run on a PR of the issue: cut by the quota, the work's block
-// in the model names the PR. The error goes on to the caller.
-async function onPr(work: WorkTarget, prNumber: number, run: () => Promise<unknown>): Promise<void> {
-  try {
-    await run();
-  } catch (error) {
-    if (isQuotaWait(error)) await modelWrites().quotaWait(work, error, prNumber);
-    throw error;
-  }
 }
 
 // Shared error handling for a unit of per-issue work: transient Claude quota

@@ -31,7 +31,7 @@ export function AttentionCard({ a, snap, now }: { a: Attention; snap: Snapshot; 
     </button>
   );
   const none = <div className="none">Ninguno.</div>;
-  const total = a.blocked.length + a.review.length + a.exploration.length + a.previews.length;
+  const total = a.blocked.length + a.failing.length + a.review.length + a.exploration.length + a.previews.length;
   const shownReview = all ? a.review : a.review.slice(0, 4);
   return (
     <div className="card">
@@ -53,6 +53,20 @@ export function AttentionCard({ a, snap, now }: { a: Attention; snap: Snapshot; 
               ),
             )
           : none}
+        {a.failing.length ? <div className="ag">{capital(common.change.many)} del agente con checks fallando</div> : null}
+        {a.failing.map((i) => {
+          const failed = i.pr!.checks.filter((c) => c.outcome === 'failed').map((c) => c.name);
+
+          return row(
+            i.id,
+            'crit',
+            i.title,
+            [change(i.repo, i.pr!.number), i.linear?.id, failed.join(', ')].filter(Boolean).join(' · '),
+            `hace ${short(now - a.waitedSince(i))}`,
+            i.id,
+            <GhIcon kind="pr" state="open" repo={i.repo} />,
+          );
+        })}
         <div className="ag">{capital(common.change.many)} del agente que esperan tu review o tu merge, el que más espera primero</div>
         {a.review.length
           ? shownReview.map((i) =>

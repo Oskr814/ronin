@@ -67,58 +67,6 @@ export async function resetChecksPendingCount(prNumber: number): Promise<void> {
   });
 }
 
-// How many times, this one included, the PR's checks failed with this signature.
-export async function recordFailureSignature(prNumber: number, hash: string): Promise<number> {
-  return withLocalStateLock(async () => {
-    const state = await readLocalState();
-    const seen = state.failureSignatures[prNumber] ?? {};
-    seen[hash] = (seen[hash] ?? 0) + 1;
-    state.failureSignatures[prNumber] = seen;
-    await writeLocalState(state);
-    return seen[hash];
-  });
-}
-
-// One sighting back, for an attempt that didn't get to run.
-export async function forgetFailureSignature(prNumber: number, hash: string): Promise<void> {
-  return withLocalStateLock(async () => {
-    const state = await readLocalState();
-    const seen = state.failureSignatures[prNumber];
-    if (!seen?.[hash]) return;
-    if (seen[hash] > 1) seen[hash] -= 1;
-    else delete seen[hash];
-    await writeLocalState(state);
-  });
-}
-
-const FIX_REPORT_MAX = 600;
-
-// What a run that tried to fix the PR's checks reported.
-export async function recordFixReport(prNumber: number, summary: string): Promise<void> {
-  return withLocalStateLock(async () => {
-    const state = await readLocalState();
-    state.fixReports[prNumber] = [...(state.fixReports[prNumber] ?? []), summary.slice(0, FIX_REPORT_MAX)];
-    await writeLocalState(state);
-  });
-}
-
-export async function fixReportsOf(prNumber: number): Promise<string[]> {
-  return (await readLocalState()).fixReports[prNumber] ?? [];
-}
-
-// Called with every open ronin PR, so a merged or closed one drops out.
-export async function pruneFailureSignatures(openPrNumbers: number[]): Promise<void> {
-  return withLocalStateLock(async () => {
-    const state = await readLocalState();
-    const keep = new Set(openPrNumbers.map(String));
-    const kept = [state.failureSignatures, state.fixReports];
-    const stale = kept.flatMap((byPr) => Object.keys(byPr)).filter((key) => !keep.has(key));
-    if (stale.length === 0) return;
-    for (const byPr of kept) for (const key of stale) delete byPr[key];
-    await writeLocalState(state);
-  });
-}
-
 export async function getLastReviewedSha(prNumber: number): Promise<string | undefined> {
   const state = await readLocalState();
   return state.lastReviewedSha[prNumber];

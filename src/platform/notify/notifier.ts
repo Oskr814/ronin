@@ -47,7 +47,6 @@ export interface BlockerNotification {
   reason: string;
   cause?: BlockCause;
   excerpt?: string;
-  checks?: BlockRecord['checks'];
   waitingFor?: BlockRecord['waitingFor'];
   questions?: BlockRecord['questions'];
   slice?: BlockRecord['slice'];
@@ -149,7 +148,6 @@ export async function notifyBlocker(notification: BlockerNotification): Promise<
         url: notification.issueUrl,
         ...(notification.prUrl ? { prUrl: notification.prUrl } : {}),
         ...(notification.excerpt ? { excerpt: notification.excerpt } : {}),
-        ...(notification.checks?.length ? { checks: notification.checks } : {}),
         ...(notification.waitingFor ? { waitingFor: notification.waitingFor } : {}),
         ...(notification.questions?.length ? { questions: notification.questions } : {}),
         ...(notification.slice ? { slice: notification.slice } : {}),
@@ -183,14 +181,13 @@ export async function notifyBlocker(notification: BlockerNotification): Promise<
 // questions with their suggested answers, and the tablero, where it's
 // answered.
 export function blockerMailLines(notification: BlockerNotification): string[] {
-  const { slice, questions = [], checks = [] } = notification;
+  const { slice, questions = [] } = notification;
   return [
     `Motivo: ${notification.reason}`,
     slice ? `Parte: ${slice.index + 1}, ${slice.title}` : null,
     `Issue: ${notification.issueUrl}`,
     notification.prUrl ? `Pull request: ${notification.prUrl}` : null,
     notification.excerpt ? `\n${notification.excerpt}` : null,
-    checks.length ? `\nChecks que fallan:\n${checks.map((c) => `- ${c.name}${c.url ? `: ${c.url}` : ''}`).join('\n')}` : null,
     questions.length
       ? `\nPreguntas:\n${questions.map((q, i) => `${i + 1}. ${q.text}${q.options.length ? `\n   (${q.options.join(' · ')})` : ''}`).join('\n')}`
       : null,

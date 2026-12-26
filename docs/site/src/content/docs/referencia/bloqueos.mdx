@@ -11,7 +11,6 @@ import { Aside, Steps } from '@astrojs/starlight/components';
 
 | Motivo | Cuándo |
 |---|---|
-| **E2E que no converge** | Los checks de una parte siguen fallando después de 2 intentos de fix, también si un check no llegó a correr. El aviso dice cuáles fallan, con su enlace, y qué intentó ronin. |
 | **CI que nunca termina** | Los checks siguen pendientes durante 60 ticks, unas 5 horas. Un repositorio sin CI no llega a esto: ver abajo. |
 | **Stack sin retarget** | El pull request del fondo del stack sigue apuntando a una rama que no es la raíz. |
 | **Errores repetidos** | Procesar el issue falla varias veces seguidas con un error inesperado. |
@@ -28,6 +27,7 @@ Un pedido que contradice el spec no bloquea: si trae una razón concreta lo apli
 
 - Un pull request esperando review o aprobación.
 - El CI corriendo o en cola.
+- Los checks de un pull request fallando: ronin no los arregla por su cuenta. El pull request aparece en **Necesitan tu atención**, con los checks que fallan, y no llega un email. Se pueden relanzar (**Acciones → Relanzar los checks fallidos**), o pedir el arreglo en el chat con `/fix-ci`, en **Cambiar**. Cuando pasan, el trabajo sigue solo.
 - Un repositorio sin CI (sin workflows de GitHub Actions): sus pull requests no esperan checks que no van a llegar. Sin checks, cuentan como en verde.
 - Comentarios de review accionables: los resuelve y sigue.
 - Un pull request aprobado y en verde esperando que alguien lo mergee.

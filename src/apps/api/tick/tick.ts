@@ -10,7 +10,7 @@ import { issueResource, pinResources, unpinResources } from '@platform/locks/loc
 import { getDb } from '@platform/db/db.js';
 import { readiness, type Missing } from '@platform/integrations/registry/credentials.js';
 import { canLaunch, githubWait } from '@platform/quotas/gate.js';
-import { pruneFailureSignatures, pruneInternalReviewedSha } from '@platform/state/local-state.js';
+import { pruneInternalReviewedSha } from '@platform/state/local-state.js';
 import { sweepOrphanedWorktrees } from '@platform/git/worktree.js';
 import { sweepWorkshops } from '@platform/agents/workshop.js';
 import { maybeLaunchNightlyExploration } from '@domains/explorations/schedule.js';
@@ -230,7 +230,6 @@ async function tickRepo(scope: Scope | undefined, measurement: Measurement): Pro
           return [];
         });
         if (closed.length) log.info(`taller: ${closed.map((n) => `#${n}`).join(', ')} se cerraron con cambios sin enviar`);
-        await pruneFailureSignatures(open.map((pr) => pr.number));
         await pruneInternalReviewedSha(open.map((pr) => pr.number));
       } catch (error) {
         log.error('worktrees: no se pudieron barrer los de pull requests cerrados', error);

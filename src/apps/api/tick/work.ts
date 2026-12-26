@@ -53,11 +53,6 @@ export async function countAttempt(work: WorkTarget, prNumber: number): Promise<
   return modelWrites().countChangeAttempt(work, prNumber, 1);
 }
 
-// One attempt back: it didn't get to run (claude out of quota).
-export async function uncountAttempt(work: WorkTarget, prNumber: number): Promise<void> {
-  await modelWrites().countChangeAttempt(work, prNumber, -1);
-}
-
 // Takes the issue's work for this runner, in the model.
 export async function claim(work: WorkTarget): Promise<boolean> {
   return modelWrites().claim(work, config.runnerId);

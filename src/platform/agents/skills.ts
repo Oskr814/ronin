@@ -15,7 +15,6 @@ export const TASK_SKILL: Record<string, string> = {
   plan: 'plan-slices',
   'implement-slice': 'implement',
   'fix-issue': 'implement',
-  'fix-e2e': 'fix-ci',
   'write-spec': 'write-spec',
   'fix-findings': 'fix-findings',
   'review-pr': 'review-pr',

@@ -41,6 +41,7 @@ const TYPE: Record<string, string> = {
   'implement-slice': 'Implementar una parte',
   'fix-issue': 'Resolver issue',
   'fix-review': 'Responder review',
+  // Before it was only asked for in the chat (/fix-ci): the runs of the history keep their name.
   'fix-e2e': 'Arreglar e2e',
   'review-request': 'Pedido en review',
   'fix-comments': 'Aplicar comentarios',

@@ -5,16 +5,13 @@ import { execute } from '../execute.js';
 const KEY = 'contoso/contoso#40';
 const ABOVE = 'contoso/contoso#41';
 
-class QuotaCut extends Error {}
-
-// Effects that write down what was asked of them, in order; `fail` makes one throw.
-function recorder(fail: Partial<Record<keyof Effects, Error>> = {}) {
+// Effects that write down what was asked of them, in order.
+function recorder() {
   const calls: string[] = [];
   const step =
     (name: keyof Effects) =>
     async (...args: unknown[]) => {
       calls.push([name, ...args].join(' '));
-      if (fail[name]) throw fail[name];
     };
   const effects: Effects = {
     startTask: step('startTask'),
@@ -23,15 +20,10 @@ function recorder(fail: Partial<Record<keyof Effects, Error>> = {}) {
     finish: step('finish'),
     block: step('block'),
     internalReview: step('internalReview'),
-    fixChecks: step('fixChecks'),
     answer: step('answer'),
     count: step('count'),
-    uncount: step('uncount'),
-    recordFailure: step('recordFailure'),
-    forgetFailure: step('forgetFailure'),
     resetChecksPending: step('resetChecksPending'),
     waitQuota: step('waitQuota'),
-    isCut: (error) => error instanceof QuotaCut,
   };
 
   return { calls, effects };
@@ -80,42 +72,16 @@ describe('execute', () => {
     expect(calls).toEqual([`waitQuota ${KEY}`, 'waitQuota ']);
   });
 
-  it('counts the attempt and the failure before fix-e2e', async () => {
-    const { calls, effects } = recorder();
-
-    await execute(work([change({ checks: 'failing' })]), [{ kind: 'fix_checks', change: KEY, signature: 'abc' }], effects);
-
-    expect(calls).toEqual([`count ${KEY} attempts`, `recordFailure ${KEY} abc`, `fixChecks ${KEY}`]);
-  });
-
-  it('takes back the attempt and the failure when the quota cut fix-e2e, and lets the cut go on', async () => {
-    const { calls, effects } = recorder({ fixChecks: new QuotaCut() });
-
-    const run = execute(work([change({ checks: 'failing' })]), [{ kind: 'fix_checks', change: KEY, signature: 'abc' }], effects);
-
-    await expect(run).rejects.toBeInstanceOf(QuotaCut);
-    expect(calls.slice(-2)).toEqual([`uncount ${KEY}`, `forgetFailure ${KEY} abc`]);
-  });
-
-  it('keeps the attempt of a fix-e2e that failed for another reason', async () => {
-    const { calls, effects } = recorder({ fixChecks: new Error('el agente se cayó') });
-
-    const run = execute(work([change({ checks: 'failing' })]), [{ kind: 'fix_checks', change: KEY, signature: null }], effects);
-
-    await expect(run).rejects.toThrow('el agente se cayó');
-    expect(calls).toEqual([`count ${KEY} attempts`, `fixChecks ${KEY}`]);
-  });
-
   it('counts what went over the limit, then blocks, and does nothing after', async () => {
     const { calls, effects } = recorder();
     const actions: Action[] = [
-      { kind: 'block', reason: 'same_failure', change: KEY, count: 'attempts', signature: 'abc' },
+      { kind: 'block', reason: 'base_not_root', change: KEY, count: 'attempts' },
       { kind: 'start_task', position: 2 },
     ];
 
     await execute(work([change({ checks: 'failing' })]), actions, effects);
 
-    expect(calls).toEqual([`count ${KEY} attempts`, `recordFailure ${KEY} abc`, `block same_failure ${KEY}`]);
+    expect(calls).toEqual([`count ${KEY} attempts`, `block base_not_root ${KEY}`]);
   });
 
   it('clears the counter of checks running once they concluded', async () => {
@@ -142,13 +108,5 @@ describe('execute', () => {
     await execute(work(), [{ kind: 'answer', change: KEY }], effects);
 
     expect(calls).toEqual([`answer ${KEY}`]);
-  });
-
-  it('refuses a decision that still needs to read why the checks fail', async () => {
-    const { effects } = recorder();
-
-    const run = execute(work(), [{ kind: 'read_failure', change: KEY }], effects);
-
-    await expect(run).rejects.toThrow('le falta por qué fallan los checks');
   });
 });

@@ -45,7 +45,7 @@ export async function remoteBranchExists(branch: string): Promise<boolean> {
 }
 
 // Reuses an existing worktree for `branch` if one is already checked out —
-// a retried task (fix-review, fix-e2e) picks up where the previous attempt
+// a retried task (fix-findings) picks up where the previous attempt
 // left off instead of starting from a clean tree each time.
 export async function ensureWorktree(name: string, baseRef = activeRepo().worktreeBaseRef ?? config.worktreeBaseRef): Promise<string> {
   const dir = worktreeDirFor(name);

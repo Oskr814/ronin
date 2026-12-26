@@ -74,7 +74,6 @@ export const TASK_TYPES = [
   'plan',
   'implement-slice',
   'fix-issue',
-  'fix-e2e',
   'fix-findings',
   'resolve-conflicts',
   'review-pr',

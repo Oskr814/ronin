@@ -4,13 +4,8 @@
 
 ## Bloquea + email
 
-Los límites se cuentan por PR (en el modelo propio, los intentos del cambio de cada PR desde #501; antes, el label `ronin:attempts-N`), salvo el de CI pendiente y las firmas de falla, que viven en `.ronin-state.json`, y se configuran en `.env`; entre paréntesis, el valor por defecto.
+Los límites se cuentan por PR (en el modelo propio, los intentos del cambio de cada PR desde #501; antes, el label `ronin:attempts-N`), salvo el de CI pendiente, que vive en `.ronin-state.json`, y se configuran en `.env`; entre paréntesis, el valor por defecto.
 
-- **E2E fallando persistentemente**: ronin distingue entre un `fix-e2e` que no cambió nada y uno que avanzó. Para eso, a cada falla de los checks le saca una firma (`src/platform/agents/failure-signature.ts`): las anotaciones `##[error]` del log del job y los tests que fallan, normalizados para que números, duraciones y hashes no cuenten. Bloquea en dos casos:
-  - **La misma falla se repite**: la misma firma aparece más de 2 veces en el PR. Se cuenta aunque el CI haya pasado en el medio, y el email dice qué falla.
-  - **No converge**: cada intento falla distinto, pero el PR llega a 5 intentos.
-
-  Solo cuenta un intento que llegó a correr: sin cuota de Claude, `fix-e2e` no cuenta el intento ni la firma, y si la cuota se acaba en la corrida, los descuenta. Si no puede leer los checks, cuenta solo los intentos contra el límite de 2, como antes. Un check que no llegó a correr (por ejemplo, porque la cuenta se quedó sin minutos de GitHub Actions) cuenta como cualquier otra falla. El bloqueo nombra los checks que fallan, con su enlace, y dice cuántas veces ronin intentó arreglarlos y qué reportó el último intento. Las firmas viven en `.ronin-state.json`: si se pierden, ronin solo tiene más paciencia, porque el tope duro sigue en el modelo.
 - **CI que nunca termina**: el PR sigue con checks pendientes (sin reportar, o todavía corriendo) durante 60 ticks, unas 5 h con el cron cada 5 minutos. Es la red de seguridad contra un workflow que nunca dispara; un CI que solo tarda no llega a esto. Un repo sin CI (ningún workflow de GitHub Actions) tampoco: ver abajo.
 - **Stack sin retarget**: el PR del fondo del stack sigue apuntando a una rama que no es la raíz después de 3 ticks. Un trabajo delegado sobre otra rama (#1040) toma esa rama como su raíz mientras no llegue a la principal: su PR no se bloquea por apuntar a ella.
 - **Excepciones repetidas**: procesar un issue falla con un error no manejado más de 3 veces seguidas: un tick que lo procesa sin errores vuelve el contador a cero. Un error pasajero de GitHub o de la red (un 5xx, 429 o 499 de la API, un timeout, una conexión cortada) no cuenta: se reintenta en el tick siguiente. Un error al tomar un spec o un issue asignado bloquea en el momento. Una entrada de Novedades que no se pudo escribir solo manda el email, sin bloquear: se intenta una vez más, y si vuelve a fallar, la actualización se anuncia igual, con los pedidos que trajo.
@@ -23,6 +18,7 @@ Los límites se cuentan por PR (en el modelo propio, los intentos del cambio de 
 - PR abierto esperando review/approval humano — el humano ya sabe que tiene PRs pendientes, no hace falta avisarle de nuevo.
 - PR aprobado y en verde esperando que un humano lo mergee.
 - CI corriendo o en cola.
+- Los checks de un PR fallando: el planificador espera (`checks_failing`) sin lanzar un agente, contar intentos ni mandar un email. Arreglarlos solo (`fix-e2e`) dependía demasiado de cada repo y gastaba cuota en fallas ajenas al código. El tablero lo muestra en *Necesitan tu atención*, y una persona decide: relanzar los checks o pedir el arreglo en el chat (`/fix-ci`). Cuando pasan, el trabajo sigue solo. Un trabajo que ya estaba bloqueado por esto antes del cambio sigue bloqueado hasta *Destrabar*.
 - Un repo sin CI: sin ningún workflow de GitHub Actions, un PR sin checks cuenta como en verde, para el planificador (la review interna, el bloqueo) y para el auto-merge. ronin lo lee de `GET /repos/{repo}/actions/workflows` solo cuando un PR no tiene checks, como mucho cada 10 minutos; si no lo puede leer, espera los checks como siempre. Un CI de afuera (que solo pone estados en el commit) cuenta en cuanto reporta; antes, en un repo sin workflows, el PR ya se da por en verde.
 - Comentarios de review mecánicos/accionables (el agente los resuelve y sigue).
 - Una cuenta del agente sin sesión (#921) — tampoco bloquea: el token o el login venció, se revocó o falta. Se trata como la cuota agotada (`reason: 'login'` en el registro de cuotas, `platform/agents/agent-login.ts`): no arranca nada de la cuenta, no gasta intentos, el tablero dice cómo volver a iniciar la sesión y se avisa una vez por correo a quien recibe los bloqueos. ronin vuelve a probar cada 30 minutos; la primera corrida que funciona, un token nuevo de Claude o `connections signed-in` la liberan.
@@ -38,7 +34,6 @@ Cuando se dispara un bloqueo, el email (`src/platform/notify/notifier.ts`) va a 
 
 - Link al issue de tracking y, si aplica, al PR afectado
 - El motivo concreto (una de las categorías de arriba), en una oración
-- En un bloqueo por checks, cuáles fallan, cada uno con su enlace si es `http` o `https`, y qué se intentó
 - Cuando lo hay, un fragmento relevante (p. ej. cuántos intentos lleva el PR contra qué límite), no el log completo
 - De una corrida que se detuvo (#1189): la parte, lo que reportó, sus preguntas con las respuestas sugeridas, y el enlace al ítem en el tablero, donde se responde o se marca como hecho
 

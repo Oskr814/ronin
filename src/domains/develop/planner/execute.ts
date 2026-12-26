@@ -1,9 +1,7 @@
 import type { Action, WorkSnapshot, Effects } from './types.js';
 
 // Carries out what the planner decided (#501, S3 step 3). The order and the bookkeeping are the
-// tick's: what a wait counts, the attempt and the failure counted before
-// fix-review or fix-e2e (and taken back if the quota cut it before it ran),
-// the counter of checks still running cleared once they concluded, the
+// tick's: what a wait counts, the counter of checks still running cleared once they concluded, the
 // block of a wait for the quota in the model. Each effect is the caller's:
 // the tick writes the model (domains/model/writes.ts, plan B's B2c), and the
 // tracker shows it by the outbox.
@@ -23,7 +21,6 @@ export async function execute(work: WorkSnapshot, actions: Action[], effects: Ef
         break;
       case 'block':
         if (action.count && action.change) await effects.count(action.change, action.count);
-        if (action.signature && action.change) await effects.recordFailure(action.change, action.signature);
         await effects.block(action.reason, action.change ?? null);
         return;
       case 'start_task':
@@ -41,30 +38,9 @@ export async function execute(work: WorkSnapshot, actions: Action[], effects: Ef
       case 'internal_review':
         await effects.internalReview(action.change);
         break;
-      case 'fix_checks':
-        await effects.count(action.change, 'attempts');
-        if (action.signature) await effects.recordFailure(action.change, action.signature);
-        await counted(effects, action.change, action.signature, () => effects.fixChecks(action.change));
-        break;
       case 'answer':
         await effects.answer(action.change);
         break;
-      case 'read_failure':
-        throw new Error(`el planificador no terminó de decidir: le falta por qué fallan los checks de ${action.change}`);
     }
-  }
-}
-
-// An agent's run whose attempt was counted before it: cut by the quota, it
-// doesn't count. The error goes on to the caller either way.
-async function counted(effects: Effects, change: string, signature: string | null, run: () => Promise<void>): Promise<void> {
-  try {
-    await run();
-  } catch (error) {
-    if (effects.isCut(error)) {
-      await effects.uncount(change);
-      if (signature) await effects.forgetFailure(change, signature);
-    }
-    throw error;
   }
 }

@@ -87,7 +87,7 @@ export async function runEnded(db: Db, runId: string, end: RunEnd): Promise<void
 // The runs a work's own steps are (#1192): its plan, its parts, what's fixed
 // on them and ronin's review of them. The rest that may go on about it (a
 // preview, a presentation, a spike) isn't the work's.
-const WORK_RUNS = ['plan', 'fix-issue', 'implement-slice', 'fix-e2e', 'fix-findings', 'review-pr'];
+const WORK_RUNS = ['plan', 'fix-issue', 'implement-slice', 'fix-findings', 'review-pr'];
 
 export interface RunningOf {
   repo: string;

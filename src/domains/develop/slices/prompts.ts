@@ -1,7 +1,6 @@
 import type { AgentTask, PreparedTask } from '@platform/agents/agent-task.js';
 import { config } from '@platform/config/config.js';
-import { readPrHead } from '@domains/model/repo-code.js';
-import { fence, fenceBlock, NO_GITHUB_RULE, repoUrl } from '@platform/agents/prompts.js';
+import { fence, fenceBlock, NO_GITHUB_RULE } from '@platform/agents/prompts.js';
 import { remoteBranchOf } from '@platform/git/ronin-branch.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
 import { remoteBranchExists } from '@platform/git/worktree.js';
@@ -11,7 +10,7 @@ import { fixIssuePrompt, implementRules, inIssue, issueText, stripOrigin } from 
 import { runServices } from '@domains/runtime/services.js';
 import { withCodeKnowledge } from '@domains/knowledge/code.js';
 import { modelWrites } from '@domains/model/writes.js';
-import { stageChange, stageCommit, stageForPr } from '@domains/model/staged.js';
+import { stageChange, stageCommit } from '@domains/model/staged.js';
 import { blockAnswers } from '@domains/model/block-detail.js';
 import { isContextComment, workContext } from '@domains/model/work-context.js';
 import { getDb } from '@platform/db/db.js';
@@ -36,8 +35,7 @@ export type SliceTask =
   | { type: 'plan'; issue: TaskIssue; specPaths: string[]; specFiles?: SpecText[] }
   // `spec`: its spec approved in ronin (#1141), which isn't in the checkout, read when the run starts.
   | { type: 'implement-slice'; issue: TaskIssue; sliceIndex: number; sliceTitle: string; spec?: () => Promise<SpecText[]> }
-  | { type: 'fix-issue'; issue: TaskIssue; sliceIndex: number; sliceTitle: string }
-  | { type: 'fix-e2e'; issue: TaskIssue; prNumber: number };
+  | { type: 'fix-issue'; issue: TaskIssue; sliceIndex: number; sliceTitle: string };
 
 const rootRef = () => activeRepo().worktreeBaseRef ?? config.worktreeBaseRef;
 
@@ -247,32 +245,6 @@ async function buildSliceTask(task: SliceTask): Promise<PreparedTask> {
           ...(base !== rootRef() ? { otherBase: onOtherBase(stripOrigin(base)) } : {}),
         }),
       });
-    }
-
-    case 'fix-e2e': {
-      const pr = await readPrHead(task.prNumber);
-      // Its push goes out reviewed (#1256): staged, if the pull request is a task's.
-      const stage = await stageForPr(task.prNumber, pr.baseRefName);
-      return {
-        branch: pr.headRefName,
-        checkout: { kind: 'pr-branch' },
-        // An amend of the PR's commit, pushed through ronin (#257): nothing
-        // else on GitHub.
-        actions: {
-          prNumber: task.prNumber,
-          headRef: pr.headRefName,
-          push: { mode: 'amend' },
-          threads: [],
-          triggers: [],
-          allowed: ['git.push', 'services.up', 'services.run', 'result.report'],
-        },
-        ...(stage ? { stage } : {}),
-        services: (checkoutDir, owner) => runServices({ checkoutDir, owner }),
-        remote: true,
-        prompt: [
-          `Usa la skill ronin:fix-ci. Eres ronin, en el PR #${task.prNumber} de ${repoUrl()}, que abriste tú para ${task.issue.number !== null ? `el issue #${task.issue.number}` : `el issue ${task.issue.key}`}: su CI está fallando. Este checkout es la cabeza del PR, en detached HEAD; su rama es "${pr.headRefName}".`,
-        ].join('\n\n'),
-      };
     }
   }
 }

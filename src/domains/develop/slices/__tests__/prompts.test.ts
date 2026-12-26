@@ -422,26 +422,10 @@ describe('runAgentTask — agent-notes reminder', () => {
   });
 });
 
-describe('sliceTask — fix-e2e (#257)', () => {
-  it("amends its own PR's commit on the PR branch, with the fix-ci skill", async () => {
-    const { checkout, actions, prompt } = await buildTask({ type: 'fix-e2e', issue: githubTaskIssue(228), prNumber: 229 });
-
-    expect(checkout).toEqual({ kind: 'pr-branch' });
-    expect(actions).toMatchObject({
-      prNumber: 229,
-      headRef: 'ronin/228/slice-1',
-      push: { mode: 'amend' },
-      allowed: ['git.push', 'services.up', 'services.run', 'result.report'],
-    });
-    expect(prompt).toContain('ronin:fix-ci');
-    expect(prompt).not.toContain('git push');
-  });
-});
-
 // The self-review is for tasks that answer a review (review/prompts.ts).
 describe('runAgentTask — no self-review', () => {
   it('is not added to tasks that do not answer a review', async () => {
-    const { prompt } = await buildTask({ type: 'fix-e2e', issue: githubTaskIssue(228), prNumber: 229 });
+    const { prompt } = await buildTask({ type: 'plan', issue: githubTaskIssue(228), specPaths: ['docs/ronin/specs/foo.md'] });
 
     expect(prompt).not.toContain('Self-review');
     expect(loadReviewCriteria).not.toHaveBeenCalled();
