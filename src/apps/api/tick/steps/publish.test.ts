@@ -194,7 +194,7 @@ describe('publishing what a run staged (#1220)', () => {
     const review = { sha: fixed, failed: false, note: '1 hallazgo atendido' };
     model.staged = [staged];
     model.after = { ...staged, sha: fixed, body: 'Cuerpo\n\n## Preguntas', review };
-    const data = { summary: ['Suma el IVA'], files: [], findings: [], questions: [], dropped: [] };
+    const data = { summary: ['Suma el IVA'], files: [], findings: [], dropped: [] };
     presentStaged.mockImplementationOnce(async () => void (model.after = { ...(model.after as object), presentation: { data } }));
 
     // Act

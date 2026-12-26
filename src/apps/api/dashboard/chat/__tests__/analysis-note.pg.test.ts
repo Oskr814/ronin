@@ -42,7 +42,7 @@ async function analyzed(askedIn: string | null, findings: Array<NewFinding & { f
   const saved = await saveFindings(db!, { ...key, origin: 'reading', findings, lineText: lineTextIn(FILES) });
   const left = saved.ids.filter((id): id is string => id !== null);
   const onFocus = saved.ids.filter((id, i): id is string => id !== null && findings[i]!.focus === true);
-  const data: Presentation = { summary: [], files: [], findings, questions: [], dropped: [], left, onFocus };
+  const data: Presentation = { summary: [], files: [], findings, dropped: [], left, onFocus };
   await finishPresentation(db!, key, { data, source: 'reading' });
 }
 

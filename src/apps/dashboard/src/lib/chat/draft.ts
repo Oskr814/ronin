@@ -4,8 +4,8 @@ import { addChatRef, type ChatRef } from './refs.js';
 
 // What's written in the chat's box, per conversation (the item, or
 // 'workspace'), while the person is elsewhere; and what the page puts in it
-// (#959): a suggested question of Archivos goes there, not sent, for the
-// person to read it, change it and send it.
+// (#1356): a message taken back goes there, not sent, for the person to
+// change it and send it.
 
 const drafts = new Map<string, string>();
 let fills = 0;
