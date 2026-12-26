@@ -28,6 +28,8 @@ usage() { echo "Uso: scripts/updates.sh enable | disable | status [--server | --
 action="${1:-}"
 # shellcheck source=scripts/image.sh
 . scripts/image.sh
+# shellcheck source=scripts/env-check.sh
+. scripts/env-check.sh
 choose_installation "${2:-}" || { [ $? -ne 3 ] || usage; exit 2; }
 
 HERE="$PWD"
@@ -364,6 +366,7 @@ go_back() {
       } | psql -q -o /dev/null -v ON_ERROR_STOP=1 -U ronin -d ronin" || return 1
   fi
   env_write RONIN_VERSION "$FROM"
+  export RONIN_SKIP_ENV_CHECK=1
   start_it && starts
 }
 
@@ -388,6 +391,9 @@ update() {
   else
     ORIGIN=unchecked
   fi
+
+  # The new version's scripts look again, with what it needs.
+  [ "$MODE" != server ] || env_ready || fail env
 
   [ "$MODE" = runner ] || step backup
   if [ "$MODE" = server ] && [ -n "$(env_value BACKUP_AGE_RECIPIENTS)" ]; then

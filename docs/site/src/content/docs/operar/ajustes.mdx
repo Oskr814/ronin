@@ -77,7 +77,7 @@ Agrega un servicio del sistema (systemd en Linux, launchd en macOS) que corre co
 
 1. **Descargar** la versión: solo lo que cambió desde la que corre. Son unos pocos MB si es el código de ronin, y más de 200 en la primera versión de cada semana, que renueva el sistema y el navegador. Hasta aquí se puede cancelar.
 2. **Comprobar el origen:** la firma de la imagen, con `gh`. Si dejó de funcionar después de habilitarlo (por ejemplo, venció su sesión), sigue y lo dice.
-3. **Respaldar la base:** una copia para poder volver atrás, que se borra al terminar. En un servidor con [respaldos](/ronin/operar/respaldos/) configurados, hace además el del día.
+3. **Respaldar la base,** después de revisar que al `.env` no le falte nada obligatorio: una copia para poder volver atrás, que se borra al terminar. En un servidor con [respaldos](/ronin/operar/respaldos/) configurados, hace además el del día.
 4. **Reiniciar el tablero,** que se corta unos segundos, y **terminar las corridas en curso** antes de cambiar el runner. En modo personal es un solo proceso: primero terminan las corridas y después se reinicia.
 
 Si la versión nueva no arranca, la instalación vuelve sola a la anterior. Si la nueva ya había cambiado la base, la base también vuelve a la copia, y se pierde lo que pasó en esos minutos. El detalle queda en `updates.log` (`updates-personal.log`), en la carpeta de la instalación.

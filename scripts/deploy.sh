@@ -17,6 +17,8 @@ ENV_FILE=.env
 compose() { docker compose "$@"; }
 # shellcheck source=scripts/image.sh
 . scripts/image.sh
+# shellcheck source=scripts/env-check.sh
+. scripts/env-check.sh
 
 usage() { echo "uso: scripts/deploy.sh [api|runner] [--version <versión>|latest | --build]" >&2; exit 2; }
 
@@ -50,6 +52,9 @@ fi
 prepare_image ronin
 # The version came with its own scripts: the rest is up to them.
 [ -z "$REPLACED" ] || exec bash scripts/deploy.sh "$what"
+# Before touching what runs (#1390). Going back to the version there was
+# (scripts/updates.sh) doesn't ask: it ran with this same .env.
+[ -n "${RONIN_SKIP_ENV_CHECK:-}" ] || env_ready
 if [ "$what" != runner ]; then
   docker compose up -d --no-deps ronin
   echo "deploy: la API está arriba"

@@ -16,6 +16,7 @@ const FAKE_DOCKER = `#!/usr/bin/env bash
 echo "$*" >> "$OUT/calls"
 version="$(sed -n 's/^RONIN_VERSION=//p' .env* 2>/dev/null | tail -1)"
 case "$*" in
+  *"config ronin"*) printf 'services:\\n  ronin:\\n    environment:\\n'; sed -nE 's/^([A-Z_]+)=(.*)/      \\1: \\2/p' .env ;;
   "image inspect --format"*) echo ghcr.io/oskr814/ronin@sha256:abc ;;
   "image inspect"*) [ -e "$OUT/pulled" ] ;;
   "pull"*) [ -z "$NO_PULL" ] || { echo "$NO_PULL"; exit 1; }; touch "$OUT/pulled" ;;
@@ -47,6 +48,10 @@ case "$*" in
 esac
 `;
 
+// What a server's .env has to have to be deployed (scripts/env-check.sh).
+const NEEDED = ['RONIN_CONNECTIONS_KEY', 'DATABASE_URL', 'RUNNER_ID', 'GMAIL_USER', 'GMAIL_APP_PASSWORD', 'NOTIFY_TO', 'WEBHOOK_SECRET'];
+const envOf = (version: string) => `RONIN_VERSION=${version}\n${NEEDED.map((key) => `${key}=x\n`).join('')}`;
+
 let root: string;
 // Where this installation is asked for an update.
 let box: string;
@@ -56,7 +61,8 @@ beforeEach(() => {
   box = 'updates';
   root = mkdtempSync(join(tmpdir(), 'ronin-updates-'));
   for (const dir of ['scripts', 'bin', 'out', 'updates/inbox']) mkdirSync(at(dir), { recursive: true });
-  for (const script of ['image.sh', 'local.sh', 'deploy.sh', 'runner.sh', 'updates.sh']) copyFileSync(join(ROOT, 'scripts', script), at('scripts', script));
+  for (const script of ['image.sh', 'env-check.sh', 'local.sh', 'deploy.sh', 'runner.sh', 'updates.sh'])
+    copyFileSync(join(ROOT, 'scripts', script), at('scripts', script));
   const bins = {
     docker: FAKE_DOCKER,
     curl: FAKE_CURL,
@@ -69,7 +75,7 @@ beforeEach(() => {
     writeFileSync(at('bin', name), text);
     chmodSync(at('bin', name), 0o755);
   }
-  writeFileSync(at('.env'), `RONIN_VERSION=${OLD}\n`);
+  writeFileSync(at('.env'), envOf(OLD));
   writeFileSync(at('out', 'calls'), '');
 });
 afterEach(() => rmSync(root, { recursive: true, force: true }));
@@ -105,7 +111,7 @@ describe('an update asked for from the dashboard', () => {
     expect(done.status).toMatchObject({ state: 'done', step: 'runs', version: NEW, from: OLD, by: 'ana-dev', origin: 'checked' });
     expect(order).toEqual([...order].sort((a, b) => a - b));
     expect(order).not.toContain(-1);
-    expect(done.env).toBe(`RONIN_VERSION=${NEW}\n`);
+    expect(done.env).toBe(envOf(NEW));
     expect(existsSync(at(box, 'inbox', 'request'))).toBe(false);
   });
 
@@ -149,7 +155,7 @@ describe('an update asked for from the dashboard', () => {
     const done = update({ BROKEN: NEW });
 
     expect(done.status).toMatchObject({ state: 'failed', reason: 'start', back: true });
-    expect(done.env).toBe(`RONIN_VERSION=${OLD}\n`);
+    expect(done.env).toBe(envOf(OLD));
     expect(done.calls).not.toContain('pg_restore');
     expect(done.calls).not.toContain('--no-deps runner');
   });
@@ -177,8 +183,18 @@ describe('an update asked for from the dashboard', () => {
     const done = update(env as Record<string, string>);
 
     expect(done.status).toMatchObject({ state: 'failed', reason });
-    expect(done.env).toBe(`RONIN_VERSION=${OLD}\n`);
+    expect(done.env).toBe(envOf(OLD));
     expect(done.calls).not.toContain(' up -d');
+  });
+
+  it('changes nothing when .env lacks something required', () => {
+    writeFileSync(at('.env'), envOf(OLD).replace('RUNNER_ID=x\n', ''));
+
+    const done = update();
+
+    expect(done.status).toMatchObject({ state: 'failed', reason: 'env' });
+    expect(done.env).toContain(`RONIN_VERSION=${OLD}\n`);
+    expect(done.calls).not.toMatch(/pg_dump|stop ronin|--no-deps/);
   });
 
   it('says it when the origin could not be checked', () => {
@@ -204,7 +220,7 @@ describe('an update asked for from the dashboard', () => {
     const behind = update();
     const head = git(root, 'log', '-1', '--format=%s').trim();
     git(root, 'switch', '-qc', 'otra');
-    writeFileSync(at('.env'), `RONIN_VERSION=${OLD}\n`);
+    writeFileSync(at('.env'), envOf(OLD));
     const other = update();
 
     expect(behind.status.state).toBe('done');

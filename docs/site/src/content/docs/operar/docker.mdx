@@ -194,6 +194,8 @@ scripts/deploy.sh --version latest
 
 Descarga la imagen, comprueba que entienda la base, deja la versión en `.env` y cambia los scripts y el compose por los suyos. Por eso, un cambio propio va en `compose.override.yml` y no en `compose.yml`. `--version` también acepta una en particular (`--version v2026.12.24-1`). Sin `--version`, `scripts/deploy.sh` vuelve a levantar la versión que ya tiene y dice si hay una más nueva.
 
+**Antes de cambiar lo que corre,** revisa el `.env`. Si falta algo obligatorio (`RONIN_CONNECTIONS_KEY`, `RONIN_PG_PASSWORD`, `RUNNER_ID`, las variables del correo, o `WEBHOOK_SECRET` cuando no se trabaja con una GitHub App), dice qué es y no despliega: se completa y se vuelve a correr `scripts/deploy.sh`. De lo opcional que falta, como `BACKUP_AGE_RECIPIENTS`, y de las variables que ya no se usan, solo avisa. Nunca muestra los valores.
+
 **Si clonaste el repositorio,** los scripts y el compose son los de tu copia: corre `git pull` antes.
 
 **Una instalación sin `RONIN_VERSION`** construye la imagen desde su copia del repositorio, como antes de las versiones publicadas: para actualizarla, `git pull && scripts/deploy.sh`. Con `--version latest` pasa a descargarla, y con `--build` vuelve a construirla.
