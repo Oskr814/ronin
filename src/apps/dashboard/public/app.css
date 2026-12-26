@@ -8210,6 +8210,26 @@ button.brow:hover {
   box-shadow: inset 0 0 0 2px var(--run);
   color: var(--run);
 }
+/* Being worked: the ring goes round and the number stays still. */
+.pd-steps .st.run.working .b {
+  position: relative;
+  box-shadow: none;
+}
+.pd-steps .st.run.working .b::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: 2px solid var(--run);
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: spin 0.9s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pd-steps .st.run.working .b::before {
+    border-right-color: var(--run);
+    animation: none;
+  }
+}
 .pd-steps .st.warn {
   color: var(--warn);
   font-weight: 600;

@@ -61,6 +61,13 @@ Con el rol [Pedidos](/ronin/operar/portal/#pedidos-en-el-tablero-experimental), 
 - **Buscar un pedido** se hace arriba de *Mis pedidos*, por número, título o aplicación.
 - **Las preguntas** van por pasos, con sus opciones, y cualquiera se puede dejar sin responder.
 - **La página de un pedido** dice en qué va, qué sigue, lo acordado y la actividad, con la conversación al lado.
+- **Cuando el equipo lo toma,** también si es un pedido grande, se ve cómo avanza, sin hablar de issues ni de pull requests:
+  - **En desarrollo:** el paso gira mientras se trabaja. Si va en varias partes, dice cuántas están hechas (*1 de 3*);
+  - **En revisión:** el cambio está hecho y el equipo lo revisa;
+  - **Por publicar:** está aprobado y todavía no se ve en la aplicación. El pedido sigue en *En curso*;
+  - **Publicado:** ya está en la aplicación.
+
+  Si el repositorio no registra despliegues, el pedido termina en **Listo** al aprobarse el cambio.
 - **El prototipo** es una página que muestra cómo quedaría la pantalla, hecha en HTML y CSS sin levantar la aplicación. Sale al final de la conversación, en una tarjeta con **Editar en vivo**: se abre en otra pestaña con el chat encima, y ahí se piden ajustes, señalando la parte de la página si hace falta. Son hasta 20 por pedido, y quedan en la conversación. Un cambio más grande se pide en el chat del pedido, y sale otro prototipo.
 - **Decidir** es **Aprobar** o **Pasarlo al equipo**, que es el *No me sirve* del portal.
 - **Lo que va contra el `DESIGN.md` de la aplicación no se hace:** la respuesta explica por qué y ofrece lo que sí encaja, y el prototipo queda como estaba. Si la aplicación no tiene un `DESIGN.md`, se compara con sus componentes y su CSS, y solo se rechaza lo que claramente rompe con ellos.

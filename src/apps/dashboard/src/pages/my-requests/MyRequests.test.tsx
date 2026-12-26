@@ -159,6 +159,28 @@ describe('the requests of who has the role Pedidos', () => {
     );
   });
 
+  it('says how far it is once the team is at it, and it goes on until it is in the application', async () => {
+    const at = '2026-12-23T15:00:00.000Z';
+    requests = [
+      request(1, 'done', { advance: { state: 'merged', parts: null, startedAt: at, reviewedAt: at } }),
+      request(2, 'big', { advance: { state: 'working', parts: { done: 1, total: 3 }, startedAt: at, reviewedAt: null } }),
+      request(3, 'done', { advance: { state: 'live', parts: null, startedAt: at, reviewedAt: at } }),
+    ];
+    open('/pedidos/2');
+
+    await screen.findByText('Se está haciendo el cambio, en 3 partes');
+    const busy = document.querySelector('.pd-steps .working')?.textContent;
+    const chips = document.querySelectorAll('.pd-head .chip').length;
+    const side = [...document.querySelectorAll('.side .item')].map((el) => [el.querySelector('.t')!.textContent, el.querySelector('.last')!.textContent]);
+
+    expect(busy).toBe('5Desarrollo');
+    expect(chips).toBe(0);
+    expect(side).toEqual([
+      ['Pedido 1', 'Por publicar'],
+      ['Pedido 2', 'En desarrollo, 1 de 3'],
+    ]);
+  });
+
   it('approves the prototype, once confirmed', async () => {
     open('/pedidos/2');
 

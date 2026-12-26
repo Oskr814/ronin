@@ -1,3 +1,4 @@
+import type { Advance } from './advance.js';
 import type { PortalRequest } from './types.js';
 
 // What happened to a request, as the person who asked sees it (#1467): the
@@ -15,6 +16,9 @@ export type PersonStep =
   | 'passed'
   | 'redirected'
   | 'accepted'
+  // Being made, and made: the team reviews it (#1467).
+  | 'started'
+  | 'reviewing'
   | 'done'
   | 'resolved'
   | 'declined'
@@ -26,7 +30,7 @@ export interface PersonHistoryEntry {
   at: string;
 }
 
-export function personHistory(r: PortalRequest): PersonHistoryEntry[] {
+export function personHistory(r: PortalRequest, advance: Advance | null = null): PersonHistoryEntry[] {
   const out: PersonHistoryEntry[] = [{ step: 'opened', at: r.createdAt }];
   const add = (step: PersonStep, at: string) => out.push({ step, at });
 
@@ -40,6 +44,8 @@ export function personHistory(r: PortalRequest): PersonHistoryEntry[] {
   for (const x of r.redirects ?? []) add('redirected', x.at);
   if (r.decision) add(r.decision.kind === 'approved' ? 'approved' : 'passed', r.decision.at);
   if (r.devDecision?.kind === 'deploy' || r.devDecision?.kind === 'review') add('accepted', r.devDecision.at);
+  if (advance?.startedAt) add('started', advance.startedAt);
+  if (advance?.reviewedAt) add('reviewing', advance.reviewedAt);
   for (const e of r.events ?? []) {
     if (e.kind === 'closed') add(e.status, e.at);
     if (e.kind === 'cancelled' || e.kind === 'expired') add('cancelled', e.at);

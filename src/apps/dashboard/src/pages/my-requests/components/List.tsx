@@ -3,7 +3,7 @@ import { useViewState } from '@apps/dashboard/src/lib/view-state.js';
 import { MiniSteps } from '@apps/dashboard/src/pages/requests/components/Steps.js';
 import { Search } from '@apps/dashboard/src/pages/requests/components/Requests/Search.js';
 import type { Row } from '../api.js';
-import { FILTERS, inFilter, matches, stageOf, statusOf, type Filter } from '../model.js';
+import { FILTERS, inFilter, matches, stageOf, stateOf, type Filter } from '../model.js';
 
 const EMPTY: Record<Filter, string> = {
   pend: 'No hay pedidos pendientes.',
@@ -13,7 +13,7 @@ const EMPTY: Record<Filter, string> = {
 };
 
 function State({ r }: { r: Row }) {
-  const [cls, label] = r.replyToTeam ? ['warn', 'El equipo te escribió'] : statusOf(r.status, r.stopped);
+  const [cls, label] = stateOf(r);
 
   return <span className={`chip ${cls}`}>{label}</span>;
 }
