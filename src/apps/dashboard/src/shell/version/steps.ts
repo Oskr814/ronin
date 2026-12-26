@@ -66,6 +66,7 @@ const WHY: Record<string, string> = {
   built: 'La que corre no es una versión publicada.',
   origin: 'No se pudo comprobar que la imagen es la publicada, y se descartó.',
   code: 'La copia del repositorio de la instalación tiene que estar en main, al día y sin cambios propios.',
+  env: 'Falta algo obligatorio en el .env de la instalación. Nada cambió: updates.log, en el servidor, dice qué completar.',
   backup: 'No se pudo respaldar la base.',
   runner: 'El tablero ya está en esa versión, pero el runner no arrancó. Para volver a levantarlo, en el servidor: scripts/deploy.sh runner.',
   interrupted: 'Se cortó antes de terminar.',

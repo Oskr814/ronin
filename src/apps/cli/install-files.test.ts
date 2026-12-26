@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -16,6 +16,7 @@ const OLD = 'v2026.12.24-1';
 const FAKE_DOCKER = `#!/usr/bin/env bash
 echo "$*" >> "$OUT"
 case "$*" in
+  *"config ronin"*) printf 'services:\\n  ronin:\\n    environment:\\n'; sed -nE 's/^([A-Z_]+)=(.*)/      \\1: \\2/p' .env ;;
   "image inspect --format"*) echo ghcr.io/oskr814/ronin@sha256:abc ;;
   "image inspect"*) exit 1 ;;
   "run "*"--entrypoint tar"*${OLD}*) exit 2 ;;
@@ -45,7 +46,8 @@ beforeEach(() => {
     chmodSync(join(root, 'bin', name), 0o755);
   }
   for (const file of ['compose.yml', 'compose.local.yml', 'compose.runner.yml', 'LICENSE']) cpSync(join(ROOT, file), join(files, file));
-  for (const script of ['image.sh', 'init.sh', 'local.sh', 'deploy.sh', 'runner.sh']) cpSync(join(ROOT, 'scripts', script), join(files, 'scripts', script));
+  for (const script of ['image.sh', 'env-check.sh', 'init.sh', 'local.sh', 'deploy.sh', 'runner.sh'])
+    cpSync(join(ROOT, 'scripts', script), join(files, 'scripts', script));
 });
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 
@@ -161,6 +163,9 @@ describe('an installation without the repository', () => {
   it('deploys only what it was asked to with the new scripts', () => {
     install();
     run(join(dir, 'scripts', 'init.sh'), ['--yes']);
+    // What init would have asked for (scripts/env-check.sh).
+    for (const key of ['RONIN_CONNECTIONS_KEY', 'DATABASE_URL', 'RUNNER_ID', 'GMAIL_USER', 'GMAIL_APP_PASSWORD', 'NOTIFY_TO', 'WEBHOOK_SECRET'])
+      appendFileSync(join(dir, '.env'), `${key}=x\n`);
     nextFiles();
 
     const done = run(join(dir, 'scripts', 'deploy.sh'), ['api', '--version', NEXT]);

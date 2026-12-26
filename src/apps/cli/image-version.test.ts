@@ -11,9 +11,12 @@ const ROOT = join(import.meta.dirname, '..', '..', '..');
 const LATEST = 'v2026.12.24-1';
 
 // The database has 0001 and 0002; a version's image knows what KNOWN says.
+// Its .env has what it takes to be deployed (env-check-script.test.ts).
+const NEEDED = ['RONIN_CONNECTIONS_KEY', 'DATABASE_URL', 'RUNNER_ID', 'GMAIL_USER', 'GMAIL_APP_PASSWORD', 'NOTIFY_TO', 'WEBHOOK_SECRET'];
 const FAKE_DOCKER = `#!/usr/bin/env bash
 echo "$*" >> "$OUT/docker"
 case "$*" in
+  *"config ronin"*) printf 'services:\\n  ronin:\\n    environment:\\n${NEEDED.map((key) => `      ${key}: x\\n`).join('')}' ;;
   "image inspect --format"*) echo ghcr.io/oskr814/ronin@sha256:abc ;;
   "image inspect"*) exit 1 ;;
   "pull"*) [ -z "$NO_PULL" ] ;;
@@ -34,7 +37,7 @@ afterEach(() => rmSync(root, { recursive: true, force: true }));
 function install(envFile: string, env: string | null) {
   root = mkdtempSync(join(tmpdir(), 'ronin-image-'));
   for (const dir of ['scripts', 'bin', 'out']) mkdirSync(join(root, dir));
-  for (const script of ['image.sh', 'init.sh', 'local.sh', 'deploy.sh', 'runner.sh'])
+  for (const script of ['image.sh', 'env-check.sh', 'init.sh', 'local.sh', 'deploy.sh', 'runner.sh'])
     copyFileSync(join(ROOT, 'scripts', script), join(root, 'scripts', script));
   for (const [name, text] of Object.entries({ docker: FAKE_DOCKER, curl: FAKE_CURL, gh: '#!/usr/bin/env bash\necho persona\n' })) {
     writeFileSync(join(root, 'bin', name), text);
@@ -160,7 +163,7 @@ describe('an installation that builds its own', () => {
 
     const done = run('deploy.sh', []);
 
-    expect(done.docker).toBe('compose build ronin\ncompose up -d --no-deps ronin\ncompose up -d --no-deps runner\n');
+    expect(done.docker).toBe('compose build ronin\ncompose config ronin\ncompose up -d --no-deps ronin\ncompose up -d --no-deps runner\n');
     expect(done.env()).toBe(ENV);
   });
 
