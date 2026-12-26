@@ -12,6 +12,7 @@ ronin revisa los pull requests que abren las personas en los repositorios que at
 Desde #1244, la review **no publica nada en GitHub**: ni review, ni comentarios, ni respuestas. Lo que encuentra queda en ronin, como [hallazgos subrayados en Archivos](/ronin/guias/revisar-un-pr/), y el chat del pull request lo cuenta. En GitHub solo queda el check `ronin/review`: «Revisado: 2 hallazgos en ronin» o «Revisado: sin hallazgos».
 
 - **Cada hallazgo** queda sobre sus líneas, con su tipo: *error*, *riesgo*, *cambio de comportamiento*, *decisión*, *supuesto* o *atajo*. Los menores también. Su tarjeta dice la severidad, la confianza, la explicación y la sugerencia ([La tarjeta](/ronin/guias/revisar-un-pr/#los-hallazgos-sobre-el-código)).
+- **Aparecen a medida que se confirman,** sin esperar a que termine la review: cada uno, cuando ya se comprobó contra el código. Si al final la review descarta uno, se retira solo, salvo que alguien ya lo haya resuelto o llevado al chat. Si la review falla a la mitad, los confirmados quedan. En un pull request de un fork llegan todos al terminar.
 - **Lo que ya existía** antes del pull request, y que el pull request no toca, no se muestra: no le toca a ese pull request.
 - **Con cada commit nuevo**, la review lee solo lo que cambió; los hallazgos que ya había siguen a su línea, y quedan desactualizados si su línea cambió.
 

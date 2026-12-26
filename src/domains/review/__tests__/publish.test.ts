@@ -44,6 +44,7 @@ const logError = vi.fn();
 const logMetric = vi.fn();
 vi.mock('@platform/logger.js', () => ({ log: { info: logInfo, error: logError, metric: logMetric } }));
 
+const { ActionRefused } = await import('@platform/actions/catalog.js');
 const { reviewPr, runExternalReview, threadTitle, closingState } = await import('../publish.js');
 
 const OUTPUT_DIR = '/tmp/wt/external-review-out/305-abc123def';
@@ -217,6 +218,56 @@ describe('reviewPr — incremental mode', () => {
 
     expect(run.findings).toEqual([]);
     expect(run.droppedAsDuplicate).toHaveLength(1);
+  });
+});
+
+describe('reviewPr — findings confirmed before it ends (#1470)', () => {
+  const confirmWith = async (raw: Record<string, unknown>, show = vi.fn(async () => true), over = {}) => {
+    agentWrites({});
+    let answer: unknown;
+    runAgentTask.mockImplementation(async (task: { confirm(f: Record<string, unknown>): Promise<unknown> }) => {
+      answer = await task.confirm(raw).catch((error: unknown) => error);
+    });
+    await reviewPr({ ...candidate, ...over }, show);
+
+    return { answer, show };
+  };
+
+  it('shows a valid one while the agent still runs', async () => {
+    const { answer, show } = await confirmWith(finding());
+
+    expect(answer).toEqual({ shown: true });
+    expect(show).toHaveBeenCalledWith(expect.objectContaining({ title: 'Hallazgo', path: 'src/a.ts', line: 11 }));
+  });
+
+  it('refuses an invalid one with why, and the review goes on', async () => {
+    const { answer, show } = await confirmWith(finding({ path: '../fuera.ts' }));
+
+    expect(answer).toBeInstanceOf(ActionRefused);
+    expect((answer as Error).message).toContain('path no es una ruta relativa');
+    expect(show).not.toHaveBeenCalled();
+  });
+
+  it('doesn’t show what was there before the change, nor what the scope leaves out', async () => {
+    const before = await confirmWith(finding({ origin: { kind: 'preexisting', note: 'ya estaba' } }));
+    changedLinesSince.mockResolvedValue(new Map([['src/a.ts', new Set([11])]]));
+    const reviewed = await confirmWith(
+      finding({ severity: 'minor', line: 12 }),
+      vi.fn(async () => true),
+      { previousSha: 'prev999' },
+    );
+
+    expect([before.answer, reviewed.answer]).toEqual([{ shown: false }, { shown: false }]);
+    expect(before.show).not.toHaveBeenCalled();
+    expect(reviewed.show).not.toHaveBeenCalled();
+  });
+
+  it('gives the run no way to show them when nobody asked for it (the internal review)', async () => {
+    agentWrites({});
+
+    await reviewPr(candidate);
+
+    expect(runAgentTask.mock.calls[0]![0]).not.toHaveProperty('confirm');
   });
 });
 

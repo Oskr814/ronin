@@ -167,6 +167,25 @@ export async function saveFindings(
   return saved;
 }
 
+// Shown before the review ended, and not in what it said at the end (#1470).
+// One a person already resolved or talked about, or that an answer of the
+// chat points to, stays. Says how many went.
+export async function withdrawFindings(db: Db, a: { repo: string; pr: number; ids: string[] }): Promise<number> {
+  const gone = await db
+    .deleteFrom('pr_findings')
+    .where('repo', '=', a.repo)
+    .where('pr', '=', a.pr)
+    .where('id', 'in', a.ids)
+    .where('status', 'in', OPEN)
+    .where('talked', '=', false)
+    .where('id', 'not in', db.selectFrom('pr_finding_answers').select('finding_id'))
+    .returning('id')
+    .execute();
+  if (gone.length) told(db, a.repo, a.pr);
+
+  return gone.length;
+}
+
 // In the diff's order: by file, then line, then the order they were found in.
 export async function listFindings(db: Db, repo: string, pr: number): Promise<StoredFinding[]> {
   const rows = await db

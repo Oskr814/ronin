@@ -547,6 +547,22 @@ describe('runAgentTask — external-review with mentions', () => {
     expect(skill).toContain('ronin-act services.run --service <nombre>');
   });
 
+  it('shows confirmed findings before it ends only with actions, never on a fork (#1470)', async () => {
+    const confirm = async () => ({ shown: true });
+
+    const running = await buildTask({ ...task, canExecute: true, confirm });
+    const fork = await buildTask({ ...task, confirm });
+    const internal = await buildTask({ ...task, canExecute: true });
+
+    expect(running.actions?.allowed).toEqual(['services.up', 'services.run', 'finding.confirm']);
+    expect(running.confirm).toBe(confirm);
+    expect(running.prompt).toContain('ronin-act finding.confirm --json-file');
+    expect(fork.actions).toBeUndefined();
+    expect(fork.prompt).not.toContain('finding.confirm');
+    expect(internal.prompt).not.toContain('finding.confirm');
+    expect(skill).toContain('ronin-act finding.confirm --json-file <ruta>');
+  });
+
   it('includes the mention body in the prompt, fenced as untrusted', async () => {
     await runAgentTask(task);
 

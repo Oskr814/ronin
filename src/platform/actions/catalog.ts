@@ -268,6 +268,13 @@ export const ACTIONS = {
       borrar: z.array(z.string()).max(20).default([]).describe('Los ids de las entradas que resultaron estar mal'),
     }),
   },
+  'finding.confirm': {
+    summary:
+      'Muestra ya un hallazgo confirmado de la review, sin esperar a que termines: ronin lo valida como los de tu salida. Va igual en la salida final, que manda: uno que no esté ahí se retira.',
+    input: z.object({
+      finding: z.record(z.string(), z.unknown()).describe('El hallazgo, con la misma forma que uno de "findings" en tu salida'),
+    }),
+  },
   'tasks.set': {
     summary:
       'Deja las slices del plan de esta corrida, en el orden en que se implementan, cada una con su detalle: ronin las guarda y las muestra en el issue. Llamarla otra vez las reemplaza.',

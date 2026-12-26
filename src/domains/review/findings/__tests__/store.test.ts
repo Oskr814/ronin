@@ -3,7 +3,7 @@ import type { Db } from '@platform/db/db.js';
 import { TEST_DATABASE_URL, testDb } from '@platform/db/testing.js';
 import type { ChangedFile } from '@platform/integrations/contract/code-content.js';
 import { lineTextIn } from '../anchor.js';
-import { followUp, listFindings, reanchor, reopenFinding, resolveFinding, saveFindings, type NewFinding } from '../store.js';
+import { followUp, listFindings, reanchor, reopenFinding, resolveFinding, saveFindings, withdrawFindings, type NewFinding } from '../store.js';
 
 const PR = { repo: 'northwind/shoppingcart', pr: 27 };
 const file = (patch: string): ChangedFile[] => [{ path: 'src/cart.ts', status: 'modified', additions: 1, deletions: 0, patch } as ChangedFile];
@@ -43,6 +43,26 @@ describe.skipIf(!TEST_DATABASE_URL)("a PR's findings", () => {
         seenSha: 'aaa111',
       },
     ]);
+  });
+
+  it('withdraws the ones asked for, but not one resolved, talked about or that an answer points to (#1470)', async () => {
+    // Arrange
+    const kinds = ['bug', 'risk', 'decision', 'shortcut', 'behavior'] as const;
+    const { ids } = await save(
+      db,
+      kinds.map((kind) => ({ ...BUG, kind, title: kind })),
+    );
+    const [gone, resolved, talked, answered] = ids as string[];
+    await resolveFinding(db, { ...PR, id: resolved!, by: 'ana-dev' });
+    await db.updateTable('pr_findings').set({ talked: true }).where('id', '=', talked!).execute();
+    await db.insertInto('pr_finding_answers').values({ finding_id: answered!, conversation_id: 'c1', answer_to: 1 }).execute();
+
+    // Act
+    const count = await withdrawFindings(db, { ...PR, ids: [gone!, resolved!, talked!, answered!] });
+
+    // Assert
+    expect(count).toBe(1);
+    expect((await listFindings(db, PR.repo, PR.pr)).map((f) => f.title).sort()).toEqual(['behavior', 'decision', 'risk', 'shortcut']);
   });
 
   it('updates the one already found on the same line instead of adding it again', async () => {

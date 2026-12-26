@@ -23,6 +23,8 @@ Este checkout está exactamente en el commit que revisas, la cabeza del PR, con 
 
 4. **Verifica con un test,** solo si la corrida dice que puedes correr el código (abajo).
 
+   **Muestra cada hallazgo en cuanto lo confirmes,** si la corrida te da `finding.confirm` (abajo), sin esperar a los demás.
+
 5. **Escribe el JSON,** una sola vez, en cuanto terminen el juicio y la verificación (abajo).
 
 ## Los criterios de la parte
@@ -86,6 +88,15 @@ Un cambio sin una parte se revisa como siempre.
    - `ronin-act services.up --json '{"services":["postgres"]}'` levanta esos servicios con el compose de la rama base y devuelve el puerto de localhost de cada uno: apunta el test ahí con variables de entorno, nunca commiteando nada.
    - `ronin-act services.run --service <nombre> --command '<comando>'` corre un comando dentro de ese servicio, con este checkout montado donde el compose monta el repo, y devuelve su código de salida y su salida. Llámalo desde la terminal, dándole al comando al menos 10 minutos (600000 ms).
 
+## Mostrar un hallazgo antes de terminar
+
+Solo si la corrida lo pide: quien espera la review ve cada hallazgo en cuanto está confirmado, y puede empezar a corregir.
+
+- **Confirmado** es que ya leíste tú el código detrás, no es un duplicado y tiene su tipo, su severidad y su ancla finales. Lo que propone un revisor es un candidato: nunca se muestra así. Uno que vas a verificar con un test, después de correrlo.
+- **Uno por llamada,** los críticos primero, con `ronin-act finding.confirm --json-file <ruta>`: el archivo, en tu carpeta de salida, es `{"finding": {…}}`, con la forma de uno de `findings`.
+- **Va también en la salida final,** con la misma ruta, línea y `kind`. Si después lo descartas, no lo pongas ahí: ronin lo retira.
+- **Si la rechaza,** corrige lo que dice y vuelve a llamarla una vez. Con `"shown": false`, o si falla, sigue: basta con la salida final.
+
 ## Las menciones
 
 Si la corrida trae menciones, una persona te pidió esta review de forma explícita: por eso arrancó, aunque no haya un commit nuevo desde la anterior. Atiende lo que pide cada una como parte de la review (pon `mentionId` en los hallazgos que pidió) y agrega exactamente una entrada en `mentionReplies` por cada id de mención, con unas pocas oraciones sobre lo que encontraste o por qué no encontraste nada nuevo.
@@ -98,7 +109,7 @@ Si la corrida trae menciones, una persona te pidió esta review de forma explíc
 
 ## La salida
 
-Exactamente un objeto JSON en el archivo que dice la corrida (créalo; nada más en él), con la forma que te da la corrida. Arreglos vacíos cuando no hay nada que reportar. Ese archivo es la única salida: ronin lo valida y guarda él mismo los hallazgos y los que se cerraron.
+Exactamente un objeto JSON en el archivo que dice la corrida (créalo; nada más en él), con la forma que te da la corrida. Arreglos vacíos cuando no hay nada que reportar. Ese archivo es la salida que manda, aunque hayas mostrado hallazgos antes: ronin lo valida y guarda él mismo los hallazgos y los que se cerraron.
 
 Escríbelo una vez, directo en el archivo, en cuanto terminen tu juicio y tu verificación. No lo armes con un script ni escribas tu propio validador: ronin ya comprueba cada campo, los enums y las rutas incluidos, descarta un hallazgo inválido sin perder el resto y corta un texto demasiado largo en su límite. Así que respeta los largos mientras escribes, y no gastes turnos en volver a comprobarlos.
 
