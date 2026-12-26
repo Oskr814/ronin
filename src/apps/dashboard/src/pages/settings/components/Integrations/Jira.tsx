@@ -6,6 +6,7 @@ import { missingText } from '@apps/dashboard/src/lib/integrations.js';
 import type { Integrations as IntegrationsData } from '@apps/dashboard/src/pages/settings/model.js';
 import { Row, Sec, useChange } from '@apps/dashboard/src/pages/settings/parts.js';
 import { JiraProject } from './JiraProject.js';
+import { TourTip } from '@apps/dashboard/src/pages/settings/components/Tour/TourTip.js';
 import { TrackerStates } from './TrackerStates.js';
 import { keyOf, queryOf } from './query.js';
 
@@ -105,6 +106,11 @@ export function Jira({ x }: { x: IntegrationsData }) {
         base. En JIRA se escribe como esa persona. Los workspaces que conectan el mismo sitio y la misma persona comparten la conexión, y cada uno elige su
         proyecto.
       </p>
+      {current?.credential && current.check?.ok ? null : (
+        <TourTip step="issues" title="Conecta JIRA">
+          Con el correo de la cuenta y un API token de id.atlassian.com.
+        </TourTip>
+      )}
       <Sec
         title="Conexión"
         lead="Un API token de la cuenta de Atlassian (id.atlassian.com → Seguridad → API tokens). Se prueba contra JIRA antes de guardarlo. Para usar otro, quita el actual."
@@ -181,6 +187,11 @@ export function Jira({ x }: { x: IntegrationsData }) {
           </>
         )}
       </Sec>
+      {current?.check?.projects?.length && !jira.scope ? (
+        <TourTip step="issues" title="Elige el proyecto">
+          De ahí salen las incidencias de este workspace.
+        </TourTip>
+      ) : null}
       {current?.check?.projects?.length ? (
         <Sec title="Proyecto" lead="De dónde salen las incidencias de este workspace.">
           <Row
@@ -215,6 +226,11 @@ export function Jira({ x }: { x: IntegrationsData }) {
       ) : null}
       {jira.scope && jira.states ? (
         <TrackerStates tracker="jira" connection={jira.scope.connectionId} states={jira.states} types={types.map((t) => t.name)} label="ronin:discarded" />
+      ) : null}
+      {jira.scope && current?.check?.ok ? (
+        <TourTip step="issues" title="Usa JIRA">
+          Desde ahí se delega, y ahí se refleja cómo avanza cada incidencia.
+        </TourTip>
       ) : null}
       <Sec title="Incidencias">
         <Row

@@ -1,7 +1,9 @@
+import { useQueryClient } from '@tanstack/react-query';
 import { client, ok } from '@apps/dashboard/src/api.js';
 import { useShell } from '@apps/dashboard/src/shell/hooks.js';
 import { Row, Sec, useChange } from '@apps/dashboard/src/pages/settings/parts.js';
 import { AGENT_NAME, LEVEL_HELP, LEVEL_NAME, LEVELS, type Level, type LevelMap } from '@apps/dashboard/src/lib/levels.js';
+import { proposeLevels } from '@apps/dashboard/src/lib/propose-levels.js';
 import { EffortSelect, ModelSelect, offeredModels, providerName, staleModels } from './ModelSelect.js';
 import { ModelsRow } from './ModelsRow.js';
 import { useAgentModels } from './useAgentModels.js';
@@ -35,6 +37,7 @@ export function AccountLevels({
 }) {
   const shell = useShell();
   const change = useChange();
+  const queryClient = useQueryClient();
   const list = useAgentModels(integration, account);
   const models = list?.models;
   const offered = offeredModels(list);
@@ -54,6 +57,23 @@ export function AccountLevels({
     return Boolean(own && provider && provider !== own);
   };
 
+  const post = (level: Level, model: string, effort: string | null) =>
+    ok(client.api.settings.models[':integration'][':account'].levels.$post({ param: { integration, account }, json: { level, model, effort } }));
+  // The workspace may have everything it needs now.
+  const saved = () => Promise.all([onSaved(), queryClient.invalidateQueries({ queryKey: ['settings', 'integrations'] })]);
+  // What the names of its models say of the ones without one (#1438).
+  const byName = proposeLevels(
+    integration,
+    (offered ?? []).map((m) => m.value),
+  );
+  const proposed = missing.flatMap((level) => (byName[level] ? [{ level, model: byName[level] }] : []));
+  const takeProposed = () =>
+    change(async () => {
+      for (const { level, model } of proposed) await post(level, model, null);
+      await saved();
+      shell.toast(`Guardado: ${proposed.map((p) => LEVEL_NAME[p.level]).join(', ')} de ${label}.`);
+    });
+
   const save = (level: Level, next: { model?: string | null; effort?: string | null }) =>
     change(async () => {
       const now = levels[level];
@@ -61,8 +81,8 @@ export function AccountLevels({
       if (!model) return;
       // Another model may not take the effort chosen: the model's own, then.
       const effort = next.effort === undefined ? (next.model === undefined ? (now?.effort ?? null) : null) : next.effort;
-      await ok(client.api.settings.models[':integration'][':account'].levels.$post({ param: { integration, account }, json: { level, model, effort } }));
-      await onSaved();
+      await post(level, model, effort);
+      await saved();
       shell.toast(`Guardado: ${LEVEL_NAME[level]} de ${label} es ${model}${effort ? ` · ${effort}` : ''}.`);
     });
 
@@ -80,6 +100,17 @@ export function AccountLevels({
           {stale.join(', ')} ya no {stale.length > 1 ? 'están' : 'está'} en la cuenta, según {agent}: las tareas de su nivel esperan hasta que elijas otro
           modelo. Las demás siguen.
         </div>
+      ) : null}
+      {proposed.length ? (
+        <Row
+          label="Propuesta, por el nombre de cada modelo"
+          desc={`${proposed.map((p) => `${LEVEL_NAME[p.level]}: ${p.model}`).join('. ')}. Se puede cambiar después.`}
+          ctl={
+            <button className="btn-s primary" data-ajpropose onClick={() => void takeProposed()}>
+              Usar la propuesta
+            </button>
+          }
+        />
       ) : null}
       {LEVELS.map((level) => {
         const now = levels[level];

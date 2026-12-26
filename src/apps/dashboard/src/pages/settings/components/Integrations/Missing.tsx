@@ -1,11 +1,12 @@
 import { missingText } from '@apps/dashboard/src/lib/integrations.js';
 import type { Integrations as IntegrationsData } from '@apps/dashboard/src/pages/settings/model.js';
 
-// What ronin needs, and the key: on the workspace's pages.
+// What ronin needs, and the key: on the workspace's pages. One still being
+// set up (#1438) isn't stopped: the tour or its bar say what's next.
 export function Missing({ x }: { x: IntegrationsData }) {
   return (
     <>
-      {x.ready ? null : (
+      {x.ready || x.worked === false ? null : (
         <div className="int-missing" role="status">
           <b>No se toma trabajo.</b> Falta {missingText(x.missing)}.
         </div>

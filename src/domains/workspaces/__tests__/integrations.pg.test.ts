@@ -12,7 +12,7 @@ const WORKSPACE_SLUG = 'default';
 const at = vi.hoisted(() => ({
   db: null as unknown,
   log: [] as Array<{ what: string; from: string; to: string }>,
-  github: { status: 200, login: 'ronin-bot' },
+  github: { status: 200, login: 'ronin-bot' } as { status: number; login: string; scopes?: string },
   team: {} as Record<string, object>,
 }));
 vi.mock('@domains/access/team.js', async (original) => ({ ...(await original<object>()), readTeam: async () => ({ people: at.team }) }));
@@ -34,7 +34,12 @@ vi.mock('@platform/integrations/github/rest.js', () => ({
   githubFetch: async () =>
     new Response(JSON.stringify({ login: at.github.login }), {
       status: at.github.status,
-      headers: { 'x-ratelimit-remaining': '4900', 'x-ratelimit-limit': '5000', 'x-ratelimit-reset': '4102444800' },
+      headers: {
+        ...(at.github.scopes === undefined ? {} : { 'x-oauth-scopes': at.github.scopes }),
+        'x-ratelimit-remaining': '4900',
+        'x-ratelimit-limit': '5000',
+        'x-ratelimit-reset': '4102444800',
+      },
     }),
 }));
 
@@ -101,6 +106,20 @@ describe.skipIf(!TEST_DATABASE_URL)('Ajustes → Workspaces', () => {
       options: { github: true },
     });
     expect(JSON.stringify(view)).not.toContain('ghp_viejo');
+  });
+
+  // #1438: a classic token needs its scope; a fine-grained one has none, and can't read the checks.
+  it('refuses a classic token without the repo scope, and says which one is fine-grained', async () => {
+    at.github = { status: 200, login: 'ronin-bot', scopes: 'public_repo, workflow' };
+    await expect(setCodeToken('ana-dev', { token: 'ghp_corto' })).rejects.toThrow('al token le falta el scope repo');
+    at.github = { status: 200, login: 'ronin-bot', scopes: 'repo, workflow' };
+
+    const classic = (await setCodeToken('ana-dev', { token: 'ghp_entero' })) as { code: { github: object } };
+    at.github = { status: 200, login: 'ronin-bot' };
+    const fine = (await setCodeToken('ana-dev', { token: 'github_pat_uno' })) as { code: { github: object } };
+
+    expect(classic.code.github).not.toHaveProperty('fineGrained');
+    expect(fine.code.github).toMatchObject({ ok: true, fineGrained: true });
   });
 
   it('chooses GitHub Issues and stops using it, each in the events and the Registro with who', async () => {

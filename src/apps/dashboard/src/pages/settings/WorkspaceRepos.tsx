@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { client, ok } from '@apps/dashboard/src/api.js';
 import { useRepoColor, useShell, useWords } from '@apps/dashboard/src/shell/hooks.js';
 import { TRACKER_KEY } from '@apps/dashboard/src/shell/state.js';
+import { TourTip } from './components/Tour/TourTip.js';
 import { Row, Sec, useChange } from './parts.js';
 import type { RepoBranch, Workspaces as WorkspacesData } from './model.js';
 import type { Data } from './Settings.js';
@@ -24,6 +25,7 @@ export function useWorkspaces() {
     queryClient.setQueryData(KEY, next);
     void queryClient.invalidateQueries({ queryKey: ['settings', 'integrations'] });
     void queryClient.invalidateQueries({ queryKey: BRANCHES_KEY });
+    void queryClient.invalidateQueries({ queryKey: ['settings', 'reachable-repos'] });
     // A repo added, taken out or moved changes which tracker its issues go to.
     void queryClient.invalidateQueries({ queryKey: TRACKER_KEY });
   };
@@ -71,6 +73,21 @@ export function WorkspaceRepos({ data, slug }: { data: Data; slug: string }) {
     queryKey: [...BRANCHES_KEY, slug],
     queryFn: () => ok(client.api.settings.workspaces[':slug'].repos.branches.$get({ param: { slug } })),
   });
+  // The ones the credential reaches (#1438), each with its main branch.
+  const reachable = useQuery({
+    queryKey: ['settings', 'reachable-repos', slug],
+    enabled: Boolean(data.integrations?.code?.credential),
+    queryFn: () => ok(client.api.settings.workspaces[':slug'].repos.reachable.$get({ param: { slug } })),
+  });
+  const offered = reachable.data?.repos ?? [];
+  const mainOf = (name: string) => offered.find((r) => r.repo.toLowerCase() === name.trim().toLowerCase())?.main ?? null;
+  const main = mainOf(newRepo);
+  // Another one brings its own main branch, unless one was written by hand.
+  const typeRepo = (name: string) => {
+    if (!newBranch || newBranch === main) setNewBranch(mainOf(name) ?? '');
+    setNewRepo(name);
+  };
+  const branch = newBranch.trim();
   const list = data.workspaces;
   const w = list?.workspaces.find((x) => x.slug === slug);
   if (!list || !w) return null;
@@ -82,18 +99,18 @@ export function WorkspaceRepos({ data, slug }: { data: Data; slug: string }) {
       const next = (await ok(
         client.api.settings.workspaces[':slug'].repos.add.$post({
           param,
-          json: { repo, ...(newPath.trim() ? { path: newPath.trim() } : {}), ...(newBranch.trim() ? { branch: newBranch.trim() } : {}) },
+          json: { repo, ...(newPath.trim() ? { path: newPath.trim() } : {}), ...(branch && branch !== main ? { branch } : {}) },
         }),
       )) as unknown as WorkspacesData;
       put(next);
       setNewRepo('');
       setNewPath('');
       setNewBranch('');
-      const branch = next.added ? addedBranch(next.added, words(repo).change.many) : '';
+      const says = next.added ? addedBranch(next.added, words(repo).change.many) : '';
       shell.toast(
         next.added?.back
-          ? `Listo: ${repo} vuelve a ${w.name}, con sus trabajos y pedidos.${branch}`
-          : `Listo: ${repo} está en ${w.name}. Se está clonando en ${next.added?.path ?? 'su carpeta'}; su configuración se abre desde su nombre.${branch}`,
+          ? `Listo: ${repo} vuelve a ${w.name}, con sus trabajos y pedidos.${says}`
+          : `Listo: ${repo} está en ${w.name}. Se está clonando en ${next.added?.path ?? 'su carpeta'}; su configuración se abre desde su nombre.${says}`,
       );
     });
   const removeRepo = (repo: string) =>
@@ -138,6 +155,11 @@ export function WorkspaceRepos({ data, slug }: { data: Data; slug: string }) {
           }
         />
       ))}
+      {data.integrations?.code?.credential ? (
+        <TourTip step="code" title="Agrega el primer repositorio" closes>
+          Revisa la rama principal: de ella parte cada cambio, y a ella llegan los {words(newRepo).change.many}.
+        </TourTip>
+      ) : null}
       <Row
         label="Repositorio nuevo"
         desc={
@@ -145,44 +167,61 @@ export function WorkspaceRepos({ data, slug }: { data: Data; slug: string }) {
             ? `owner/nombre. Se clona en ${data.workspaces.reposDir}/owner/nombre/repo. ${BRANCH_HINT}`
             : `owner/nombre, y dónde clonarlo en el servidor (una ruta absoluta). ${BRANCH_HINT}`
         }
-        ctl={
-          <span className="aj-ctl-row">
-            <input
-              className="aj-in mono"
-              id="ajws-new-repo"
-              aria-label="Repositorio nuevo"
-              placeholder="acme/tienda"
-              value={newRepo}
-              onChange={(e) => setNewRepo(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && newRepo.trim()) void addRepo();
-              }}
-            />
-            {data.workspaces?.reposDir ? null : (
+        wide={
+          <>
+            <span className="aj-ctl-row">
               <input
                 className="aj-in mono"
-                id="ajws-new-path"
-                aria-label="Dónde clonarlo"
-                placeholder="/srv/repos/tienda"
-                value={newPath}
-                onChange={(e) => setNewPath(e.target.value)}
+                id="ajws-new-repo"
+                aria-label="Repositorio nuevo"
+                list="ajws-reachable"
+                autoComplete="off"
+                spellCheck={false}
+                placeholder="acme/tienda"
+                value={newRepo}
+                onChange={(e) => typeRepo(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && newRepo.trim()) void addRepo();
+                }}
               />
-            )}
-            <input
-              className="aj-in mono"
-              id="ajws-new-branch"
-              aria-label="Rama base"
-              placeholder="rama principal"
-              value={newBranch}
-              onChange={(e) => setNewBranch(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && newRepo.trim()) void addRepo();
-              }}
-            />
-            <button type="button" className="btn-s primary" data-ajwsnew disabled={!newRepo.trim()} onClick={() => void addRepo()}>
-              Agregar
-            </button>
-          </span>
+              <datalist id="ajws-reachable">
+                {offered.map((r) => (
+                  <option key={r.repo} value={r.repo}>
+                    {r.main}
+                  </option>
+                ))}
+              </datalist>
+              {data.workspaces?.reposDir ? null : (
+                <input
+                  className="aj-in mono"
+                  id="ajws-new-path"
+                  aria-label="Dónde clonarlo"
+                  placeholder="/srv/repos/tienda"
+                  value={newPath}
+                  onChange={(e) => setNewPath(e.target.value)}
+                />
+              )}
+              <input
+                className="aj-in mono"
+                id="ajws-new-branch"
+                aria-label="Rama base"
+                placeholder="rama principal"
+                value={newBranch}
+                onChange={(e) => setNewBranch(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && newRepo.trim()) void addRepo();
+                }}
+              />
+              <button type="button" className="btn-s primary" data-ajwsnew disabled={!newRepo.trim()} onClick={() => void addRepo()}>
+                Agregar
+              </button>
+            </span>
+            {main && branch && branch !== main ? (
+              <span className="conn-hint" role="status">
+                En el repositorio, la principal es {main}. {`Los ${words(newRepo).change.many} van a ir contra ${branch}.`}
+              </span>
+            ) : null}
+          </>
         }
       />
       {!w.repos.length ? <Row label="Sin repositorios" ctl={<span className="aj-ro">—</span>} /> : null}

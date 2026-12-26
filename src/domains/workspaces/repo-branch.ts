@@ -82,6 +82,26 @@ export async function branchForNewRepo(slug: string, repo: string, given: unknow
   return { branch: chosen ?? main, main, chosen: chosen !== null };
 }
 
+// The repositories the workspace's credential reaches (#1438) that aren't in
+// ronin yet, each with its main branch, to choose the new one from. Null
+// when they can't be read: the name is written by hand then.
+export async function reachableRepos(slug: string): Promise<{ repos: Array<{ repo: string; main: string }> | null }> {
+  const db = getDb();
+  const code = await codeOfWorkspace(db, slug).catch(() => null);
+  if (!code?.listProjects) return { repos: null };
+
+  try {
+    const [reached, projects] = await Promise.all([code.listProjects(), db.selectFrom('projects').select('repo').where('archived_at', 'is', null).execute()]);
+    const taken = new Set(projects.map((p) => p.repo.toLowerCase()));
+
+    return { repos: reached.filter((p) => !taken.has(p.repo.toLowerCase())).map((p) => ({ repo: p.repo, main: p.defaultBranch })) };
+  } catch (error) {
+    log.error(`repositorios: no se pudo leer la lista del workspace ${slug}`, error);
+
+    return { repos: null };
+  }
+}
+
 export async function repoBranchesView(slug: string): Promise<{ branches: Record<string, RepoBranch> }> {
   const db = getDb();
   const workspace = await workspaceBySlug(db, slug);

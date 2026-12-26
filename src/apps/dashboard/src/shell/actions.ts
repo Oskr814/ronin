@@ -1,5 +1,6 @@
 import type { ShellActions } from './hooks.js';
 import {
+  goHome,
   movePr,
   openExploration,
   openExplorations,
@@ -7,6 +8,7 @@ import {
   openMeeting,
   openMeetings,
   openMetrics,
+  openNewIssue,
   openProject,
   openRequest,
   openRequests,
@@ -44,6 +46,8 @@ export const shellActions: ShellActions = {
     void select(key);
   },
   openSettings: (section, login, filter, account, workspace) => openSettings(section, login ?? null, filter ?? null, account ?? null, workspace),
+  openToday: () => goHome(),
+  newIssue: (repo) => openNewIssue(repo),
   openPortalAccounts: () => openSettings('usuarios', null, 'portal'),
   openMetrics: (tab) => openMetrics(tab),
   openRequest: (n) => openRequest(n),

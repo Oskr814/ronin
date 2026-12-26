@@ -763,7 +763,7 @@ describe('Ajustes, in React', () => {
 
       const role = (name: string) => document.querySelector(`[data-role="${name}"] h2`)!.textContent;
       const card = (id: string) => document.querySelector(`[data-intcard="${id}"]`)!;
-      expect([role('Issues'), role('Código'), role('Agentes')]).toEqual(['Issues ○ Pendiente', 'Código ● Configurado', 'Agentes ● Configurado']);
+      expect([role('Issues'), role('Código'), role('Agentes')]).toEqual(['Issues Falta conectar', 'Código ● Configurado', 'Agentes ● Configurado']);
       expect(document.querySelector('[data-role="Avisos"]')).toBeNull();
       expect(card('issues:github').textContent).toContain('Disponible');
       expect(card('code:github').textContent).toContain('● Conectado');
@@ -790,7 +790,7 @@ describe('Ajustes, in React', () => {
         const other = document.querySelector('[data-intcard="agent:claude"]')!.textContent;
 
         expect(mine).toContain('● 1 conectada');
-        expect(other).toContain('○ Falta el token');
+        expect(other).toContain('Falta conectar');
       } finally {
         ACCOUNTS.cuentas[0].tokenSet = false;
       }

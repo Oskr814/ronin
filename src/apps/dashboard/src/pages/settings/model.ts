@@ -66,6 +66,8 @@ export interface GithubCheck {
   login?: string;
   expires?: string;
   error?: string;
+  // A fine-grained token (#1438): it can't read the checks.
+  fineGrained?: boolean;
   rate?: { remaining: number; limit: number; resetAt: string };
 }
 export interface Integrations {
@@ -75,6 +77,8 @@ export interface Integrations {
   workspaces?: Array<{ slug: string; name: string }>;
   ready: boolean;
   missing: string[];
+  // Whether it has had a work (#1438): false, it's still being set up.
+  worked?: boolean;
   key?: boolean;
   personal?: boolean;
   webhooks?: boolean;
@@ -118,6 +122,7 @@ export interface WorkspaceRow {
   code: string | null;
   ready: boolean | null;
   missing: string[];
+  worked?: boolean;
 }
 export interface Workspaces {
   db: boolean;

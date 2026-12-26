@@ -5,12 +5,17 @@ import { Row } from '@apps/dashboard/src/pages/settings/parts.js';
 import type { Data } from '@apps/dashboard/src/pages/settings/Settings.js';
 import { WorkspaceRepos } from '@apps/dashboard/src/pages/settings/WorkspaceRepos.js';
 import { Chip } from './Chip.js';
+import { TourTip } from '@apps/dashboard/src/pages/settings/components/Tour/TourTip.js';
+import { useTour } from '@apps/dashboard/src/pages/settings/components/Tour/context.js';
 import { Missing } from './Missing.js';
 import { useGithub } from './useGithub.js';
 import { TokenField } from '@apps/dashboard/src/pages/settings/TokenField.js';
 
+// tone: keep (repo es el nombre del scope en GitHub)
+const TOKEN_HELP = 'Un token classic con el scope repo';
+
 export function Github({ x, data, slug }: { x: IntegrationsData; data: Data; slug: string }) {
-  const { words, busy, chooseGithub, stopIssues, removeCode, setToken, appForm, setAppForm, createApp, test } = useGithub(x);
+  const { words, busy, chooseGithub, stopIssues, removeCode, setToken, refused, appForm, setAppForm, createApp, test } = useGithub(x);
 
   const code = x.code?.integration === 'github' ? x.code : null;
   const repos = code?.repos.length ? code.repos.join(', ') : 'Ninguno todavía.';
@@ -28,7 +33,16 @@ export function Github({ x, data, slug }: { x: IntegrationsData; data: Data; slu
     <span className="bad">○ Sin credencial</span>
   );
 
-  const me = useSnapshot()?.me ?? '';
+  const snap = useSnapshot();
+  const me = snap?.me ?? '';
+  const tour = useTour();
+  // GitHub makes the token: with the scope already marked.
+  const newToken = (
+    <a href={`${snap?.githubWeb ?? 'https://github.com'}/settings/tokens/new?scopes=repo&description=ronin`} target="_blank" rel="noopener noreferrer">
+      Créalo en GitHub
+    </a>
+  );
+  const connected = Boolean(code?.credential || code?.pendingApp);
   // GitHub refuses an App named as an account, and «ronin» is one (#1393).
   const appName = x.personal && me ? `ronin-${me}`.slice(0, 34) : 'ronin';
 
@@ -42,29 +56,40 @@ export function Github({ x, data, slug }: { x: IntegrationsData; data: Data; slu
       <section className="aj-sec int-role" data-role="Código">
         <h2>
           Código{' '}
-          {code?.credential && github?.ok ? <Chip good>● Conectado</Chip> : <Chip good={false}>{code?.credential ? '○ No responde' : '○ Falta el token'}</Chip>}
+          {code?.credential && github?.ok ? (
+            <Chip good>● Conectado</Chip>
+          ) : (
+            <Chip good={code?.credential ? false : null}>{code?.credential ? '○ No responde' : 'Falta conectar'}</Chip>
+          )}
         </h2>
         <div className="aj-card">
-          <Row
-            label="Identidad en GitHub"
-            desc={
-              code?.app
-                ? `La GitHub App ${code.app.slug}: lo que escribe el agente aparece como ${code.app.slug}[bot].`
-                : code?.identity?.kind === 'service'
-                  ? `Una cuenta de servicio, ${code.identity.login}: lo que escribe el agente aparece a su nombre.`
-                  : code?.identity?.kind === 'person'
-                    ? `La cuenta de una persona, ${code.identity.login}: lo que escribe el agente sale a su nombre.`
-                    : github?.login
-                      ? `La cuenta ${github.login}.`
-                      : 'Una GitHub App o una cuenta de servicio, con acceso a los repositorios.'
-            }
-            ctl={answers}
-            src={
-              <button data-inttest disabled={busy} onClick={() => void test()}>
-                {busy ? 'Probando…' : 'Probar ahora'}
-              </button>
-            }
-          />
+          {connected ? (
+            <Row
+              label="Identidad en GitHub"
+              desc={
+                code?.app
+                  ? `La GitHub App ${code.app.slug}: lo que escribe el agente aparece como ${code.app.slug}[bot].`
+                  : code?.identity?.kind === 'service'
+                    ? `Una cuenta de servicio, ${code.identity.login}: lo que escribe el agente aparece a su nombre.`
+                    : code?.identity?.kind === 'person'
+                      ? `La cuenta de una persona, ${code.identity.login}: lo que escribe el agente sale a su nombre.`
+                      : github?.login
+                        ? `La cuenta ${github.login}.`
+                        : 'Una GitHub App o una cuenta de servicio, con acceso a los repositorios.'
+              }
+              ctl={answers}
+              src={
+                <button data-inttest disabled={busy} onClick={() => void test()}>
+                  {busy ? 'Probando…' : 'Probar ahora'}
+                </button>
+              }
+            />
+          ) : null}
+          {github?.fineGrained ? (
+            <p className="aj-note warn" data-intfinegrained>
+              Es un token fine-grained: no puede leer los checks de {words.change.a}, así que no se sabe si pasaron. Quítalo y conecta uno classic.
+            </p>
+          ) : null}
           {code?.shared ? (
             <p className="aj-note" data-intshared>
               Este workspace usa el GitHub del workspace principal. Para darle el suyo (otra App, u otro token), quítalo aquí y elige: el principal no cambia.
@@ -105,21 +130,60 @@ export function Github({ x, data, slug }: { x: IntegrationsData; data: Data; slu
             />
           ) : null}
           {code?.pendingApp ? (
+            <>
+              <TourTip step="code" title="Instala la App">
+                GitHub pregunta en qué repositorios. Al volver, sigue el tour.
+              </TourTip>
+              <Row
+                label="Falta instalarla"
+                desc={`La App ${code.pendingApp.slug} ya está creada: falta instalarla en los repositorios. Al volver, ya se trabaja como ella.`}
+                ctl={
+                  <div className="aj-inline">
+                    <a className="btn-s primary" href={code.pendingApp.install}>
+                      Instalar la App
+                    </a>
+                    <button className="btn-s" data-intcoderemove disabled={!x.key} onClick={removeCode}>
+                      Descartar
+                    </button>
+                  </div>
+                }
+              />
+            </>
+          ) : null}
+          {code?.app || code?.pendingApp ? null : code?.credential ? (
             <Row
-              label="Falta instalarla"
-              desc={`La App ${code.pendingApp.slug} ya está creada: falta instalarla en los repositorios. Al volver, ya se trabaja como ella.`}
+              label="Token"
+              desc="El de la cuenta con la que se trabaja. Para cambiarlo, o pasar a una GitHub App, quítalo y elige de nuevo."
               ctl={
-                <div className="aj-inline">
-                  <a className="btn-s primary" href={code.pendingApp.install}>
-                    Instalar la App
-                  </a>
-                  <button className="btn-s" data-intcoderemove disabled={!x.key} onClick={removeCode}>
-                    Descartar
-                  </button>
-                </div>
+                <button className="btn-s" data-intcoderemove disabled={!x.key} onClick={removeCode}>
+                  Quitar el token
+                </button>
               }
             />
-          ) : null}
+          ) : (
+            <>
+              <TourTip step="code" title="Conecta GitHub con un token">
+                {newToken}: es un token classic, con el permiso ya marcado. Elige cuándo vence, genéralo y pégalo aquí.
+              </TourTip>
+              <Row
+                label="Conectar con un token"
+                desc={
+                  <>
+                    {TOKEN_HELP}, {x.personal ? 'tuyo o ' : ''}de una cuenta de servicio. Alcanza los repositorios de esa cuenta; se trabaja solo en los que
+                    agregues. {tour.on && tour.step === 'code' ? null : <>{newToken}.</>}
+                  </>
+                }
+                ctl={<TokenField label="Token de GitHub" placeholder="ghp_…" data-intcodetoken disabled={!x.key} onSave={(el) => void setToken(el)} />}
+                wide={
+                  refused ? (
+                    <div className="conn-err" role="alert">
+                      No se guardó: {refused}
+                    </div>
+                  ) : undefined
+                }
+              />
+            </>
+          )}
           {!code?.credential && !code?.pendingApp ? (
             appForm ? (
               <div className="int-app" data-intapp>
@@ -180,24 +244,6 @@ export function Github({ x, data, slug }: { x: IntegrationsData; data: Data; slu
               />
             )
           ) : null}
-          {code?.app || code?.pendingApp ? null : code?.credential ? (
-            <Row
-              label="Token"
-              desc="El de la cuenta con la que se trabaja. Para cambiarlo, o pasar a una GitHub App, quítalo y elige de nuevo."
-              ctl={
-                <button className="btn-s" data-intcoderemove disabled={!x.key} onClick={removeCode}>
-                  Quitar el token
-                </button>
-              }
-            />
-          ) : (
-            <Row
-              label="Conectar con un token"
-              // tone: keep (repo es el nombre del scope en GitHub)
-              desc={`Un token classic con el scope repo, ${x.personal ? 'tuyo o ' : ''}de una cuenta de servicio, en vez de la App. Se prueba contra GitHub antes de guardarlo, y vale desde ahora, sin reiniciar.`}
-              ctl={<TokenField label="Token de GitHub" placeholder="ghp_…" data-intcodetoken disabled={!x.key} onSave={(el) => void setToken(el)} />}
-            />
-          )}
         </div>
       </section>
 
@@ -221,21 +267,26 @@ export function Github({ x, data, slug }: { x: IntegrationsData; data: Data; slu
               />
             </>
           ) : (
-            <Row
-              label="GitHub Issues"
-              desc={
-                x.issues
-                  ? `Los issues vienen de ${x.issues.name}: para usar los de GitHub, primero hay que dejar de usar esa.`
-                  : x.options.github
-                    ? 'Los issues de los repositorios del código, con la misma conexión de GitHub. No se elige sola.'
-                    : 'Hace falta que el código sea de GitHub, con su credencial.'
-              }
-              ctl={
-                <button className="btn-s primary" data-intgithubissues disabled={!x.options.github || Boolean(x.issues)} onClick={() => void chooseGithub()}>
-                  Usar GitHub Issues
-                </button>
-              }
-            />
+            <>
+              <TourTip step="issues" title="¿Tus issues están en GitHub?" act={{ text: 'Están en otro lado', run: tour.next }}>
+                Se usan con esta misma conexión. También pueden venir de Linear o JIRA.
+              </TourTip>
+              <Row
+                label="GitHub Issues"
+                desc={
+                  x.issues
+                    ? `Los issues vienen de ${x.issues.name}: para usar los de GitHub, primero hay que dejar de usar esa.`
+                    : x.options.github
+                      ? 'Los issues de los repositorios del código, con la misma conexión de GitHub. No se elige sola.'
+                      : 'Hace falta que el código sea de GitHub, con su credencial.'
+                }
+                ctl={
+                  <button className="btn-s primary" data-intgithubissues disabled={!x.options.github || Boolean(x.issues)} onClick={() => void chooseGithub()}>
+                    Usar GitHub Issues
+                  </button>
+                }
+              />
+            </>
           )}
         </div>
       </section>

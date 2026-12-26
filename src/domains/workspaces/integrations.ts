@@ -1,5 +1,6 @@
 import { config } from '@platform/config/config.js';
 import { getDb } from '@platform/db/db.js';
+import { hasWorked } from './first-steps.js';
 import { githubFetch } from '@platform/integrations/github/rest.js';
 import { applyGithubToken, forgetGithubApp, forgetGithubCredential, useTokenLogin } from '@platform/integrations/registry/boot.js';
 import {
@@ -43,11 +44,18 @@ import { githubWeb } from '@platform/integrations/github/web.js';
 
 const WHAT = 'Integraciones';
 
+// tone: keep (repo is the scope's name in GitHub)
+const MISSING_SCOPE = 'al token le falta el scope repo: márcalo en tus tokens de GitHub, guarda y vuelve a conectarlo. Sirve el mismo.';
+
 export interface GithubCheck {
   ok: boolean;
   login?: string;
   expires?: string;
   error?: string;
+  // A fine-grained token (#1438): GitHub's API of checks doesn't take it.
+  fineGrained?: boolean;
+  // A classic token without the `repo` scope, which it needs.
+  missingScope?: boolean;
   // The REST quota of the token, from the same answer.
   rate?: { remaining: number; limit: number; resetAt: string };
 }
@@ -60,11 +68,16 @@ export async function checkGithub(token: string): Promise<GithubCheck> {
     if (!response.ok) return { ok: false, error: response.status === 401 ? 'GitHub no reconoce el token' : `GitHub respondió ${response.status}` };
     const header = (name: string) => response.headers.get(name);
     const expires = header('github-authentication-token-expiration');
+    // Only a token with scopes says them: a fine-grained one has no such header.
+    const scopes = header('x-oauth-scopes');
+    const missingScope = scopes !== null && !scopes.split(',').some((s) => s.trim() === 'repo');
     const [remaining, limit, reset] = [header('x-ratelimit-remaining'), header('x-ratelimit-limit'), header('x-ratelimit-reset')].map(Number);
     return {
       ok: true,
       login: ((await response.json()) as { login?: string }).login,
       ...(expires ? { expires } : {}),
+      ...(token.startsWith('github_pat_') ? { fineGrained: true } : {}),
+      ...(missingScope ? { missingScope } : {}),
       ...(Number.isFinite(remaining) && Number.isFinite(limit) && Number.isFinite(reset) && limit > 0
         ? { rate: { remaining, limit, resetAt: new Date(reset * 1000).toISOString() } }
         : {}),
@@ -170,6 +183,8 @@ export async function integrationsView(slug?: string | null): Promise<unknown> {
     workspaces: all,
     ready: state.ready,
     missing: state.missing,
+    // Whether it has had a work: until then, it's being set up (#1438).
+    worked: workspace ? await hasWorked(db, workspace.id) : false,
     key: Boolean(key),
     personal: install().ownAccount,
     // Whether GitHub's webhooks reach it: an App made here brings them, or not.
@@ -374,6 +389,7 @@ export async function setCodeToken(login: string, body: Record<string, unknown>,
 
   const check = await checkGithub(token);
   if (!check.ok) throw new SettingsError(check.error ?? 'GitHub no responde con ese token', { status: 422 });
+  if (check.missingScope) throw new SettingsError(MISSING_SCOPE, { status: 422 });
   const person = install().people === 'many' && check.login ? await personOfGithub(db, check.login) : null;
   if (person)
     throw new SettingsError(

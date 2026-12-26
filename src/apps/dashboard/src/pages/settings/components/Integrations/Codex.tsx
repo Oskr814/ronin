@@ -6,6 +6,8 @@ import { useModelsPage } from '@apps/dashboard/src/pages/settings/WorkspaceModel
 import { CodexUsage } from './Codex/Usage.js';
 import { CodexGateways } from './Codex/Gateways.js';
 import { DefaultAgent } from './DefaultAgent.js';
+import { LevelsTip } from './LevelsTip.js';
+import { TourTip } from '@apps/dashboard/src/pages/settings/components/Tour/TourTip.js';
 import { Missing } from './Missing.js';
 import { Program } from './Program.js';
 import { Row, Sec } from '@apps/dashboard/src/pages/settings/parts.js';
@@ -47,11 +49,17 @@ export function Codex({ data, slug }: { d: Page; data: Data; slug: string }) {
         </Sec>
       ) : (
         <>
+          {!gateways && (!mine?.signedIn || mine.lostAt) && (!program || program.step === 'installed') ? (
+            <TourTip step="agent" title="Conecta Codex">
+              Con tu cuenta de ChatGPT, o con el gateway del equipo.
+            </TourTip>
+          ) : null}
           <CodexAccountSec key={mine?.account ?? ''} w={w} mine={mine} accounts={x.accounts} />
           <CodexGateways w={w} />
         </>
       )}
       {mine || gateways ? <DefaultAgent data={data} slug={slug} /> : null}
+      {mine?.signedIn && !mine.lostAt && levels && !gateways ? <LevelsTip /> : null}
       {mine && levels ? <AccountLevels integration="codex" account={mine.account} levels={levels} onSaved={() => page.refetch()} /> : null}
       {mine ? <CodexUsage a={mine} repos={repos} /> : null}
     </>

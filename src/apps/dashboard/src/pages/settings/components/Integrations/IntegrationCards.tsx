@@ -4,6 +4,7 @@ import type { Words } from '@apps/dashboard/src/lib/words.js';
 import type { Integrations as IntegrationsData } from '@apps/dashboard/src/pages/settings/model.js';
 import type { Data } from '@apps/dashboard/src/pages/settings/Settings.js';
 import { usePrograms, type Program } from '@apps/dashboard/src/lib/programs/query.js';
+import { TourTip } from '@apps/dashboard/src/pages/settings/components/Tour/TourTip.js';
 import { Chip, type Tone } from './Chip.js';
 
 type RoleKey = 'issues' | 'code' | 'agent';
@@ -19,6 +20,15 @@ interface Card {
 // the code and the issues, with one page.
 const catalog = (words: Words): Array<{ role: RoleKey; title: string; lead: string; cards: Card[] }> => [
   {
+    role: 'code',
+    title: 'Código',
+    lead: `Una, obligatoria: los repositorios, las ramas y los ${words.change.many}.`,
+    cards: [
+      { id: 'github', name: 'GitHub', logo: 'github', page: 'github' },
+      { id: 'gitlab', name: 'GitLab', logo: 'gitlab' },
+    ],
+  },
+  {
     role: 'issues',
     title: 'Issues',
     lead: 'Una, obligatoria: de dónde salen los issues que se trabajan. Se elige a mano, también en una instalación que ya existía.',
@@ -26,15 +36,6 @@ const catalog = (words: Words): Array<{ role: RoleKey; title: string; lead: stri
       { id: 'github', name: 'GitHub Issues', logo: 'github', page: 'github' },
       { id: 'linear', name: 'Linear', logo: 'linear', page: 'linear' },
       { id: 'jira', name: 'JIRA', logo: 'jira', page: 'jira' },
-    ],
-  },
-  {
-    role: 'code',
-    title: 'Código',
-    lead: `Una, obligatoria: los repositorios, las ramas y los ${words.change.many}.`,
-    cards: [
-      { id: 'github', name: 'GitHub', logo: 'github', page: 'github' },
-      { id: 'gitlab', name: 'GitLab', logo: 'gitlab' },
     ],
   },
   {
@@ -58,6 +59,30 @@ const PROGRAM: Record<Exclude<Program['step'], 'installed'>, [Tone, string]> = {
 
 const connected = (n: number) => `${n} conectada${n === 1 ? '' : 's'}`;
 
+// What the tour says of a role: where it's chosen, before its cards.
+function RoleTip({ role, connected }: { role: RoleKey; connected: boolean }) {
+  if (role === 'code')
+    return (
+      <TourTip step="code" title="Empieza por el código">
+        {connected
+          ? 'Ya está conectado: ábrelo para agregar el primer repositorio.'
+          : 'Elige dónde están tus repositorios. Ahí llegan también los cambios para revisar.'}
+      </TourTip>
+    );
+  if (role === 'issues')
+    return (
+      <TourTip step="issues" title="¿Dónde están tus issues?">
+        Abre la que usa tu equipo. Se puede cambiar después.
+      </TourTip>
+    );
+
+  return (
+    <TourTip step="agent" title="Elige un agente">
+      Es quien lee el código y hace los cambios. Con uno alcanza para empezar.
+    </TourTip>
+  );
+}
+
 // Each role with its cards: whether it's set up, and each integration's state for it.
 export function IntegrationCards({ x, data, slug }: { x: IntegrationsData; data: Data; slug: string }) {
   const shell = useShell();
@@ -79,19 +104,23 @@ export function IntegrationCards({ x, data, slug }: { x: IntegrationsData; data:
 
   const role = (r: RoleKey): [Tone, string] => {
     const done = r === 'issues' ? Boolean(x.issues) : !x.missing.includes(r);
-    return done ? [true, '● Configurado'] : [false, '○ Pendiente'];
+    if (!done) return [null, 'Falta conectar'];
+    if (r === 'code' && !x.code?.repos.length) return [null, 'Falta un repositorio'];
+    if (r === 'agent' && x.missing.includes('levels')) return [null, 'Falta elegir sus modelos'];
+
+    return [true, '● Configurado'];
   };
   const card = (r: RoleKey, id: string): [Tone, string] => {
     if (r === 'issues' && id === 'github')
       return x.issues?.integration === 'github' ? [true, '● En uso'] : x.options.github ? [null, 'Disponible'] : [null, 'Hace falta GitHub en Código'];
     if (r === 'code' && id === 'github') {
-      if (!x.code?.credential) return [false, '○ Falta el token'];
+      if (!x.code?.credential) return [null, 'Falta conectar'];
       return github?.ok ? [true, '● Conectado'] : [false, `○ ${github?.error ?? 'No responde'}`];
     }
     if (r === 'agent' && id === 'claude') {
       if (claude && claude.step !== 'installed') return PROGRAM[claude.step];
       if (agents) return [true, `● ${connected(agents)}`];
-      return claude ? [null, 'Instalado, falta conectar'] : [false, '○ Falta el token'];
+      return claude ? [null, 'Instalado, falta conectar'] : [null, 'Falta conectar'];
     }
     if (r === 'agent' && id === 'codex') {
       if (codexProgram && codexProgram.step !== 'installed') return PROGRAM[codexProgram.step];
@@ -124,6 +153,7 @@ export function IntegrationCards({ x, data, slug }: { x: IntegrationsData; data:
               {section.title} <Chip good={good}>{label}</Chip>
             </h2>
             <p className="aj-d">{section.lead}</p>
+            <RoleTip role={section.role} connected={Boolean(x.code?.credential)} />
             <div className="int-cards">
               {section.cards.map((c) => {
                 const [tone, state] = card(section.role, c.id);
