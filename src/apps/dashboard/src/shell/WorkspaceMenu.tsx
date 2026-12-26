@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { changed, logout, openSettings, S, toggleRail } from './state.js';
+import { openReport } from './report/flow.js';
 import { VersionBadge } from './version/VersionBadge.js';
 import { useVersionText, VersionItem } from './version/VersionItem.js';
 import { VersionPopover } from './version/VersionPopover.js';
@@ -152,6 +153,10 @@ export function WorkspaceMenu() {
               </button>
             </>
           ) : null}
+          <hr />
+          <button role="menuitem" onClick={act(openReport)}>
+            <span className="lbl">Reportar un error</span>
+          </button>
           <hr />
           {list.length > 1 ? (
             <div className="ws-switch" onMouseEnter={enterSwitch} onMouseLeave={leaveSwitch}>

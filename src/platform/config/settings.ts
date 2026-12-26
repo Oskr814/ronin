@@ -107,6 +107,8 @@ export const TASK_TYPES = [
   'chat-summary',
   // What people asked on a merged pull request, for Métricas (#1341).
   'review-asks',
+  // An error of ronin's own, completed from its code for the person to send.
+  'report-error',
 ];
 
 export interface SettingsFile {

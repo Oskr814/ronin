@@ -113,6 +113,18 @@ Un spec dividido en [partes](/ronin/como-funciona/partes/) tiene un solo chat, c
 
 Si no queda claro si es una pregunta o un cambio, responde y pregunta si quieres el cambio.
 
+### Reportar un error
+
+Si algo del tablero no funciona como debería, el icono del insecto, arriba a la derecha del chat, o **Reportar un error**, en el menú del workspace, lo reporta sin salir de la página. Es una conversación en la misma columna, y no se guarda:
+
+1. **Qué pasa:** cuenta lo que se ve y lo que se esperaba.
+2. **Los issues parecidos:** si alguien ya reportó algo así, salen en una lista. Con **No es ninguno** se sigue; con **Ya está reportado** termina ahí, sin enviar nada.
+3. **El issue, ya completado:** un agente lee el código de ronin de la versión instalada y propone el título, los pasos y, solo si la ve en el código, la causa probable. No reproduce el error: revisa sobre todo los pasos y la causa. Todo se corrige en la tarjeta, o se pide el cambio en un mensaje. La tarjeta avisa si nombra un repositorio tuyo, un correo o una dirección interna.
+4. **Enviar issue:** se crea a tu nombre en el [repositorio de ronin](https://github.com/Oskr814/ronin/issues), con tu cuenta de *Ajustes → Perfil → Mis cuentas*. Sin una cuenta conectada, o si GitHub no la deja crear issues ahí, se abre el formulario de GitHub ya escrito.
+5. **Una captura, si quieres:** es la pantalla como estaba al pedir el reporte, con los datos cambiados por otros inventados. Se copia y se pega a mano en GitHub, para que la revises antes.
+
+El issue es público. El agente recibe solo lo que escribes ahí y el código público de ronin: no ve la conversación que estaba abierta, tus repositorios ni la captura. Gasta cuota del agente del workspace, en el nivel **Rápido** y con esfuerzo bajo; se cambia en las [excepciones](/ronin/operar/ajustes/#agente-y-modelos), en *Reporte de un error*. Sin agente, sin cuota, sin permiso para las acciones o si tarda más de un minuto, el chat pregunta cómo se reproduce y sigue. Una vulnerabilidad se reporta [en privado](https://github.com/Oskr814/ronin/security/advisories/new).
+
 ## Abajo, la barra de estado
 
 El uso de cada cuenta de Claude (ventana de 5 horas y semanal), los agentes corriendo, la cola, las previews y el último tick.

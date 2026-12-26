@@ -3,6 +3,8 @@ title: "Problemas comunes"
 description: "Qué revisar cuando algo del runner, el tablero, el portal o los despliegues no anda."
 ---
 
+Si no está aquí y parece un error de ronin, se puede [reportar desde el tablero](/ronin/empezar/el-tablero/#reportar-un-error).
+
 ## El runner
 
 - **No toma un issue asignado:** revisa el log del día (`logs/tick-$(date +%F).log`) y que el cron esté instalado (`crontab -l`). Sin webhooks, lo toma en el próximo tick.
@@ -23,6 +25,8 @@ description: "Qué revisar cuando algo del runner, el tablero, el portal o los d
 - **Un comentario en una línea vuelve con «line must be part of the diff»:** el pull request cambió mientras lo revisabas. Espera a que la página lea el diff nuevo, o recarga, y comenta de nuevo.
 - **No te llegan correos:** revisa que tu Perfil tenga correo y qué elegiste en Notificaciones. *Ajustes → Instalación → Avisos → Mandar prueba* dice si el correo sale.
 - **Un cambio en Ajustes → Workspaces → el repositorio no se guardó:** el aviso dice qué regla de la [configuración del repositorio](/ronin/referencia/repositorio/) no pasaba, y el repositorio queda como estaba.
+- **«GitHub no deja crear el issue con la cuenta conectada» al reportar un error:** tu token solo escribe en los repositorios elegidos al crearlo, y el de ronin no está entre ellos. **Abrir GitHub** abre el formulario con todo ya escrito.
+- **El reporte de un error no trae los pasos completados:** el agente no tenía cuota, tardó más de un minuto o el servidor no pudo descargar el código de la versión instalada desde GitHub. El motivo está en el log del día.
 - **No hay uso de una cuenta de Claude:** se mide en cada corrida de esa cuenta. Hasta la primera, no hay dato.
 
 ## El portal

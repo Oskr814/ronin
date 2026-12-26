@@ -104,6 +104,10 @@ export const config = {
   specAttachmentsDir: resolve(process.env.RONIN_DATA_DIR || '.', 'spec-attachments'),
   chatAttachmentsDir: resolve(process.env.RONIN_DATA_DIR || '.', 'chat-attachments'),
   specsDir: resolve(process.env.RONIN_DATA_DIR || '.', 'specs'),
+  // An error's report on its way to being completed, and the public code of
+  // the version installed, which the agent completes it from (domains/report).
+  reportsDir: resolve(process.env.RONIN_DATA_DIR || '.', 'reports'),
+  reportSourceDir: resolve(process.env.RONIN_DATA_DIR || '.', 'ronin-source'),
   // The Claude config of each run as an agent's user (claude/run-config.ts):
   // made empty for the run, its user's while it lasts, gone when it ends.
   // Next to the agents' homes, in a directory of root's that only root

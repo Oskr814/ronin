@@ -4,6 +4,9 @@ dist/
 .ronin-state.json*
 .tick.lock
 logs/
+# the reports of an error being completed, and the code they are read with
+reports/
+ronin-source/
 # scripts/backup.sh's default: the database, the data and a copy of .env
 backups/
 # updating with one click (scripts/updates.sh, #1357)
