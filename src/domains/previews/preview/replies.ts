@@ -42,11 +42,11 @@ export function renderDataAdjusted(data: AdjustedData): string {
 
 // Asked again while it's up on the same commit (#1073).
 export function renderPreviewAlreadyUp(state: Pick<PreviewState, 'url' | 'sha'>): string {
-  return `La preview ya está arriba en el último commit (\`${state.sha.slice(0, 7)}\`): **${state.url}**. Para cambiar sus datos, está **Ajustar los datos de la preview**, en Acciones; para empezar con una base nueva, **Levantar de cero la preview**.`;
+  return `La preview ya está arriba en el último commit (\`${state.sha.slice(0, 7)}\`): **${state.url}**. Cambiar sus datos, o levantarla de cero con una base nueva, se pide en el chat.`;
 }
 
 const SEED_ONLY =
-  'No preparé datos: «Cómo probar» pide solo los seeds base, así que se prueba con los usuarios del seed. Si hace falta algo más, pídelo en el chat de la preview o con **Ajustar los datos de la preview**, en Acciones.';
+  'No preparé datos: «Cómo probar» pide solo los seeds base, así que se prueba con los usuarios del seed. Si hace falta algo más, pídelo en el chat.';
 
 function renderData(data: PreviewData | undefined): string[] {
   if (!data) return [];
