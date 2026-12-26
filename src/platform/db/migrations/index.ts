@@ -130,6 +130,7 @@ import * as m0128 from './0128_users_jira.js';
 import * as m0129 from './0129_work_groups.js';
 import * as m0130 from './0130_review_asks.js';
 import * as m0131 from './0131_seen_versions.js';
+import * as m0132 from './0132_command_runs.js';
 
 // Every migration, in order, by name. Listed here rather than read from the
 // folder: they're compiled into dist like the rest, and a missing one is a
@@ -267,4 +268,5 @@ export const migrations: Record<string, Migration> = {
   '0129_work_groups': m0129,
   '0130_review_asks': m0130,
   '0131_seen_versions': m0131,
+  '0132_command_runs': m0132,
 };

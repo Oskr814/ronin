@@ -251,6 +251,7 @@ export function ActionDialog({
       status: 'queued',
       messages: [],
       runId: null,
+      runIds: [],
       error: null,
       createdAt: new Date().toISOString(),
       startedAt: null,

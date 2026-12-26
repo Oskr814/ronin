@@ -6,7 +6,7 @@ import { filesKey, type FilesRead } from './files/model.js';
 import { Item } from './Item.js';
 import type { ItemDetail, ItemRun, SnapshotItem } from '@apps/dashboard/src/shell/hooks.js';
 import { detail, doc, headAction, inMenu, item, itemRead, NOW, type ItemRead } from './test-view.js';
-import { commandsKey } from '@apps/dashboard/src/shell/state.js';
+import { commandsKey, S } from '@apps/dashboard/src/shell/state.js';
 
 // The item's page on what the shell read of it: what it draws, its keys,
 // and the bodies it sends.
@@ -286,6 +286,7 @@ describe('an item’s page', () => {
         status: 'done',
         messages: [],
         runId: null,
+        runIds: [],
         error: null,
         createdAt: '2026-10-21T14:00:00Z',
         startedAt: null,
@@ -443,6 +444,7 @@ describe('an item’s page', () => {
       status: 'queued',
       messages: [],
       runId: null,
+      runIds: [],
       error: null,
       createdAt: new Date(NOW).toISOString(),
       startedAt: null,
@@ -510,6 +512,7 @@ describe('an item’s page', () => {
       status: 'done',
       messages: [{ at: createdAt, text: 'Listo.' }],
       runId: null,
+      runIds: [],
       error: null,
       createdAt,
       startedAt: createdAt,
@@ -549,6 +552,7 @@ describe('an item’s page', () => {
       status: 'done',
       messages: [],
       runId: null,
+      runIds: [],
       error: null,
       createdAt: `2026-10-21T14:${String(minute).padStart(2, '0')}:00Z`,
       startedAt: null,
@@ -584,6 +588,7 @@ describe('an item’s page', () => {
       status: 'done',
       messages: [{ at: '', text: `Hecho: ${text}` }],
       runId: null,
+      runIds: [],
       error: null,
       createdAt: `2026-10-21T14:${minute}:00Z`,
       startedAt: null,
@@ -615,6 +620,7 @@ describe('an item’s page', () => {
       status,
       messages: [],
       runId: null,
+      runIds: [],
       error: null,
       createdAt: `2026-10-21T14:${id}0:00Z`,
       startedAt: `2026-10-21T14:${id}0:00Z`,
@@ -634,7 +640,7 @@ describe('an item’s page', () => {
     };
     const shown = itemRead({ doc: 'pr', runs: [live] });
     const commands = [
-      asked('5', 'adjust', 'running', { args: { text: 'Mover el teléfono' }, runId: 'r1' }),
+      asked('5', 'adjust', 'running', { args: { text: 'Mover el teléfono' }, runId: 'r1', runIds: ['r1'] }),
       asked('4', 'resolve-conflicts', 'failed', { error: 'No sé cuál vale.' }),
     ];
     const { container } = showPage(<Item id={shown.id} />, { shell: testShell(), snap: shown.snap, data: [...shown.data, [commandsKey(shown.id), commands]] });
@@ -1140,6 +1146,7 @@ describe('an item’s page', () => {
       status: 'done',
       messages: [{ text: '✅ Agregué el test', createdAt: at }],
       runId: 'r1',
+      runIds: ['r1'],
       error: null,
       createdAt: at,
       startedAt: at,
@@ -1201,6 +1208,7 @@ describe('an item’s page', () => {
       status: 'running',
       messages: [],
       runId: 'r1',
+      runIds: ['r1'],
       error: null,
       createdAt: '2026-10-21T14:49:00Z',
       startedAt: '2026-10-21T14:49:30Z',
@@ -1309,6 +1317,7 @@ describe('an item’s page', () => {
         status: 'running',
         messages: [],
         runId: 'r9',
+        runIds: ['r9'],
         error: null,
         createdAt: new Date(NOW).toISOString(),
         startedAt: new Date(NOW).toISOString(),
@@ -1324,6 +1333,61 @@ describe('an item’s page', () => {
       expect(screen.getByRole('button', { name: 'Ver en vivo →' })).toBeTruthy();
     });
 
+    describe('while it takes several runs', () => {
+      const at = new Date(NOW).toISOString();
+      const step = (runId: string, taskType: string, state: 'running' | 'ok') => ({
+        runId,
+        repo: 'acme/tienda',
+        prNumber: 42,
+        taskType,
+        label: '',
+        account: 'a',
+        worktree: '/w',
+        startedAt: at,
+        state,
+        steps: 1,
+      });
+      const going = {
+        id: '9',
+        repo: 'acme/tienda',
+        number: 42,
+        kind: 'preview',
+        args: {},
+        requestedBy: 'ana-dev',
+        status: 'running',
+        messages: [],
+        runId: 'r1',
+        runIds: ['r1', 'r2'],
+        error: null,
+        createdAt: at,
+        startedAt: at,
+        finishedAt: null,
+      };
+      const showTwoRuns = (last: 'running' | 'ok') => {
+        const runs = [step('r3', 'review-pr', 'ok'), step('r2', 'prepare-preview-data', last), step('r1', 'preview-app-manifest', 'ok')];
+        const shown = itemRead({ detail: detail({ actions }), runs });
+        const page = showPage(<Item id={shown.id} />, { shell: testShell(), snap: shown.snap, data: [...shown.data, [commandsKey(shown.id), [going]]] });
+        openPreview(page.container);
+
+        return { id: shown.id, ...page };
+      };
+
+      it('opens the one going on, not the first that answered it', () => {
+        const live = showTwoRuns('running');
+
+        fireEvent.click(screen.getByRole('button', { name: 'Ver en vivo →' }));
+
+        expect(S.runIdx[live.id]).toBe(1);
+      });
+
+      it('does not say «en vivo» between one and the next', () => {
+        showTwoRuns('ok');
+
+        expect(screen.queryByRole('button', { name: 'Ver en vivo →' })).toBeNull();
+        expect(screen.getByRole('button', { name: 'Ver transcripción →' })).toBeTruthy();
+      });
+    });
+
     it('says what ronin answered when it could not bring it up, and offers it again', () => {
       const at = new Date(NOW - 10 * 60e3).toISOString();
       const failed = {
@@ -1336,6 +1400,7 @@ describe('an item’s page', () => {
         status: 'failed',
         messages: [{ text: '❌ No pude levantar la app: falló la migración', createdAt: at }],
         runId: null,
+        runIds: [],
         error: null,
         createdAt: at,
         startedAt: at,

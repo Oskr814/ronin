@@ -148,6 +148,17 @@ export const runNames = {
 // The item's runs: the ones read, or its last one until they are.
 export const runsOf = (v: ItemView): ItemRun[] => v.runs ?? (v.item.lastRun ? [v.item.lastRun as ItemRun] : []);
 
+// Which of the item's runs a command's link opens: the one going on, or the
+// latest of the ones that answered it. A preview takes several, one after
+// another, and the first may have ended long before. `index` is -1
+// when none is listed; `live`, whether it's still going.
+export function commandRun(command: { runIds: string[] }, runs: Array<{ runId: string; state: string }>): { index: number; live: boolean } {
+  const going = runs.findIndex((run) => run.state === 'running' && command.runIds.includes(run.runId));
+  if (going >= 0) return { index: going, live: true };
+
+  return { index: runs.findIndex((run) => command.runIds.includes(run.runId)), live: false };
+}
+
 export const avatarOk = (login: string | null | undefined) => /^[\w-]+$/.test(login ?? '');
 export const Avatar = ({ login }: { login: string | null | undefined }) =>
   avatarOk(login) ? <img className="av" src={`https://avatars.githubusercontent.com/${login}?s=40`} alt="" /> : <span className="av" />;

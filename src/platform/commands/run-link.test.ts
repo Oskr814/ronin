@@ -30,10 +30,13 @@ describe.skipIf(!TEST_DATABASE_URL)('a command and the run that answers it', () 
     await db.deleteFrom('commands').execute();
   });
 
-  it('keeps the first run: a later step of the same work is in its group', async () => {
+  it('keeps every run once, in order, and which was the first', async () => {
     const { command } = await createCommand(db, { repo: 'acme/web', number: 42, kind: 'preview', requestedBy: 'ana-dev' });
+
     await linkRun([command.id, command.id], 'run-1');
     await linkRun([command.id], 'run-2');
-    expect((await getCommand(db, command.id))!.runId).toBe('run-1');
+    await linkRun([command.id], 'run-1');
+
+    expect(await getCommand(db, command.id)).toMatchObject({ runId: 'run-1', runIds: ['run-1', 'run-2'] });
   });
 });
