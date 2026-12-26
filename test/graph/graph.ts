@@ -28,7 +28,8 @@ export const ALLOWED: Record<string, string[]> = {
   deploys: ['access', 'model', 'workspaces', 'runtime'],
   meetings: ['access', 'model', 'workspaces'],
   ordering: ['model'],
-  portal: ['access', 'model', 'workspaces', 'runtime', 'knowledge', 'develop', 'spec', 'deploys'],
+  // chat: the person's answer to the team, in the team's chat about the request (#1467).
+  portal: ['access', 'model', 'workspaces', 'runtime', 'knowledge', 'develop', 'spec', 'deploys', 'chat'],
   // review: what people found that ronin's review missed (#1341).
   metrics: ['access', 'model', 'workspaces', 'develop', 'review'],
   runners: ['access', 'workspaces'],

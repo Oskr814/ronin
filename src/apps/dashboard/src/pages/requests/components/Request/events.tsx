@@ -105,6 +105,8 @@ export function shownEvent(d: Detail, e: RequestEvent, w: Words): Shown {
               {d.devDecision?.note ? <div className="bx">{d.devDecision.note}</div> : null}
             </>,
           ];
+    case 'direct':
+      return ['ok', 'ok', `${e.by} eligió hacerlo directo, sin un spec`, null];
     // What the autonomy of its app and scope did with it (#739).
     case 'autonomy': {
       const title: Record<typeof e.step, string> = {

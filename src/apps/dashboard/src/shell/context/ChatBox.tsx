@@ -5,6 +5,7 @@ import { Composer } from '@ui/components/conversation/Composer.js';
 import { fileSize } from '@ui/components/conversation/types.js';
 import { queryClient, S } from '../state.js';
 import { chatStarted, focusText } from '../state/chat.js';
+import { requestOf } from '../state/chat-item.js';
 import { chatRefs, refKey, setChatRefs } from '@apps/dashboard/src/lib/chat/refs.js';
 import { chatDraft, draftFills, keepDraft, returnToBox } from '@apps/dashboard/src/lib/chat/draft.js';
 import { canEdit, editSent, hold } from '@apps/dashboard/src/lib/chat/held.js';
@@ -218,7 +219,13 @@ export function ChatBox({ item, view }: { item: string | null; view: ChatView })
         }}
         sendKey="enter"
         placeholder={
-          refs.length ? 'Pregunta o pide algo sobre esto…' : view.blocked?.cause === 'needs_info' ? 'Responde la pregunta' : 'Pregunta o pide un cambio'
+          refs.length
+            ? 'Pregunta o pide algo sobre esto…'
+            : view.blocked?.cause === 'needs_info'
+              ? 'Responde la pregunta'
+              : requestOf(item) !== null
+                ? 'Pregunta, o di qué hacer'
+                : 'Pregunta o pide un cambio'
         }
         label="Mensaje"
         canSend={!empty}

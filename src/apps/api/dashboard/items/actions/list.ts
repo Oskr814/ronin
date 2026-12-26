@@ -144,6 +144,9 @@ const CONFIRM: Record<ActionId, boolean> = {
   'plan-add-part': true,
   'plan-remove-part': true,
   'plan-read': false,
+  'request-propose': false,
+  'request-decide': false,
+  'request-message': false,
 };
 
 export function listActions(ctx: ListContext): ActionView[] {

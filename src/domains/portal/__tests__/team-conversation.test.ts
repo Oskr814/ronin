@@ -21,6 +21,7 @@ useTestDb([
   'lock_waits',
   'runs',
   'settings_log',
+  'conversations',
 ]);
 
 vi.mock('@platform/logger.js', () => ({ log: { info: vi.fn(), error: vi.fn() } }));
@@ -41,6 +42,8 @@ vi.mock('../tracker.js', async (importOriginal) => ({
 const commentsOn = (number: number) => (legacy.has(number) ? issues.world.comments(legacy.get(number)!).map((c) => c.body) : []);
 vi.mock('@platform/config/repos.js', () => ({ loadRepos: async () => [{ productRepo: 'acme/tienda', productRepoPath: '/repo' }] }));
 
+const { listMessages, openConversation } = await import('@domains/chat/store.js');
+const { getDb } = await import('@platform/db/db.js');
 const { canReplyToTeam, replyToTeam, seenByTeam, writeToPerson } = await import('../team-conversation.js');
 const { requestRow, waitsOn } = await import('../board.js');
 
@@ -141,5 +144,21 @@ describe('the team and the person write to each other (#353)', () => {
     await expect(writeToPerson(quiet, { text: ' ', images: [], by: 'ana-dev' })).rejects.toThrow(/Escribe algo/);
     // Writing to ronin is still what it was.
     await expect(addPersonMessage(quiet, 'Hola', [])).rejects.toThrow(/no espera una respuesta/);
+  });
+
+  it("leaves the person's answer in the team's chat about the request, only when there is one (#1467)", async () => {
+    // Arrange
+    const [n, quiet] = [await teams(), await teams()];
+    for (const request of [n, quiet]) await writeToPerson(request, { text: '¿Solo en Facturas?', images: [], by: 'ana-dev' });
+    const conversation = await openConversation(getDb(), 'acme/tienda', { item: `P-${n}`, kind: 'request', related: [] });
+
+    // Act
+    await replyToTeam(n, 'Sí, solo ahí.', []);
+    await replyToTeam(quiet, 'En las dos.', []);
+
+    // Assert
+    const { messages } = await listMessages(getDb(), conversation.id, 'ana-dev');
+    expect(messages.map((m) => [m.kind, m.text])).toEqual([['ronin', '**Ana respondió:**\n\n> Sí, solo ahí.']]);
+    expect(await getDb().selectFrom('conversations').select('id').execute()).toHaveLength(1);
   });
 });

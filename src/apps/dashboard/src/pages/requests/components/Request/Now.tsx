@@ -197,6 +197,9 @@ export function Now({ d }: { d: Detail }) {
             {issue.open}
           </>,
         );
+      // Done without a spec (#1467).
+      if (issue && d.direct)
+        return card('running', k, `Se está haciendo en ${issue.name}`, desc(`Sin un spec: lo eligió ${d.direct.by}, ${ago(d.direct.at)}.`), issue.open);
       // Nobody opened its PR yet: a dev decides whether ronin takes it.
       if (issue) return <DevDecide d={d} opens={issue.open} item={d.issue ? `${d.repo}#${d.issue.number}` : d.workItem} />;
       return card('running', k, 'En cola para abrir el issue del equipo');

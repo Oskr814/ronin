@@ -9,6 +9,8 @@ import { personRepliedMail, teamWroteMail } from './mail.js';
 import { sendPortalMails } from './notify.js';
 import { addEvent, hasIssue, issueName, nextMessageId, RequestError, saveImages, TEAM_HELD, updateRequest, type PortalRequest } from './requests.js';
 import { commentOnRequestWork, legacyIssue } from './tracker.js';
+import { getDb } from '@platform/db/db.js';
+import { addMessage, findConversation } from '@domains/chat/store.js';
 
 // The team writes to the person (#353): while the team has a request
 // (TEAM_HELD) and until it closes, someone of the team writes from its page
@@ -81,6 +83,21 @@ export async function writeToPerson(n: number, input: { text: string; images: Im
 // Whether the person can answer the team now: the team has it and wrote to them.
 export const canReplyToTeam = (r: Pick<PortalRequest, 'status' | 'messages'>) => TEAM_HELD.includes(r.status) && r.messages.some((m) => m.from === 'team');
 
+// Their answer, in the team's chat about the request (#1467), if there's one.
+async function noteInChat(request: PortalRequest, who: string, text: string, images: number): Promise<void> {
+  const db = getDb();
+  const conversation = await findConversation(db, { item: `P-${request.number}`, kind: 'request', related: [] });
+  if (!conversation) return;
+
+  const attached = images ? `Adjuntó ${images === 1 ? 'una imagen: está' : `${images} imágenes: están`} en su pedido.` : '';
+  await addMessage(db, conversation, {
+    kind: 'ronin',
+    text: [`**${who} respondió:**`, text ? quote(text) : '', attached].filter(Boolean).join('\n\n'),
+    status: 'done',
+    clientId: `request-reply:P-${request.number}:${request.messages.at(-1)!.id}`,
+  });
+}
+
 // The person answers the team: it goes to them, not to ronin.
 export async function replyToTeam(n: number, text: string, images: ImageUpload[], now = new Date()): Promise<PortalRequest> {
   const replied = await updateRequest(n, async (r) => {
@@ -96,6 +113,9 @@ export async function replyToTeam(n: number, text: string, images: ImageUpload[]
   await sendPortalMails(replied, [
     personRepliedMail(replied, user, await recipientsFor(replied.repo, entry, 'pedido-equipo'), text.trim(), images.length, config.dashboard.url),
   ]);
+  await noteInChat(replied, user?.name.split(' ')[0] || 'La persona', text, images.length).catch((error: unknown) =>
+    log.error(`portal: no se pudo dejar en el chat la respuesta del pedido P-${n}`, error),
+  );
   await copyToIssue(replied, issueComment(`Persona → equipo (${user?.name ?? 'la persona'}, desde el portal)`, text, images.length, n));
   return replied;
 }

@@ -64,9 +64,9 @@ export interface Route {
 export function route(): Route {
   const item = itemById(S.sel);
   if (!item && (S.page === 'pedidos' || S.page === 'pedido')) {
-    // A request's page takes the room of the right column.
+    // A request's page leaves the chat beside it: it's decided there too (#1467).
     return S.page === 'pedido'
-      ? { page: 'request', props: { ...S.ped }, title: `Pedido P-${S.ped.n}`, wide: true }
+      ? { page: 'request', props: { ...S.ped }, title: `Pedido P-${S.ped.n}`, wide: false }
       : { page: 'requests', props: {}, title: 'Portal de pedidos', wide: false };
   }
   if (!item && (S.page === 'reuniones' || S.page === 'reunion')) {

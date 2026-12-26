@@ -106,7 +106,7 @@ export function Request({ n, run }: { n: number; run?: string | null }) {
       <Head d={d} />
       <Tabs tabs={tabs} tab={tab} counts={counts} pick={(k) => set({ tab: k })} />
       <div className="pd-body" ref={body}>
-        <div className="pd-cols">
+        <div className="pd-cols pd-rq">
           <div className="pd-main">{main}</div>
           <Side d={d} />
         </div>

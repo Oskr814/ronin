@@ -33,7 +33,9 @@ export async function aboutOf(db: Db, conversation: Conversation, branch: string
     ),
   );
 
-  return { items: items.filter((i): i is ItemText => i !== null), change };
+  const request = rows.find((r) => r.kind === 'request')?.item;
+
+  return { items: items.filter((i): i is ItemText => i !== null), change, ...(request ? { request } : {}) };
 }
 
 async function attempt<T>(what: string, read: () => Promise<T | null>): Promise<T | null> {

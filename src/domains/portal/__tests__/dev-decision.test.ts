@@ -197,8 +197,14 @@ describe("a dev's decision on a request (#353)", () => {
     ]);
 
     // Assert
-    expect(deploy).toMatchObject({ status: 'rejected', reason: { message: 'Un pedido grande se decide pidiendo su spec, o no haciéndolo.' } });
-    expect(review).toMatchObject({ status: 'rejected', reason: { message: 'Un pedido grande se decide pidiendo su spec, o no haciéndolo.' } });
+    expect(deploy).toMatchObject({
+      status: 'rejected',
+      reason: { message: 'Un pedido grande se decide pidiendo su spec, haciéndolo directo o no haciéndolo.' },
+    });
+    expect(review).toMatchObject({
+      status: 'rejected',
+      reason: { message: 'Un pedido grande se decide pidiendo su spec, haciéndolo directo o no haciéndolo.' },
+    });
     expect((await getRequest(n))?.status).toBe('big');
   });
 

@@ -1,16 +1,18 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { ApiError, client, ok } from '@apps/dashboard/src/api.js';
-import { useShell, useWords } from '@apps/dashboard/src/shell/hooks.js';
+import { useSession, useShell, useWords } from '@apps/dashboard/src/shell/hooks.js';
 import { S } from '@apps/dashboard/src/shell/state.js';
 import { startSpec, useSpec } from '@apps/dashboard/src/lib/spec.js';
 import type { Detail } from '@apps/dashboard/src/pages/requests/model.js';
 import type { Facts, Kind } from './model.js';
+import { askScope } from './scope.js';
 
 // The state of a dev's decision on a request: which one is open, what the
 // dev wrote for it, and sending it (or asking for its spec, for a big one).
 export function useDecision(d: Detail, item: string | null | undefined, f: Facts) {
   const shell = useShell();
+  const session = useSession();
   const w = useWords()(d.repo);
   const queryClient = useQueryClient();
   const { who, big, issue, asks } = f;
@@ -38,7 +40,8 @@ export function useDecision(d: Detail, item: string | null | undefined, f: Facts
         client.api.requests[':n'].decision.$post({
           param: { n: String(d.number) },
           json: {
-            decision: kind,
+            // A big one done directly is approved with a review, without its spec (#1467).
+            decision: kind === 'direct' ? 'review' : kind,
             ...(kind === 'decline'
               ? { reason: reason.trim() }
               : kind === 'redirect'
@@ -54,9 +57,11 @@ export function useDecision(d: Detail, item: string | null | undefined, f: Facts
           ? `Cerraste P-${d.number}: ${who} recibe el motivo.`
           : kind === 'redirect'
             ? `La propuesta de P-${d.number} se rehace con tu enfoque; ${who} la ve antes de que vuelva a decidirse.`
-            : kind === 'deploy'
-              ? `Aprobaste P-${d.number}: se hace, ${w.change.the} se aprueba a tu nombre y se mergea con el CI en verde.`
-              : `Aprobaste P-${d.number}: se hace y ${w.change.the} espera la aprobación de un dev.`,
+            : kind === 'direct'
+              ? `P-${d.number} se está haciendo en ${issue}.`
+              : kind === 'deploy'
+                ? `Aprobaste P-${d.number}: se hace, ${w.change.the} se aprueba a tu nombre y se mergea con el CI en verde.`
+                : `Aprobaste P-${d.number}: se hace y ${w.change.the} espera la aprobación de un dev.`,
       );
     } catch (e) {
       setSending(false);
@@ -64,6 +69,8 @@ export function useDecision(d: Detail, item: string | null | undefined, f: Facts
       setError(`No se pudo: ${(e as Error).message}`);
     }
   };
+
+  const scope = () => askScope(d.number, session.me).catch((e: unknown) => shell.toast(`No se pudo enviar: ${(e as Error).message}`));
 
   // Its spec, asked for: the conversation opens in its issue.
   const askSpec = async () => {
@@ -105,6 +112,7 @@ export function useDecision(d: Detail, item: string | null | undefined, f: Facts
     answered,
     send,
     askSpec,
+    scope,
   };
 }
 

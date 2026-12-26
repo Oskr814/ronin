@@ -5,7 +5,9 @@ import type { Access } from '@domains/access/types.js';
 import { findConversation, getConversation } from '@domains/chat/store.js';
 import type { Conversation } from '@domains/chat/types.js';
 import { itemRef } from '@apps/api/dashboard/items/service.js';
+import { isRequestItem } from '@platform/actions/catalog/chat.js';
 import { placeOf, type ChatPlace } from './place.js';
+import { requestViewed } from './requests.js';
 import { threadPlace } from './thread.js';
 import type { Viewed } from './view.js';
 
@@ -40,6 +42,7 @@ const inPlace = (place: ChatPlace): Pick<Viewed, 'branch' | 'change' | 'fork'> =
 
 // An item's, with its place: where its conversation is opened the first time somebody writes.
 export async function itemViewed(who: Viewer, db: Db, id: string): Promise<(Viewed & { place: ChatPlace }) | null> {
+  if (isRequestItem(id)) return requestViewed(who, db, id);
   const found = await itemRef(who.access, id);
   if (!found) return null;
 
@@ -60,7 +63,7 @@ export async function viewed(access: Access, conversation: Conversation): Promis
   let shown: Viewed = { conversation, kind: conversation.kind, entry, branch: null, change: false };
 
   // The half with an open branch says which.
-  for (const item of conversation.items) {
+  for (const item of conversation.items.filter((i) => !isRequestItem(i))) {
     const found = await itemRef(access, item);
     if (!found) continue;
     shown = { ...shown, ...inPlace(placeOf(found.entry.productRepo, found.ref, found.gh)) };

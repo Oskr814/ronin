@@ -1,4 +1,5 @@
 import { queryClient } from '@apps/dashboard/src/shell/state.js';
+import { requestOf } from '@apps/dashboard/src/shell/state/chat-item.js';
 import { liveTextArrived } from '@apps/dashboard/src/lib/spec-live.js';
 import type { ChatPartRead } from '@apps/api/dashboard/chat/types.js';
 import type { ChatView } from './api.js';
@@ -11,6 +12,11 @@ export const chatLiveKey = (conversation: string) => `chat:${conversation}`;
 
 // The conversation that changed reads itself again, if it's open: by its id, or by one of its items.
 export function chatChanged(e: { conversation?: string; items?: string[] }): void {
+  // A request decided in its chat (#1467): its page says it.
+  for (const item of e.items ?? []) {
+    const n = requestOf(item);
+    if (n !== null) void queryClient.invalidateQueries({ queryKey: ['request', n] });
+  }
   void queryClient.invalidateQueries({
     predicate: (q) => {
       // A part of a spec's that's unfolded (#1209): its summary may have come.

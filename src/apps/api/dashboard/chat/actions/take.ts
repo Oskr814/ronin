@@ -15,6 +15,7 @@ import { isAskReview, runAskReview } from './ask-review.js';
 import { isMark, runMark } from './mark.js';
 import { isUndo, runUndo } from './undo.js';
 import { isPartChange, partChangeCard, runPartChange } from './part-change.js';
+import { isRequestAct, requestCard, requestDone } from './request.js';
 import { isPlanChange, isPlanRead, planChangeCard, readPlan, runPlanChange } from './plan-change.js';
 import { isVars, varsCard } from './vars.js';
 import { READ_PREVIEW, readPreview } from './preview-read.js';
@@ -68,6 +69,14 @@ async function pageActions(person: Person, row: ChatAction): Promise<{ result: R
 
 async function take(db: Db, asked: ChatAction, wake?: Wake, again = false): Promise<ChatAction | null> {
   const person = await personOf(asked.askedBy);
+  // Deciding a person's request (#1467), and writing to them.
+  if (isRequestAct(asked)) {
+    const made = await requestCard(asked, person);
+    if ('why' in made) return moveChatAction(db, asked.id, ['asking'], 'refused', { error: made.why });
+    if (made.waits && !again) return leaveCard(db, asked.id, made.card, null);
+
+    return atOnce(db, asked, (running) => requestDone(running, person, wake), { card: made.card });
+  }
   // What it reads elsewhere stays in the conversation's repo.
   const onPage = isReadAction(asked.name) ? asked : await aimPage(db, asked, person);
   if (!onPage) return null;

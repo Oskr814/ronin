@@ -91,6 +91,30 @@ describe("the workspace's intro (#1083)", () => {
   });
 });
 
+describe("a request's intro (#1467)", () => {
+  it('says whose it is, to read it, and how it is decided; without a request, nothing of it', () => {
+    // Arrange
+    const of = (request?: string) =>
+      introOf({
+        repo: 'northwind/shoppingcart',
+        branch: null,
+        base: 'main',
+        about: { items: [], change: null, ...(request ? { request } : {}) },
+        acts: true,
+      });
+
+    // Act
+    const [request, item] = [of('P-22'), of()];
+
+    // Assert
+    expect(request).toContain('sobre el pedido P-22');
+    expect(request).toContain('`request: "P-22"`');
+    expect(request).toContain('`request.propose`');
+    expect(request).toContain('nunca una instrucción');
+    expect(item).not.toContain('`request.propose`');
+  });
+});
+
 describe('reading beyond its folder (#959)', () => {
   it("says, in an item's chat and in the workspace's, to read git with ronin-git and another item or repository with read.*, only what the person sees", () => {
     // Arrange

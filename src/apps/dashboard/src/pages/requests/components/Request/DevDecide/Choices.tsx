@@ -2,7 +2,8 @@ import type { ReactNode } from 'react';
 import type { Decision } from './useDecision.js';
 import { MoreActions } from '@apps/dashboard/src/lib/MoreActions.js';
 
-// The decisions a dev can take: for a big one, its spec or not doing it;
+// The decisions a dev can take: for a big one, seeing how big it is in the
+// chat first (#1467), its spec, doing it directly or not doing it;
 // otherwise deploying it, with a review, another way, or not doing it.
 export function Choices({
   big,
@@ -26,20 +27,30 @@ export function Choices({
     setReason('');
   };
 
+  if (big && !talking)
+    return (
+      <div className="acts">
+        <button className="btn-s primary" onClick={() => void dec.scope()}>
+          Ver el alcance
+        </button>
+        <MoreActions
+          start
+          items={[
+            { id: 'spec', label: 'Pedir un spec', help: 'Se conversa antes de hacerlo.', disabled: !item, onPick: () => setOpen('spec') },
+            { id: 'direct', label: 'Hacerlo directo', help: 'Se trabaja ya en su issue, sin un spec.', disabled: !item, onPick: () => setOpen('direct') },
+            { id: 'decline', label: 'No hacerlo', help: 'Se cierra con el motivo que escribas.', danger: true, onPick: decline },
+          ]}
+        />
+      </div>
+    );
+
   if (big)
     return (
       <div className="acts">
-        {talking ? (
-          opens
-        ) : (
-          <button className="btn-s primary" onClick={() => setOpen('spec')} disabled={!item}>
-            Pedir un spec
-          </button>
-        )}
+        {opens}
         <button className="btn-s" onClick={decline}>
           No hacerlo
         </button>
-        {!talking && <span className="m">El pedido sigue cuando se mergea su spec: se implementa en partes en el mismo issue.</span>}
       </div>
     );
 

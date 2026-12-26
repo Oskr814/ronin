@@ -1,4 +1,4 @@
-import { CHAT_ACTION_OF, CHAT_ACTION_NAMES, PREVIEW_EXEC, PREVIEW_LOGS, PREVIEW_RESTART } from '@platform/actions/catalog/chat.js';
+import { CHAT_ACTION_OF, CHAT_ACTION_NAMES, isRequestItem, PREVIEW_EXEC, PREVIEW_LOGS, PREVIEW_RESTART } from '@platform/actions/catalog/chat.js';
 import { log } from '@platform/logger.js';
 import { getDb } from '@platform/db/db.js';
 import { can } from '@domains/access/team.js';
@@ -7,6 +7,7 @@ import { PLAN_ACTIONS, planOfItem } from './actions/plan-change.js';
 import { workspaceOffered } from './workspace.js';
 import type { ChatOffer, Conversation } from '@domains/chat/types.js';
 import { actionsOf, itemContext } from '@apps/api/dashboard/items/service.js';
+import { requestsOffered } from './requests.js';
 import type { Viewer } from './viewed.js';
 
 // What the page offers who writes in the chat (#1081, 3.3), read when they
@@ -43,7 +44,13 @@ async function itemsOf(who: Viewer, items: string[]): Promise<Ctx[]> {
 
 // What the pages of an issue and its PR offer: also to a spec's session (#1086).
 export async function itemOffered(who: Viewer, items: string[]): Promise<ChatOffer[]> {
-  const ctxs = (await itemsOf(who, [...new Set(items)])).sort((a, b) => Number(isPr(b)) - Number(isPr(a)));
+  const all = [...new Set(items)];
+  const ctxs = (
+    await itemsOf(
+      who,
+      all.filter((i) => !isRequestItem(i)),
+    )
+  ).sort((a, b) => Number(isPr(b)) - Number(isPr(a)));
   const offered = new Map<string, string>();
   for (const ctx of ctxs) {
     const item = idOf(ctx);
@@ -77,7 +84,14 @@ export async function itemOffered(who: Viewer, items: string[]): Promise<ChatOff
     if (detail.preview && !detail.preview.paused && !offered.has(PREVIEW_EXEC) && can(who.access, entry.productRepo, 'acciones'))
       for (const name of [PREVIEW_EXEC, PREVIEW_LOGS, PREVIEW_RESTART]) offered.set(name, `${entry.productRepo}#${detail.preview.prNumber}`);
 
-  return [...offered].map(([action, item]) => ({ action, item }));
+  // A person's request (#1467): decided there, never by its issue's own Delegar or spec, which wouldn't tell the request.
+  const requests = await requestsOffered(who, all);
+  if (requests.some((o) => o.action === 'request-decide')) for (const action of ['assign', 'spec']) offered.delete(action);
+  // Before it has an issue there's no other item to read from.
+  const request = all.find(isRequestItem);
+  if (!ctxs.length && request) for (const name of READ_ACTIONS) offered.set(name, request);
+
+  return [...[...offered].map(([action, item]) => ({ action, item })), ...requests];
 }
 
 export async function offeredFor(who: Viewer, conversation: Conversation, items: string[] = conversation.items): Promise<ChatOffer[] | null> {

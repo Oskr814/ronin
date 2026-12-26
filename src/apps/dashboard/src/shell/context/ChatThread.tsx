@@ -43,7 +43,7 @@ export function ChatThread({
   const known = useKnownItem(item ?? '');
   const words = useWords();
   const repos = useSnapshot().repos;
-  const repo = known?.repo ?? item?.split('#')[0] ?? repos[0] ?? '';
+  const repo = known?.repo ?? view.repo ?? item?.split('#')[0] ?? repos[0] ?? '';
   const thread = useRef<HTMLDivElement>(null);
   const messages = view.messages;
   // With its parts (#1209), what was said in the spec is folded; while it's still being talked over, it isn't.

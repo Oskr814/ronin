@@ -247,6 +247,8 @@ export interface PortalRequest extends RequestRecord {
     // Decided by ronin itself, by the level of its app and scope (#739).
     autonomy?: 'tacit' | 'free';
   };
+  // A big one done without a spec (#1467): who chose it, and when.
+  direct?: { by: string; at: string };
   // In shadow (#739): whether ronin would have let it go, and, once a dev
   // decided, whether they agreed.
   // `points`: what ronin left for the dev to answer before approving; with

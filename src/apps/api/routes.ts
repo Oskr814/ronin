@@ -44,7 +44,7 @@ export async function wake(repo: string, resources: string[], flows: string[] = 
 // and its access. Each group of routes lives with its domain.
 export const dashboardApp = new Hono<DashboardEnv>()
   .notFound((c) => c.json({ error: 'no existe' }, 404))
-  .route('/api/requests', requestsRoutes())
+  .route('/api/requests', requestsRoutes({ wake }))
   .route('/api/portal-admin', portalAdminRoutes())
   .route('/api/meetings', meetingsRoutes())
   .route('/api/deploys', deployRoutes())

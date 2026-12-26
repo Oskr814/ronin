@@ -5,7 +5,7 @@
 
 export { createAccount, editAccount, portalAdminView, sendAccountLink } from './admin.js';
 export { decisionScope, isOpen, requestDetail, requestImage, requestPage, requestPatch, requestRow, withTeamPr } from './board.js';
-export { devDecide, parseDevDecision } from './dev-decision.js';
+export { decidableBig, devDecide, parseDevDecision, specGoingOn, takenDirect } from './dev-decision.js';
 export { expirePortalRequests } from './expire.js';
 export { dropCloseNote, noteClosing, requestBehind } from './close-note.js';
 export { followedRepos, syncRequestProgress } from './progress.js';
@@ -23,7 +23,7 @@ export { askLive, LIVE_EVENT } from './fast-prototype/live.js';
 export { sweepPortalSessions } from './sessions.js';
 export { removePriority } from './priority.js';
 export { RateLimit } from './rate-limit.js';
-export { TEXT_MAX, byPriority, changingLive, getRequest, issueName, listRequests, pageOf, pointedAt } from './requests.js';
+export { TEAM_HELD, TEXT_MAX, byPriority, changingLive, getRequest, issueName, listRequests, pageOf, pointedAt } from './requests.js';
 export { mailsSchema, personOverview, portalRoutes } from './routes.js';
 export type { PortalApi } from './routes.js';
 export { requestRoutes } from './routes-requests.js';

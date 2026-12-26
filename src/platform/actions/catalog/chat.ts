@@ -9,6 +9,7 @@ import { PAGE_CHAT_ACTION_OF, PAGE_CHAT_ACTIONS } from './chat/page.js';
 import { PLAN_CHAT_ACTION_OF, PLAN_CHAT_ACTIONS } from './chat/plan.js';
 import { RECORD_READ_ACTION_OF, RECORD_READ_ACTIONS } from './chat/records.js';
 import { PREVIEW_READ_ACTION_OF, PREVIEW_READ_ACTIONS } from './chat/preview.js';
+import { REQUEST_CHAT_ACTION_OF, REQUEST_CHAT_ACTIONS } from './chat/requests.js';
 
 // What ronin may ask for from the chat (#1081): the same as the buttons of
 // the item's page, never more. A session asks with `ronin-act`; the API
@@ -20,6 +21,7 @@ import { PREVIEW_READ_ACTION_OF, PREVIEW_READ_ACTIONS } from './chat/preview.js'
 // strict, so one that does is refused.
 
 export { isTrackerKey } from './chat/fields.js';
+export { isRequestItem } from './chat/requests.js';
 
 export const CHAT_ACTIONS = {
   'pr.approve': {
@@ -333,6 +335,7 @@ export const CHAT_ACTIONS = {
   ...RECORD_READ_ACTIONS,
   ...MODEL_READ_ACTIONS,
   ...UNDO_CHAT_ACTIONS,
+  ...REQUEST_CHAT_ACTIONS,
   // Which repositories there are, and what is in one (#1161).
   'read.repos': {
     summary:
@@ -430,6 +433,7 @@ export const CHAT_ACTION_OF = {
   ...RECORD_READ_ACTION_OF,
   ...MODEL_READ_ACTION_OF,
   ...UNDO_CHAT_ACTION_OF,
+  ...REQUEST_CHAT_ACTION_OF,
   'read.repos': null,
   'read.files': null,
   'today.attention': { action: 'attention', card: false },
