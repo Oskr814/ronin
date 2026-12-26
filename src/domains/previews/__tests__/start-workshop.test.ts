@@ -6,7 +6,17 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 // it (a branch of a person's, the app's files gone halfway).
 const calls: string[] = [];
 const appUp = vi.fn();
-vi.mock('@platform/agents/run-group.js', () => ({ previewRunGroup: vi.fn(), withRunGroup: vi.fn() }));
+// The group each agent of the preview ran in.
+const groups: string[] = [];
+let made = 0;
+vi.mock('@platform/agents/run-group.js', () => ({
+  previewRunGroup: (pr: number) => `preview:${pr}:${++made}`,
+  withRunGroup: async (group: string, fn: () => Promise<unknown>) => {
+    groups.push(group);
+
+    return fn();
+  },
+}));
 vi.mock('@platform/agents/workshop.js', () => ({
   markWorkshopApp: async (_dir: string, on: boolean) => {
     calls.push(`app ${on}`);
@@ -49,12 +59,27 @@ vi.mock('../preview/manifest.js', () => ({
   resolvePreviewArgs: () => ({ appName: 'dashboard', implicit: false }),
   undeclaredAppFolders: async () => [],
 }));
-// The repair loop has tests of its own (repair.test.ts): here, one try.
+// The repair loop has tests of its own (repair.test.ts): here, one try, after asking the agent when a test says so.
+let repairs = false;
+// What the agent does with its run: here, try a manifest when a test says so.
+const agent = vi.fn();
 vi.mock('../preview/repair.js', () => ({
   AppUpFailure: class extends Error {},
-  agentForManifest: () => vi.fn(),
+  agentForManifest: () => agent,
   failureLogs: async () => '',
-  upWithRepair: async ({ manifest, up }: { manifest: string; up: (m: string) => Promise<unknown> }) => ({ value: await up(manifest), manifest }),
+  upWithRepair: async ({
+    manifest,
+    up,
+    ask,
+  }: {
+    manifest: string;
+    up: (m: string) => Promise<unknown>;
+    ask: (request: unknown, tryUp: unknown) => Promise<unknown>;
+  }) => {
+    if (repairs) await ask({}, up);
+
+    return { value: await up(manifest), manifest };
+  },
 }));
 vi.mock('../preview/publish.js', () => ({
   previewHost: async () => ({ publicHost: 'preview.localhost', publicScheme: 'http' }),
@@ -84,6 +109,8 @@ beforeEach(() => {
   appUp.mockReset();
   vi.clearAllMocks();
   config.previewPrepareData = false;
+  groups.length = 0;
+  repairs = false;
 });
 
 describe('startPreview and its workshop', () => {
@@ -154,5 +181,65 @@ describe('startPreview when the base seed is enough', () => {
     expect(result.data).toBeUndefined();
     expect(result.pendingData).toBeTypeOf('function');
     expect(writePreview.mock.calls[0][0]).toMatchObject({ preparing: true });
+  });
+});
+
+describe('the agents of a preview', () => {
+  it('are one run: the one that fixes how it comes up, and the ones of its data', async () => {
+    config.previewPrepareData = true;
+    repairs = true;
+    seedOnlyData.mockReturnValue(null);
+    appUp.mockResolvedValue({ app: { users: [] }, ctx: { publicPorts: {} }, baseUrl: 'http://localhost:3000', stateDir: '/w/state' });
+
+    const result = await startPreview(7, { ...(pr as object), body: '' } as never);
+    await result.pendingData!();
+
+    expect(groups).toHaveLength(2);
+    expect(groups[0]).toBe(groups[1]);
+  });
+});
+
+describe('each try at bringing the app up', () => {
+  const told = () => {
+    const seen: string[] = [];
+    const stages = {
+      start: async (text: string) => void seen.push(text),
+      end: async (error?: string) => void seen.push(error ?? 'ok'),
+    };
+
+    return { seen, stages };
+  };
+
+  it('is told as it starts and once the app is up', async () => {
+    const { seen, stages } = told();
+    appUp.mockResolvedValue({ app: { users: [] }, ctx: { publicPorts: {} }, baseUrl: 'http://localhost:3000', stateDir: '/w/state' });
+
+    await startPreview(7, pr as never, undefined, { stages });
+
+    expect(seen).toEqual(['Levantando la aplicación con el código de `aaaaaaa`.', 'ok']);
+  });
+
+  it("leaves out the agent's own tries, which are in its transcript", async () => {
+    const { seen, stages } = told();
+    repairs = true;
+    agent.mockImplementationOnce(async (_request: unknown, tryUp: (manifest: string) => Promise<unknown>) => tryUp('{}'));
+    appUp.mockClear();
+    appUp.mockResolvedValue({ app: { users: [] }, ctx: { publicPorts: {} }, baseUrl: 'http://localhost:3000', stateDir: '/w/state' });
+
+    await startPreview(7, pr as never, undefined, { stages });
+
+    expect(appUp).toHaveBeenCalledTimes(2);
+    expect(seen).toEqual([expect.stringContaining('Levantando la aplicación'), 'ok']);
+  });
+
+  it('says why it did not come up', async () => {
+    const { seen, stages } = told();
+    appUp.mockRejectedValue(new Error('El paso web no arrancó\ncon su log'));
+
+    const failed = await startPreview(7, pr as never, undefined, { stages }).catch(() => 'failed');
+
+    expect(failed).toBe('failed');
+    expect(seen.slice(1)).toEqual([expect.stringContaining('El paso web no arrancó')]);
+    expect(seen[1]).not.toContain('con su log');
   });
 });

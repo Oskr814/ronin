@@ -1,15 +1,10 @@
 import { useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
 import { type ItemView, showRun } from '@apps/dashboard/src/shell/hooks.js';
 import { DAY_MS, dayMonth, hhmm } from '@apps/dashboard/src/lib/format.js';
-import { duration, RunDot, Skeleton, typeName } from '@apps/dashboard/src/lib/runs.js';
+import { duration, RUN_STATE, RunDot, Since, Skeleton } from '@apps/dashboard/src/lib/runs.js';
 import { commandsKey, itemCommands } from '@apps/dashboard/src/shell/state.js';
-import type { ItemCommand } from '@apps/dashboard/src/api.js';
-import { type Action, type Entry, entryRun, runEntries, runsOf, runNames } from '@apps/dashboard/src/pages/item/model.js';
-import { CommandRow } from '@apps/dashboard/src/pages/item/Commands.js';
-import { totalsOf } from './model.js';
-import { RunSummary } from './RunSummary.js';
-import { runModelText } from '@apps/dashboard/src/lib/levels.js';
+import { runsOf } from '@apps/dashboard/src/pages/item/model.js';
+import { type ListedRun, listedRuns } from './model.js';
 
 // The day a run started: today, yesterday or its date.
 function dayOf(iso: string): string {
@@ -18,135 +13,74 @@ function dayOf(iso: string): string {
   return days === 0 ? 'Hoy' : days === 1 ? 'Ayer' : dayMonth(iso);
 }
 
-// All of an item's runs, newest first and by day, with what they add up to;
-// each opens its transcript, a group's steps unfold under it. What was asked
-// of ronin from the tablero (#446) goes with its run, with what ronin
-// answered, or on a row of its own if it has none (#518). `tab`: as the
-// item's Corridas tab, under the last run's detail; without it, a view of
-// its own, for what has no such tab (shell/state/reading.ts, showRuns).
-export function History({ v, tab = false, cancel, pick }: { v: ItemView; tab?: boolean; cancel?: Action; pick?: (action: Action) => void }) {
+// An item's runs, newest first and by day, all written the same: what it
+// was, how it ended if not well, when and how long. Each opens its
+// transcript, which has the rest. `tab`: as the item's Corridas tab; without
+// it, a view of its own, for what has no such tab (shell/state/reading.ts, showRuns).
+export function History({ v, tab = false }: { v: ItemView; tab?: boolean }) {
   const { item } = v;
-  const runs = runsOf(v);
-  const { data } = useQuery({ queryKey: commandsKey(item.id), queryFn: async () => itemCommands(item.id), enabled: false });
-  const commands = data ?? [];
-  const [unfolded, setUnfolded] = useState<number[]>([]);
-  const back =
-    item.kind !== 'other' && !tab ? (
-      <button className="pill back-ficha" onClick={() => showRun(item.id, 0, 'ficha')}>
-        ← Ficha
-      </button>
-    ) : null;
-  if (runs.length === 0 && commands.length === 0) {
-    return (
-      <>
-        {back && <div className="runs">{back}</div>}
-        <div className="hist">
-          {v.runs === null ? (
+  const { data: commands } = useQuery({ queryKey: commandsKey(item.id), queryFn: async () => itemCommands(item.id), enabled: false });
+  const listed = listedRuns(item, runsOf(v), commands ?? []);
+  const days: Array<[string, ListedRun[]]> = [];
+  for (const run of listed) {
+    const day = dayOf(run.startedAt);
+    if (days.at(-1)?.[0] === day) days.at(-1)![1].push(run);
+    else days.push([day, [run]]);
+  }
+
+  return (
+    <>
+      {!tab && item.kind !== 'other' && (
+        <div className="runs">
+          <button className="pill back-ficha" onClick={() => showRun(item.id, 0, 'ficha')}>
+            ← Ficha
+          </button>
+        </div>
+      )}
+      <div className="hist">
+        {listed.length === 0 &&
+          (v.runs === null ? (
             <Skeleton kind="hist" />
           ) : (
             <div className="empty">
               <b>Sin corridas de agentes en los últimos 14 días</b>
             </div>
-          )}
-        </div>
-      </>
-    );
-  }
-  const index = Math.min(v.runIdx, Math.max(0, runs.length - 1));
-  const entries = runEntries(runs);
-  const totals = totalsOf(runs);
-  const listed = new Set(runs.map((run) => run.runId));
-  const own = commands.filter((c) => !(c.runId && listed.has(c.runId)));
-  const asked = (entry: Entry) => commands.filter((c) => c.runId && entry.idx.some((i) => runs[i].runId === c.runId));
-  // The runs and what was asked without one, newest first.
-  type Row = { at: string; entry: Entry } | { at: string; command: ItemCommand };
-  const rows: Row[] = [
-    ...entries.map((entry) => ({ at: entryRun(runs, entry).startedAt, entry })),
-    ...own.map((command) => ({ at: command.createdAt, command })),
-  ].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
-  const days: Array<[string, Row[]]> = [];
-  for (const r of rows) {
-    const day = dayOf(r.at);
-    if (days.at(-1)?.[0] === day) days.at(-1)![1].push(r);
-    else days.push([day, [r]]);
-  }
-  // The latest one spins on the head's chip, not on the tab too (#519).
-  const told = (i: number) => tab && entries[0].idx.includes(i);
-  // A group's steps, unfolded: its row is the one that spins (#519).
-  const row = (i: number, label: string, run: (typeof runs)[number], current: boolean, step = false) => (
-    <button className="hrow" aria-current={current || undefined} onClick={() => showRun(item.id, i, 'tx')}>
-      <RunDot state={run.state} still={step || told(i)} />
-      <b>{label}</b>
-      <span className="m">
-        {run.state === 'running'
-          ? 'en curso'
-          : [hhmm(run.startedAt), run.durationMs !== undefined ? duration(run.durationMs) : null, runModelText(run)].filter(Boolean).join(' · ')}
-      </span>
-    </button>
-  );
-  return (
-    <>
-      {!tab && (
-        <div className="runs">
-          {back}
-          {runs.length > 0 && (
-            <button className="pill" onClick={() => showRun(item.id, index, 'tx')}>
-              Transcript
-            </button>
-          )}
-          <span className="lbl">Historial</span>
-        </div>
-      )}
-      <div className="hist">
-        {tab ? <RunSummary v={v} cancel={cancel} pick={pick} /> : totals && <p className="htot">{totals}</p>}
+          ))}
         {days.map(([day, list]) => (
           <section key={day}>
             <h3>{day}</h3>
             <ol>
-              {list.map((r) => {
-                if ('command' in r)
-                  return (
-                    <li key={r.command.id} className="hcmd">
-                      <CommandRow c={r.command} first repo={item.repo} run={-1} item={item.id} still={tab} />
-                    </li>
-                  );
-                const { entry } = r;
-                const first = entry.idx[0];
-                const open = unfolded.includes(first);
-                return (
-                  <li key={first}>
-                    <div className="hline">
-                      {row(first, runNames.entryName(item, runs, entry), entryRun(runs, entry), entry.idx.length === 1 && first === index)}
-                      {entry.idx.length > 1 && (
-                        <button
-                          className="fold"
-                          aria-expanded={open}
-                          onClick={() => setUnfolded(open ? unfolded.filter((i) => i !== first) : [...unfolded, first])}
-                        >
-                          {entry.idx.length} pasos <span className="chev">▸</span>
-                        </button>
-                      )}
-                    </div>
-                    {asked(entry).map((c) => (
-                      <div key={c.id} className="hcmd">
-                        <CommandRow c={c} first repo={item.repo} run={-1} item={item.id} still nested />
-                      </div>
-                    ))}
-                    {open && (
-                      <ol>
-                        {[...entry.idx].reverse().map((i) => (
-                          <li key={i}>{row(i, typeName(runs[i].taskType), runs[i], i === index, true)}</li>
-                        ))}
-                      </ol>
-                    )}
-                  </li>
-                );
-              })}
+              {list.map((run) => (
+                <li key={run.index}>
+                  <Row run={run} open={() => showRun(item.id, run.index, 'tx')} />
+                </li>
+              ))}
             </ol>
           </section>
         ))}
-        <p className="hnote">Se guardan las corridas de los últimos 14 días.</p>
+        {listed.length > 0 && <p className="hnote">Se guardan las corridas de los últimos 14 días.</p>}
       </div>
     </>
+  );
+}
+
+// Still while it runs: the head's chip is the one that spins (#519).
+function Row({ run, open }: { run: ListedRun; open: () => void }) {
+  const [, tone, label] = RUN_STATE[run.state] ?? RUN_STATE.error!;
+  const going = run.state === 'running';
+
+  return (
+    <button className="hrow" onClick={open}>
+      <RunDot state={run.state} still />
+      <b>{run.name}</b>
+      {run.state !== 'ok' && <span className={`st ${tone}`}>{going ? 'en curso' : label}</span>}
+      <span className="m">
+        {going ? (
+          <Since at={run.startedAt} />
+        ) : (
+          [hhmm(run.startedAt), run.durationMs !== undefined ? duration(run.durationMs) : null].filter(Boolean).join(' · ')
+        )}
+      </span>
+    </button>
   );
 }

@@ -4,9 +4,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetShell, showPage, testShell } from '@apps/dashboard/src/test-shell.js';
 import { filesKey, type FilesRead } from './files/model.js';
 import { Item } from './Item.js';
-import type { ItemDetail, ItemRun, SnapshotItem } from '@apps/dashboard/src/shell/hooks.js';
+import type { ItemDetail, SnapshotItem } from '@apps/dashboard/src/shell/hooks.js';
 import { detail, doc, headAction, inMenu, item, itemRead, NOW, type ItemRead } from './test-view.js';
-import { commandsKey } from '@apps/dashboard/src/shell/state.js';
+import { commandsKey, S } from '@apps/dashboard/src/shell/state.js';
 
 // The item's page on what the shell read of it: what it draws, its keys,
 // and the bodies it sends.
@@ -286,6 +286,7 @@ describe('an item’s page', () => {
         status: 'done',
         messages: [],
         runId: null,
+        runIds: [],
         error: null,
         createdAt: '2026-10-21T14:00:00Z',
         startedAt: null,
@@ -443,6 +444,7 @@ describe('an item’s page', () => {
       status: 'queued',
       messages: [],
       runId: null,
+      runIds: [],
       error: null,
       createdAt: new Date(NOW).toISOString(),
       startedAt: null,
@@ -472,7 +474,7 @@ describe('an item’s page', () => {
     expect(container.querySelector('#pvchip .chip .dot.live')).not.toBeNull();
     expect(posted[0]).toEqual(['/api/items/acme%2Ftienda%2341/actions', { action: 'preview', app: 'tienda' }]);
     expect(container.querySelector('.ev.pending')).toBeNull();
-    expect(shell.toast).toHaveBeenCalledWith('Listo: pediste preview de tienda en #42. La respuesta queda en Corridas.');
+    expect(shell.toast).toHaveBeenCalledWith('Listo: pediste preview de tienda en #42. La respuesta queda en la conversación.');
 
     openPreview(container);
 
@@ -510,6 +512,7 @@ describe('an item’s page', () => {
       status: 'done',
       messages: [{ at: createdAt, text: 'Listo.' }],
       runId: null,
+      runIds: [],
       error: null,
       createdAt,
       startedAt: createdAt,
@@ -549,6 +552,7 @@ describe('an item’s page', () => {
       status: 'done',
       messages: [],
       runId: null,
+      runIds: [],
       error: null,
       createdAt: `2026-10-21T14:${String(minute).padStart(2, '0')}:00Z`,
       startedAt: null,
@@ -584,6 +588,7 @@ describe('an item’s page', () => {
       status: 'done',
       messages: [{ at: '', text: `Hecho: ${text}` }],
       runId: null,
+      runIds: [],
       error: null,
       createdAt: `2026-10-21T14:${minute}:00Z`,
       startedAt: null,
@@ -615,6 +620,7 @@ describe('an item’s page', () => {
       status,
       messages: [],
       runId: null,
+      runIds: [],
       error: null,
       createdAt: `2026-10-21T14:${id}0:00Z`,
       startedAt: `2026-10-21T14:${id}0:00Z`,
@@ -634,7 +640,7 @@ describe('an item’s page', () => {
     };
     const shown = itemRead({ doc: 'pr', runs: [live] });
     const commands = [
-      asked('5', 'adjust', 'running', { args: { text: 'Mover el teléfono' }, runId: 'r1' }),
+      asked('5', 'adjust', 'running', { args: { text: 'Mover el teléfono' }, runId: 'r1', runIds: ['r1'] }),
       asked('4', 'resolve-conflicts', 'failed', { error: 'No sé cuál vale.' }),
     ];
     const { container } = showPage(<Item id={shown.id} />, { shell: testShell(), snap: shown.snap, data: [...shown.data, [commandsKey(shown.id), commands]] });
@@ -1115,62 +1121,6 @@ describe('an item’s page', () => {
     expect(after.querySelector('.head .run-l.crit')?.getAttribute('title')).toBe('el modelo no respondió');
   });
 
-  it('puts what was asked of ronin in the history, under its run with what ronin answered, or on a row of its own (#518)', () => {
-    const done = {
-      runId: 'r1',
-      repo: 'acme/tienda',
-      taskType: 'fix-comments',
-      label: '',
-      account: 'a',
-      worktree: '/w',
-      startedAt: '2026-10-21T14:50:00Z',
-      endedAt: '2026-10-21T14:51:00Z',
-      state: 'ok' as const,
-      steps: 3,
-    };
-    const shown = itemRead({ runs: [done] });
-    const at = '2026-10-21T14:49:00Z';
-    const adjust = {
-      id: '7',
-      repo: 'acme/tienda',
-      number: 42,
-      kind: 'adjust',
-      args: { text: 'Agregar un test' },
-      requestedBy: 'ana-dev',
-      status: 'done',
-      messages: [{ text: '✅ Agregué el test', createdAt: at }],
-      runId: 'r1',
-      error: null,
-      createdAt: at,
-      startedAt: at,
-      finishedAt: at,
-    };
-    const autoMerge = {
-      ...adjust,
-      id: '8',
-      kind: 'auto-merge-on',
-      args: {},
-      messages: [{ text: 'Le puse el auto-merge.', createdAt: at }],
-      runId: null,
-      createdAt: '2026-10-21T14:30:00Z',
-    };
-    const { container } = showPage(<Item id={shown.id} />, {
-      shell: testShell(),
-      snap: shown.snap,
-      data: [...shown.data, [commandsKey(shown.id), [adjust, autoMerge]]],
-    });
-
-    fireEvent.click(screen.getByRole('tab', { name: /^Corridas/ }));
-
-    const rows = [...container.querySelectorAll('.hist > section > ol > li')];
-    expect(rows).toHaveLength(2);
-    expect(rows[0].querySelector('.hrow')?.textContent).toContain('Aplicar comentarios');
-    // Under its run, without its name again: the run says it.
-    expect(rows[0].querySelector('.cmd .cmd-top')?.textContent).toMatch(/^listo · pedido por ana-dev · hace \d+d$/);
-    expect(rows[0].querySelector('.cmd .cmd-say')?.textContent).toContain('Agregué el test');
-    expect(rows[1].querySelector('.cmd .cmd-top')?.textContent).toContain('Auto-merge en #42');
-  });
-
   it('spins once for a run going on, on the page and in the history (#519)', () => {
     vi.stubGlobal(
       'EventSource',
@@ -1201,6 +1151,7 @@ describe('an item’s page', () => {
       status: 'running',
       messages: [],
       runId: 'r1',
+      runIds: ['r1'],
       error: null,
       createdAt: '2026-10-21T14:49:00Z',
       startedAt: '2026-10-21T14:49:30Z',
@@ -1211,9 +1162,8 @@ describe('an item’s page', () => {
     expect(container.querySelectorAll('.dot.live')).toHaveLength(1);
     fireEvent.click(screen.getByRole('tab', { name: /^Corridas/ }));
 
-    // The head's chip spins; the request under its run has no dot of its own.
+    // The head's chip spins; the run's row is still.
     expect(container.querySelectorAll('.dot.live')).toHaveLength(1);
-    expect(container.querySelector('.hist .cmd .dot')).toBeNull();
   });
 
   describe('the preview, in its chip of the head (#518, #1082)', () => {
@@ -1309,6 +1259,7 @@ describe('an item’s page', () => {
         status: 'running',
         messages: [],
         runId: 'r9',
+        runIds: ['r9'],
         error: null,
         createdAt: new Date(NOW).toISOString(),
         startedAt: new Date(NOW).toISOString(),
@@ -1324,6 +1275,61 @@ describe('an item’s page', () => {
       expect(screen.getByRole('button', { name: 'Ver en vivo →' })).toBeTruthy();
     });
 
+    describe('while it takes several runs', () => {
+      const at = new Date(NOW).toISOString();
+      const step = (runId: string, taskType: string, state: 'running' | 'ok') => ({
+        runId,
+        repo: 'acme/tienda',
+        prNumber: 42,
+        taskType,
+        label: '',
+        account: 'a',
+        worktree: '/w',
+        startedAt: at,
+        state,
+        steps: 1,
+      });
+      const going = {
+        id: '9',
+        repo: 'acme/tienda',
+        number: 42,
+        kind: 'preview',
+        args: {},
+        requestedBy: 'ana-dev',
+        status: 'running',
+        messages: [],
+        runId: 'r1',
+        runIds: ['r1', 'r2'],
+        error: null,
+        createdAt: at,
+        startedAt: at,
+        finishedAt: null,
+      };
+      const showTwoRuns = (last: 'running' | 'ok') => {
+        const runs = [step('r3', 'review-pr', 'ok'), step('r2', 'prepare-preview-data', last), step('r1', 'preview-app-manifest', 'ok')];
+        const shown = itemRead({ detail: detail({ actions }), runs });
+        const page = showPage(<Item id={shown.id} />, { shell: testShell(), snap: shown.snap, data: [...shown.data, [commandsKey(shown.id), [going]]] });
+        openPreview(page.container);
+
+        return { id: shown.id, ...page };
+      };
+
+      it('opens the one going on, not the first that answered it', () => {
+        const live = showTwoRuns('running');
+
+        fireEvent.click(screen.getByRole('button', { name: 'Ver en vivo →' }));
+
+        expect(S.runIdx[live.id]).toBe(1);
+      });
+
+      it('does not say «en vivo» between one and the next', () => {
+        showTwoRuns('ok');
+
+        expect(screen.queryByRole('button', { name: 'Ver en vivo →' })).toBeNull();
+        expect(screen.getByRole('button', { name: 'Ver transcripción →' })).toBeTruthy();
+      });
+    });
+
     it('says what ronin answered when it could not bring it up, and offers it again', () => {
       const at = new Date(NOW - 10 * 60e3).toISOString();
       const failed = {
@@ -1336,6 +1342,7 @@ describe('an item’s page', () => {
         status: 'failed',
         messages: [{ text: '❌ No pude levantar la app: falló la migración', createdAt: at }],
         runId: null,
+        runIds: [],
         error: null,
         createdAt: at,
         startedAt: at,
@@ -1419,54 +1426,6 @@ describe('an item’s page', () => {
 
     expect(chip.textContent).toBe('En curso: parte 2');
     expect(shell.openItem).toHaveBeenCalledWith('acme/tienda#41');
-  });
-
-  // Many runs (#363): the last three on the transcript's row, all of them in
-  // the history.
-  const many = () => {
-    const at = (min: number) => new Date(NOW - min * 60e3).toISOString();
-    const run = (i: number, over: Partial<ItemRun> = {}) =>
-      ({
-        runId: `r${i}`,
-        repo: 'acme/tienda',
-        taskType: 'review-pr',
-        label: '',
-        account: 'a',
-        worktree: '/w',
-        startedAt: at(i * 60),
-        endedAt: at(i * 60 - 5),
-        state: 'ok',
-        steps: 4,
-        durationMs: 300_000,
-        ...over,
-      }) as ItemRun;
-    return [
-      run(0),
-      run(1, { taskType: 'fix-comments', state: 'error', error: 'falló' }),
-      run(2),
-      run(3),
-      run(4),
-      run(5, { group: 'preview:41', taskType: 'preview' }),
-      run(6, { group: 'preview:41', taskType: 'preview-data' }),
-    ];
-  };
-
-  it("shows all the runs in the history, and the last three on the transcript's row", () => {
-    vi.setSystemTime(NOW);
-    const { container } = show({ runs: many() });
-    fireEvent.click(screen.getByRole('tab', { name: /^Corridas/ }));
-    const rows = [...container.querySelectorAll('.hist > section > ol > li')];
-    expect(rows).toHaveLength(6);
-    expect(container.querySelector('.hist .htot')?.textContent).toBe('6 corridas · 1 falló · 35 min');
-    // The group is one row, its steps unfold under it.
-    fireEvent.click(screen.getByRole('button', { name: /2 pasos/ }));
-    expect(rows[5].querySelectorAll(':scope > ol .hrow')).toHaveLength(2);
-    // An old one opens its transcript, shown after the last three.
-    fireEvent.click(rows[4].querySelector('.hrow')!);
-    const pills = [...container.querySelectorAll('.runs .pill:not(.back-ficha)')];
-    expect(pills.map((p) => p.getAttribute('aria-pressed'))).toEqual([null, 'false', 'false', 'false', 'true']);
-    expect(pills[0].textContent).toBe('Todas las corridas6');
-    vi.useRealTimers();
   });
 
   // #368: what's done here shows at once, as on its way, and is undone if GitHub says no.

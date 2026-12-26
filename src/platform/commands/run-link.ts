@@ -15,7 +15,7 @@ export function withCommands<T>(ids: Array<string | number>, fn: () => Promise<T
 
 export const currentCommands = (): string[] => store.getStore() ?? [];
 
-// The first run of each keeps it: a preview's later steps are in its group.
+// Each keeps all of its runs: a preview takes several, and the one going on is what's watched live.
 export async function linkRun(ids: string[], runId: string): Promise<void> {
   const db = getDb();
   for (const id of new Set(ids))

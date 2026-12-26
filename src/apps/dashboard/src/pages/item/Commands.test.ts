@@ -14,6 +14,8 @@ const cmd = (id: string, kind: string, number: number | null = 42, text?: string
   status: 'done',
   messages: [],
   runId: null,
+  runIds: [],
+  stages: [],
   error: null,
   createdAt: '',
   startedAt: null,

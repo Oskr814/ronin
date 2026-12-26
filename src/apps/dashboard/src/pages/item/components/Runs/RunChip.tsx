@@ -3,7 +3,7 @@ import { type ItemView, showRun, showRuns } from '@apps/dashboard/src/shell/hook
 import { RUN_STATE, RunDot, Since } from '@apps/dashboard/src/lib/runs.js';
 import { commandsKey, itemCommands } from '@apps/dashboard/src/shell/state.js';
 import { isPreviewRun, PREVIEW_COMMANDS } from '@apps/dashboard/src/lib/item.js';
-import { checksChip, type Entry, entryRun, FAILED, runEntries, runNames, runsOf } from '@apps/dashboard/src/pages/item/model.js';
+import { checksChip, commandRun, type Entry, entryRun, FAILED, runEntries, runNames, runsOf } from '@apps/dashboard/src/pages/item/model.js';
 import { commandName } from '@apps/dashboard/src/pages/item/Commands.js';
 import { ago } from '@ui/time.js';
 
@@ -39,9 +39,7 @@ export function RunChip({ v }: { v: ItemView }) {
     );
 
   // Asked of ronin and still without its run going: queued, or starting.
-  const going = commands?.find(
-    (c) => (c.status === 'queued' || c.status === 'running') && !(c.runId && runs.some((run) => run.runId === c.runId && run.state === 'running')),
-  );
+  const going = commands?.find((c) => (c.status === 'queued' || c.status === 'running') && !commandRun(c, runs).live);
   if (going)
     return v.preview && PREVIEW_COMMANDS.includes(going.kind) ? null : (
       <button className="chip run goped run-l" onClick={() => showRuns(item.id)}>

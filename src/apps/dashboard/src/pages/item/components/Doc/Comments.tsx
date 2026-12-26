@@ -2,7 +2,7 @@ import { Md } from '@apps/dashboard/src/lib/markdown.js';
 import { Event, PersonNode, RequestEvent, When } from '@apps/dashboard/src/pages/item/Timeline.js';
 import { useShellVersion } from '@apps/dashboard/src/shell/hooks.js';
 import { pendingOn, type PendingWrite } from '@apps/dashboard/src/shell/pending.js';
-import type { Doc } from '@apps/dashboard/src/pages/item/model.js';
+import { commandRun, type Doc } from '@apps/dashboard/src/pages/item/model.js';
 import { inChat, litRef, refKey, type ChatRef } from '@apps/dashboard/src/lib/chat/refs.js';
 import { canDo } from '@apps/dashboard/src/shell/state.js';
 import { AddToChat } from '@apps/dashboard/src/shell/context/AddToChat.js';
@@ -27,7 +27,7 @@ const REVIEW_SAID: Record<string, string> = {
 
 function EntryView({ e, doc, repo, item, asked }: { e: Entry; doc: Doc; repo: string; item?: string; asked?: Asked }) {
   if (e.kind === 'command') {
-    const run = e.cmd.runId ? (asked?.runIds ?? []).indexOf(e.cmd.runId) : -1;
+    const run = commandRun(e.cmd, asked?.runs ?? []);
     return <RequestEvent c={e.cmd} repo={repo} item={item ?? ''} run={run} repeats={asked?.repeats.get(e.cmd.id)} />;
   }
   if (e.kind === 'comment') {

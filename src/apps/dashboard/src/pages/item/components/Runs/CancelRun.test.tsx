@@ -87,11 +87,13 @@ describe('cancelling a run where it is watched', () => {
   });
 
   it("is in Corridas too, and not on a run the action doesn't cut", () => {
-    show({ doc: 'corridas', runs: [run] });
+    show({ doc: 'corridas', runs: [run], run: { runId: 'r1', summary: run, lines: [] } });
+    fireEvent.click(document.querySelector('.hist .hrow')!);
     const own = button();
     cleanup();
     resetShell();
     show({ doc: 'corridas', runs: [{ ...run, runId: 'r2', taskType: 'prepare-preview-data' }] });
+    fireEvent.click(document.querySelector('.hist .hrow')!);
 
     expect(own).not.toBeNull();
     expect(button()).toBeNull();
@@ -108,7 +110,8 @@ describe('cancelling a run where it is watched', () => {
     const { container } = show({ runs: [ended], run: { runId: 'r1', summary: ended, lines: [] } });
 
     fireEvent.click(container.querySelector('.head .run-l')!);
+    fireEvent.click(container.querySelector('.hist .hrow')!);
 
-    expect(document.body.textContent).toContain('CanceladaLa canceló ana-dev. Quedó sin subir: 2 commits.');
+    expect(document.body.textContent).toContain('Cancelada. La canceló ana-dev. Quedó sin subir: 2 commits.');
   });
 });

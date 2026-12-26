@@ -148,22 +148,14 @@ describe("the chips of the head's state", () => {
     expect(shown.some((c) => c?.startsWith('última corrida'))).toBe(false);
   });
 
-  it('says when the last run was, and opens Corridas with its detail and the last 14 days', () => {
+  it('says when the last run was, and opens Corridas', () => {
     const { container } = show({ runs: [ended, { ...ended, runId: 'r0', startedAt: iso(80), endedAt: iso(70) }] });
 
     fireEvent.click(screen.getByRole('button', { name: /^última corrida/ }));
 
     expect(chips(container)).toContain('última corrida hace 1m');
     expect(container.querySelector('.doctab[aria-selected="true"]')?.textContent).toMatch(/^Corridas/);
-    expect(container.querySelector('.hist h3')?.textContent).toBe('Última corrida');
-    expect(facts(container.querySelector('.hist .kv')!)).toMatchObject({
-      Tarea: 'Resolver issue',
-      Modelo: 'opus · high (Avanzado)',
-      Cuenta: 'cuenta-a',
-      Duró: '10 min',
-      Worktree: '/w/r1',
-    });
-    expect(container.querySelector('.hist .htot')?.textContent).toBe('2 corridas · 20 min');
+    expect(container.querySelectorAll('.hist .hrow')).toHaveLength(2);
   });
 });
 

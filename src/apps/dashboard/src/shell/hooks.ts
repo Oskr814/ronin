@@ -255,7 +255,9 @@ export function useItem(key: string): ItemView | null {
   const writing = listed.some((r) => r.state === 'running') || Boolean(runFilesOf(key)?.run);
   const runFiles =
     useQuery({ ...runFilesQuery(key), enabled: Boolean(listedItem) && writing, refetchInterval: writing ? RUN_FILES_EVERY_MS : false }).data ?? null;
-  const shown = listed.length ? listed[Math.min(S.runIdx[key] ?? 0, listed.length - 1)] : null;
+  const picked = listed.length ? listed[Math.min(S.runIdx[key] ?? 0, listed.length - 1)]! : null;
+  // A preview's agents are one run: the one going on is the one followed.
+  const shown = (picked?.group && listed.find((r) => r.group === picked.group && r.state === 'running')) || picked;
   const run = useQuery({ ...runQuery(shown?.runId ?? ''), enabled: Boolean(shown) });
   const read = shown && run.data?.runId === shown.runId ? run.data : null;
   const going = read?.summary.state === 'running';

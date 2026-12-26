@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { type RefObject, useLayoutEffect, useRef, useState } from 'react';
 import type { ItemCommand } from '@apps/dashboard/src/api.js';
 import { type ItemView, showRun, useMarkdown } from '@apps/dashboard/src/shell/hooks.js';
-import { runsOf } from './model.js';
+import { commandRun, runsOf } from './model.js';
 import { commandsKey, itemCommands, loadRuns, queryClient, trackerKeyOf } from '@apps/dashboard/src/shell/state.js';
 import { RunDot } from '@apps/dashboard/src/lib/runs.js';
 import { leadIcon } from '@apps/dashboard/src/lib/lead-icon.js';
@@ -88,7 +88,7 @@ export function Commands({ v }: { v: ItemView }) {
   return (
     <div className="cmds" aria-label="Pedidos">
       {commands.map((c, i) => (
-        <CommandRow key={c.id} c={c} first={i === 0} repo={v.item.repo} run={c.runId ? runsOf(v).findIndex((r) => r.runId === c.runId) : -1} item={v.item.id} />
+        <CommandRow key={c.id} c={c} first={i === 0} repo={v.item.repo} run={commandRun(c, runsOf(v)).index} item={v.item.id} />
       ))}
     </div>
   );
@@ -96,25 +96,7 @@ export function Commands({ v }: { v: ItemView }) {
 
 // `run`: where its run is among the item's, -1 when it has none (or it's
 // older than what the item lists).
-// `still`: under its run, which is the one that spins (#519).
-export function CommandRow({
-  c,
-  first,
-  repo,
-  run,
-  item,
-  still = false,
-  nested = false,
-}: {
-  c: ItemCommand;
-  first: boolean;
-  repo: string;
-  run: number;
-  item: string;
-  still?: boolean;
-  // Under the run that answered it (the history): its dot and name are the run's.
-  nested?: boolean;
-}) {
+export function CommandRow({ c, first, repo, run, item }: { c: ItemCommand; first: boolean; repo: string; run: number; item: string }) {
   const going = c.status === 'queued' || c.status === 'running';
   const [open, setOpen] = useState(false);
   // Whether the answer shown closed is cut: a preview's runs long, and
@@ -131,15 +113,11 @@ export function CommandRow({
   const by = c.requestedBy === 'ronin' || c.kind === 'preview-update' ? 'por un push' : c.requestedBy;
   const more = open ? 'menos' : c.messages.length > 1 ? `${c.messages.length} respuestas` : cut ? 'ver todo' : '';
   return (
-    <div className={`cmd ${c.status}${nested ? ' nested' : ''}`} data-command={c.id}>
+    <div className={`cmd ${c.status}`} data-command={c.id}>
       <div className="cmd-head">
         <button className="cmd-top" aria-expanded={open} onClick={() => setOpen(!open)} disabled={!more}>
-          {nested ? null : (
-            <>
-              <RunDot state={state} still={still} />
-              <b>{commandName(c, item)}</b>
-            </>
-          )}
+          <RunDot state={state} />
+          <b>{commandName(c, item)}</b>
           <span className="m">
             {label} · pedido por {by} · hace {short(Date.now() - Date.parse(c.createdAt))}
           </span>

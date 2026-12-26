@@ -319,6 +319,8 @@ describe('an exploration PR’s Fichas, decided in ronin', () => {
       status,
       messages,
       runId: null,
+      runIds: [],
+      stages: [],
       error: null,
       createdAt: iso(3),
       startedAt: null,

@@ -15,7 +15,7 @@ import { short } from '@ui/time.js';
 import { Vars } from './components/Preview/Vars.js';
 import { Problems } from './components/Preview/Problems.js';
 import { Timings } from './components/Preview/Timings.js';
-import { runsOf, type Action } from './model.js';
+import { commandRun, runsOf, type Action } from './model.js';
 import { CopyButton } from '@apps/dashboard/src/lib/CopyButton.js';
 
 // An item's preview (#518), in the panel of its head's chip since #1082:
@@ -74,9 +74,9 @@ export function Preview({ v, pick }: { v: ItemView; pick: (action: Action) => vo
   const href = live ? enterUrl(live.id) : up?.url;
   // What ronin last said, when it failed: the error, and the log's tail.
   const failed = !up && last?.status === 'failed' ? (last.messages.at(-1)?.text ?? last.error) : null;
-  // The last one asked: on its way, how long it's been and its run live; failed, its transcript.
+  // The last one asked: on its way, how long it's been and its run, live while an agent works; failed, its transcript.
   const going = last && GOING.includes(last.status) ? last : undefined;
-  const runIndex = last?.runId && (going || failed) ? runsOf(v).findIndex((run) => run.runId === last.runId) : -1;
+  const run = last && (going || failed) ? commandRun(last, runsOf(v)) : { index: -1, live: false };
 
   const head = (
     <div className="pvt-l1">
@@ -96,9 +96,9 @@ export function Preview({ v, pick }: { v: ItemView; pick: (action: Action) => vo
     </div>
   );
   const transcript =
-    runIndex >= 0 ? (
-      <button className="link pvt-run" onClick={() => showRun(item.id, runIndex, 'tx')}>
-        {going ? 'Ver en vivo →' : 'Ver transcripción →'}
+    run.index >= 0 ? (
+      <button className="link pvt-run" onClick={() => showRun(item.id, run.index, 'tx')}>
+        {run.live ? 'Ver en vivo →' : 'Ver transcripción →'}
       </button>
     ) : null;
 
