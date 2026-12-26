@@ -236,6 +236,11 @@ export const ACTIONS = {
         .describe('Lo que el comando lee de su entrada, como un script SQL para psql: con --stdin-file <ruta>, sin comillas que escapar'),
     }),
   },
+  'app.up': {
+    summary:
+      'Prueba el `ronin.app.json` de tu carpeta de salida: ronin lo valida, levanta la app con él, la comprueba y te dice cómo terminó, con el error y el final de los logs. Tarda minutos: con status "running" sigue levantando, y llamarla otra vez espera esa misma prueba, sin empezar otra.',
+    input: z.object({}),
+  },
   'knowledge.show': {
     summary:
       'Muestra la bitácora: sin argumentos, el índice de la del repo y de las apps que toca el PR, y qué otras hay; con bitacora, el índice de esa; con bitacora e ids, el detalle de esas entradas.',

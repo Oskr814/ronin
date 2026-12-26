@@ -61,12 +61,22 @@ vi.mock('../preview/manifest.js', () => ({
 }));
 // The repair loop has tests of its own (repair.test.ts): here, one try, after asking the agent when a test says so.
 let repairs = false;
+// What the agent does with its run: here, try a manifest when a test says so.
+const agent = vi.fn();
 vi.mock('../preview/repair.js', () => ({
   AppUpFailure: class extends Error {},
-  agentForManifest: () => vi.fn(),
+  agentForManifest: () => agent,
   failureLogs: async () => '',
-  upWithRepair: async ({ manifest, up, ask }: { manifest: string; up: (m: string) => Promise<unknown>; ask: (request: unknown) => Promise<unknown> }) => {
-    if (repairs) await ask({});
+  upWithRepair: async ({
+    manifest,
+    up,
+    ask,
+  }: {
+    manifest: string;
+    up: (m: string) => Promise<unknown>;
+    ask: (request: unknown, tryUp: unknown) => Promise<unknown>;
+  }) => {
+    if (repairs) await ask({}, up);
 
     return { value: await up(manifest), manifest };
   },
@@ -207,6 +217,19 @@ describe('each try at bringing the app up', () => {
     await startPreview(7, pr as never, undefined, { stages });
 
     expect(seen).toEqual(['Levantando la aplicación con el código de `aaaaaaa`.', 'ok']);
+  });
+
+  it("leaves out the agent's own tries, which are in its transcript", async () => {
+    const { seen, stages } = told();
+    repairs = true;
+    agent.mockImplementationOnce(async (_request: unknown, tryUp: (manifest: string) => Promise<unknown>) => tryUp('{}'));
+    appUp.mockClear();
+    appUp.mockResolvedValue({ app: { users: [] }, ctx: { publicPorts: {} }, baseUrl: 'http://localhost:3000', stateDir: '/w/state' });
+
+    await startPreview(7, pr as never, undefined, { stages });
+
+    expect(appUp).toHaveBeenCalledTimes(2);
+    expect(seen).toEqual([expect.stringContaining('Levantando la aplicación'), 'ok']);
   });
 
   it('says why it did not come up', async () => {

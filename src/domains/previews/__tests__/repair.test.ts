@@ -8,6 +8,8 @@ vi.mock('@platform/agents/workshop.js', () => ({ refreshWorkshop: vi.fn() }));
 vi.mock('@platform/logger.js', () => ({ log: { info: vi.fn(), error: vi.fn() } }));
 vi.mock('../preview/data.js', () => ({ withOutputDir: vi.fn() }));
 
+type Ask = import('../preview/repair.js').AskForManifest;
+
 const { AppUpFailure, MAX_REPAIRS, ManifestRepairFailed, readAgentOutput, upWithRepair, validateAgentManifest } = await import('../preview/repair.js');
 
 const manifest = (run: string, name = 'dashboard') =>
@@ -90,12 +92,15 @@ describe('upWithRepair', () => {
     const out = await upWithRepair({ prNumber: 7, manifest: BROKEN, up, ask, save });
 
     expect(out).toEqual({ value: 'arriba', manifest: FIXED, learned: 'Construye con pnpm --filter en vez de turbo' });
-    expect(ask).toHaveBeenCalledWith({
-      current: BROKEN,
-      appName: 'dashboard',
-      failure: { error: expect.stringContaining('Exec format error'), logs: expect.stringContaining('up.log') },
-      tried: [],
-    });
+    expect(ask).toHaveBeenCalledWith(
+      {
+        current: BROKEN,
+        appName: 'dashboard',
+        failure: { error: expect.stringContaining('Exec format error'), logs: expect.stringContaining('up.log') },
+        tried: [],
+      },
+      expect.any(Function),
+    );
     expect(save).toHaveBeenCalledWith(FIXED, 'Construye con pnpm --filter en vez de turbo');
   });
 
@@ -148,7 +153,7 @@ describe('upWithRepair', () => {
 
     const out = await upWithRepair({ prNumber: 7, manifest: null, up: async () => 'arriba', ask, save });
 
-    expect(ask).toHaveBeenCalledWith({ current: null, tried: [] });
+    expect(ask).toHaveBeenCalledWith({ current: null, tried: [] }, expect.any(Function));
     expect(out.learned).toBe('Escrito desde el compose y los scripts de apps/dashboard');
     expect(save).toHaveBeenCalledWith(FIXED, 'Escrito desde el compose y los scripts de apps/dashboard');
   });
@@ -176,7 +181,7 @@ describe('upWithRepair with a check', () => {
 
     const out = await upWithRepair({ prNumber: 7, manifest: BROKEN, up, check: async (m) => (m === BROKEN ? wrong() : null), ask, save });
 
-    expect(ask).toHaveBeenCalledWith({ current: BROKEN, running: true, failure: { error: 'evidencia', logs: '' }, tried: [] });
+    expect(ask).toHaveBeenCalledWith({ current: BROKEN, running: true, failure: { error: 'evidencia', logs: '' }, tried: [] }, expect.any(Function));
     expect(out).toEqual({ value: FIXED, manifest: FIXED, learned: 'La URL de la API es la pública' });
     expect(save).toHaveBeenCalledTimes(1);
   });
@@ -240,5 +245,101 @@ describe('upWithRepair with a check', () => {
 
     expect(out).toEqual({ value: FIXED, manifest: FIXED, learned: 'con pnpm', problem: { problems: wrong().lines } });
     expect(save).toHaveBeenCalledWith(FIXED, 'con pnpm');
+  });
+});
+
+// What a preview that failed got to, for the PR's next one (#1442).
+function draftOf(kept: { text: string; reason: string; tried: string[] } | null = null) {
+  return { read: vi.fn(async () => kept), write: vi.fn(async () => {}), drop: vi.fn(async () => {}) };
+}
+
+describe('upWithRepair with tries and a draft', () => {
+  const failsWith = (bad: string) => vi.fn(async (m: string) => (m === bad ? Promise.reject(stepFailed('falta un módulo')) : m));
+
+  it('tells the agent how its manifest does while it works, and brings what it leaves up again', async () => {
+    const up = failsWith(BROKEN);
+    const heard: unknown[] = [];
+    const ask: Ask = async (_, tryUp) => {
+      heard.push(await tryUp(BROKEN), await tryUp(FIXED));
+
+      return { text: FIXED, reason: 'agrega el módulo' };
+    };
+
+    const out = await upWithRepair({ prNumber: 7, manifest: null, up, ask, save: async () => {} });
+
+    expect(heard).toEqual([{ failed: 'falta un módulo', logs: expect.stringContaining('up.log') }, { problem: null }]);
+    expect(out).toEqual({ value: FIXED, manifest: FIXED, learned: 'agrega el módulo' });
+    expect(up.mock.calls.map(([m]) => m)).toEqual([BROKEN, FIXED, FIXED]);
+  });
+
+  it('brings the served manifest up again when the agent tried another before its diagnosis', async () => {
+    const up = failsWith(FIXED);
+    const ask: Ask = async (_, tryUp) => {
+      await tryUp(FIXED);
+
+      return { diagnosis: 'Es del código' };
+    };
+    const check = async () => ({ lines: ['El login no entra.'], repairable: true, evidence: 'evidencia' });
+
+    const out = await upWithRepair({ prNumber: 7, manifest: BROKEN, up, check, ask });
+
+    expect(out.value).toBe(BROKEN);
+    expect(up.mock.calls.map(([m]) => m)).toEqual([BROKEN, FIXED, BROKEN]);
+  });
+
+  it('keeps the last manifest as a draft when the preview fails, also one the agent was still trying', async () => {
+    const left = draftOf();
+    const cut = draftOf();
+    const up = async () => Promise.reject(stepFailed('falta un módulo'));
+
+    await upWithRepair({ prNumber: 7, manifest: BROKEN, up, ask: async () => ({ text: FIXED, reason: 'con pnpm' }), draft: left }).catch(() => {});
+    const ask: Ask = async (_, tryUp) => {
+      await tryUp(FIXED);
+      throw new Error('se acabó el tiempo');
+    };
+    await upWithRepair({ prNumber: 7, manifest: null, up, ask, draft: cut }).catch(() => {});
+
+    expect(left.write).toHaveBeenCalledWith({
+      text: FIXED,
+      reason: 'con pnpm',
+      tried: expect.arrayContaining(['con pnpm → siguió fallando: falta un módulo']),
+    });
+    expect(cut.write).toHaveBeenCalledWith({ text: FIXED, reason: expect.any(String), tried: [] });
+  });
+
+  it('goes on from the draft instead of writing the first one, and drops it once the app is up', async () => {
+    const draft = draftOf({ text: FIXED, reason: 'con pnpm', tried: ['turbo → siguió fallando'] });
+    const ask = vi.fn();
+    const save = vi.fn(async () => {});
+
+    const out = await upWithRepair({ prNumber: 7, manifest: null, up: async (m) => m, ask, save, draft });
+
+    expect(out).toEqual({ value: FIXED, manifest: FIXED, learned: 'con pnpm' });
+    expect(ask).not.toHaveBeenCalled();
+    expect(save).toHaveBeenCalledWith(FIXED, 'con pnpm');
+    expect(draft.drop).toHaveBeenCalled();
+  });
+
+  it("tries the repo's manifest first, and the draft before asking the agent", async () => {
+    const draft = draftOf({ text: FIXED, reason: 'con pnpm', tried: [] });
+    const up = failsWith(BROKEN);
+    const ask = vi.fn();
+
+    const out = await upWithRepair({ prNumber: 7, manifest: BROKEN, up, ask, save: async () => {}, draft });
+
+    expect(out.manifest).toBe(FIXED);
+    expect(up.mock.calls.map(([m]) => m)).toEqual([BROKEN, FIXED]);
+    expect(ask).not.toHaveBeenCalled();
+  });
+
+  it('drops a draft that cannot even be tried', async () => {
+    const draft = draftOf({ text: FIXED, reason: 'con pnpm', tried: [] });
+    const up = async () => Promise.reject(new Error('no define esa aplicación'));
+
+    const failed = upWithRepair({ prNumber: 7, manifest: null, up, ask: vi.fn(), draft });
+
+    await expect(failed).rejects.toThrow('no define esa aplicación');
+    expect(draft.drop).toHaveBeenCalled();
+    expect(draft.write).not.toHaveBeenCalled();
   });
 });

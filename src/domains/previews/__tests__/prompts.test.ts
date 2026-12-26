@@ -301,3 +301,26 @@ describe('runAgentTask — preview-data-delta', () => {
     expect(prompt).not.toContain('REQUEST_START');
   });
 });
+
+describe('runAgentTask — preview-app-manifest', () => {
+  const task = {
+    type: 'preview-app-manifest' as const,
+    prNumber: 818,
+    checkoutDir: '/tmp/worktrees/preview-pr-818',
+    outputDir: '/tmp/manifest',
+    current: null,
+    app: { exec: vi.fn(), up: vi.fn() },
+    confined: true,
+  };
+
+  it('is sealed, tries what it writes with app.up, and only diagnoses an app that is up', async () => {
+    const first = await buildTask(task);
+    const running = await buildTask({ ...task, current: '{}', running: true });
+
+    expect(first.sealed).toEqual({ outputDir: '/tmp/manifest' });
+    expect(first.actions?.allowed).toEqual(['app.up', 'app.exec']);
+    expect(first.prompt).toContain('pruébalo con `ronin-act app.up`');
+    expect(first.prompt).not.toContain('diagnostico.txt');
+    expect(running.prompt).toContain('diagnostico.txt');
+  });
+});

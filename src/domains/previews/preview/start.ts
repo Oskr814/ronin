@@ -10,6 +10,7 @@ import { appsTouched, parseAppManifest, publicUrl } from '@domains/runtime/manif
 import { parsePortRange } from '../reservations.js';
 import { checkPreview } from './check.js';
 import { previewCheckout } from './checkout.js';
+import { manifestDraft } from './draft.js';
 import { prepareData, saveData, seedOnlyData } from './data.js';
 import { legacyPreviewDirFor } from './dirs.js';
 import { makeRoom } from './room.js';
@@ -110,6 +111,7 @@ export async function startPreview(
   const range = parsePortRange(config.previewPortRange);
   const publicPort = () => reservations().allocatePort(range, owner);
   let tries = 0;
+  let asking = false;
   // Which app, from a manifest, and up with it. A failure on a step is the
   // manifest's to fix: its ports go back for the next try.
   const bringUp = async (manifest: string) => {
@@ -144,6 +146,8 @@ export async function startPreview(
 
   // Each try, told as it goes: it ends once the app is up and checked, or with why not.
   const bringUpTold = async (manifest: string) => {
+    if (asking) return bringUp(manifest);
+
     await opts.stages?.start(
       tries++ ? 'Levantando la aplicación con el manifiesto ajustado.' : `Levantando la aplicación con el código de \`${sha.slice(0, 7)}\`.`,
     );
@@ -172,6 +176,12 @@ export async function startPreview(
       },
       (ms) => (checkMs = ms),
     );
+  const checkTold = async (value: { session: AppSession }) => {
+    const found = await check(value);
+    if (!asking) await opts.stages?.end(found?.lines[0]);
+
+    return found;
+  };
 
   // The app runs from the workshop from here on: the tick's sweep leaves it
   // alone while it builds, which takes minutes, not only once it's up. A PR
@@ -196,13 +206,17 @@ export async function startPreview(
       manifest: initial,
       ...(missing ? { missing } : {}),
       up: bringUpTold,
-      check: async (value) => {
-        const found = await check(value);
-        await opts.stages?.end(found?.lines[0]);
-
-        return found;
+      check: checkTold,
+      // The agent's own tries are in its transcript, not told apart.
+      ask: async (request, tryUp) => {
+        asking = true;
+        try {
+          return await withRunGroup(group, () => askForManifest(request, tryUp));
+        } finally {
+          asking = false;
+        }
       },
-      ask: (request) => withRunGroup(group, () => askForManifest(request)),
+      draft: manifestDraft(dir),
       stopped: async () => !(await host().fs.exists(dir)),
     }));
   } catch (error) {
