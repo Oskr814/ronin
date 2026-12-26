@@ -35,6 +35,8 @@ async function start(
     label: 'test',
     checkout: async () => ({ head: 'amended', parentOfHead: 'base', parentOfStart: 'base', dirty: false, onBase: true, onStart: false }),
     execute,
+    // Who calls is read in /proc, which only Linux has: elsewhere, whether this process is the one bound.
+    ...(process.platform === 'linux' ? {} : { fromRun: (_client: number, _server: number, root: number) => root === process.pid }),
   });
   // The CLI runs as a child of this process, as ronin-act does of claude.
   server.bind(process.pid);

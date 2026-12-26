@@ -14,6 +14,7 @@ const MAX_BUNDLE = Math.ceil((MAX_FILES_BYTES * 4) / 3);
 
 // All as the agent's user, who can write in its .git: nothing here is read
 // or written by root. Prints HEAD, its branch and the bundle, a line each.
+// base64 without -w0, which only GNU's has: tr joins its lines.
 const PACK = `set -e
 dir=$(git rev-parse --absolute-git-dir)
 as='-c user.name=ronin -c user.email=ronin@localhost'
@@ -30,7 +31,7 @@ git update-ref ${REF} "$tree"
 git bundle create --quiet "$dir/ronin.bundle" ${REF} "^$1"
 echo "$head"
 git symbolic-ref --short -q HEAD || echo
-base64 -w0 "$dir/ronin.bundle"
+base64 < "$dir/ronin.bundle" | tr -d '\\n'
 rm -f "$dir/ronin-index" "$dir/ronin.bundle"`;
 
 const own = (dir: string, user: AgentUser | null, more: object = {}) => (user ? asAgent(user, { cwd: dir, ...more }) : { cwd: dir, ...more });

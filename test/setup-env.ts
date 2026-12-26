@@ -1,6 +1,7 @@
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { vi } from 'vitest';
 
 // config.ts throws on load when a required env var is missing. Importing a
 // feature through its barrel (src/<feature>/index.ts) loads every module of
@@ -26,3 +27,16 @@ process.env.RONIN_DATA_DIR = join(scratch, 'data');
 // Nor the runner's database: a test that needs Postgres gets one of its own
 // from TEST_DATABASE_URL (src/db/testing.ts).
 delete process.env.DATABASE_URL;
+
+// Nor any email: with the placeholders above, a test that got as far as
+// sending one waited for Gmail to turn it away. One that looks at what is
+// sent mocks nodemailer itself, over this.
+vi.mock('nodemailer', () => ({
+  default: {
+    createTransport: () => ({
+      sendMail: async () => {
+        throw new Error('las pruebas no envían correos');
+      },
+    }),
+  },
+}));

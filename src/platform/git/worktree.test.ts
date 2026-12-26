@@ -280,7 +280,8 @@ describe('removeWorktree — orphaned directory (git metadata already gone)', ()
   // `git worktree remove` couldn't finish deleting the directory in the
   // first place), so the unprivileged `rm -rf` fallback above also hits
   // EACCES on rmdir and gives up in exactly the same "fails forever" way.
-  it.skipIf(!dockerAvailable)(
+  // Only on Linux: elsewhere Docker runs in a virtual machine, and its root isn't the host's.
+  it.skipIf(!dockerAvailable || process.platform !== 'linux')(
     'removes a root-owned leftover (created by a Docker container) that plain rm -rf cannot touch',
     async () => {
       const dir = await withRepo(() => ensureWorktree('ronin/300/slice-1'));

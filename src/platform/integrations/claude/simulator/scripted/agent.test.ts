@@ -119,6 +119,8 @@ describe('the scripted claude through the Claude agent', () => {
         label: 'implement-slice #12',
         checkout: () => checkoutState(checkout, scope),
         execute: (action) => executeAction(scope, checkout, action, { openChange }),
+        // Who calls is read in /proc, which only Linux has: elsewhere, the run's credential is enough here.
+        ...(process.platform === 'linux' ? {} : { fromRun: () => true }),
       });
       const agent = new ClaudeAgent({
         connectionId: 'conn-claude',

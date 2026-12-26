@@ -79,7 +79,10 @@ export async function unpackSession(config: string, cwd: string, id: string, dat
     if (user) await host().exec('chown', ['-R', `${user.uid}:${user.gid}`, temp]);
     const to = join(config, 'projects', folder);
     await host().exec('mkdir', ['-p', '--', to], own(user));
-    await host().exec('cp', ['--remove-destination', '--', file, join(to, `${id}.jsonl`)], own(user));
+    const kept = join(to, `${id}.jsonl`);
+    // Gone first, so cp never writes through a link (GNU's --remove-destination, which macOS doesn't have).
+    await host().exec('rm', ['-f', '--', kept], own(user));
+    await host().exec('cp', ['--', file, kept], own(user));
   } finally {
     await host().fs.rm(temp, { recursive: true, force: true });
   }

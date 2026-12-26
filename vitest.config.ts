@@ -1,6 +1,10 @@
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
 
+// The dates the tests expect are in UTC, as in the CI, wherever they run. The
+// workers take it from here; another one can still be asked for with TZ=….
+process.env.TZ ??= 'UTC';
+
 export default defineConfig({
   // The @apps/… @domains/… @platform/… @ui/… aliases (#310), as in
   // tsconfig.json: here by hand, because Vite only takes them from there for

@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { chmod, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readdir, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -23,6 +23,11 @@ vi.mock('@platform/claude/claude-tokens.js', async (original) => ({
   ...(await original<object>()),
   claudeGatewayOf: async () => null,
   claudeAccountToken: async () => 'claude-secreto',
+}));
+// Who calls is read in /proc, which only Linux has: elsewhere, the run's credential is enough here.
+vi.mock('@platform/actions/peer.js', async (original) => ({
+  ...(await original<object>()),
+  ...(process.platform === 'linux' ? {} : { connectionFromRun: () => true }),
 }));
 
 const { addRunner } = await import('@domains/runners/store.js');
@@ -122,7 +127,8 @@ describe.skipIf(!TEST_DATABASE_URL)('a run on another machine', () => {
 
   beforeEach(async () => {
     events.length = said.length = 0;
-    root = await mkdtemp(join(tmpdir(), 'ronin-remote-'));
+    // The real path, as the agent sees its own folder: on macOS /var is a link.
+    root = await realpath(await mkdtemp(join(tmpdir(), 'ronin-remote-')));
     vi.stubEnv('CLAUDE_COMMAND', join(root, 'claude'));
     vi.stubEnv('RONIN_AGENT_UID_BASE', '');
     vi.stubEnv('DOCKER_HOST', '');
