@@ -230,6 +230,18 @@ describe('tailnet listener', () => {
     expect(res.status).toBe(429);
   });
 
+  it('counts the attempts of a burst before checking them, and not the ones that were right', async () => {
+    await account('oskr814', { email: 'oskr@example.com' });
+
+    const burst = await Promise.all(Array.from({ length: 12 }, (_, i) => post('/api/auth/login', { email: 'oskr@example.com', password: `mala-clave-${i}` })));
+
+    expect(burst.filter((res) => res.status === 401)).toHaveLength(5);
+    expect(burst.filter((res) => res.status === 429)).toHaveLength(7);
+
+    resetAuthLimits();
+    for (let i = 0; i < 31; i++) expect((await post('/api/auth/login', { email: 'oskr@example.com', password: PASSWORD })).status).toBe(200);
+  });
+
   it('sends the link for a forgotten password only to an account that enters, and answers the same either way', async () => {
     await account('oskr814');
     await account(undefined, { email: 'pide@example.com' });

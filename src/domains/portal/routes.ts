@@ -7,13 +7,14 @@ import type { PortalConfig, PortalDeps } from './types.js';
 import type { PortalUser } from '@domains/access/types.js';
 import { grantedApps } from './apps.js';
 import { burnPasswordCheck, hashPassword, passwordProblem, verifyPassword } from '@domains/access/password.js';
-import { RateLimit } from './rate-limit.js';
+import { RateLimit, takeAttempt, undoAttempt, type Attempt } from './rate-limit.js';
 import { prioritizedToday, startedToday } from './requests.js';
 import { requestRoutes } from './routes-requests.js';
 import { updateRoutes } from './routes-updates.js';
 import { sendPasswordLink } from './send-link.js';
 import { portalCookie, sealPortalSession } from '@domains/access/session.js';
-import { clientIp, portalUser } from './http.js';
+import { clientIp } from '@platform/http/client-ip.js';
+import { portalUser } from './http.js';
 import { unreadUpdates } from '../deploys/novedades/view.js';
 
 // The request portal's API (#114), on the public listener, in Hono (#235,
@@ -33,7 +34,7 @@ import { unreadUpdates } from '../deploys/novedades/view.js';
 
 const WINDOW_MS = 15 * 60_000;
 const HOUR_MS = 60 * 60_000;
-// Failed logins: per email, what stops guessing one account's password; per
+// Failed logins, and the ones being checked: per email, what stops guessing one account's password; per
 // IP, what stops trying many.
 const loginByEmail = new RateLimit(5, WINDOW_MS);
 const loginByIp = new RateLimit(30, WINDOW_MS);
@@ -124,16 +125,30 @@ export function portalRoutes(config: PortalConfig, deps: PortalDeps) {
       const { email: given, password } = c.req.valid('json');
       const email = normalizeEmail(given);
       const ip = clientIp(c.env.incoming);
-      if (loginByEmail.blocked(email) || loginByIp.blocked(ip)) return tooMany(c);
-      const user = email ? await findUserByEmail(email) : undefined;
-      const ok = user?.passwordHash && !user.disabled ? await verifyPassword(password, user.passwordHash) : (await burnPasswordCheck(password), false);
+      const attempt: Attempt = [
+        [loginByEmail, email],
+        [loginByIp, ip],
+      ];
+      if (!takeAttempt(attempt)) return tooMany(c);
+
+      let user: PortalUser | undefined;
+      let ok: boolean;
+      try {
+        user = email ? await findUserByEmail(email) : undefined;
+        ok = user?.passwordHash && !user.disabled ? await verifyPassword(password, user.passwordHash) : (await burnPasswordCheck(password), false);
+      } catch (error) {
+        // It wasn't checked, so it doesn't count.
+        undoAttempt(attempt);
+        throw error;
+      }
+
       if (!ok || !user) {
-        loginByEmail.hit(email);
-        loginByIp.hit(ip);
         log.info(`portal: login fallido para ${email || '(sin correo)'} desde ${ip}`);
         return c.json({ error: BAD_LOGIN }, 401);
       }
+
       loginByEmail.clear(email);
+      loginByIp.undo(ip);
       await recordLogin(user.id);
       log.info(`portal: ${user.email} entró`);
       c.header('Set-Cookie', sessionCookie(user, config));
@@ -171,7 +186,9 @@ export function portalRoutes(config: PortalConfig, deps: PortalDeps) {
       if (linkByIp.blocked(ip)) return tooMany(c);
       const problem = passwordProblem(password);
       if (problem) return c.json({ error: problem }, 400);
-      const user = token ? await redeemLink(token, await hashPassword(password as string)) : undefined;
+      // The hash is only worked out for a link that's good.
+      const pending = token ? await userForLink(token) : undefined;
+      const user = pending ? await redeemLink(token, await hashPassword(password as string)) : undefined;
       if (!user) {
         linkByIp.hit(ip);
         return c.json({ error: BAD_LINK }, 404);

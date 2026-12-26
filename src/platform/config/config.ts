@@ -280,6 +280,9 @@ export const config = {
   // The public listener's port, where GitHub's deliveries arrive.
   // WEBHOOK_PORT is its old name, still read when SERVER_PORT isn't set.
   serverPort: Number(process.env.SERVER_PORT ?? process.env.WEBHOOK_PORT ?? 3939),
+  // Whose X-Forwarded-For is believed (platform/http/client-ip.ts): the
+  // proxies in front of the listeners. Empty, the private networks.
+  trustedProxies: process.env.RONIN_TRUSTED_PROXIES ?? '',
   // How long to coalesce a burst of webhook deliveries about the same issue
   // or PR (e.g. a review's several inline comments) into a single event
   // handler — see apps/api/webhooks/github.ts's scheduleHandler. Short: whatever

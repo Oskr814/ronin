@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { IncomingMessage } from 'node:http';
 import { brotliDecompressSync } from 'node:zlib';
 import { Hono } from 'hono';
@@ -55,5 +55,30 @@ describe('answer', () => {
 
     expect(response.headers['content-encoding']).toBeUndefined();
     expect(response.body.toString()).toContain('El total no suma');
+  });
+
+  it('refuses a body over the limit before any route sees it', async () => {
+    const seen = vi.fn();
+    const post = new Hono().post('/', (c) => {
+      seen();
+      return c.json({ ok: true });
+    });
+    const send = async (size: number) => {
+      const req = {
+        method: 'POST',
+        url: '/',
+        headers: {},
+        async *[Symbol.asyncIterator]() {
+          yield Buffer.alloc(size);
+        },
+      } as unknown as IncomingMessage;
+      const res = { status: 0, writeHead: (status: number) => ((res.status = status), res), end: () => res };
+      await answer(post as never, req, res as never, {}, 10);
+
+      return res.status;
+    };
+
+    expect([await send(11), seen.mock.calls.length]).toEqual([413, 0]);
+    expect([await send(10), seen.mock.calls.length]).toEqual([200, 1]);
   });
 });

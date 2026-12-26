@@ -15,16 +15,6 @@ export function missingPortalConfig(config: PortalConfig): string[] {
   return missing;
 }
 
-// Behind Cloudflare's tunnel and nginx-proxy-manager the socket is the
-// proxy's: the client is in Cloudflare's header.
-export function clientIp(req: IncomingMessage): string {
-  const cf = req.headers['cf-connecting-ip'];
-  if (typeof cf === 'string' && cf) return cf;
-  const forwarded = req.headers['x-forwarded-for'];
-  if (typeof forwarded === 'string' && forwarded) return forwarded.split(',')[0].trim();
-  return req.socket.remoteAddress ?? 'desconocida';
-}
-
 // The account behind a request's cookie: it exists, isn't disabled, and its
 // password hasn't changed since the cookie was made.
 // Who's behind a request: who the listener says, or the portal's cookie.

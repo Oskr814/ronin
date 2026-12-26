@@ -26,7 +26,7 @@ export { askerSession, entersToAsk, isAskerSession } from './askers.js';
 export { accountsByLogin, alignWithAccounts, giveAccount, linkByEmail, resendAccountLink, sendDashboardLink } from './dashboard-accounts.js';
 export { inviteFirstAdmin } from './first-admin.js';
 export { connectedGithubToken } from './my-accounts.js';
-export { burnPasswordCheck, hashPassword, passwordProblem, verifyPassword } from './password.js';
+export { burnPasswordCheck, hashPassword, PasswordBusyError, passwordProblem, verifyPassword } from './password.js';
 export { profileOf } from './profile.js';
 export { accessRoutes } from './routes.js';
 export { portalCookie, readPortalSession, sealPortalSession } from './session.js';
