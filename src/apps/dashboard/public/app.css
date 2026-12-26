@@ -1732,6 +1732,43 @@ select,
 }
 
 /* the item's page (#85) */
+/* Its source is slow to answer: a line over the head, which takes no room.
+   How far it goes is a guess, so it slows down and only gets to the end when
+   the read lands. */
+.loadbar {
+  position: relative;
+  height: 0;
+  flex: none;
+}
+.loadbar .line {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: var(--run);
+  transform: scaleX(0.92);
+  transform-origin: left;
+  transition: transform 9s cubic-bezier(0.08, 0.7, 0.2, 1);
+  pointer-events: none;
+}
+@starting-style {
+  .loadbar .line {
+    transform: scaleX(0);
+  }
+}
+.loadbar .line.end {
+  opacity: 0;
+  transform: scaleX(1);
+  transition:
+    transform 0.2s ease-out,
+    opacity 0.2s 0.2s;
+}
+@media (prefers-reduced-motion: reduce) {
+  .loadbar .line {
+    transform: none;
+  }
+}
 .head {
   padding: var(--s-4) var(--s-5) var(--s-3);
   border-bottom: 1px solid var(--rule);

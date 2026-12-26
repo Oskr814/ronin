@@ -13,7 +13,9 @@ import { SLOW_MS, VIEWED_MS, nextLook, type Viewed } from './cadence.js';
 //   them): every 30 s with the dashboard open, every minute while a work of
 //   it waits for something, every 10 when neither.
 // - Each open pull request of the model, until it merges or closes: its
-//   review, its merge, its conflicts and its checks.
+//   review, its merge, its conflicts and its checks. Someone else's, while
+//   it's looked at, or every 30 minutes if someone was working with it
+//   (store.ts, workingNow).
 //
 // What moved is told to the dashboard (`github`, with its numbers), which
 // reads it whole; and what the planner waits for queues a tick of that
@@ -37,6 +39,8 @@ export interface GithubWatchDeps {
   // A project whose issues are this repository's may have changed.
   stale?: (repo: string) => Promise<void>;
   viewing: () => Promise<Set<string>>;
+  // The items someone was working with, not open any more.
+  working?: () => Promise<Set<string>>;
   // Whether a work of the repository waits for something outside.
   waiting: (repo: string) => Promise<boolean>;
   // Which list says what changed: its issues', or only its pull requests'
@@ -72,6 +76,15 @@ interface Listed {
   viewed: boolean;
 }
 
+// The model's own (without `checking`) keep the planner's pace.
+function viewedAs({ repo, number, checking }: OpenChange, viewing: Set<string>, working: Set<string>): Viewed {
+  const key = `${repo}#${number}`;
+  if (viewing.has(key)) return 'page';
+  if (viewing.has(repo)) return 'list';
+
+  return checking !== undefined && working.has(key) ? 'working' : null;
+}
+
 export class GithubWatch {
   private readonly changes = new Map<string, Watched>();
   private readonly lists = new Map<string, Listed>();
@@ -79,11 +92,20 @@ export class GithubWatch {
   constructor(private readonly deps: GithubWatchDeps) {}
 
   async pass(now = Date.now()): Promise<void> {
-    const [repos, viewing, open, typical] = await Promise.all([this.deps.repos(), this.deps.viewing(), this.deps.changes(), this.deps.typical()]);
+    const [repos, viewing, working, open, typical] = await Promise.all([
+      this.deps.repos(),
+      this.deps.viewing(),
+      this.deps.working?.() ?? new Set<string>(),
+      this.deps.changes(),
+      this.deps.typical(),
+    ]);
     const served = new Set(repos);
     const own = new Set(open.map((c) => `${c.repo}#${c.number}`));
-    const others = viewing.size && this.deps.shown ? await this.deps.shown() : [];
-    const looked = others.filter((c) => !own.has(`${c.repo}#${c.number}`) && (viewing.has(`${c.repo}#${c.number}`) || (viewing.has(c.repo) && c.checking)));
+    const others = (viewing.size || working.size) && this.deps.shown ? await this.deps.shown() : [];
+    const looked = others.filter(({ repo, number, checking }) => {
+      const key = `${repo}#${number}`;
+      return !own.has(key) && (viewing.has(key) || working.has(key) || (viewing.has(repo) && checking));
+    });
     const watched = [...open, ...looked].filter((c) => served.has(c.repo));
     const keys = new Set(watched.map((c) => `${c.repo}#${c.number}`));
     for (const key of this.changes.keys()) if (!keys.has(key)) this.changes.delete(key);
@@ -91,7 +113,7 @@ export class GithubWatch {
 
     const looks = [
       ...repos.map((repo) => () => this.lookAtList(repo, viewing.has(repo), now)),
-      ...watched.map((change) => () => this.lookAtChange(change, viewing, typical.get(change.repo) ?? null, now)),
+      ...watched.map((change) => () => this.lookAtChange(change, viewedAs(change, viewing, working), typical.get(change.repo) ?? null, now)),
     ];
     for (let i = 0; i < looks.length; i += AT_ONCE) await Promise.all(looks.slice(i, i + AT_ONCE).map((look) => look()));
   }
@@ -114,19 +136,20 @@ export class GithubWatch {
     }
   }
 
-  private async lookAtChange({ repo, number, headSha, checking }: OpenChange, viewing: Set<string>, typicalMs: number | null, now: number): Promise<void> {
+  private async lookAtChange({ repo, number, headSha, checking }: OpenChange, viewed: Viewed, typicalMs: number | null, now: number): Promise<void> {
     const key = `${repo}#${number}`;
     const known = this.changes.get(key) ?? { seen: NOTHING_SEEN, headSha, quiet: 0, nextAt: 0, at: 0, viewed: null, over: false };
     if (known.over) return;
 
-    const viewed: Viewed = viewing.has(key) ? 'page' : viewing.has(repo) ? 'list' : null;
     const opened = viewed === 'page' && known.viewed !== 'page';
     // ronin just pushed: its checks start now.
     const pushed = headSha !== known.headSha;
     if (!opened && !pushed && now < known.nextAt) return;
 
     try {
-      const { changed, decides, open, checks, seen } = await this.deps.change(repo, number, known.seen, { checks: opened || known.quiet % 4 === 3 });
+      const { changed, decides, open, checks, seen } = await this.deps.change(repo, number, known.seen, {
+        checks: opened || viewed === 'working' || known.quiet % 4 === 3,
+      });
       const quiet = changed || pushed ? 0 : known.quiet + 1;
       const waiting = { quiet, viewed, checks, checksSince: seen.runs?.startedAt ?? null, typicalMs };
       this.changes.set(key, { seen, headSha, quiet, nextAt: now + nextLook(waiting, now), at: now, viewed, over: !open });

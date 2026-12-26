@@ -43,7 +43,8 @@ const CHANGES: Record<string, Omit<GithubChange, 'repo' | 'numbers'>> = {
   issue_comment: { sidebar: false, page: true, files: false, reviews: false },
   pull_request_review: { sidebar: true, page: true, files: true, reviews: true },
   pull_request_review_comment: { sidebar: false, page: true, files: true, reviews: false },
-  check_suite: { sidebar: true, page: false, files: false, reviews: false },
+  // Its page's read brings its checks (noteChange), of the ones someone works with.
+  check_suite: { sidebar: true, page: true, files: false, reviews: false },
 };
 
 export function githubChangeOf(eventName: string, payload: Payload, trackedRepos: string[]): GithubChange | null {

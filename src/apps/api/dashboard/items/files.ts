@@ -1,3 +1,5 @@
+import { WORKING_EVERY_MS } from '@apps/api/jobs/watch/cadence.js';
+import { WORKING_MS } from '@apps/api/jobs/watch/store.js';
 import { config } from '@platform/config/config.js';
 import type { RepoEntry } from '@platform/agents/repo-context.js';
 import { DomainError } from '@platform/errors.js';
@@ -36,6 +38,8 @@ async function fetchFiles(entry: RepoEntry, prNumber: number): Promise<PrFiles> 
 // PRs nobody opened in a while are dropped, so the cache doesn't grow with every PR ever opened.
 const cache = new ReadCache<PrFiles>({
   label: (key) => `los archivos de ${key}`,
+  // With its page (detail.ts), at the same pace.
+  background: { forMs: WORKING_MS, everyMs: WORKING_EVERY_MS },
   ttlMs: () => config.dashboard.githubTtlSeconds * 1000,
   forgetMs: 30 * 60_000,
   failed: (previous, error) => ({
@@ -47,6 +51,12 @@ const cache = new ReadCache<PrFiles>({
 export function prFiles(entry: RepoEntry, prNumber: number, changedSince = 0, now = Date.now()): Promise<PrFiles> {
   const key = `${entry.productRepo}#${prNumber}`;
   return cache.get(key, () => fetchFiles(entry, prNumber), { tags: [entry.productRepo, key], changedSince, now });
+}
+
+// Someone looks at the PR: read again if its last read is older than `maxAgeMs` (ReadCache.fresh).
+export function freshFiles(entry: RepoEntry, prNumber: number, maxAgeMs: number): Promise<boolean> {
+  const key = `${entry.productRepo}#${prNumber}`;
+  return cache.fresh(key, () => fetchFiles(entry, prNumber), { tags: [entry.productRepo, key], maxAgeMs });
 }
 
 // After a write to the PR (or, without it, to any of the repo's): read

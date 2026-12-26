@@ -31,7 +31,7 @@ import { log } from '../logger.js';
 export interface ReadStore<T> {
   load: (key: string) => Promise<T | null>;
   save: (key: string, data: T) => Promise<void>;
-  // What came from the base was read again: whoever got the old one can ask for this one.
+  // What was served old (the base's, or a slow read's) was read again: whoever got the old one can ask for this one.
   caughtUp?: (key: string) => void;
 }
 
@@ -41,6 +41,13 @@ export interface ReadCacheOptions<T> {
   label: (key: string) => string;
   ttlMs: () => number;
   forgetMs?: number;
+  // What changed with nobody looking (not asked for in IN_USE_MS) is read
+  // again in the background for `forMs` since it was last asked for, at most
+  // once every `everyMs`. Its next request doesn't wait for that turn.
+  background?: { forMs: number; everyMs: number };
+  // How long a request behind a write waits for its read: past it, what's
+  // there is served, and `caughtUp` says when the read lands.
+  behindMs?: number;
   // What's served when a read fails: the previous one with the error. If
   // it throws (`error` itself, say), so does the request.
   failed: (previous: T | undefined, message: string, error: unknown) => T;
@@ -56,9 +63,15 @@ interface Entry<T> {
   loaded: boolean;
   // What it serves is the base's, not read since the server started.
   old: boolean;
+  // Served what it had without waiting any more for its read.
+  late: boolean;
   // The last save under way: the next one waits for it.
   saving: Promise<void>;
   readAt: number;
+  // When its last read landed, though it's stale since (`readAt` is 0 then).
+  landedAt: number;
+  // Its turn to be read in the background.
+  due?: ReturnType<typeof setTimeout>;
   usedAt: number;
   // The latest read on its way; a newer one replaces it (a write after it started).
   reading?: Promise<T>;
@@ -85,6 +98,9 @@ export interface GetOptions<T> {
   // How long the first read is waited for, and what's served if it takes
   // longer; it goes on, for the requests that follow.
   first?: { waitMs: number; meanwhile: () => T };
+  // Read because someone looks at it, not for its age: what it brings isn't
+  // something the periodic queries missed.
+  looked?: boolean;
 }
 
 // Something asked for in this long is open on someone's screen: a webhook
@@ -107,17 +123,19 @@ export class ReadCache<T> {
   get(
     key: string,
     read: () => Promise<T>,
-    { tags = [], changedSince = 0, now = Date.now(), ttlMs = this.options.ttlMs(), failed = this.options.failed, first }: GetOptions<T> = {},
+    { tags = [], changedSince = 0, now = Date.now(), ttlMs = this.options.ttlMs(), failed = this.options.failed, first, looked = false }: GetOptions<T> = {},
   ): Promise<T> {
     this.sweep(now);
     const entry = this.entries.get(key) ?? {
       readAt: 0,
+      landedAt: 0,
       usedAt: now,
       generation: 0,
       behind: false,
       again: false,
       loaded: false,
       old: false,
+      late: false,
       saving: Promise.resolve(),
       read,
       failed,
@@ -130,15 +148,35 @@ export class ReadCache<T> {
     this.entries.set(key, entry);
     if (this.options.store && !entry.loaded && entry.data === undefined && !entry.reading) {
       entry.loading ??= this.load(key, entry);
-      return entry.loading.then(() => this.get(key, read, { tags, changedSince, now, ttlMs, failed, ...(first ? { first } : {}) }));
+      return entry.loading.then(() => this.get(key, read, { tags, changedSince, now, ttlMs, failed, looked, ...(first ? { first } : {}) }));
     }
     if (entry.data !== undefined && !entry.behind && now - entry.readAt < ttlMs && entry.readAt >= changedSince) return Promise.resolve(entry.data);
-    const reading = entry.reading ?? this.refresh(key, entry, entry.readAt > 0 && entry.readAt >= changedSince);
+    const reading = entry.reading ?? this.refresh(key, entry, !looked && entry.readAt > 0 && entry.readAt >= changedSince);
     // Never read, here or in the base: what's coming, if it comes in time.
     if (entry.data === undefined && first) return within(reading, first.waitMs, first.meanwhile);
 
+    const { behindMs } = this.options;
+    if (entry.behind && entry.data !== undefined && behindMs !== undefined) {
+      return within(reading, behindMs, () => {
+        entry.late = true;
+        return entry.data!;
+      });
+    }
+
     // Behind a write, or never read: what's coming. Otherwise what's there, meanwhile.
     return entry.behind || entry.data === undefined ? reading : Promise.resolve(entry.data);
+  }
+
+  // Someone looks at it: read again if its last read is older than
+  // `maxAgeMs`, and waits for that read, or for the one on its way. Whether
+  // there was one, so whoever has the previous one asks for it again.
+  async fresh(key: string, read: () => Promise<T>, { maxAgeMs, ...options }: Omit<GetOptions<T>, 'ttlMs' | 'first'> & { maxAgeMs: number }): Promise<boolean> {
+    await this.get(key, read, { ...options, ttlMs: maxAgeMs, looked: true });
+    const reading = this.entries.get(key)?.reading;
+    if (!reading) return false;
+    await reading;
+
+    return true;
   }
 
   // After a write to, or a webhook about, what's tagged `tag`: read again
@@ -147,13 +185,16 @@ export class ReadCache<T> {
     for (const [key, entry] of this.entries) {
       if (!entry.tags.includes(tag)) continue;
       entry.readAt = 0;
-      if (wait) {
+      const idle = now - entry.usedAt >= IN_USE_MS;
+      if (idle && this.options.background) {
+        this.readLater(key, entry, this.options.background, now);
+      } else if (wait) {
         // Not the read under way, which may have started before the write.
         entry.behind = true;
         void this.refresh(key, entry);
       } else if (entry.reading) {
         entry.again = true;
-      } else if (now - entry.usedAt < IN_USE_MS) {
+      } else if (!idle) {
         void this.refresh(key, entry);
       }
     }
@@ -236,8 +277,25 @@ export class ReadCache<T> {
       .catch((error: unknown) => log.error(`tablero: no se pudo guardar ${this.options.label(key)} en la base`, error));
   }
 
+  // Once per turn, however many changes there were meanwhile.
+  private readLater(key: string, entry: Entry<T>, { forMs, everyMs }: { forMs: number; everyMs: number }, now: number): void {
+    if (entry.due || now - entry.usedAt >= forMs) return;
+
+    entry.due = setTimeout(
+      () => {
+        entry.due = undefined;
+        // Read meanwhile, or dropped.
+        if (entry.readAt === 0 && !entry.reading && this.entries.get(key) === entry) void this.refresh(key, entry);
+      },
+      Math.max(0, entry.landedAt + everyMs - now),
+    );
+    entry.due.unref?.();
+  }
+
   // `aged`: only for its age, nothing said it changed.
   private refresh(key: string, entry: Entry<T>, aged = false): Promise<T> {
+    clearTimeout(entry.due);
+    entry.due = undefined;
     const generation = ++entry.generation;
     const before = entry.data;
     const current = () => entry.generation === generation;
@@ -248,10 +306,12 @@ export class ReadCache<T> {
           if (aged && !entry.old && !entry.again && before !== undefined && entry.data === before) this.options.reconciled?.(key, before, data);
           entry.data = data;
           entry.readAt = Date.now();
+          entry.landedAt = entry.readAt;
           entry.behind = false;
           this.save(key, entry);
-          if (entry.old) this.options.store?.caughtUp?.(key);
+          if (entry.old || entry.late) this.options.store?.caughtUp?.(key);
           entry.old = false;
+          entry.late = false;
         }
         return data;
       })
@@ -262,6 +322,7 @@ export class ReadCache<T> {
           entry.data = data;
           // Tried again on the next request after the TTL, not on every one of them.
           entry.readAt = Date.now();
+          entry.landedAt = entry.readAt;
           entry.behind = false;
         }
         return data;

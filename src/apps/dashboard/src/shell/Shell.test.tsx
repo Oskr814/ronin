@@ -135,6 +135,8 @@ beforeEach(() => {
     vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const path = new URL(String(input), 'http://x').pathname;
       const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { 'Content-Type': 'application/json' } });
+      // Someone looks at an item: state/look.test.ts.
+      if (path.endsWith('/look')) return json({ read: false });
       if (init?.method === 'POST') {
         posts.push({ path, body: init.body as string | undefined });
         return json({ id: 'acme/tienda#9', number: 9, url: 'https://github.com/acme/tienda/issues/9' });
@@ -721,7 +723,7 @@ describe('the shell, in React', () => {
       const json = (b: unknown) => new Response(JSON.stringify(b), { status: 200, headers: { 'Content-Type': 'application/json' } });
       if (path === '/api/tracker')
         return json({ queues: [{ workspace: 'tienda', name: 'Tienda', label: 'Linear · ENG', repos: ['acme/tienda'], issues: [] }] });
-      if (init?.method === 'POST') {
+      if (init?.method === 'POST' && !path.endsWith('/look')) {
         posts.push({ path, body: init.body as string | undefined });
         snap = { ...snap, items: [...ITEMS, work] };
         return json({ id: 'tienda/ENG-13', key: 'ENG-13', url: 'https://linear.app/x/issue/ENG-13', workId: 'w1' });
@@ -763,7 +765,7 @@ describe('the shell, in React', () => {
       const json = (b: unknown) => new Response(JSON.stringify(b), { status: 200, headers: { 'Content-Type': 'application/json' } });
       if (path === '/api/tracker')
         return json({ queues: [{ workspace: 'tienda', name: 'Tienda', label: 'JIRA · SHOP', repos: ['acme/tienda'], issues: [], types }] });
-      if (init?.method === 'POST') {
+      if (init?.method === 'POST' && !path.endsWith('/look')) {
         posts.push({ path, body: init.body as string | undefined });
         return json({ id: 'tienda/SHOP-13', key: 'SHOP-13', url: 'https://northwind.atlassian.net/browse/SHOP-13', workId: 'w1' });
       }

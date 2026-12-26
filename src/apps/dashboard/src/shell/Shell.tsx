@@ -31,6 +31,7 @@ import {
   SNAPSHOT_KEY,
   toggleKeysHelp,
   undoRailKey,
+  watchFocus,
   XPL_EVERY_MS,
   XPL_PAGE_EVERY_MS,
   xplRows,
@@ -155,6 +156,7 @@ export function Shell() {
     document.addEventListener('error', onError, true);
     document.addEventListener('keydown', onKey);
     addEventListener('popstate', followPath);
+    const unwatch = watchFocus();
     // The chat goes over the page in a narrow window, and beside it in a wide one.
     const narrow = typeof matchMedia === 'function' ? matchMedia('(max-width: 1180px)') : null;
     narrow?.addEventListener?.('change', changed);
@@ -170,6 +172,7 @@ export function Shell() {
       document.removeEventListener('error', onError, true);
       document.removeEventListener('keydown', onKey);
       removeEventListener('popstate', followPath);
+      unwatch();
       narrow?.removeEventListener?.('change', changed);
       clearInterval(clocks);
       stop();

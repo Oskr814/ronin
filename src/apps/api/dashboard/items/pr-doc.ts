@@ -3,7 +3,9 @@ import type { ChangeComment, ChangeDiscussion, SubmittedReviewState } from '@pla
 import { reviewSaysSomething, visibleMarkdown } from '@platform/integrations/contract/change-body.js';
 import { codeOf } from '@platform/integrations/registry/code-of.js';
 import type { RepoEntry } from '@platform/agents/repo-context.js';
+import { log } from '@platform/logger.js';
 import { prFiles } from './files.js';
+import { noteChange } from './github.js';
 import type { Discussion } from './types.js';
 import { rootBranchOf } from './actions/branches.js';
 
@@ -108,6 +110,9 @@ export async function readPrDoc(entry: RepoEntry, number: number): Promise<Discu
       () => null,
     ),
   ]);
+
+  // Its checks and its state, in the sidebar and in what its merge waits for.
+  await noteChange(entry, change).catch((error: unknown) => log.error(`tablero: no se pudo poner al día ${entry.productRepo}#${number} en la lista`, error));
 
   return { ...prDocOf(change, talk, files), mainBranch: rootBranchOf(entry) };
 }

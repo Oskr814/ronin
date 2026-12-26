@@ -117,6 +117,8 @@ beforeEach(() => {
           session: { ...chat.session, ...(mode ? { mode } : {}), ...(model ? { model } : {}), ...(effort ? { effort } : {}) },
         });
       }
+      // Someone looks at an item: state/look.test.ts.
+      if (path.endsWith('/look')) return json({ read: false });
       if (init?.method === 'POST') {
         posts.push({ path, body: init.body });
         if (path === '/api/chat/messages') return new Promise<Response>((done) => (answerSend = done));

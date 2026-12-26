@@ -2,13 +2,12 @@ import { keptOf, openSessions } from '@domains/previews/live-edit/store.js';
 import { specViews } from '@domains/spec/store.js';
 import type { SpecView } from '@domains/spec/types.js';
 import { config } from '@platform/config/config.js';
-import type { Check, ReviewDecision } from '@platform/integrations/contract/code.js';
-import type { ListedChange } from '@platform/integrations/contract/code-content.js';
+import type { Check, ExternalChange, ReviewDecision } from '@platform/integrations/contract/code.js';
 import { codeOf } from '@platform/integrations/registry/code-of.js';
 import { roninBranchOf } from '@platform/git/ronin-branch.js';
 import { workNumber } from './issue-doc.js';
 import { trackerNumbered } from '@platform/integrations/registry/numbered-issues.js';
-import { approvedHere, getBlocks, getOwnApprovals } from '@platform/state/local-state.js';
+import { approvedHere, getBlocks, getOwnApprovals, type OwnApproval } from '@platform/state/local-state.js';
 import { log } from '@platform/logger.js';
 import { webUrl } from '@ui/web-url.js';
 import { withActiveRepo, type RepoEntry } from '@platform/agents/repo-context.js';
@@ -86,7 +85,7 @@ const DECISIONS: Record<ReviewDecision, OpenPr['reviewDecision']> = {
 };
 
 // An open PR as the dashboard lists it, from the code contract (#970).
-function openPrOf(change: ListedChange): OpenPr {
+function openPrOf(change: ExternalChange): OpenPr {
   return {
     number: change.number,
     title: change.title,
@@ -110,6 +109,11 @@ function numberIn(repo: string, key: string): number | null {
 
   return at > 0 && n !== undefined && key.slice(0, at).toLowerCase() === repo.toLowerCase() ? Number(n) : null;
 }
+
+// Approved in ronin on its head (#658): the same as on GitHub, for the
+// sidebar, Hoy and the decision bar.
+const withOwnApproval = (own: Record<number, OwnApproval>, pr: OpenPr): OpenPr =>
+  pr.reviewDecision !== 'CHANGES_REQUESTED' && approvedHere(own, pr) ? { ...pr, reviewDecision: 'APPROVED' } : pr;
 
 // Every open PR with its checks, and the issues of the repo each one closes.
 async function openPrs(repo: string): Promise<{ prs: OpenPr[]; closing: Record<number, number[]> }> {
@@ -215,9 +219,7 @@ async function fetchRepo(entry: RepoEntry): Promise<GithubRead> {
       ),
       getOwnApprovals(),
     ]);
-    // Approved in ronin on its head (#658): the same as on GitHub, for the
-    // sidebar, Hoy and the decision bar.
-    const prs = listed.map((pr) => (pr.reviewDecision !== 'CHANGES_REQUESTED' && approvedHere(own, pr) ? { ...pr, reviewDecision: 'APPROVED' as const } : pr));
+    const prs = listed.map((pr) => withOwnApproval(own, pr));
     return {
       repo: entry.productRepo,
       fetchedAt: new Date().toISOString(),
@@ -371,6 +373,36 @@ export function mergedOnGithub(repo: string, numbers: number[]): void {
     prs: github.prs.filter((pr) => !numbers.includes(pr.number)),
     closed: { ...github.closed, ...Object.fromEntries(numbers.map((n) => [n, 'merged' as const])) },
   }));
+}
+
+// A pull request just read for its page: its checks, its state and its
+// conflicts go to the list too, without reading the repository whole. One
+// the list doesn't have open stays out: this read may be older than its merge.
+export async function noteChange(entry: RepoEntry, change: ExternalChange): Promise<void> {
+  const repo = entry.productRepo;
+  if (!cache.has(repo)) return;
+
+  if (change.state !== 'open') {
+    patchGithub(repo, (github) =>
+      github.prs.some((pr) => pr.number === change.number)
+        ? {
+            ...github,
+            prs: github.prs.filter((pr) => pr.number !== change.number),
+            closed: { ...github.closed, [change.number]: change.state === 'merged' ? 'merged' : 'closed' },
+          }
+        : github,
+    );
+    return;
+  }
+
+  const own = await withActiveRepo(entry, () => getOwnApprovals());
+  const read = withOwnApproval(own, openPrOf(change));
+  patchGithub(repo, (github) => {
+    const listed = github.prs.find((pr) => pr.number === change.number);
+    if (!listed || JSON.stringify(listed) === JSON.stringify(read)) return github;
+
+    return { ...github, prs: github.prs.map((pr) => (pr === listed ? read : pr)) };
+  });
 }
 
 export const distrustGithub = (): void => cache.distrust();
