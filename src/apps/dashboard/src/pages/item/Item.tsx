@@ -324,7 +324,8 @@ export function Item({ id }: { id: string }) {
       }}
     />
   );
-  if (v.view === 'tx')
+  // Where there are no tabs to show it in; the rest have it in Corridas (Tab.tsx).
+  if (v.view === 'tx' && (v.item.kind === 'other' || v.exploration))
     return (
       <>
         <Transcript v={v} cancel={cancel} pick={pick} />

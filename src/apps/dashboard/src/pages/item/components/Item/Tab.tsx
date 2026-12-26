@@ -20,7 +20,7 @@ import { CommitFiles } from '@apps/dashboard/src/pages/item/files/CommitFiles.js
 import { takeAddressCommit, useChosenCommit, useCommits } from '@apps/dashboard/src/pages/item/files/commits.js';
 import type { Action, ItemPage } from '@apps/dashboard/src/pages/item/model.js';
 import { History } from '@apps/dashboard/src/pages/item/components/Runs/History.js';
-import { RunSummary } from '@apps/dashboard/src/pages/item/components/Runs/RunSummary.js';
+import { Transcript } from '@apps/dashboard/src/pages/item/components/Runs/Transcript.js';
 import type { Review } from '@apps/dashboard/src/pages/item/Review.js';
 import { DocBar } from './DocBar.js';
 import { ClosedLinked, LinkedPrList, LinkedPrTab } from './LinkedPrs.js';
@@ -78,6 +78,8 @@ export function Tab({
     reloadFiles(qc, v.item.id);
   }, [run.phase, qc, v.item.id]);
   const runOption = run.phase === 'live' || run.phase === 'ended' ? { count: v.runFiles!.files.length, going: run.phase === 'live', shown: false } : null;
+  // Its runs are ronin's: a transcript doesn't wait for GitHub.
+  if (!d && v.view === 'tx') return <Transcript v={v} tab cancel={cancel} pick={pick} />;
   if (!d)
     return (
       <div className="doc" id="doc">
@@ -118,21 +120,18 @@ export function Tab({
         <Fichas v={v} ask={ask} keys={fichaKeys} />
       </Suspense>
     );
+  else if (cur === 'corridas' && !v.exploration && v.view === 'tx') body = <Transcript v={v} tab cancel={cancel} pick={pick} />;
   else if (cur === 'corridas' && !v.exploration)
     body = (
       <div className="doc" id="doc" key={cur}>
-        <History v={v} tab cancel={cancel} pick={pick} />
+        <History v={v} tab />
       </div>
     );
   else if ((cur === 'corridas' || cur === 'inventario') && v.exploration) {
     const { repo, app } = v.exploration;
     body = (
       <div className="doc" id="doc" key={cur}>
-        {cur === 'corridas' && v.runs?.length ? (
-          <div className="hist">
-            <RunSummary v={v} />
-          </div>
-        ) : null}
+        {cur === 'corridas' && v.runs?.length ? <History v={v} tab /> : null}
         <div className="xpl-doc">
           <Suspense fallback={<Skeleton kind="list" />}>
             {cur === 'corridas' ? <ExplorationRuns repo={repo} app={app} /> : <ExplorationInventory repo={repo} app={app} />}

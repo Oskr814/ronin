@@ -69,7 +69,7 @@ const TYPE: Record<string, string> = {
   // Old runs: the step before the data, gone since previews prepare it straight.
   'preview-data-triage': 'Revisión de los seeds',
   'preview-data-delta': 'Datos de preview al actualizarse',
-  'preview-app-manifest': 'Cómo levantar la aplicación',
+  'preview-app-manifest': 'Ajustar el arranque',
   'portal-request': 'Pedido del portal',
   'portal-interview': 'Respuestas de la entrevista',
   'portal-prototype': 'Prototipo del portal',
@@ -189,11 +189,19 @@ export interface RunLine {
   summary?: unknown;
 }
 
-function Step({ line }: { line: RunLine }) {
-  if (line.type === 'text') return <div className="say">{line.text}</div>;
-  if (line.type === 'tool_error') return <div className="out">{line.text}</div>;
+// What's between backticks, as code: what an agent says is short Markdown,
+// cut to a line.
+const coded = (text: string) => text.split(/`([^`]+)`/).map((piece, i) => (i % 2 ? <code key={i}>{piece}</code> : piece));
+// A path inside the checkout from its root, and what was cut (the agents'
+// logs say it in English) with «…».
+const tidy = (text: string, root?: string) => (root ? text.replaceAll(`${root}/`, '') : text).replace(/… \[truncated\]$/, '…');
+
+function Step({ line, root }: { line: RunLine; root?: string }) {
+  const text = tidy(line.text ?? '', root);
+  if (line.type === 'text') return <div className="say">{coded(text)}</div>;
+  if (line.type === 'tool_error') return <div className="out">{text}</div>;
   if (line.type === 'tool') {
-    const summary = String(line.summary ?? '').replace(/^\$ /, '');
+    const summary = tidy(String(line.summary ?? ''), root).replace(/^\$ /, '');
     return (
       <div className="step">
         <b>{VERB[line.name ?? ''] ?? line.name}</b> <span className="arg">{summary}</span>
@@ -203,17 +211,24 @@ function Step({ line }: { line: RunLine }) {
   return null;
 }
 
-// A run's transcript: its steps, or that there are none yet.
-export function Steps({ lines }: { lines: RunLine[] }) {
-  const shown = lines.filter((line) => ['text', 'tool_error', 'tool'].includes(line.type));
+// The answer some agents end with, which is for ronin to read.
+const ANSWER = /^(```(json)?\s*)?\{\s*"/;
+
+// A run's transcript: its steps, or that there are none yet. `root`: the
+// checkout it ran in; `ended`: its last words may be its answer.
+export function Steps({ lines, root, ended = false }: { lines: RunLine[]; root?: string; ended?: boolean }) {
+  const said = lines.filter((line) => ['text', 'tool_error', 'tool'].includes(line.type));
+  const last = said.at(-1);
+  const shown = ended && last?.type === 'text' && ANSWER.test(last.text ?? '') ? said.slice(0, -1) : said;
+
   return shown.length ? (
     <>
       {shown.map((line, i) => (
-        <Step key={i} line={line} />
+        <Step key={i} line={line} root={root} />
       ))}
     </>
   ) : (
-    <div className="empty">El agente todavía no hizo nada.</div>
+    <div className="empty">{ended ? 'El agente no dejó pasos.' : 'El agente todavía no hizo nada.'}</div>
   );
 }
 

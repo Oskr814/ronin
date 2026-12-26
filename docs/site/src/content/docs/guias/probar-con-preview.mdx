@@ -9,7 +9,7 @@ Una preview es la aplicación del pull request levantada en el runner, con una U
 
 ## Pedirla
 
-En la ficha del pull request, **Acciones** → **Levantar la preview**. Puedes escribir qué datos quieres, por ejemplo «un cliente con 40 catálogos, algunos vencidos». También se le puede pedir en el chat de la ficha («levanta la preview con un pedido vencido»). El pedido va directo a ronin, sin un comentario en GitHub: el encabezado de la ficha suma al momento el chip de la preview, que dice cómo va y, cuando está lista, abre la aplicación; su ▾ tiene la URL, los usuarios y los datos. Lo ve cualquiera que tenga el ítem abierto, y lo que ronin respondió queda en **Corridas**. En el chat, ronin responde con el enlace de la preview cuando se lo pides, y con cómo va si todavía se está levantando. Si alguien ya la pidió y todavía está en curso, el tablero te lo dice en vez de pedirla otra vez. Las actualizaciones por cada commit también quedan ahí, no en el pull request.
+En la ficha del pull request, **Acciones** → **Levantar la preview**. Puedes escribir qué datos quieres, por ejemplo «un cliente con 40 catálogos, algunos vencidos». También se le puede pedir en el chat de la ficha («levanta la preview con un pedido vencido»). El pedido va directo a ronin, sin un comentario en GitHub: el encabezado de la ficha suma al momento el chip de la preview, que dice cómo va y, cuando está lista, abre la aplicación; su ▾ tiene la URL, los usuarios y los datos. Lo ve cualquiera que tenga el ítem abierto, y lo que ronin respondió queda en la conversación del ítem. En el chat, ronin responde con el enlace de la preview cuando se lo pides, y con cómo va si todavía se está levantando. Si alguien ya la pidió y todavía está en curso, el tablero te lo dice en vez de pedirla otra vez. Las actualizaciones por cada commit también quedan ahí, no en el pull request.
 
 Si el repositorio tiene varias aplicaciones, se elige una: viene marcada la que está arriba, o la única que cambia el pull request. Cuando el manifiesto define una sola y el pull request no cambia su carpeta (un cambio solo de la API, por ejemplo), ronin la levanta igual y lo avisa en la respuesta. Si el texto nombra una carpeta que está junto a las aplicaciones del manifiesto pero que el manifiesto no declara, ronin no levanta otra en su lugar: responde que hay que agregarla al manifiesto. No funciona en un pull request que viene de un fork.
 
@@ -21,7 +21,7 @@ Si el repositorio tiene varias aplicaciones, se elige una: viene marcada la que 
 
 2. Comprueba que funcione, antes de entregarla: entra con el primer usuario de prueba, en un navegador, y mira que los servicios sigan arriba ([abajo](#si-levanta-pero-no-funciona)).
 
-3. Responde donde se pidió (en el pull request, o en las Corridas del ítem si fue desde el tablero) con la URL apenas la aplicación está arriba (solo se abre desde la tailnet) y los usuarios de prueba de cada rol. Mientras prepara los datos, la aplicación ya se abre con los seeds base.
+3. Responde donde se pidió (en el pull request, o en la conversación del ítem si fue desde el tablero) con la URL apenas la aplicación está arriba (solo se abre desde la tailnet) y los usuarios de prueba de cada rol. Mientras prepara los datos, la aplicación ya se abre con los seeds base.
 
 4. Prepara los datos que pide **Cómo probar** en la descripción del pull request (los de ronin lo traen plegado al final de *Cómo se verificó*), más lo que escribiste después del comando. Si el pull request no lo trae, los deduce de su diff. Si el cambio está detrás de un feature flag (u otro interruptor por tenant, por usuario o de configuración), lo deja **encendido** para los usuarios de prueba, aunque los pasos empiecen con el flag apagado, y la respuesta dice cómo apagarlo. Si el flag es una variable de entorno, no lo toca: la respuesta dice que hay que encenderlo ahí, y se hace en [sus variables de entorno](#variables-de-entorno).
 
@@ -37,7 +37,7 @@ Si el repositorio tiene varias aplicaciones, se elige una: viene marcada la que 
 
 En el tablero, la fila del issue lo dice: **preview…** mientras prepara los datos, **preview** en verde cuando está lista. El encabezado de la ficha tiene su chip, que aparece en cuanto se pide la preview, desde el menú o desde el chat: **levantando la preview…**, que gira mientras ronin trabaja, **preview lista ↗** (su nombre abre la aplicación), **preview pausada** o, en rojo, **la preview no levantó**. Su flecha ▾ despliega:
 
-- **Mientras se levanta,** desde cuándo se pidió, si está en cola o ya levantándose, y **Ver en vivo →**, que abre la corrida en marcha para seguirla paso a paso. Una preview puede usar varios agentes, uno tras otro; entre uno y el siguiente, el enlace dice **Ver transcripción →** y abre la última.
+- **Mientras se levanta,** desde cuándo se pidió, si está en cola o ya levantándose, y **Ver en vivo →**, que abre la corrida en marcha para seguirla paso a paso. Una preview puede usar varios agentes, uno tras otro, y todos están en la misma transcripción, que sigue sola de uno al siguiente; entre uno y otro, el enlace dice **Ver transcripción →**.
 - **La URL**, que abre la preview con el chat de ronin para pedir cambios (ver abajo), con un botón para copiarla y cuánto le queda antes de pausarse.
 - **Lo que no funciona:** aparece si la comprobación encontró algo que ronin no pudo arreglar, o si un servicio se cayó después.
 - **Cambios pedidos:** aparece cuando hay cambios que le pediste al compañero del pull request, que la preview muestra antes de subirlos ([Pedir cambios al compañero](/ronin/guias/revisar-un-pr/#pedir-cambios-al-compañero)). Mientras ronin prepara los datos, la URL ya se abre, con los seeds base.
@@ -56,7 +56,7 @@ Con la preview arriba, levantarla de cero se hace con **Levantar de cero la prev
 
 **Si no levanta,** ronin lo dice en el chat de la ficha, sin tarjeta: qué falló, en rojo, y por qué; debajo, **El log de la preview · N líneas**, plegado como los pasos de una respuesta, que al abrirlo muestra el final; y **Volver a intentar**, que la pide otra vez y queda como **Reintentada**. El mensaje queda en la conversación.
 
-![El chip de la preview abierto en el encabezado: la URL, cuánto le queda, los usuarios de prueba, los datos preparados, Bajar y Abrir](../../../assets/capturas/preview.png) Lo que hicieron los agentes para los datos (el catálogo de seeds y los datos) es una sola corrida, **Preview**, con cada paso adentro.
+![El chip de la preview abierto en el encabezado: la URL, cuánto le queda, los usuarios de prueba, los datos preparados, Bajar y Abrir](../../../assets/capturas/preview.png) Todo lo que pasó para levantarla es una sola corrida, **Preview**: cada intento de levantar la aplicación, con su error si no arrancó, lo que ajustó el agente y la preparación de los datos.
 
 **Los datos base.** La primera preview que prepara datos con unos seeds y migraciones dados escribe un catálogo de lo que traen (usuarios, clientes, pedidos, sus casos) y tarda un poco más. Las siguientes con los mismos seeds parten de él: si ya alcanzan para probar el pull request, ronin no prepara nada y te dice con qué registros del seed probarlo; si no, crea solo lo que falta.
 
@@ -85,7 +85,7 @@ La comprobación es solo al levantarla de cero, no al reanudarla ni con cada com
 
 Con la preview arriba, pídele a ronin en el chat de la ficha, o en el de la preview, lo que hace falta en sus datos: «prende el flag de cupones», «deja vencido el último pedido», «¿qué rol tiene este usuario?». Lo hace en el momento, sin levantarla otra vez y sin una tarjeta que confirmar, en **Preguntar** y en **Cambiar**. La respuesta dice qué cambió, y entre sus pasos queda *Corrió un comando en la preview*.
 
-También está **Acciones** → **Ajustar los datos de la preview**, para un pedido más largo o un error que se ve en la pantalla por un dato. Un agente parte de los datos que ya hay y los corrige, sin reinstalar nada ni volver a los seeds, y responde en **Corridas** con qué cambió. Mientras tanto la preview se sigue usando. Si falla, quedan los datos que había. Dos pedidos seguidos se hacen uno después del otro.
+También está **Acciones** → **Ajustar los datos de la preview**, para un pedido más largo o un error que se ve en la pantalla por un dato. Un agente parte de los datos que ya hay y los corrige, sin reinstalar nada ni volver a los seeds, y responde en la conversación con qué cambió. Mientras tanto la preview se sigue usando. Si falla, quedan los datos que había. Dos pedidos seguidos se hacen uno después del otro.
 
 Volver a pedir una preview que ya está arriba en el último commit no la reconstruye: con un texto, ajusta sus datos; sin texto, ronin avisa que ya está arriba.
 

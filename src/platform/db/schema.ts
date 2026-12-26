@@ -286,6 +286,8 @@ export interface CommandsTable {
   // The first run that answers it, and all of them as they started (0132).
   run_id: string | null;
   run_ids: ColumnType<unknown, string | undefined, string>;
+  // What ronin did without an agent for it (0133).
+  stages: ColumnType<unknown, string | undefined, string>;
   error: string | null;
   created_at: ColumnType<Date, string | undefined, never>;
   started_at: MaybeStamp;

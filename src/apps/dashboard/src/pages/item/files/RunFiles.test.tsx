@@ -125,6 +125,7 @@ describe('Archivos while a run writes code', () => {
   it('is one click away from the run', async () => {
     // Arrange
     show([file('a.ts')], { doc: 'corridas' });
+    await act(async () => fireEvent.click(document.querySelector('.hist .hrow')!));
 
     // Act
     await act(async () => fireEvent.click(screen.getByRole('button', { name: /1 archivo/ })));

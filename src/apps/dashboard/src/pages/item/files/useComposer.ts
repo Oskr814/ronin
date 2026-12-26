@@ -64,7 +64,7 @@ export function useComposer({ key, repo, w, read, comp, setComp, api, files }: A
       )) as { url?: string; command?: ItemCommand };
       setComp(null);
       if (sent.command) showCommand(key, sent.command);
-      shell.toast(sent.command ? 'Listo: empieza ahora y la respuesta queda en Corridas.' : `Listo: lo pediste en ${w.change.the}.`, sent.url);
+      shell.toast(sent.command ? 'Listo: empieza ahora y la respuesta queda en la conversación.' : `Listo: lo pediste en ${w.change.the}.`, sent.url);
     } catch (e) {
       if (!failed(e)) setComp({ ...c, sending: false, error: `No se pudo: ${(e as Error).message}` });
     }

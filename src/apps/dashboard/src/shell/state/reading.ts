@@ -70,7 +70,8 @@ async function readRuns(id: string): Promise<ItemRun[]> {
     throw error;
   }
   const index = S.runIdx[id] ?? 0;
-  if (before && index > 0)
+  // With a transcript open, it's that run that stays, also the latest one.
+  if (before && (index > 0 || S.view[id] === 'tx'))
     S.runIdx[id] = Math.max(
       0,
       runs.findIndex((run) => run.runId === before[index]?.runId),
@@ -81,6 +82,7 @@ async function readRuns(id: string): Promise<ItemRun[]> {
     if (at >= 0) {
       S.runIdx[id] = at;
       S.view[id] = 'tx';
+      if (hasRunsTab(id)) S.doc[id] = 'corridas';
     }
     S.pendingRun = null;
   }
@@ -130,7 +132,14 @@ export async function loadRuns(id: string) {
   await queryClient.fetchQuery({ ...runsQuery(id), staleTime: 0 }).catch(() => {});
 }
 
+// A release's entry has no tabs, and an exploration PR's Corridas are its
+// app's: their runs are a view apart.
+const hasRunsTab = (key: string) => itemById(key)?.kind !== 'other' && !xplOfItem(key);
+
+// A run's transcript is inside the Corridas tab, where there's one.
 export function showRun(key: string, index: number, view: ItemViewMode) {
+  if (view === 'tx' && hasRunsTab(key)) showDoc(key, 'corridas');
+
   S.view[key] = view;
   S.runIdx[key] = index;
   changed();
@@ -139,6 +148,7 @@ export function showRun(key: string, index: number, view: ItemViewMode) {
 // The tab chosen goes in the address (?tab=), so reloading the page or
 // sharing the link opens it again (boot, followPath).
 export function showDoc(key: string, tab: string) {
+  S.view[key] = 'ficha';
   S.doc[key] = tab;
   if (S.sel === key) {
     const url = itemUrl(key);
@@ -147,13 +157,11 @@ export function showDoc(key: string, tab: string) {
   changed();
 }
 
-// All of the item's runs: its Corridas tab (#1078). A release's entry has no
-// tabs, and an exploration PR's Corridas are its app's: theirs is a view apart.
+// All of the item's runs: its Corridas tab (#1078), or a view apart (hasRunsTab).
 export function showRuns(key: string) {
   const index = S.runIdx[key] ?? 0;
-  if (itemById(key)?.kind === 'other' || xplOfItem(key)) return showRun(key, index, 'history');
+  if (!hasRunsTab(key)) return showRun(key, index, 'history');
 
-  S.view[key] = 'ficha';
   showDoc(key, 'corridas');
 }
 
