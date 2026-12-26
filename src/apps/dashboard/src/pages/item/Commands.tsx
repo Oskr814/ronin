@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { type RefObject, useLayoutEffect, useRef, useState } from 'react';
 import type { ItemCommand } from '@apps/dashboard/src/api.js';
 import { type ItemView, showRun, useMarkdown } from '@apps/dashboard/src/shell/hooks.js';
-import { runsOf } from './model.js';
+import { commandRun, runsOf } from './model.js';
 import { commandsKey, itemCommands, loadRuns, queryClient, trackerKeyOf } from '@apps/dashboard/src/shell/state.js';
 import { RunDot } from '@apps/dashboard/src/lib/runs.js';
 import { leadIcon } from '@apps/dashboard/src/lib/lead-icon.js';
@@ -88,7 +88,7 @@ export function Commands({ v }: { v: ItemView }) {
   return (
     <div className="cmds" aria-label="Pedidos">
       {commands.map((c, i) => (
-        <CommandRow key={c.id} c={c} first={i === 0} repo={v.item.repo} run={c.runId ? runsOf(v).findIndex((r) => r.runId === c.runId) : -1} item={v.item.id} />
+        <CommandRow key={c.id} c={c} first={i === 0} repo={v.item.repo} run={commandRun(c, runsOf(v)).index} item={v.item.id} />
       ))}
     </div>
   );

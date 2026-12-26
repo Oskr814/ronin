@@ -25,7 +25,9 @@ export interface Command {
   requestedBy: string;
   status: CommandStatus;
   messages: CommandMessage[];
+  // The first run that answers it, and all of them, in the order they started: a preview takes several.
   runId: string | null;
+  runIds: string[];
   error: string | null;
   createdAt: string;
   startedAt: string | null;
@@ -43,6 +45,7 @@ type Row = {
   status: string;
   messages: unknown;
   run_id: string | null;
+  run_ids: unknown;
   error: string | null;
   created_at: Date;
   started_at: Date | null;
@@ -60,6 +63,7 @@ const toCommand = (row: Row): Command => ({
   status: row.status as CommandStatus,
   messages: (row.messages ?? []) as CommandMessage[],
   runId: row.run_id,
+  runIds: (row.run_ids ?? []) as string[],
   error: row.error,
   createdAt: row.created_at.toISOString(),
   startedAt: row.started_at?.toISOString() ?? null,
@@ -77,6 +81,7 @@ const COLUMNS = [
   'status',
   'messages',
   'run_id',
+  'run_ids',
   'error',
   'created_at',
   'started_at',
@@ -174,9 +179,17 @@ export async function finishCommand(db: Db, id: string, outcome: { error?: strin
   return row ? told(db, toCommand(row)) : null;
 }
 
-// The run that answers it, the first one (platform/commands/run-link.ts).
+// A run that answers it (platform/commands/run-link.ts), after the ones before; `run_id` stays the first.
 export async function linkCommandRun(db: Db, id: string, runId: string): Promise<Command | null> {
-  const row = await db.updateTable('commands').set({ run_id: runId }).where('id', '=', id).where('run_id', 'is', null).returning(COLUMNS).executeTakeFirst();
+  const one = JSON.stringify([runId]);
+  const row = await db
+    .updateTable('commands')
+    .set({ run_id: sql<string>`coalesce(run_id, ${runId})`, run_ids: sql<string>`run_ids || ${one}::jsonb` })
+    .where('id', '=', id)
+    .where(sql<boolean>`not run_ids @> ${one}::jsonb`)
+    .returning(COLUMNS)
+    .executeTakeFirst();
+
   return row ? told(db, toCommand(row)) : null;
 }
 

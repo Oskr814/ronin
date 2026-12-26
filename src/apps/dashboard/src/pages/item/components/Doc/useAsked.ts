@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import type { ItemCommand } from '@apps/dashboard/src/api.js';
+import type { ItemCommand, ItemRun } from '@apps/dashboard/src/api.js';
 import { commandsKey, itemCommands, runsQuery } from '@apps/dashboard/src/shell/state.js';
 import { familyOf, latestOfEach } from '@apps/dashboard/src/pages/item/Commands.js';
 
@@ -11,7 +11,7 @@ import { familyOf, latestOfEach } from '@apps/dashboard/src/pages/item/Commands.
 // all. What came with words (an adjustment) is each in its place (#703).
 export interface Asked {
   commands: ItemCommand[];
-  runIds: string[];
+  runs: ItemRun[];
   // Per command shown, how many times its kind was asked, when more than once.
   repeats: Map<string, string>;
 }
@@ -25,7 +25,7 @@ export function useAsked(id: string, number: number | null, pr?: number): Asked 
     const same = all.filter((x) => familyOf(x) === familyOf(c));
     if (same.length > 1) repeats.set(c.id, repeated(same));
   }
-  return { commands, runIds: (runs ?? []).map((r) => r.runId), repeats };
+  return { commands, runs: runs ?? [], repeats };
 }
 
 // «Pedida 3 veces y bajada 2»: what a kind asked again adds up to.

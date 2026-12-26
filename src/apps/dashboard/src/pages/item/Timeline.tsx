@@ -117,11 +117,23 @@ const STATE: Record<string, [string, string]> = {
 
 // What was asked of ronin (#659): who asked what, how it's going, what they
 // wrote and ronin's last answer (all of them, opened); its transcript, or
-// its run live while it goes. `run`: its run among the item's, -1 when it
-// has none. `repeats`: how many times it was asked, when more than once
+// its run live while it goes. `run`: which of the item's
+// runs its link opens (commandRun). `repeats`: how many times it was asked, when more than once
 // (Corridas has them all). Its run spins in the item's head (#519): here, a
 // word and a clock.
-export function RequestEvent({ c, repo, item, run, repeats }: { c: ItemCommand; repo: string; item: string; run: number; repeats?: string }) {
+export function RequestEvent({
+  c,
+  repo,
+  item,
+  run,
+  repeats,
+}: {
+  c: ItemCommand;
+  repo: string;
+  item: string;
+  run: { index: number; live: boolean };
+  repeats?: string;
+}) {
   const [open, setOpen] = useState(false);
   const [tone, label] = STATE[c.status] ?? STATE.failed!;
   const going = c.status === 'queued' || c.status === 'running';
@@ -130,9 +142,9 @@ export function RequestEvent({ c, repo, item, run, repeats }: { c: ItemCommand; 
   const said = open ? c.messages : c.messages.slice(-1);
   const error = c.status === 'failed' && !c.messages.length ? c.error : null;
   const links = [
-    run >= 0 && (
-      <button key="tx" type="button" onClick={() => showRun(item, run, 'tx')}>
-        {c.status === 'running' ? 'Ver en vivo' : 'Transcripción'}
+    run.index >= 0 && (
+      <button key="tx" type="button" onClick={() => showRun(item, run.index, 'tx')}>
+        {run.live ? 'Ver en vivo' : 'Transcripción'}
       </button>
     ),
     c.messages.length > 1 && (

@@ -40,7 +40,7 @@ export function Activity({ v }: { v: ItemView }) {
   // request shows under the activity, it shows them, with «Ver transcripción»,
   // going on or ended — not here too.
   const { data: commands } = useQuery({ queryKey: commandsKey(item.id), queryFn: async () => itemCommands(item.id), enabled: false });
-  const asked = new Set(shownCommands(commands ?? []).flatMap((c) => (c.runId ? [c.runId] : [])));
+  const asked = new Set(shownCommands(commands ?? []).flatMap((c) => c.runIds));
   const open = (i: number) => showRun(item.id, i, 'tx');
   if (runs.length === 0)
     return (

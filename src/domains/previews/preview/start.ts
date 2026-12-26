@@ -77,6 +77,8 @@ export async function startPreview(
   opts: { startedAt?: string; origin?: 'tablero' } = {},
 ): Promise<PreviewResult> {
   const began = new Date();
+  // All its agents are one run on the dashboard: the preview (run-group.ts).
+  const group = previewRunGroup(prNumber, began);
   const { publicHost, publicScheme } = await previewHost();
   const existing = await readPreviewOf(prNumber);
   if (existing) await takeDown(existing.dir, existing);
@@ -155,6 +157,7 @@ export async function startPreview(
   // alone while it builds, which takes minutes, not only once it's up. A PR
   // whose branch isn't ronin's has no open head in the sweep to keep it.
   await markWorkshopApp(dir, true);
+  const askForManifest = agentForManifest({ prNumber, dir, branch: pr.branch, confined: Boolean(as) });
   let up: Awaited<ReturnType<typeof bringUp>>;
   let manifest: string;
   let learned: string | undefined;
@@ -174,7 +177,7 @@ export async function startPreview(
       ...(missing ? { missing } : {}),
       up: bringUp,
       check,
-      ask: agentForManifest({ prNumber, dir, branch: pr.branch, confined: Boolean(as) }),
+      ask: (request) => withRunGroup(group, () => askForManifest(request)),
       stopped: async () => !(await host().fs.exists(dir)),
     }));
   } catch (error) {
@@ -252,12 +255,9 @@ export async function startPreview(
     return result;
   }
 
-  // Its agents are one run on the dashboard: the preview (run-group.ts).
   const pendingData = async () => {
     const timings: DataTimings = {};
-    const data = await withRunGroup(previewRunGroup(prNumber), () =>
-      prepareData({ prNumber, pr: at, session, timings, ...(instruction ? { instruction } : {}) }),
-    );
+    const data = await withRunGroup(group, () => prepareData({ prNumber, pr: at, session, timings, ...(instruction ? { instruction } : {}) }));
     await markPrepared(prNumber, data);
     await recordTimings(prNumber, { ...timings, dataMs: Date.now() - began.getTime() }, true);
 
