@@ -1,3 +1,4 @@
+import { join } from 'node:path';
 import { host } from '@platform/host/host.js';
 import { appEnv } from './env.js';
 import { composeArgs, readState } from './state.js';
@@ -22,12 +23,14 @@ interface ComposePs {
 }
 
 const TIMEOUT_MS = 20_000;
+// Each service has ten seconds to stop before Docker kills it.
+const RESTART_TIMEOUT_MS = 3 * 60_000;
 
-async function compose(dir: string, args: string[]): Promise<string | null> {
+async function compose(dir: string, args: string[], timeout = TIMEOUT_MS): Promise<string | null> {
   const state = await readState(dir);
   if (!state?.composeFile) return null;
 
-  return (await host().exec('docker', [...composeArgs(state), ...args], { cwd: dir, env: appEnv(), timeout: TIMEOUT_MS })).stdout;
+  return (await host().exec('docker', [...composeArgs(state), ...args], { cwd: dir, env: appEnv(), timeout })).stdout;
 }
 
 // `docker compose ps --format json`: one object per line, or, in older
@@ -69,4 +72,34 @@ export async function serviceLogs(dir: string, services: string[] | 'all', vars:
 // Starts again a service that went down, with its container and its data.
 export async function startService(dir: string, service: string): Promise<void> {
   await compose(dir, ['start', service]);
+}
+
+interface Mounts {
+  services?: Record<string, { volumes?: Array<{ type?: string; source?: string } | string> }>;
+}
+
+// Restarts the running services that read their code from the checkout, for
+// one that only loads it when it starts: those that mount a file of
+// `changed`, or, when none does, all that mount the checkout. The rest (the
+// database) goes on, so the steps that follow don't have to wait for it, and
+// a job that ended isn't run again. Returns their names.
+export async function restartCode(dir: string, changed: string[]): Promise<string[]> {
+  const state = await readState(dir);
+  if (!state?.composeFile) return [];
+
+  const { services = {} } = JSON.parse(await host().fs.readFile(state.composeFile, 'utf8')) as Mounts;
+  const running = parseComposePs((await compose(dir, ['ps', '--format', 'json'])) ?? '')
+    .filter((c) => c.State === 'running' || c.State === 'restarting')
+    .map((c) => c.Service);
+  const mounting = (has: (source: string) => boolean) =>
+    Object.keys(services).filter(
+      (name) =>
+        running.includes(name) && services[name].volumes?.some((v) => typeof v === 'object' && v.type === 'bind' && v.source !== undefined && has(v.source)),
+    );
+  const files = changed.map((file) => join(dir, file));
+  const touched = mounting((source) => files.some((file) => file === source || file.startsWith(`${source}/`)));
+  const names = touched.length ? touched : mounting((source) => source === dir || source.startsWith(`${dir}/`));
+  if (names.length) await compose(dir, ['restart', ...names], RESTART_TIMEOUT_MS);
+
+  return names;
 }

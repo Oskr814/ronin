@@ -22,6 +22,7 @@ export {
   pruneSnapshots,
   removeAppCheckout,
   reservedVar,
+  restartCode,
   serviceLogs,
   startService,
   stepLabel,

@@ -2,6 +2,7 @@ import { ActionRefused, type ActionInput } from '@platform/actions/catalog.js';
 import { withActiveRepo, type RepoEntry } from '@platform/agents/repo-context.js';
 import { execInPreview } from '@domains/previews/preview/exec.js';
 import { logsOfPreview } from '@domains/previews/preview/logs.js';
+import { restartForChat, type RestartAnswer } from '@domains/previews/preview/restart.js';
 
 // `app.exec` in an item's chat: a command in the stack of the item's
 // preview, to read or change its data (turn a feature flag on, fix a
@@ -41,4 +42,16 @@ export async function logsOnItem(entry: RepoEntry, { item, by, input }: PreviewL
   const pr = prOf(entry, item);
 
   return withActiveRepo(entry, () => logsOfPreview(pr, by, input));
+}
+
+// Started again (`preview.restart`, #1447). `turn`: the message it answers,
+// for a call that waits for the restart an earlier one of it began.
+export interface PreviewRestart extends Omit<PreviewExec, 'input'> {
+  turn: number | null;
+}
+
+export async function restartOnItem(entry: RepoEntry, { item, by, turn }: PreviewRestart): Promise<RestartAnswer> {
+  const pr = prOf(entry, item);
+
+  return withActiveRepo(entry, () => restartForChat(pr, by, turn));
 }

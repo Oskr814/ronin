@@ -1,5 +1,5 @@
 import { resolve } from 'node:path';
-import { CHAT_ACTION_OF, chatActionsFor, GAP_NOTE, isChatAction, PREVIEW_EXEC, PREVIEW_LOGS } from '@platform/actions/catalog/chat.js';
+import { CHAT_ACTION_OF, chatActionsFor, GAP_NOTE, isChatAction, PREVIEW_EXEC, PREVIEW_LOGS, PREVIEW_RESTART } from '@platform/actions/catalog/chat.js';
 import { ActionRefused, type ActionName } from '@platform/actions/catalog.js';
 import type { RunServices } from '@platform/actions/executors.js';
 import { startActionsServer, type ActionsServer } from '@platform/actions/server.js';
@@ -7,7 +7,7 @@ import { getDb, type Db } from '@platform/db/db.js';
 import { log } from '@platform/logger.js';
 import type { ChatOffer } from '../types.js';
 import { noteGap, type NewGap } from './gaps.js';
-import type { PreviewExec, PreviewLogs } from './preview.js';
+import type { PreviewExec, PreviewLogs, PreviewRestart } from './preview.js';
 import { askChatAction, decidedSince, type ChatAction, type ChatActionSpec } from './store.js';
 import { waitChatAction } from './wait.js';
 
@@ -82,6 +82,8 @@ export interface ChatActionsOptions {
   execInPreview?: (asked: PreviewExec) => Promise<{ exitCode: number; output: string }>;
   // Reads what that preview printed (`preview.logs`, #1146), as above.
   logsOfPreview?: (asked: PreviewLogs) => Promise<{ log: string }>;
+  // Starts that preview's app again (`preview.restart`, #1447), as above.
+  restartPreview?: (asked: PreviewRestart) => Promise<object>;
   // The services of the repository's compose (#1190), for the tests of a
   // turn in Cambiar: only a chat in the branch's workshop has them.
   services?: RunServices;
@@ -182,7 +184,8 @@ export async function startChatActions(opts: ChatActionsOptions): Promise<ChatAc
     ...(opts.fromRun ? { fromRun: opts.fromRun } : {}),
     onNotAllowed: async (name) => {
       // Not something ronin can't do: its preview isn't up.
-      if ((name === PREVIEW_EXEC && opts.execInPreview) || (name === PREVIEW_LOGS && opts.logsOfPreview)) return;
+      if ((name === PREVIEW_EXEC && opts.execInPreview) || (name === PREVIEW_LOGS && opts.logsOfPreview) || (name === PREVIEW_RESTART && opts.restartPreview))
+        return;
       if (rejected.has(name)) return;
       rejected.add(name);
       await keepGap({ asked: null, why: 'rejected', would: null, action: name });
@@ -218,6 +221,16 @@ export async function startChatActions(opts: ChatActionsOptions): Promise<ChatAc
         opts.onDone?.('Leyó los logs de la preview');
 
         return { ...read };
+      }
+
+      if (action.name === PREVIEW_RESTART) {
+        const item = asked?.offered.find((o) => o.action === PREVIEW_RESTART)?.item;
+        // tone: keep, an answer to the agent.
+        if (!asked || !item || !opts.restartPreview) throw new ActionRefused('la preview de esta página no está arriba');
+        const done = { ...(await opts.restartPreview({ item, by: asked.by, turn: asked.messageN })) } as Record<string, unknown>;
+        if (done.status === 'up') opts.onDone?.('Reinició la preview');
+
+        return done;
       }
 
       // tone: keep, an answer to the agent.

@@ -462,8 +462,11 @@ export const PREVIEW_EXEC = 'app.exec';
 // What that stack printed (#1146): offered and run as PREVIEW_EXEC.
 export const PREVIEW_LOGS = 'preview.logs' as const satisfies ChatActionName;
 
+// Its app started again (#1447): offered and run as PREVIEW_EXEC.
+export const PREVIEW_RESTART = 'preview.restart' as const satisfies ChatActionName;
+
 // What only reads, and no button of the page offers: always there (page.actions, read.*).
-export const CHAT_READS = CHAT_ACTION_NAMES.filter((name) => CHAT_ACTION_OF[name] === null && name !== GAP_NOTE);
+export const CHAT_READS = CHAT_ACTION_NAMES.filter((name) => CHAT_ACTION_OF[name] === null && name !== GAP_NOTE && name !== PREVIEW_RESTART);
 
 export function isChatAction(name: string): name is ChatActionName {
   return Object.hasOwn(CHAT_ACTIONS, name);
@@ -473,6 +476,8 @@ export function isChatAction(name: string): name is ChatActionName {
 export function chatActionsFor(offered: readonly string[]): ChatActionName[] {
   return CHAT_ACTION_NAMES.filter((name) => {
     const of = CHAT_ACTION_OF[name];
+    // No button of the page either, but it does something: only with a preview up.
+    if (name === PREVIEW_RESTART) return offered.includes(name);
 
     return of === null ? name !== GAP_NOTE : offered.includes(of.action);
   });

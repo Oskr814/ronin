@@ -12,6 +12,6 @@ export type { AppSession, AppUpOptions, StepTiming } from './types.js';
 export { stepLabel, waitForUrl } from './app/steps.js';
 export { stepTimingsOf } from './app/timings.js';
 export { appCompose, appDown, appPause, appRerun, appUp, attachApp, stepsToResume } from './app/lifecycle.js';
-export { crashedServices, serviceLogs, startService, type CrashedService } from './app/health.js';
+export { crashedServices, restartCode, serviceLogs, startService, type CrashedService } from './app/health.js';
 export { pruneSnapshots } from './app/snapshot.js';
 export { appWorktreeDirFor, checkoutAgent, checkoutGit, ensureAppWorktree, isAgentCheckout, removeAppCheckout } from './app/checkout.js';
