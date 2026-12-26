@@ -36,7 +36,8 @@ describe('sessionStore', () => {
 
   it('drops the expired ones when it keeps a new one', async () => {
     const old = newSessionId();
-    await sessionStore.add(old, { login: 'ana', expiresAt: Date.now() - 1 });
+    // Well past: what's expired is told by Postgres's clock, which may run some ms behind this one.
+    await sessionStore.add(old, { login: 'ana', expiresAt: Date.now() - 60_000 });
 
     await sessionStore.add(newSessionId(), { login: 'ana', expiresAt: Date.now() + DAY });
 

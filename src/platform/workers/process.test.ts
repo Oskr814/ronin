@@ -15,8 +15,9 @@ describe('pidAlive', () => {
 // Only Linux says who a process is.
 describe.skipIf(processMark(process.pid) === null)('who a process is', () => {
   const mine = processMark(process.pid);
+  // `?.`: where it's skipped, this still runs.
   // The same pid, from before the machine started again.
-  const before = `otro-arranque:${mine!.split(':')[1]}`;
+  const before = `otro-arranque:${mine?.split(':')[1]}`;
 
   it('tells a process from another with its pid', () => {
     expect(sameProcess(process.pid, mine)).toBe(true);

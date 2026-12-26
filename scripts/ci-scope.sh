@@ -17,7 +17,7 @@ while IFS= read -r file || [ -n "$file" ]; do
   case "$file" in
     # What both sides are tested, checked or built with.
     package.json | pnpm-lock.yaml | tsconfig*.json | vitest.config.ts | eslint.config.js | .prettier* | \
-      .github/workflows/ci.yml | scripts/ci-scope.sh | scripts/test.sh | test/global-*.ts | test/setup-env.ts)
+      .github/workflows/ci.yml | scripts/ci-scope.sh | scripts/test.sh | test/global-*.ts | test/setup-*.ts)
       backend=true frontend=true ;;
     src/apps/dashboard/* | src/apps/portal/* | src/apps/live/* | src/ui/* | scripts/perf*) frontend=true ;;
     docs/* | .github/* | LICENSE) ;;

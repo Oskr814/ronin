@@ -84,6 +84,8 @@ describe('LocalPublisher', () => {
     const port = await freePort();
     await publisher.sync([{ public: port, local }]);
     const open = connect(port, '127.0.0.1');
+    // Cut, it may end with a reset instead of a plain close.
+    open.on('error', () => {});
     await new Promise((resolve) => open.once('connect', resolve));
     const cut = new Promise((resolve) => open.once('close', resolve));
 

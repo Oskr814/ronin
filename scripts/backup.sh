@@ -29,12 +29,17 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 KEEP_DAILY=7
 KEEP_WEEKLY=4
 
+# The ISO week of a day (YYYY-MM-DD): GNU's date, or macOS's.
+iso_week() {
+  date -d "$1" +%G-%V 2>/dev/null || date -j -f %Y-%m-%d "$1" +%G-%V
+}
+
 # The backups of `dir`, newest first: the first KEEP_DAILY stay, and after
 # them the newest of each ISO week not seen yet, up to KEEP_WEEKLY. The rest go.
 prune() {
   local dir="$1" daily=0 weekly=0 seen=" " name week
   for name in $(ls -1 "$dir" | grep -E '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' | sort -r); do
-    week="$(date -d "$name" +%G-%V)"
+    week="$(iso_week "$name")"
     if [ "$daily" -lt "$KEEP_DAILY" ]; then
       daily=$((daily + 1))
       seen="$seen$week "
