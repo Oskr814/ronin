@@ -48,6 +48,17 @@ Nadie se registra solo. En **Ajustes → Usuarios** (filtro *Portal*: son las pe
 
 La persona recibe un correo con un enlace para crear su contraseña, que vence a las 24 horas. Si el correo no sale, el tablero muestra el enlace para pasárselo por otro medio.
 
+## Pedidos en el tablero (experimental)
+
+El portal va a pasar al tablero, para que quien pide y el equipo usen lo mismo ([#1467](https://github.com/Oskr814/ronin/issues/1467)). Está en construcción y viene apagado: **el portal sigue funcionando igual**, esté encendido o no.
+
+- **Encenderlo:** *Ajustes → General → Experimental → Pedidos en el tablero*.
+- **El rol Pedidos** se da en *Ajustes → Usuarios*, al invitar a alguien o en la página de su cuenta. Con él, la persona entra al tablero con la misma contraseña del portal, y a quien se invita así, el enlace para crearla le llega del tablero.
+- **Qué ve:** nada del equipo. Ni repositorios, ni issues, ni corridas, ni los pedidos de otras personas. Por ahora encuentra una página que la lleva al portal; la lista de sus pedidos y su conversación vienen después.
+- **Para dejar de darlo:** quitarle el rol, desactivar la cuenta o apagar el ajuste cierran su sesión del tablero.
+
+Quien pide necesita llegar al tablero por la tailnet, y la política de Tailscale tiene que abrirle ese puerto. Conviene encenderlo solo para probarlo.
+
 ## Quién del equipo recibe los correos
 
 Cada persona del equipo lo elige en [Ajustes → Notificaciones](/ronin/operar/ajustes/#tu-cuenta): *Pedido para el equipo*, *Pedido para revisar* y *Pedido prioritario*, repositorio por repositorio. El prioritario les llega también a quienes reciben *Pedido para revisar*: el aviso propio es para quien quiere solo esos. Mientras nadie elige, van a `portal.notifyTo` del repositorio en su configuracion` y, si no hay, a `NOTIFY_TO`.

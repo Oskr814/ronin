@@ -22,6 +22,8 @@ function useSetValue() {
       queryClient.setQueryData<Page>(['settings'], (d) => d && { ...d, valores: d.valores.map((s) => (s.key === key ? setting : s)) });
       // The snapshot says whether the dashboard has Métricas.
       if (key === 'metrics.enabled') void refresh();
+      // The accounts say whether the role Pedidos can be given.
+      if (key === 'requests.inDashboard') void queryClient.invalidateQueries({ queryKey: ['portal-admin'] });
       shell.toast(value === null ? `${named[key]?.[0] ?? key}: vuelve al de por defecto (${word(setting.value)}).` : 'Guardado. Vale desde ahora.');
     });
 }
@@ -111,6 +113,7 @@ export function General({ d }: { d: Page }) {
       <Sec title="Chat">{row('chat.maxLive')}</Sec>
       <Sec title="Experimental" lead="En prueba: puede cambiar o desaparecer en una versión próxima.">
         {row('metrics.enabled')}
+        {row('requests.inDashboard')}
       </Sec>
     </>
   );

@@ -41,6 +41,11 @@ export const settings = (words: Words): Record<string, [string, string, string]>
     'Cómo se mueve el trabajo, los pedidos del portal, la autonomía y el uso de la suscripción. La ven solo los administradores. Apagada, no aparece en el tablero y no corre lo que la alimenta: la revisión de la semana y la clasificación de lo que la review no vio.',
     '',
   ],
+  'requests.inDashboard': [
+    'Pedidos en el tablero',
+    'Quien pide puede entrar al tablero con el rol Pedidos, que se da en Usuarios: solo ve lo suyo. El portal sigue igual. Apagado, ese rol no se puede dar ni entra al tablero.',
+    '',
+  ],
   'explore.timezone': ['Zona horaria', `La ventana nocturna, la fecha de cada corrida y la semana de su ${words.change.one}.`, ''],
   'explore.nightWindow': ['Ventana nocturna', 'HH:MM-HH:MM; puede cruzar la medianoche. Pasado el fin no empieza ninguna función nueva.', ''],
   'explore.functionsPerNight': [

@@ -9,6 +9,7 @@ import { Context } from './context/Context.js';
 import { chatClass, hideChat, setWideShown, toggleChat } from './state/chat.js';
 import { tickClocks } from './Live.js';
 import { ExploreNowLayer, KeysHelp, NewIssueLayer, Relogin, Toast } from './Overlays.js';
+import { Asker } from './Asker.js';
 import { Login } from './Login.js';
 import { ShellContext, useShellVersion } from './hooks.js';
 import { Sidebar } from './sidebar/Sidebar.js';
@@ -180,6 +181,7 @@ export function Shell() {
   return (
     <ShellContext.Provider value={shellActions}>
       <Login />
+      {S.asker && !S.login ? <Asker name={S.asker.name} /> : null}
       <div
         className={`shell${at?.wide ? ' wide' : ''}${S.page === 'ajustes' ? ' aj' : ''}${S.rail ? ' rail' : ''}${at ? chatClass(at.wide) : ''}`}
         id="shell"

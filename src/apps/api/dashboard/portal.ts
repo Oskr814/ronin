@@ -196,6 +196,8 @@ export function portalAdminRoutes() {
     url: config.portal.url,
     enabled: missingPortalConfig(config.portal).length === 0,
     dailyLimit: config.portal.dailyLimit,
+    dashboardUrl: config.dashboard.url,
+    requestsInDashboard: config.requestsInDashboard,
     entries: await loadRepos(),
     admin,
   });

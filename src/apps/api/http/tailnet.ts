@@ -7,6 +7,7 @@ import { log } from '@platform/logger.js';
 import type { Session, Access } from '@domains/access/types.js';
 import { teamAccess } from '@domains/access/team.js';
 import { loadRepos } from '@platform/config/repos.js';
+import { handleAsker } from '../asker.js';
 import { handleDashboard } from './dashboard.js';
 import { handleGithubWebhook } from '../webhooks/github.js';
 import { GITHUB_WEBHOOK_PATHS } from './public.js';
@@ -130,6 +131,11 @@ export function createTailnetHandler(auth: AuthConfig, options: TailnetOptions =
         res
           .writeHead(401, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' })
           .end(JSON.stringify({ error: 'sin sesión', entry: personal ? 'link' : 'password' }));
+        return;
+      }
+      // Someone with the role Pedidos (#1467) has their own API, and never this one's.
+      if (signedIn.asker) {
+        await handleAsker(req, res, signedIn.asker);
         return;
       }
       const session: Session = { login: signedIn.login, token: await tokenOf(signedIn.login) };

@@ -2,7 +2,8 @@
 import type { ScopeReading, TechnicalProposal } from '@platform/agents/scope.js';
 import type { RepoEntry } from '@platform/agents/repo-context.js';
 import type { Mail } from '@platform/notify/notifier.js';
-import type { MailTopic } from '@domains/access/types.js';
+import type { HttpBindings } from '@hono/node-server';
+import type { MailTopic, PortalUser } from '@domains/access/types.js';
 import type { TeamNotes } from '@domains/runtime/types.js';
 
 export type {
@@ -249,11 +250,18 @@ export interface PortalRequest extends RequestRecord {
   updatedAt: string;
 }
 
+// Who asks, when the listener already knows: the dashboard's, by its own
+// session (#1467). Without it, by the portal's cookie (http.ts).
+export type PersonEnv = { Bindings: HttpBindings & { person?: PortalUser } };
+
 export interface PortalAdminContext {
   // PORTAL_URL; empty while the portal isn't configured.
   url: string;
   enabled: boolean;
   dailyLimit: number;
+  // The dashboard's address, and whether the role Pedidos can be given (#1467).
+  dashboardUrl: string;
+  requestsInDashboard: boolean;
   entries: RepoEntry[];
   admin: string;
   send?: Send;

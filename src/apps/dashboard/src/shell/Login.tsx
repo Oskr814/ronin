@@ -108,7 +108,7 @@ function SignIn() {
   );
 }
 
-type Link = { name: string; email: string; login: string; kind: 'invite' | 'reset' };
+type Link = { name: string; email: string; kind: 'invite' | 'reset' };
 
 function SetPassword() {
   const token = new URLSearchParams(location.search).get('token');

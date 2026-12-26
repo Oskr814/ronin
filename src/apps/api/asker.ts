@@ -1,0 +1,40 @@
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import { Hono } from 'hono';
+import { config } from '@platform/config/config.js';
+import { loadRepos } from '@platform/config/repos.js';
+import { onError, onlyJson } from '@platform/http/middleware.js';
+import type { PortalUser } from '@domains/access/types.js';
+import { missingPortalConfig } from '@domains/portal/http.js';
+import { personOverview } from '@domains/portal/routes.js';
+import { requestRoutes } from '@domains/portal/routes-requests.js';
+import { updateRoutes } from '@domains/portal/routes-updates.js';
+import type { PersonEnv, PortalDeps } from '@domains/portal/types.js';
+import { answer } from './http/hono.js';
+
+// The API of whoever has the role Pedidos in the dashboard (#1467): an app
+// apart, with only what's theirs. It isn't the dashboard's (routes.ts) with
+// some routes closed: a route added there doesn't exist here, so what they
+// can't do needs nobody to remember it.
+//   GET /api/portal/me          who they are, the apps they can ask in and today's limit
+//   /api/portal/requests…       their requests, as the portal's (domains/portal/routes-requests.ts)
+//   /api/portal/updates…        Novedades (domains/portal/routes-updates.ts)
+const deps: PortalDeps = { entries: loadRepos };
+
+export const askerApp = new Hono<PersonEnv>()
+  .onError(onError)
+  .notFound((c) => c.json({ error: 'no existe' }, 404))
+  .use('*', onlyJson)
+  .get('/api/portal/me', async (c) =>
+    c.json(
+      {
+        ...(await personOverview(c.env.person!, config.portal, deps)),
+        // Where the portal is, while both live together.
+        portalUrl: missingPortalConfig(config.portal).length ? null : config.portal.url,
+      },
+      200,
+    ),
+  )
+  .route('/api/portal/requests', requestRoutes(config.portal, deps))
+  .route('/api/portal/updates', updateRoutes(config.portal, deps));
+
+export const handleAsker = (req: IncomingMessage, res: ServerResponse, person: PortalUser): Promise<void> => answer(askerApp, req, res, { person });

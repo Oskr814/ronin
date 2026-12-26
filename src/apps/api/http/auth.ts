@@ -3,6 +3,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { log } from '@platform/logger.js';
 import { parseCookies } from '@platform/http/cookies.js';
 import { findUserByEmail, normalizeEmail, recordLogin, redeemLink, userForLink } from '@domains/access/accounts.js';
+import { askerSession, entersToAsk, isAskerSession } from '@domains/access/askers.js';
 import type { PortalUser } from '@domains/access/types.js';
 import { burnPasswordCheck, hashPassword, passwordProblem, verifyPassword } from '@domains/access/password.js';
 import { RateLimit } from '@domains/portal/rate-limit.js';
@@ -66,6 +67,9 @@ export interface AuthSession {
   login: string;
   sid: string;
   account?: { id: string; version: number };
+  // Of someone with the role Pedidos (#1467): their account, instead of a
+  // login of the team's. What they reach is apps/api/asker.ts.
+  asker?: PortalUser;
 }
 
 // What's missing for the dashboard to run; empty means it can.
@@ -120,13 +124,30 @@ export async function readSession(req: IncomingMessage, config: AuthConfig, sess
   if (!opened) return null;
   const { login, sid, uid, ver, exp } = opened;
   if (typeof login !== 'string' || typeof sid !== 'string' || !sid || typeof exp !== 'number' || exp <= now) return null;
-  if (!mayEnter(config, login)) return null;
+  if (!isAskerSession(login) && !mayEnter(config, login)) return null;
   const stored = await sessions.find(sid);
   if (!stored || stored.login !== login || stored.expiresAt <= now) return null;
+  if (isAskerSession(login)) return askerOf(sid, uid, ver, login, now);
   if (uid === undefined) return { login, sid };
   if (typeof uid !== 'string' || typeof ver !== 'number') return null;
   if (!accountEnters(await accountOf(uid, now), login, ver)) return null;
   return { login, sid, account: { id: uid, version: ver } };
+}
+
+// The session of someone with the role Pedidos, while their account has it.
+async function askerOf(sid: string, id: unknown, version: unknown, login: string, now: number): Promise<AuthSession | null> {
+  if (typeof id !== 'string' || typeof version !== 'number') return null;
+  const user = await accountOf(id, now);
+  if (!user?.passwordHash || user.sessionVersion !== version || askerSession(user.id) !== login || !entersToAsk(user)) return null;
+
+  return { login, sid, account: { id, version }, asker: user };
+}
+
+// How an account enters, or null: as its login, if the lists let it in, or to ask.
+function entryOf(config: AuthConfig, user: PortalUser): string | null {
+  if (user.login) return mayEnter(config, user.login) ? user.login : null;
+
+  return entersToAsk(user) ? askerSession(user.id) : null;
 }
 
 // What the lists say about a login: the admins and the team, nobody else.
@@ -195,8 +216,7 @@ export interface AuthDeps {
 }
 
 // A new session for the account, on the server and in the cookie.
-async function openFor(user: PortalUser, config: AuthConfig, sessions: SessionStore): Promise<string> {
-  const login = user.login!;
+async function openFor(user: PortalUser, login: string, config: AuthConfig, sessions: SessionStore): Promise<string> {
   const sid = newSessionId();
   await sessions.add(sid, { login, expiresAt: Date.now() + config.sessionDays * 24 * 60 * 60 * 1000 });
   await recordLogin(user.id).catch((error) => log.error(`tablero: no se pudo anotar la entrada de ${login}`, error));
@@ -245,21 +265,22 @@ export async function handleAuth(
       return true;
     }
     loginByEmail.clear(email);
-    if (!user.login || !mayEnter(config, user.login)) {
+    const login = entryOf(config, user);
+    if (!login) {
       authLog(`login rechazado para ${user.email}: su cuenta no entra al tablero`);
       json(res, 403, { error: NOT_HERE, entry: 'password' });
       return true;
     }
     let session: string;
     try {
-      session = await openFor(user, config, sessions);
+      session = await openFor(user, login, config, sessions);
     } catch (error) {
-      log.error(`tablero: no se pudo guardar la sesión de ${user.login}`, error);
+      log.error(`tablero: no se pudo guardar la sesión de ${user.login ?? user.email}`, error);
       json(res, 500, { error: 'No se pudo abrir la sesión. Vuelve a intentarlo.' });
       return true;
     }
-    authLog(`${user.login} entró`);
-    json(res, 200, { login: user.login }, [session]);
+    authLog(`${user.login ?? user.email} entró`);
+    json(res, 200, { login }, [session]);
     return true;
   }
 
@@ -274,7 +295,7 @@ export async function handleAuth(
     forgotByEmail.hit(email);
     const user = email ? await findUserByEmail(email) : undefined;
     // An account still waiting on its invitation gets a new invitation.
-    if (user && !user.disabled && user.login && mayEnter(config, user.login))
+    if (user && !user.disabled && entryOf(config, user))
       await sendDashboardLink(user, user.passwordHash ? 'reset' : 'invite', { dashboardUrl: config.url, send: deps.send });
     res.writeHead(204, { 'Cache-Control': 'no-store' }).end();
     return true;
@@ -287,12 +308,12 @@ export async function handleAuth(
       return true;
     }
     const user = token ? await userForLink(token) : undefined;
-    if (!user?.link || !user.login) {
+    if (!user?.link || !(user.login || entersToAsk(user))) {
       linkByIp.hit(ip());
       json(res, 404, { error: BAD_LINK });
       return true;
     }
-    json(res, 200, { name: user.name, email: user.email, login: user.login, kind: user.link.kind });
+    json(res, 200, { name: user.name, email: user.email, ...(user.login ? { login: user.login } : {}), kind: user.link.kind });
     return true;
   }
 
@@ -309,20 +330,21 @@ export async function handleAuth(
       return true;
     }
     const pending = token ? await userForLink(token) : undefined;
-    const user = pending?.login ? await redeemLink(token, await hashPassword(body.password as string)) : undefined;
-    if (!user?.login) {
+    const user = pending && (pending.login || entersToAsk(pending)) ? await redeemLink(token, await hashPassword(body.password as string)) : undefined;
+    if (!user) {
       linkByIp.hit(ip());
       json(res, 404, { error: BAD_LINK });
       return true;
     }
     forgetAccount(user.id);
     loginByEmail.clear(user.email);
-    authLog(`${user.login} puso su contraseña`);
-    if (!mayEnter(config, user.login)) {
+    authLog(`${user.login ?? user.email} puso su contraseña`);
+    const login = entryOf(config, user);
+    if (!login) {
       json(res, 403, { error: NOT_HERE });
       return true;
     }
-    json(res, 200, { login: user.login }, [await openFor(user, config, sessions)]);
+    json(res, 200, { login }, [await openFor(user, login, config, sessions)]);
     return true;
   }
 
@@ -330,7 +352,7 @@ export async function handleAuth(
     const session = await readSession(req, config, sessions);
     if (session) {
       await sessions.remove(session.sid).catch((error) => log.error('tablero: no se pudo borrar la sesión al salir', error));
-      authLog(`${session.login} salió`);
+      authLog(`${session.asker?.email ?? session.login} salió`);
     }
     res.writeHead(204, { 'Set-Cookie': [cookie(SESSION_COOKIE, '', 0)] }).end();
     return true;
@@ -338,7 +360,8 @@ export async function handleAuth(
 
   if (path === '/api/auth/me' && method === 'GET') {
     const session = await readSession(req, config, sessions);
-    if (session) json(res, 200, { login: session.login });
+    if (session?.asker) json(res, 200, { asker: true, name: session.asker.name });
+    else if (session) json(res, 200, { login: session.login });
     else json(res, 401, { error: 'sin sesión', entry: 'password' });
     return true;
   }

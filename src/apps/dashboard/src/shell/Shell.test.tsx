@@ -105,6 +105,8 @@ const SNAP = {
 
 let snap: Record<string, unknown>;
 let follows: unknown[] = [];
+let me: Record<string, unknown> = {};
+const gets: string[] = [];
 const posts: Array<{ path: string; body: string | undefined }> = [];
 // Vite transforms the whole dashboard on its first import, which takes as long
 // as the machine is busy. Here, so it doesn't count in the first test's limit.
@@ -115,6 +117,8 @@ beforeEach(() => {
   vi.resetModules();
   snap = SNAP;
   follows = [];
+  me = {};
+  gets.length = 0;
   posts.length = 0;
   vi.useFakeTimers({ toFake: ['Date'], now: new Date(NOW) });
   vi.stubGlobal('matchMedia', () => ({ matches: false }));
@@ -139,6 +143,9 @@ beforeEach(() => {
         posts.push({ path, body: undefined });
         return json({ ok: true });
       }
+      gets.push(path);
+      if (path === '/api/auth/me') return json(me);
+      if (path === '/api/portal/me') return json({ name: 'Laura', apps: [], portalUrl: 'https://pedidos.example.com' });
       if (path === '/api/snapshot') return json(snap);
       if (path === '/api/follows') return json({ follows });
       if (/^\/api\/items\/[^/]+$/.test(path)) return json({ runs: [] });
@@ -169,6 +176,24 @@ async function open(path: string) {
 const page = () => document.querySelector('.react-page')?.getAttribute('data-page');
 
 describe('the shell, in React', () => {
+  it('shows someone with the role Pedidos their page, and reads nothing of the dashboard (#1467)', async () => {
+    me = { asker: true, name: 'Laura' };
+    history.replaceState(null, '', '/acme/tienda/issues/1');
+    const { Shell } = await import('./Shell.js');
+    const { queryClient } = await import('./state.js');
+
+    const view = render(
+      <QueryClientProvider client={queryClient}>
+        <Shell />
+      </QueryClientProvider>,
+    );
+
+    expect((await screen.findByRole('link', { name: 'Ir al portal' })).getAttribute('href')).toBe('https://pedidos.example.com');
+    expect(screen.getByRole('heading', { name: 'Mis pedidos' })).toBeTruthy();
+    expect(view.container.querySelector('#shell:not([hidden])')).toBeNull();
+    expect(gets).toEqual(['/api/auth/me', '/api/portal/me']);
+  });
+
   it('routes each path to its page, as app.js did', async () => {
     const routes: Array<[string, string, string]> = [
       ['/', 'today', '/'],

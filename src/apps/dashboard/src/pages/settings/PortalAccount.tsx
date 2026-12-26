@@ -4,6 +4,7 @@ import { client, ok } from '@apps/dashboard/src/api.js';
 import { useRepoColor, useShell } from '@apps/dashboard/src/shell/hooks.js';
 import { useViewState } from '@apps/dashboard/src/lib/view-state.js';
 import type { Link } from './AddPerson.js';
+import { RoleChoice } from './components/Users/RoleChoice.js';
 import { onCommit, Row, Sec, SectionLink, useChange } from './parts.js';
 import { appKey, appLabel, portalStatus, since, type Portal, type PortalChange } from './model.js';
 import type { Data } from './Settings.js';
@@ -105,8 +106,14 @@ export function Account({ data, id }: { data: Data; id: string }) {
       <Sec title="Cuenta">
         <Row
           label="Rol"
-          desc="Pide ajustes en el portal con su correo y contraseña. No entra al tablero."
-          ctl={<span className="aj-pill user">Usuario</span>}
+          desc={
+            !u.asksInDashboard
+              ? 'Pide ajustes en el portal con su correo y contraseña. No entra al tablero.'
+              : portal.requestsInDashboard
+                ? 'Entra al tablero con su correo y contraseña, y solo ve sus pedidos. El portal le sigue funcionando.'
+                : 'Pedidos en el tablero está apagado, en General: por ahora entra solo al portal.'
+          }
+          ctl={<RoleChoice u={u} available={portal.requestsInDashboard} busy={busy} choose={(asksInDashboard) => void write({ asksInDashboard })} />}
         />
         <Row
           label="Nombre"

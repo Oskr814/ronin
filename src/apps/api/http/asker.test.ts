@@ -1,0 +1,212 @@
+import { describe, it, expect, vi, beforeAll, afterAll, beforeEach, afterEach } from 'vitest';
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { config } from '@platform/config/config.js';
+import { getDb } from '@platform/db/db.js';
+import { useTestDb } from '@platform/db/use-test-db.js';
+import { createUser, issueLink, redeemLink, setLogin, updateUser } from '@domains/access/accounts.js';
+import { forgetAccount } from '@domains/access/account-cache.js';
+import { hashPassword } from '@domains/access/password.js';
+import type { PortalUser } from '@domains/access/types.js';
+import { createRequest } from '@domains/portal/requests.js';
+import { dashboardApp } from '../routes.js';
+import { resetAuthLimits, type AuthConfig } from './auth.js';
+import { memorySessionStore } from './sessions.js';
+import { createTailnetHandler } from './tailnet.js';
+
+// The role Pedidos in the dashboard (#1467): what it enters to, and that
+// nothing of the team's is reachable with it.
+
+useTestDb(['portal_requests', 'portal_users', 'portal_updates', 'quotas', 'repo_state']);
+
+const REPO = 'northwind/shoppingcart';
+vi.mock('@platform/config/repos.js', () => ({
+  loadRepos: async () => [
+    { productRepo: REPO, productRepoPath: '/x', portal: { name: 'Northwind', apps: { backoffice: { name: 'Backoffice' }, webapp: { name: 'Webapp' } } } },
+  ],
+}));
+const launch = vi.hoisted(() => vi.fn(async (_n: number) => {}));
+vi.mock('@domains/portal/launch.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@domains/portal/launch.js')>()),
+  launchPortalWorker: launch,
+}));
+vi.mock('@platform/logger.js', () => ({ log: { info: vi.fn(), error: vi.fn(), warn: vi.fn() } }));
+
+const AUTH: AuthConfig = {
+  url: 'https://media.example.ts.net:8443',
+  sessionSecret: 's'.repeat(40),
+  admins: ['oskr814'],
+  allowedUsers: ['valeria'],
+  sessionDays: 7,
+};
+const PASSWORD = 'una-contraseña-larga';
+const access = vi.fn(async () => ({ admin: true, repos: [{ repo: REPO, role: 'admin' as const }] }));
+const connected = vi.fn(async () => 'gho_conectada');
+const send = vi.fn(async (_mail: { to: string; text: string }) => {});
+
+let server: Server;
+let base: string;
+
+const call = (method: string, path: string, opts: { cookie?: string; body?: unknown; origin?: string } = {}) =>
+  fetch(`${base}${path}`, {
+    method,
+    headers: {
+      ...(opts.cookie ? { cookie: opts.cookie } : {}),
+      ...(method === 'GET' ? {} : { origin: opts.origin ?? AUTH.url, 'content-type': 'application/json' }),
+    },
+    ...(method === 'GET' ? {} : { body: JSON.stringify(opts.body ?? {}) }),
+  });
+
+async function account(email: string, opts: { asks?: boolean } = {}): Promise<PortalUser> {
+  const user = await createUser({
+    email,
+    name: 'Laura',
+    grants: [{ repo: REPO, app: 'backoffice' }],
+    createdBy: 'oskr814',
+    asksInDashboard: opts.asks ?? true,
+  });
+  const { token } = await issueLink(user.id, 'invite');
+
+  return (await redeemLink(token, await hashPassword(PASSWORD)))!;
+}
+
+const login = (email: string) => call('POST', '/api/auth/login', { body: { email, password: PASSWORD } });
+const cookieOf = (res: Response) => res.headers.getSetCookie()[0].split(';')[0];
+
+async function entered(email = 'laura@example.com') {
+  const user = await account(email);
+
+  return { user, cookie: cookieOf(await login(email)) };
+}
+
+beforeAll(async () => {
+  const handle = createTailnetHandler(AUTH, { access, connected, sessions: memorySessionStore(), auth: { send } });
+  server = createServer((req, res) => void handle(req, res));
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+});
+
+afterAll(() => new Promise<void>((resolve) => server.close(() => resolve())));
+
+beforeEach(async () => {
+  await getDb().deleteFrom('portal_users').execute();
+  forgetAccount();
+  resetAuthLimits();
+  vi.clearAllMocks();
+  Object.assign(config, { requestsInDashboard: true });
+});
+
+afterEach(() => {
+  Object.assign(config, { requestsInDashboard: false });
+});
+
+describe('entering with the role Pedidos', () => {
+  it('opens a session that says who asks, without a login of the team', async () => {
+    const { cookie } = await entered();
+
+    const me = await call('GET', '/api/auth/me', { cookie });
+
+    expect(me.status).toBe(200);
+    expect(await me.json()).toEqual({ asker: true, name: 'Laura' });
+  });
+
+  it('refuses an account without the role, and everyone with the setting off', async () => {
+    await account('portal@example.com', { asks: false });
+    await account('laura@example.com');
+
+    const without = await login('portal@example.com');
+    Object.assign(config, { requestsInDashboard: false });
+    const off = await login('laura@example.com');
+
+    expect(without.status).toBe(403);
+    expect(off.status).toBe(403);
+  });
+
+  it.each([
+    ['the setting is turned off', async () => void Object.assign(config, { requestsInDashboard: false })],
+    ['the role is taken away', async (user: PortalUser) => void (await updateUser(user.id, { asksInDashboard: false }))],
+    ['the account is disabled', async (user: PortalUser) => void (await updateUser(user.id, { disabled: true }))],
+    ['the account joins the team', async (user: PortalUser) => void (await setLogin(user.id, 'laura'))],
+  ])('ends the open session when %s', async (_why, change) => {
+    const { user, cookie } = await entered();
+
+    await change(user);
+    forgetAccount();
+
+    expect((await call('GET', '/api/portal/me', { cookie })).status).toBe(401);
+  });
+
+  it('sets the password from a link of the dashboard, and sends one when it was forgotten', async () => {
+    const user = await createUser({ email: 'laura@example.com', name: 'Laura', grants: [], createdBy: 'oskr814', asksInDashboard: true });
+    const { token } = await issueLink(user.id, 'invite');
+
+    const link = await call('POST', '/api/auth/link', { body: { token } });
+    const set = await call('POST', '/api/auth/password', { body: { token, password: PASSWORD } });
+    await call('POST', '/api/auth/forgot', { body: { email: user.email } });
+
+    expect(await link.json()).toEqual({ name: 'Laura', email: 'laura@example.com', kind: 'invite' });
+    expect(set.status).toBe(200);
+    expect((await call('GET', '/api/portal/me', { cookie: cookieOf(set) })).status).toBe(200);
+    expect(send.mock.calls[0][0].text).toContain(`${AUTH.url}/contrasena?token=`);
+  });
+});
+
+describe('what the role Pedidos reaches', () => {
+  // Every route of the dashboard's API, with something in place of its parameters.
+  const routes = [
+    ...new Map(
+      dashboardApp.routes
+        .filter((r) => r.method !== 'ALL')
+        .map((r) => [`${r.method} ${r.path}`, { method: r.method, path: r.path.replace(/:\w+(\{[^}]*\})?\??/g, '1').replace(/\*/g, 'x') }]),
+    ).values(),
+  ];
+
+  it('none of the routes of the dashboard, each one as if it did not exist', async () => {
+    const { cookie } = await entered();
+    const reached: string[] = [];
+
+    for (const { method, path } of routes) {
+      const res = await call(method, path, { cookie });
+      const said = await res.text();
+      if (res.status !== 404 || said !== '{"error":"no existe"}') reached.push(`${method} ${path}: ${res.status}`);
+    }
+
+    expect(routes.length).toBeGreaterThan(100);
+    expect(reached).toEqual([]);
+    // Not even who sees what was worked out, nor anyone's GitHub account.
+    expect(access).not.toHaveBeenCalled();
+    expect(connected).not.toHaveBeenCalled();
+  });
+
+  it('their requests: what they can ask in, a new one, and the list', async () => {
+    const { cookie } = await entered();
+
+    const me = (await (await call('GET', '/api/portal/me', { cookie })).json()) as { apps: Array<{ app: string }> };
+    const asked = await call('POST', '/api/portal/requests', { cookie, body: { repo: REPO, app: 'backoffice', text: 'Un filtro' } });
+    const other = await call('POST', '/api/portal/requests', { cookie, body: { repo: REPO, app: 'webapp', text: 'Un filtro' } });
+    const list = (await (await call('GET', '/api/portal/requests', { cookie })).json()) as unknown[];
+
+    expect(me.apps.map((a) => a.app)).toEqual(['backoffice']);
+    expect(asked.status).toBe(200);
+    expect(launch).toHaveBeenCalledOnce();
+    expect(other.status).toBe(400);
+    expect(list).toHaveLength(1);
+  });
+
+  it("not someone else's request, nor a change asked from another site", async () => {
+    const { cookie } = await entered();
+    const theirs = await createRequest({ userId: 'otra', repo: REPO, app: 'backoffice', text: 'Lo de otra persona', images: [] });
+
+    const read = await call('GET', `/api/portal/requests/${theirs.number}`, { cookie });
+    const cancelled = await call('POST', `/api/portal/requests/${theirs.number}/cancel`, { cookie });
+    const foreign = await call('POST', '/api/portal/requests', {
+      cookie,
+      origin: 'https://otro.example.com',
+      body: { repo: REPO, app: 'backoffice', text: 'x' },
+    });
+
+    expect(read.status).toBe(404);
+    expect(cancelled.status).toBe(404);
+    expect(foreign.status).toBe(403);
+  });
+});

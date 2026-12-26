@@ -111,10 +111,17 @@ export async function boot() {
     showLogin();
     return;
   }
+  let me: { asker?: boolean; name?: string };
   try {
-    await api('/api/auth/me');
+    me = await api('/api/auth/me');
   } catch {
     showLogin();
+    return;
+  }
+  // Nothing of the dashboard's is read for them: the API would say no.
+  if (me.asker) {
+    S.asker = { name: me.name ?? '' };
+    changed();
     return;
   }
   await refresh();
