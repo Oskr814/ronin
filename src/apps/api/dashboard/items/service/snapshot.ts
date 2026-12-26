@@ -2,7 +2,6 @@ import { install } from '@platform/config/reach.js';
 import { config } from '@platform/config/config.js';
 import { accountName, listUsage } from '@platform/claude/claude-usage.js';
 import { listQuotas, type Quota } from '@platform/quotas/quotas.js';
-import { repoAgentResource } from '@platform/agents/repo-agent.js';
 import { log } from '@platform/logger.js';
 import { slotsInUseDb, waitingDb } from '@platform/locks/locks-db.js';
 import type { RepoEntry } from '@platform/agents/repo-context.js';
@@ -38,6 +37,8 @@ import { cycleView, plansIssues, repoLinear } from '../linear.js';
 import { repoApps } from '@domains/runtime/manifest.js';
 import { mdImageHosts } from '@apps/api/dashboard/md-images.js';
 import { today, WEEK_DAYS } from '../today.js';
+import { agentsOfRepos } from '@domains/workspaces/repo-agents.js';
+import { quotaWaitsOf, workAgentOf } from './quota-waits.js';
 
 // The sidebar and the status bar (snapshot), and Hoy.
 
@@ -146,14 +147,19 @@ export async function snapshot(access: Access, login: string, { firstWaitMs }: {
   // it would keep a read without them.
   const linear = await Promise.all(entries.map((entry, i) => (github[i]?.reading ? undefined : repoLinear(entry, github[i]))));
   // Each work, with where its tracker plans it: state, project, cycle.
-  const finished = await finishedItems(repos);
+  const [finished, agents, quotas] = await Promise.all([finishedItems(repos), agentsOfRepos(repos), listQuotas()]);
   const items = buildItems(repos, runs, github).map((built) => {
     // Finished with its project (#1352): found by searching, not on a row of its own.
     const item = built.kind === 'issue' && built.status !== 'running' && finished.has(built.id) ? { ...built, listed: false } : built;
     const issue = item.kind === 'issue' && item.key !== undefined ? linear[repos.indexOf(item.repo)]?.issues[item.key] : undefined;
-    return issue ? { ...item, linear: issue } : item;
+    const gh = item.kind === 'issue' ? github[repos.indexOf(item.repo)] : undefined;
+    const work = workAgentOf(
+      gh?.issues.find((w) => w.id === item.id),
+      agents.get(item.repo) ?? [],
+    );
+
+    return { ...item, ...(work ? { work } : {}), ...(issue ? { linear: issue } : {}) };
   });
-  const quotas = await listQuotas();
   return {
     me: login,
     // Whether it sees everything, and through which permission it sees each repo.
@@ -188,21 +194,7 @@ export async function snapshot(access: Access, login: string, { firstWaitMs }: {
     // the Actions minutes of the repos it sees.
     quotas: visibleQuotas(quotas, entries),
     // The repos whose agents wait for their account's quota, and until when (#508).
-    quotaWaits: entries.flatMap((entry) => {
-      const quota = quotas.find((q) => q.resource === repoAgentResource(entry) && q.state === 'exhausted');
-      return quota?.resetAt
-        ? [
-            {
-              repo: entry.productRepo,
-              resetAt: quota.resetAt,
-              ...(quota.window ? { window: quota.window } : {}),
-              ...(quota.resetEstimated ? { resetEstimated: true } : {}),
-              // Its login, lost (#921): and how it's renewed.
-              ...(quota.reason === 'login' ? { login: true, hint: typeof quota.hint === 'string' ? quota.hint : '' } : {}),
-            },
-          ]
-        : [];
-    }),
+    quotaWaits: entries.flatMap((entry) => quotaWaitsOf(entry, agents.get(entry.productRepo) ?? [], quotas)),
     items,
     // The trackers' projects it shows, with their issues (#954).
     projects: await listedViews(repos, login),

@@ -261,6 +261,64 @@ describe('the notices under the head', () => {
     expect(login[0]).toContain('Corre claude login.');
   });
 
+  describe('going on with another agent', () => {
+    const wait = { repo: 'acme/tienda', resetAt: new Date(NOW + 3_600_000).toISOString() };
+    const codex = { id: '2', name: 'Codex' };
+    const waiting = (work: object | undefined, waits: object[], snap: object = {}) =>
+      show({ item: { work } as never }, { quotaWaits: waits, ...snap } as never);
+
+    it('asks for the one available from the notice, and says it', async () => {
+      // Arrange
+      const { shell } = waiting({}, [{ ...wait, others: [codex] }]);
+
+      // Act
+      fireEvent.click(screen.getByRole('button', { name: 'Continuar con Codex' }));
+      await vi.waitFor(() => expect(shell.toast).toHaveBeenCalled());
+
+      // Assert
+      const asked = vi.mocked(fetch).mock.calls.find(([url]) => String(url).endsWith('/agent'))!;
+      expect(asked[1]).toMatchObject({ method: 'POST', body: '{"agent":"2"}' });
+      expect(shell.toast).toHaveBeenCalledWith('El trabajo continúa con Codex.');
+    });
+
+    it('offers several in a menu', () => {
+      waiting({}, [{ ...wait, others: [codex, { id: '3', name: 'Claude · contoso' }] }]);
+
+      fireEvent.click(screen.getByRole('button', { name: 'Acciones de la espera de cuota' }));
+
+      expect(screen.getByRole('menuitem', { name: 'Continuar con Codex' })).not.toBeNull();
+      expect(screen.getByRole('menuitem', { name: 'Continuar con Claude · contoso' })).not.toBeNull();
+    });
+
+    it("doesn't offer it without another agent, on an issue nobody delegated, or to who may not", () => {
+      const offered = [
+        waiting({}, [{ ...wait, others: [] }]),
+        waiting(undefined, [{ ...wait, others: [codex] }]),
+        waiting({}, [{ ...wait, others: [codex] }], { access: { admin: false, repos: [] } }),
+      ].map(({ container, unmount }) => {
+        const said = [notices(container).length, container.querySelectorAll('.blockbar button').length];
+        unmount();
+
+        return said;
+      });
+
+      expect(offered).toEqual([
+        [1, 0],
+        [1, 0],
+        [1, 0],
+      ]);
+    });
+
+    it("waits for the agent the work chose, not for the repository's", () => {
+      const other = notices(waiting({ agent: '2' }, [{ ...wait, others: [codex] }]).container);
+      cleanup();
+      const own = notices(waiting({ agent: '2' }, [{ ...wait, agent: '2', others: [] }]).container);
+
+      expect(other).toEqual([]);
+      expect(own[0]).toContain('de la cuenta elegida para este trabajo');
+    });
+  });
+
   it("says who it waits for, not «esperando a alguien», and its PR's number once, on its tab (#1231)", () => {
     // Arrange
     const waiting = { status: 'waiting' as const, note: 'esperando review en #42' };

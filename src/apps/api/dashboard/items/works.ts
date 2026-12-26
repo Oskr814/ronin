@@ -65,7 +65,16 @@ export async function modelWorks(db: Db, repo: string): Promise<IssueView[]> {
     .innerJoin('workspaces', 'workspaces.id', 'works.workspace_id')
     .leftJoin('connections', 'connections.id', 'workspaces.issues_connection_id')
     .leftJoin('users', 'users.id', 'works.responsible_user_id')
-    .select(['works.id', 'works.key', 'works.title', 'works.state', 'works.options', 'workspaces.slug', 'workspaces.issues_connection_id'])
+    .select([
+      'works.id',
+      'works.key',
+      'works.title',
+      'works.state',
+      'works.options',
+      'works.agent_connection_id',
+      'workspaces.slug',
+      'workspaces.issues_connection_id',
+    ])
     .select(['connections.integration', 'users.name as responsible_name', 'users.login as responsible_login'])
     .where('projects.repo', '=', repo)
     .where('works.state', 'not in', ['done', 'discarded'])
@@ -214,6 +223,7 @@ export async function modelWorks(db: Db, repo: string): Promise<IssueView[]> {
         id: workItemId(key, work.slug),
         key,
         workId: work.id,
+        ...(work.agent_connection_id !== null ? { agent: String(work.agent_connection_id) } : {}),
         ...(number !== undefined ? { number } : {}),
         title: work.title,
         url: ref?.url ?? '',

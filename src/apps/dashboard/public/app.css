@@ -6706,6 +6706,22 @@ table.fdiff td.asked {
     padding-left: var(--s-4);
     padding-right: var(--s-4);
   }
+  /* Its button under the text, and its menu as wide as the notice. */
+  .blockbar {
+    flex-wrap: wrap;
+    position: relative;
+  }
+  .blockbar .why {
+    flex-basis: 100%;
+  }
+  .blockbar .actions {
+    position: static;
+  }
+  .blockbar .actions .menu {
+    left: var(--s-4);
+    right: var(--s-4);
+    width: auto;
+  }
   /* Under .back, which stays at the top of the page. */
   .tx-part > header {
     top: 44px;

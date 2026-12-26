@@ -43,7 +43,7 @@ Con el [servidor](/ronin/operar/servidor/), cada evento de GitHub tiene su handl
 
 ## Cuota de Claude
 
-Sin cuota nunca hay un bloqueo. Antes de lanzar un agente, ronin pregunta si la cuenta de Claude del repositorio tiene cuota. Si no la tiene:
+Sin cuota nunca hay un bloqueo. Antes de lanzar un agente, ronin pregunta si la cuenta con la que corre el trabajo tiene cuota: la del repositorio, o la elegida para ese trabajo. Si no la tiene:
 
 - **No arranca** y **no gasta un intento**: la tarea espera hasta que se reinicie la ventana que se agotó.
 - **Se ve hasta cuándo:** en la barra de estado, en un aviso bajo la cabecera de cada ítem del repositorio («Espera cuota del agente hasta …») y en los checks de ronin del pull request, que quedan pendientes con «Espera cuota de Claude: se retoma …», nunca en rojo.
@@ -58,7 +58,7 @@ ronin lleva un registro de cada cuota que gasta, con su estado (disponible, agot
 - **Cada cuenta de Claude**, con lo que dice cada corrida. Si se agota, vuelve cuando se reinicia la ventana que se llenó: la de 5 horas o la semanal. Solo cuenta lo que dice Claude Code: si el agente escribe sobre un «usage limit» y la corrida falla por otra cosa, no es falta de cuota. Si nada dice cuándo vuelve, ronin prueba de nuevo en una hora.
 - **La API de GitHub**, con la cuenta de ronin: lo que queda y cuándo se reinicia, según cada respuesta. Si un paso de un issue choca con el límite, no gasta un intento. Sin llamadas, el tick no recorre el repositorio hasta que se reinicia.
 
-No hay respaldo automático: ronin no termina una corrida cortada con una API key ni con otro agente. Cambiar de agente lo decide el responsable del trabajo.
+No hay respaldo automático: ronin no termina una corrida cortada con una API key ni con otro agente. Cambiar de agente lo decide una persona, desde el aviso del trabajo que espera (ver [Continuar con otro agente](/ronin/guias/darle-trabajo/#continuar-con-otro-agente)).
 
 <Aside type="note">
 El detalle está en [`docs/DESIGN.md` §3, §9 y §14](https://github.com/Oskr814/ronin/blob/main/docs/DESIGN.md).

@@ -50,6 +50,7 @@ import { MAX_BODY, NO_ITEM } from './routes/shared.js';
 //   GET  /api/items/<id>/files/mine          the person's own: the files they marked as viewed, and their pending review
 //   GET  /api/items/<id>/exploration         an exploration PR's findings and their threads, to review them (#93)
 //   POST /api/items/<id>/actions             asks for one of those (items/actions.ts)
+//   POST /api/items/<id>/agent               its work goes on with another agent of its workspace, its own out of quota
 //   POST /api/items/<id>/comment             a comment on its issue or its PR, as the person
 //   POST /api/items/<id>/decision            on a PR ronin opened: approve and merge it, ask for an adjustment, or close it, as the person (#195)
 //   POST /api/items/<id>/files/actions       a comment, a reply, resolving a thread, marking a file viewed, the review, as the person

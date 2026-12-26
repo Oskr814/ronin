@@ -4,8 +4,8 @@ import { shortKey } from '@apps/dashboard/src/lib/projects.js';
 import { groupSlices, sliceOfPage } from '@apps/dashboard/src/shell/sidebar/SliceMark.js';
 import { openSliceOf } from '@apps/dashboard/src/shell/state.js';
 import { FailingChecks } from '@apps/dashboard/src/lib/CheckName.js';
-import { hhmm, when } from '@apps/dashboard/src/lib/format.js';
 import { short } from '@ui/time.js';
+import { QuotaWait } from './QuotaWait.js';
 import { Unassigned } from './Unassigned.js';
 
 // What keeps the item from going on, in bars under its head, on every tab:
@@ -148,35 +148,4 @@ function Paused({ item }: { item: SnapshotItem }) {
       </span>
     </Bar>
   );
-}
-
-// Its repo's agent account is out of quota (#508): nothing of it starts,
-// and nothing counts an attempt, until when. Or it lost its login (#921):
-// the same wait, until someone signs it in again, as its agent says.
-function QuotaWait({ item }: { item: SnapshotItem }) {
-  const wait = (useSnapshot().quotaWaits ?? []).find((w) => w.repo === item.repo);
-  if (!wait || item.status === 'blocked' || item.github === 'closed' || item.github === 'merged') return null;
-
-  if ('login' in wait && wait.login) {
-    return (
-      <Bar>
-        <b>Espera que se vuelva a iniciar sesión.</b> La cuenta del agente del repositorio perdió su sesión. No se lanzan agentes hasta que vuelva, y esperar no
-        gasta intentos. {withCode(wait.hint ?? '')} Se vuelve a probar a las {hhmm(wait.resetAt)}.
-      </Bar>
-    );
-  }
-
-  const window = wait.window === 'seven_day' ? 'Se agotó la cuota semanal' : wait.window === 'five_hour' ? 'Se agotó la ventana de 5 h' : 'Se agotó la cuota';
-  return (
-    <Bar>
-      <b>Espera cuota del agente hasta {when(wait.resetAt)}.</b> {window} de la cuenta del repositorio: no se lanzan agentes hasta entonces, y esperar no gasta
-      intentos.
-      {wait.resetEstimated ? ' La hora es estimada: se vuelve a probar entonces.' : ''}
-    </Bar>
-  );
-}
-
-// The agent's hint, with its commands (between backticks) as code.
-function withCode(text: string) {
-  return text.split('`').map((part, i) => (i % 2 ? <code key={i}>{part}</code> : part));
 }
