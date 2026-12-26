@@ -52,14 +52,12 @@ beforeEach(() => {
         // The agents and models Delegar a ronin offers (#1137).
         if (url.includes('/run-choices')) return json(runChoices);
         // What Delegar a ronin offers as its base (#1040).
-        if (url.includes('/branches'))
-          return json({
-            root: 'main',
-            branches: [
-              { name: 'main', committedAt: null, change: null },
-              { name: 'ronin/eng-11-total', committedAt: null, change: { number: 41, title: 'Suma el envío', key: 'ENG-11' } },
-            ],
-          });
+        if (url.includes('/branches')) {
+          const q = new URL(url, 'http://x').searchParams.get('q');
+          const other = { name: 'ronin/eng-11-total', committedAt: null, change: { number: 41, title: 'Suma el envío', key: 'ENG-11' } };
+
+          return json({ root: 'main', branches: !q ? [{ name: 'main', committedAt: null, change: null }] : q === 'no-existe' ? [] : [other] });
+        }
         return json({});
       }
       // The time of a click (#368), apart from what the page writes.
@@ -874,16 +872,22 @@ describe('an item’s page', () => {
     const field = await waitFor(() => screen.getByRole('combobox'));
     await waitFor(() => expect(document.getElementById('dlg-base-line')!.textContent).toBe('La rama principal'));
 
+    fireEvent.focus(field);
+    const offered = screen.getByRole('listbox').textContent;
     fireEvent.change(field, { target: { value: 'no-existe' } });
+    const searching = document.getElementById('dlg-base-line')!.textContent;
+    await waitFor(() => expect(document.getElementById('dlg-base-line')!.textContent).not.toBe('Buscando…'));
     const missing = [document.getElementById('dlg-base-line')!.textContent, (document.getElementById('dlg-yes') as HTMLButtonElement).disabled];
     fireEvent.change(field, { target: { value: 'ENG-11' } });
-    const found = screen.getAllByRole('option').map((o) => o.textContent);
+    const found = (await screen.findAllByRole('option')).map((o) => o.textContent);
     fireEvent.keyDown(field, { key: 'Enter' });
     const line = document.getElementById('dlg-base-line')!.textContent;
     const said = document.getElementById('dlg-said')!.textContent;
     await waitFor(() => expect((document.getElementById('dlg-yes') as HTMLButtonElement).disabled).toBe(false));
     fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Enter', ctrlKey: true });
 
+    expect(offered).toBe('mainLa rama principalEscribe para buscar otra rama.');
+    expect(searching).toBe('Buscando…');
     expect(missing).toEqual(['No hay ninguna rama no-existe en tienda.', true]);
     expect(found).toEqual(['ronin/eng-11-totalENG-11 · #41 Suma el envío']);
     expect(line).toBe('ENG-11 · #41 Suma el envío');

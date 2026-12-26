@@ -152,6 +152,9 @@ export interface ProjectBranch {
 export interface BranchFilter {
   query?: string;
   first?: number;
+  // In a single read, however many the project has: not every match, but
+  // always the one named exactly `query`, and that one first.
+  quick?: boolean;
 }
 
 export interface CodeIntegration extends Connection<CodeCapabilities>, ChangeContent, ChangeConversation {
