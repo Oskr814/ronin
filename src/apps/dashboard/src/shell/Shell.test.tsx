@@ -1126,6 +1126,7 @@ describe('the workspace menu', () => {
       'Tema claro',
       'Ajustes del workspace',
       'Invitar y gestionar personas',
+      'Reportar un error',
       'Cambiar de workspace',
       'Cerrar sesión',
     ]);
@@ -1176,7 +1177,12 @@ describe('the workspace menu', () => {
     await open('/');
     fireEvent.click(document.querySelector('#ws-trigger')!);
 
-    expect([...document.querySelectorAll('.wsm [role=menuitem]')].map((b) => b.textContent)).toEqual(['Preferencias', 'Tema claro', 'Cerrar sesión']);
+    expect([...document.querySelectorAll('.wsm [role=menuitem]')].map((b) => b.textContent)).toEqual([
+      'Preferencias',
+      'Tema claro',
+      'Reportar un error',
+      'Cerrar sesión',
+    ]);
   });
 
   it('opens a link to an item of another workspace in that workspace', async () => {

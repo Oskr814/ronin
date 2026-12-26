@@ -63,6 +63,7 @@ ronin también revisa el pull request de `beto`, «Guardar el carrito entre visi
 - **El portal de pedidos:** la demo no tiene webhooks, así que no hay un listener público.
 - **Linear y JIRA:** los issues son los del GitHub simulado.
 - **Un Claude o un Codex de verdad:** lo que ronin le pide a su agente lo contesta el guion. A lo que no está en el guion, contesta que no tiene guion.
+- **Completar el reporte de un error:** no busca issues parecidos ni lee el código, porque la demo no habla con GitHub. Pregunta los pasos y abre el formulario de GitHub ya escrito.
 - **Abrirla como preview de ronin:** va en un paso posterior. Por ahora se levanta con `pnpm demo up`.
 
 Sin webhooks, ronin se entera de lo que cambia en el simulador (un merge, una aprobación) con las consultas periódicas: con el tablero abierto, tarda hasta 30 segundos en verse.

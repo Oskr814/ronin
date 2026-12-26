@@ -46,8 +46,9 @@ export const TASK_SKILL: Record<string, string> = {
 
 // Task types whose prompt names no skill: the chat with ronin (#1079) uses
 // the one each message asks for, if any; its summary of a part that closed (#1209), none,
-// nor reading what was asked on a merged pull request (#1341).
-export const NO_SKILL_TASKS: readonly string[] = ['chat', 'chat-summary', 'review-asks'];
+// nor reading what was asked on a merged pull request (#1341), nor
+// completing the report of an error.
+export const NO_SKILL_TASKS: readonly string[] = ['chat', 'chat-summary', 'review-asks', 'report-error'];
 
 // What every run carries, whatever its skill.
 export const ALL_RUNS = '*';

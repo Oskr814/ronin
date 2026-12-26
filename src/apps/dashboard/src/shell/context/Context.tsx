@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { Suspense, useRef } from 'react';
 import { chatKey, useChat } from '@apps/dashboard/src/lib/chat/api.js';
 import { useSpec } from '@apps/dashboard/src/lib/spec.js';
 import type { SpecShown } from '@apps/dashboard/src/pages/item/SpecThread.js';
@@ -9,7 +9,11 @@ import { ChatThread } from './ChatThread.js';
 import { SpecPins } from '@apps/dashboard/src/pages/item/components/SpecThread/Pins.js';
 import { ChatTitle } from './ChatTitle.js';
 import { Grip } from './Grip.js';
+import { closeReport, openReport } from '../report/flow.js';
+import { lazyNamed } from '../lazy.js';
 import { History } from './History.js';
+
+const ReportChat = lazyNamed(() => import('../report/ReportChat.js'), 'ReportChat');
 
 // The right column: the chat with ronin (#1078). The open item's
 // conversation, or the workspace's when none is open. Its buttons go in a
@@ -29,6 +33,7 @@ export function Context({ wide }: { wide: boolean }) {
   const scroller = useRef<HTMLDivElement>(null);
   const shown = chatShown(wide);
   const full = S.chat.view === 'full';
+  const report = S.report;
 
   return (
     <>
@@ -36,9 +41,10 @@ export function Context({ wide }: { wide: boolean }) {
         {!full && <Grip />}
         <div className="ctx-tools">
           {/* A spec's chat is one (#1209), whichever of its pages is open. */}
-          {data?.thread && <ChatTitle thread={data.thread} repo={data.repo} />}
-          {!item && <History />}
-          {!item && Boolean(data?.messages.length) && (
+          {report && <div className="ctx-title">Reportar un error</div>}
+          {!report && data?.thread && <ChatTitle thread={data.thread} repo={data.repo} />}
+          {!report && !item && <History />}
+          {!report && !item && Boolean(data?.messages.length) && (
             <button
               type="button"
               title="Conversación nueva"
@@ -51,6 +57,19 @@ export function Context({ wide }: { wide: boolean }) {
               <svg viewBox="0 0 24 24" aria-hidden="true">
                 <path d="M12 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6" />
                 <path d="M17.5 2.5a2.1 2.1 0 0 1 3 3L12 14l-4 1 1-4z" />
+              </svg>
+            </button>
+          )}
+          {report ? (
+            <button type="button" title="Volver al chat" aria-label="Volver al chat" onClick={closeReport}>
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3" />
+              </svg>
+            </button>
+          ) : (
+            <button type="button" title="Reportar un error del tablero" aria-label="Reportar un error del tablero" onClick={openReport}>
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M8 9a4 4 0 0 1 8 0M7 9h10v5a5 5 0 0 1-10 0zM12 11v8M3 13h4M17 13h4M4.5 7 7 9.5M19.5 7 17 9.5M4.5 20l3-3M19.5 20l-3-3M9.5 5.5 8 3.5M14.5 5.5 16 3.5" />
               </svg>
             </button>
           )}
@@ -71,9 +90,13 @@ export function Context({ wide }: { wide: boolean }) {
             </svg>
           </button>
         </div>
-        {item && <SpecPins spec={spec} />}
+        {!report && item && <SpecPins spec={spec} />}
         <div className="ctx-scroll" ref={scroller}>
-          {error ? (
+          {report ? (
+            <Suspense fallback={null}>
+              <ReportChat r={report} scroller={scroller} />
+            </Suspense>
+          ) : error ? (
             <p className="ctx-err" role="alert">
               {error.message}
             </p>

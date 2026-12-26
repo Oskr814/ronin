@@ -1,4 +1,5 @@
 import type { Whole } from './whole.js';
+import type { Report } from '../report/state.js';
 import { QueryClient } from '@tanstack/react-query';
 import type { ShownRun, Snapshot } from '@apps/dashboard/src/api.js';
 
@@ -108,6 +109,8 @@ export const S = {
   // over the page where it has no room, and the workspace's conversation
   // it shows when no item is open (null: a new one).
   chat: { view: 'side' as ChatLayout, width: 400, over: false, conversation: null as string | null },
+  // An error being reported, in the chat's place (shell/report).
+  report: null as Report | null,
   scope: 'all' as 'all' | 'cycle',
   project: '',
   // What was opened by its number without being in the list (#100): a

@@ -1,6 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
+import { uiTexts } from './ui-texts.js';
 import { withoutElk } from './without-elk.js';
 
 // The dashboard (#65): index.html, which Vite fills in with the JS it
@@ -13,7 +14,7 @@ import { withoutElk } from './without-elk.js';
 // dist/public/dashboard, which the server serves (apps/api/http/static.ts).
 export default defineConfig({
   root: fileURLToPath(new URL('.', import.meta.url)),
-  plugins: [react(), withoutElk()],
+  plugins: [react(), withoutElk(), uiTexts(['src', '../../ui', '../api'].map((dir) => fileURLToPath(new URL(dir, import.meta.url))))],
   // The @apps/… @domains/… @platform/… @ui/… aliases, from tsconfig.json (#310).
   resolve: { tsconfigPaths: true },
   build: {

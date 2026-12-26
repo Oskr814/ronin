@@ -2353,6 +2353,18 @@ Como GitHub, un pull request que se mergea en la rama principal cierra los issue
 
 La demo (`compose.demo.yml`, `scripts/demo.sh`, [La demo](https://oskr814.github.io/ronin/contribuir/demo/)) es el proyecto de compose `ronin-demo`: `postgres` y el simulador con sus datos en `tmpfs`, y `ronin` en un solo proceso (sin `RONIN_ROLE`), detrás de `docker/demo-entrypoint.sh`, sin webhooks ni publicación con Tailscale (`RONIN_PUBLISH_DASHBOARD=off`). El tablero y el simulador publican en `127.0.0.1:3970` y `127.0.0.1:3971` (`RONIN_DEMO_PORT`, `RONIN_DEMO_SIM_PORT`). `scripts/demo.sh up` la baja, construye `ronin:demo`, corre `demo-seed world`, `migrate` y `demo-seed ronin` con `compose run`, levanta ronin y corre `demo-seed flows` dentro de su contenedor. `check` prueba que el tablero contesta, que `demo-admin` entra, que el simulador tiene un solo pull request del issue delegado y que hay un correo en el buzón.
 
+### 26. Reportar un error de ronin (`domains/report/`)
+
+Una persona reporta un error del tablero desde el chat, y el issue queda en el repositorio público de ronin. Todo lo que se decidió sale de ahí: lo que se manda lo lee cualquiera.
+
+- **La plantilla manda.** `template.ts` arma el mismo cuerpo que GitHub hace con `.github/ISSUE_TEMPLATE/bug.yml`, y el enlace al formulario ya escrito. Un test compara los campos y las opciones: cambiar la plantilla sin cambiar el reporte falla en el CI. La causa probable no tiene campo: va como una sección más, o dentro de «Qué pasa» en el formulario.
+- **Los parecidos** (`similar.ts`) salen de la búsqueda de GitHub con las palabras del texto unidas con OR (juntas no encuentran nada), y aquí se ordenan por cuántas comparten en el título. Los nombres de los repositorios de la instalación no se buscan.
+- **El agente no tiene herramientas** (`propose.ts`). Dos llamadas al modelo: con el índice del código dice qué archivos leer, y con ellos completa el issue. ronin lee los archivos, y solo los del índice. Darle acceso de lectura habría sido más simple, pero en una instalación sin usuarios de agente podría abrir cualquier archivo de la máquina y copiarlo en un issue público. Con Codex, sin herramientas quiere decir en modo de solo lectura.
+- **Rápido:** nivel Rápido con esfuerzo bajo, 55 segundos entre las dos llamadas, y el tablero espera 60. Corre en el runner (`worker.ts`), y el pedido y su respuesta van en un archivo en `reports/`, que se borra al leerse.
+- **El código:** la imagen no lo trae, y no se descarga. `source.ts` pide a GitHub la lista de archivos de la versión instalada, en una consulta, y después solo los que elige el agente (hasta seis), sin credenciales. Sin una versión publicada, los de `main`. La frase que cita la persona se busca en el código que ya corre en la instalación.
+- **La captura se disfraza a prueba de olvidos** (`shell/report/capture/`): un texto se queda solo si está escrito en el código del tablero o de su API, que se extrae al compilar (`ui-texts.ts`). Lo demás se cambia por palabras y números inventados. Las imágenes y los marcos se quitan. Se dibuja en el navegador y no pasa por el servidor.
+- **La captura se pega a mano:** GitHub no ofrece subir una imagen a un issue sin permiso de escritura en el repositorio, y así la persona la mira antes.
+
 ## Estado actual
 
 - [x] Definir el esqueleto del supervisor (script + estructura de tick) — ver §3.1 y `src/`

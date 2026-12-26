@@ -81,6 +81,7 @@ const TYPE: Record<string, string> = {
   'order-issues': 'Orden de los issues',
   'chat-summary': 'Resumen de un chat',
   'review-asks': 'Lo que la review no vio',
+  'report-error': 'Reporte de un error',
   'present-pr': 'Analizar el cambio',
   'present-answer': 'Pregunta de la presentación',
   'pr-question': 'Pregunta sobre las líneas',

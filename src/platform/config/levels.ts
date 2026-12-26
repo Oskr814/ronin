@@ -48,6 +48,8 @@ export const RONIN_TASK_LEVELS: Record<string, Level> = {
   'chat-summary': 'fast',
   // Which of what people asked was a problem (#1341): a few lines to sort.
   'review-asks': 'fast',
+  // Someone waits on the page, and it always goes at low effort (domains/report/propose.ts).
+  'report-error': 'fast',
   // The chat (#1079): each person may choose another for theirs.
   chat: 'balanced',
   'explore-inventory': 'balanced',

@@ -13793,6 +13793,62 @@ html.ws-change .bar-s {
 .cv-card.done {
   background: transparent;
 }
+/* Reporting an error (shell/report): the issue's fields, and the screenshot. */
+.rep-field {
+  display: block;
+  color: var(--ink-2);
+  font-size: 12.5px;
+}
+.rep-field > span {
+  display: block;
+  margin-bottom: var(--s-1);
+}
+.rep-field > input,
+.rep-field > textarea {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 38px;
+  margin: 0;
+  padding: var(--s-2);
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13.5px;
+  resize: none;
+  overflow: hidden;
+}
+.rep-field > input {
+  font-weight: 600;
+}
+.cv-card .rep-note,
+.rep-when {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.rep-link {
+  padding: 0;
+  color: var(--run);
+  font: inherit;
+}
+.rep-shot {
+  display: block;
+  overflow: hidden;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+}
+.rep-shot img {
+  display: block;
+  width: 100%;
+  height: 200px;
+  object-fit: cover;
+  object-position: top;
+}
+.rep-change {
+  display: contents;
+}
 /* The box, fixed at the foot while the conversation scrolls under it:
    rounded, on the page's own background around it, growing with the text
    up to about ten lines (24 px each) and only then scrolling. */
