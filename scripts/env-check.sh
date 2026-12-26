@@ -44,7 +44,7 @@ unread_in_env() { sed -nE "s/^($1)=.*/\\1/p" "$ENV_FILE" | sort -u | paste -sd, 
 env_ready() {
   local missing="" name left
   SERVER_ENV="$(server_env)" && [ -n "$SERVER_ENV" ] || {
-    echo "ronin: no se pudo leer la configuración con docker compose config. Lo que corre sigue igual." >&2
+    echo "ronin: no se pudo leer la configuración con Docker Compose. Lo que corre sigue igual." >&2
     return 1
   }
   need() { env_has "$1" || missing="$missing
