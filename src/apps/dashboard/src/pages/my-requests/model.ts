@@ -21,8 +21,28 @@ export const STATUS: Record<string, [string, string]> = {
   declined: ['idle', 'No se hará'],
   cancelled: ['idle', 'Cancelado'],
 };
+
+// How far it is with the team, once somebody took it: over its state.
+type Advanced = Pick<Row, 'status' | 'advance'>;
+const ADVANCE: Record<NonNullable<Row['advance']>['state'], [string, string]> = {
+  working: ['run', 'En desarrollo'],
+  review: ['run', 'En revisión'],
+  merged: ['run', 'Por publicar'],
+  live: ['ok', 'Publicado'],
+  ended: ['ok', 'Listo'],
+};
+function advanceState({ status, advance }: Advanced): [string, string] | null {
+  if (!advance) return null;
+  if (advance.state === 'working' && status === 'fixing') return ['run', 'En corrección'];
+
+  const [cls, label] = ADVANCE[advance.state];
+
+  return [cls, advance.state === 'working' && advance.parts ? `${label}, ${advance.parts.done} de ${advance.parts.total}` : label];
+}
+
 // `stopped`: they stopped the answer, and nothing was said since.
-export const statusOf = (status: string, stopped = false): [string, string] => (stopped ? ['warn', 'Detenido'] : (STATUS[status] ?? ['idle', status]));
+export const statusOf = (r: Advanced & { stopped?: boolean }): [string, string] =>
+  r.stopped ? ['warn', 'Detenido'] : (advanceState(r) ?? STATUS[r.status] ?? ['idle', r.status]);
 
 // Another person's (#1467): the same states, without anything for whoever reads it.
 const OTHERS: Record<string, [string, string]> = {
@@ -32,16 +52,20 @@ const OTHERS: Record<string, [string, string]> = {
   confirming: ['idle', 'Por confirmar'],
   proposed: ['idle', 'Por decidir'],
 };
-export const stateOf = (r: Pick<Row, 'status' | 'stopped' | 'asker' | 'replyToTeam'>): [string, string] => {
-  if (r.asker) return OTHERS[r.status] ?? statusOf(r.status);
+export const stateOf = (r: Pick<Row, 'status' | 'stopped' | 'asker' | 'replyToTeam' | 'advance'>): [string, string] => {
+  if (r.asker) return OTHERS[r.status] ?? statusOf(r);
 
-  return r.replyToTeam ? ['warn', 'El equipo te escribió'] : statusOf(r.status, r.stopped);
+  return r.replyToTeam ? ['warn', 'El equipo te escribió'] : statusOf(r);
 };
-export const otherState = (status: string): string => (OTHERS[status] ?? statusOf(status))[1];
+export const otherState = (r: Advanced): string => (OTHERS[r.status] ?? statusOf(r))[1];
 
 // Waiting for them, and with nothing left to do.
 export const MINE = ['asking', 'interviewing', 'confirming', 'proposed'];
-export const CLOSED = ['answered', 'done', 'resolved', 'declined', 'cancelled'];
+const CLOSED = ['answered', 'done', 'resolved', 'declined', 'cancelled'];
+// Approved and not in the application yet, it isn't over.
+export const isClosed = (r: Advanced): boolean => CLOSED.includes(r.status) && r.advance?.state !== 'merged';
+// Being made: what goes round says it.
+export const isWorked = (r: Pick<Row, 'advance'>): boolean => r.advance?.state === 'working';
 
 export type Filter = 'pend' | 'mine' | 'cerrados' | 'todos';
 export const FILTERS: Array<[Filter, string]> = [
@@ -62,11 +86,11 @@ export function matches(q: string, r: Pick<Row, 'number' | 'title' | 'appName'>)
     .every((word) => text.includes(word) || word === String(r.number));
 }
 
-export function inFilter(filter: Filter, r: Pick<Row, 'status'>): boolean {
+export function inFilter(filter: Filter, r: Advanced): boolean {
   if (filter === 'todos') return true;
   if (filter === 'mine') return MINE.includes(r.status);
 
-  return CLOSED.includes(r.status) === (filter === 'cerrados');
+  return isClosed(r) === (filter === 'cerrados');
 }
 
 // The six steps, which one it's on and how.
@@ -74,10 +98,12 @@ export interface Stage {
   cur: number;
   tone: string;
   labels: string[];
+  busy: boolean;
 }
-export function stageOf(r: Pick<Row, 'status' | 'kind' | 'worded'>): Stage {
+const ADVANCED = { working: 4, review: 4, merged: 5, live: 6, ended: 6 };
+export function stageOf(r: Pick<Row, 'status' | 'kind' | 'worded' | 'advance'>): Stage {
   const shown = r.kind === 'error' ? 'Reproducción' : r.kind === 'big' ? 'Lo acordado' : r.worded ? 'Propuesta' : 'Prototipo';
-  const labels = ['Pedido', 'Detalles', shown, 'Equipo', 'Desarrollo', 'Listo'];
+  const labels = ['Pedido', 'Detalles', shown, 'Equipo', 'Desarrollo', 'Publicado'];
   const at: Record<string, number> = {
     confirming: 2,
     minor: 2,
@@ -92,7 +118,9 @@ export function stageOf(r: Pick<Row, 'status' | 'kind' | 'worded'>): Stage {
     resolved: 6,
   };
 
-  return { cur: at[r.status] ?? 1, tone: r.status === 'declined' ? 'crit' : statusOf(r.status)[0], labels };
+  const cur = r.advance ? ADVANCED[r.advance.state] : (at[r.status] ?? 1);
+
+  return { cur, tone: r.status === 'declined' ? 'crit' : statusOf(r)[0], labels, busy: isWorked(r) };
 }
 
 // The questions on screen: the last message's with some, while it waits for them.
@@ -124,7 +152,9 @@ const HISTORY: Record<Detail['history'][number]['step'], string> = {
   passed: 'Lo pasaste al equipo',
   redirected: 'El equipo propuso otra forma de hacerlo',
   accepted: 'El equipo aprobó el pedido',
-  done: 'El cambio quedó hecho',
+  started: 'Empezó el desarrollo',
+  reviewing: 'El cambio está hecho y pasó a revisión',
+  done: 'El equipo aprobó el cambio',
   resolved: 'El equipo lo resolvió',
   declined: 'El equipo decidió no hacerlo',
   cancelled: 'Se canceló',

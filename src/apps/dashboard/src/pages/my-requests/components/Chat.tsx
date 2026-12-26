@@ -33,11 +33,13 @@ function boxFor(d: Detail): { placeholder: string; label: string } | null {
 }
 
 // Why it can't: what it waits for, or that nothing is left to say.
-function quiet(d: Detail): string {
+function quiet(d: Detail, mails: Me['mails']): string {
   if (d.asker) return `Este pedido es de ${d.asker}. Se puede leer, y solo ${d.asker} escribe en él.`;
   if (d.status === 'proposed') return 'No quedan más cambios para este pedido: se puede aprobar o pasar al equipo.';
   if (d.status === 'confirming') return 'No quedan más correcciones: lo que falte se ve con el equipo.';
-  if (['thinking', 'minor', 'reproducing'].includes(d.status)) return 'Se puede cerrar la página: cuando esté, llega un correo.';
+  if (['thinking', 'minor', 'reproducing'].includes(d.status))
+    return mails.answer ? 'Se puede cerrar la página: cuando esté, llega un correo.' : 'Se puede cerrar la página: sigue sin ella.';
+  if (d.advance?.state === 'merged') return 'El cambio está aprobado y sale en la próxima actualización de la aplicación.';
   if (['awaiting-dev', 'approved', 'fixing', 'big'].includes(d.status)) return 'Lo tiene el equipo. Si necesita algo, te escribe aquí.';
 
   return 'Este pedido está cerrado. Para algo más, se puede pedir desde la lista.';
@@ -98,7 +100,7 @@ export function Chat({ d, me, sent, others, onDecide }: { d: Detail; me: Me; sen
                 onEdit={sent.held?.n === d.number ? () => void sent.edit() : undefined}
               />
             ) : (
-              <p className={error ? 'ctx-err' : 'ctx-ro'}>{error ?? quiet(d)}</p>
+              <p className={error ? 'ctx-err' : 'ctx-ro'}>{error ?? quiet(d, me.mails)}</p>
             )}
           </div>
         }

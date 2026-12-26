@@ -1,3 +1,4 @@
+import type { Advance } from './advance.js';
 import { MAX_CORRECTIONS, MAX_ROUNDS } from './interview.js';
 import { personHistory } from './person-history.js';
 import { activePriority, CANCELLABLE, changingLive, MAX_PROTOTYPES, pageOf, pointedAt, roundsSinceRedirect, takeBack, WORKING } from './requests-rules.js';
@@ -13,8 +14,17 @@ export interface SimilarView {
   // Whose, by their first name; null, theirs.
   by: string | null;
   status: PortalRequest['status'];
+  advance: Advance | null;
   createdAt: string;
 }
+
+// In the dashboard (#1467) its page says how it goes, and most have the
+// emails off: the answers don't promise one.
+export const withoutMail = (text: string): string =>
+  text
+    .replace(/Te aviso aquí y por correo/g, 'Te aviso aquí')
+    .replace(/; te aviso por correo[^.]*\./g, '.')
+    .replace(/ ?Te aviso por correo[^.]*\./g, '');
 
 function expiredHow(r: PortalRequest): 'unanswered' | 'answered' | null {
   if (r.status !== 'cancelled') return null;
@@ -26,7 +36,13 @@ function expiredHow(r: PortalRequest): 'unanswered' | 'answered' | null {
 // the prototype's instruction or its diff.
 // `doing`: what ronin is doing with it now, for the dashboard (doing.ts).
 // `similar`: the ones its messages name that they can open (similar-view.ts).
-export function personView(r: PortalRequest, app: PortalApp | undefined, doing: string[] = [], similar: SimilarView[] = []) {
+// `advance`: how far it is with the team (advance.ts).
+export interface Seen {
+  doing?: string[] | undefined;
+  similar?: SimilarView[];
+  advance?: Advance | null;
+}
+export function personView(r: PortalRequest, app: PortalApp | undefined, { doing = [], similar = [], advance = null }: Seen = {}) {
   return {
     number: r.number,
     title: r.title,
@@ -34,6 +50,7 @@ export function personView(r: PortalRequest, app: PortalApp | undefined, doing: 
     app: r.app,
     appName: app ? `${app.org} · ${app.name}` : r.app,
     status: r.status,
+    advance,
     // Only a conversation (#1467): nothing was asked.
     talk: Boolean(r.talk),
     // Another person's, who only reads it: whose it is, whether they'll be
@@ -82,13 +99,13 @@ export function personView(r: PortalRequest, app: PortalApp | undefined, doing: 
     doing: WORKING.includes(r.status) ? doing : [],
     takeBack: takeBack(r),
     stopped: r.status === 'asking' && Boolean(r.messages.at(-1)?.stopped),
-    history: personHistory(r),
+    history: personHistory(r, advance),
     messages: r.messages.map((m) => ({
       id: m.id,
       // The team signs as one: who of them wrote stays in the tablero.
       from: m.from,
       ...(m.to ? { to: m.to } : {}),
-      text: m.text,
+      text: r.inDashboard && m.from === 'ronin' ? withoutMail(m.text) : m.text,
       at: m.at,
       images: m.images.map((file) => `/api/portal/requests/${r.number}/images/${file}`),
       ...(m.captions ? { captions: m.captions } : {}),
@@ -105,16 +122,16 @@ export function personView(r: PortalRequest, app: PortalApp | undefined, doing: 
   };
 }
 
-export function summaryView(r: PortalRequest, app: PortalApp | undefined) {
-  const { messages, history: _history, ...rest } = personView(r, app);
+export function summaryView(r: PortalRequest, app: PortalApp | undefined, advance: Advance | null = null) {
+  const { messages, history: _history, ...rest } = personView(r, app, { advance });
   return { ...rest, messages: messages.length };
 }
 
 // Another person's request, to understand what was asked (#1467): the same,
 // without anything to do on it but hearing when it's there.
-export function otherView(r: PortalRequest, app: PortalApp | undefined, reader: { id: string; asker: string }, similar: SimilarView[] = []) {
+export function otherView(r: PortalRequest, app: PortalApp | undefined, reader: { id: string; asker: string }, seen: Omit<Seen, 'doing'> = {}) {
   return {
-    ...personView(r, app, [], similar),
+    ...personView(r, app, seen),
     asker: reader.asker,
     following: Boolean(r.followers?.includes(reader.id)),
     followable: followable(r),

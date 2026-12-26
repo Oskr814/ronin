@@ -119,7 +119,7 @@ export function MyRequests() {
           ) : place.page === 'list' ? (
             <List rows={asked} open={open} />
           ) : d && !d.talk ? (
-            <Request d={d} chatShown={shown} onDecide={setDeciding} toList={() => go('/pedidos')} />
+            <Request d={d} mails={me.mails} chatShown={shown} onDecide={setDeciding} toList={() => go('/pedidos')} />
           ) : (
             <div className="today pd">{error ? <p className="bad">{error.message}</p> : <div className="empty">Cargando…</div>}</div>
           )}

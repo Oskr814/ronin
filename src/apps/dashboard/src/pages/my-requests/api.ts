@@ -3,7 +3,7 @@ import { useEffect } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ApiError, jsonFetch, ok } from '@ui/api-client.js';
 import type { AskerApi } from '@apps/api/asker.js';
-import { CLOSED } from './model.js';
+import { isClosed } from './model.js';
 import { showLogin } from '@apps/dashboard/src/shell/state/api.js';
 
 // The API of whoever has the role Pedidos (#1467), typed from its routes
@@ -78,12 +78,13 @@ export function useRequest(n: number | null) {
     queryFn: () => ok(api.requests[':n'].$get(params(n!))),
     enabled: n !== null,
     refetchInterval: (q) => {
-      const status = q.state.data?.status;
-      if (!status) return false;
+      const seen = q.state.data;
+      if (!seen) return false;
 
-      if (status === 'proposed' && q.state.data?.prototype) return q.state.data.changing ? WORKING_MS : SHOWN_MS;
+      const { status } = seen;
+      if (status === 'proposed' && seen.prototype) return seen.changing ? WORKING_MS : SHOWN_MS;
 
-      return WORKING.includes(status) ? WORKING_MS : TEAM.includes(status) ? TEAM_MS : CLOSED.includes(status) && status !== 'answered' ? false : WAITING_MS;
+      return WORKING.includes(status) ? WORKING_MS : TEAM.includes(status) ? TEAM_MS : isClosed(seen) && status !== 'answered' ? false : WAITING_MS;
     },
   });
   useEnded(query.error);

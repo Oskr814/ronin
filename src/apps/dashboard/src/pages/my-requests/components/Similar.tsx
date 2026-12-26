@@ -26,7 +26,7 @@ export function Similar({ found, asks, open }: { found: NonNullable<AskMessage['
               {r.title}
             </a>{' '}
             <span className="rep-when">
-              P-{r.number}, {r.by ? `de ${r.by}` : 'tuyo'} · {r.by ? otherState(r.status) : statusOf(r.status)[1]}, {ago(r.createdAt, now)}
+              P-{r.number}, {r.by ? `de ${r.by}` : 'tuyo'} · {r.by ? otherState(r) : statusOf(r)[1]}, {ago(r.createdAt, now)}
             </span>
           </li>
         ))}

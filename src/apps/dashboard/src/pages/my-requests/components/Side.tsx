@@ -3,7 +3,7 @@ import { S } from '@apps/dashboard/src/shell/state/store.js';
 import { logout } from '@apps/dashboard/src/shell/state/routes.js';
 import { toggleTheme } from '@apps/dashboard/src/shell/WorkspaceMenu.js';
 import type { Me, Row } from '../api.js';
-import { CLOSED, statusOf } from '../model.js';
+import { isClosed, isWorked, statusOf } from '../model.js';
 import type { Place } from '../path.js';
 import { Mails } from './Mails.js';
 
@@ -12,7 +12,7 @@ import { Mails } from './Mails.js';
 export function Side({ me, rows, place, go }: { me: Me; rows: Row[]; place: Place; go: (path: string) => void }) {
   const [mails, setMails] = useState(false);
   const [dark, setDark] = useState(document.documentElement.dataset.theme !== 'light');
-  const open = rows.filter((r) => !CLOSED.includes(r.status));
+  const open = rows.filter((r) => !isClosed(r));
 
   return (
     <aside className="side" aria-label="Mis pedidos">
@@ -45,11 +45,11 @@ export function Side({ me, rows, place, go }: { me: Me; rows: Row[]; place: Plac
           </div>
         )}
         {open.map((r) => {
-          const [cls, label] = statusOf(r.status, r.stopped);
+          const [cls, label] = statusOf(r);
 
           return (
             <button key={r.number} className="item" aria-current={place.page === 'request' && place.n === r.number} onClick={() => go(`/pedidos/${r.number}`)}>
-              <span className={`dot ${cls}`} />
+              <span className={`dot ${isWorked(r) ? 'live' : cls}`} />
               <span className="t">{r.title}</span>
               <span className="sub">
                 <span className="pd-pn">P-{r.number}</span> · {r.appName}

@@ -8,6 +8,7 @@ import { log } from '@platform/logger.js';
 import { body, jsonBody } from '@platform/http/middleware.js';
 import type { PersonEnv, PortalApp, PortalConfig, PortalDeps } from './types.js';
 import type { PortalUser } from '@domains/access/types.js';
+import { advancesOf, type Advance } from './advance.js';
 import { grantedApps } from './apps.js';
 import { cancelRequest } from './cancel.js';
 import { personOf } from './http.js';
@@ -17,7 +18,7 @@ import { launchPortalWorker } from './launch.js';
 import { decideRequest } from './prototype.js';
 import { canReplyToTeam, replyToTeam } from './team-conversation.js';
 import { parsePriority } from './priority.js';
-import { personView, summaryView } from './person-view.js';
+import { summaryView } from './person-view.js';
 import { RateLimit } from './rate-limit.js';
 import { readableIn } from './similar.js';
 import { viewFor } from './similar-view.js';
@@ -116,11 +117,11 @@ export function requestRoutes(config: PortalConfig, deps: PortalDeps) {
     .get('/', async (c) => {
       const apps = c.get('apps');
       // Newest first, the prioritarios still open above (#430).
-      const list = (await (deps.inDashboard ? listWithTalksOf : listRequestsOf)(c.get('user').id))
-        .map((r) => ({ r, priority: activePriority(r) ?? null, number: r.number }))
-        .sort(byPriority);
+      const requests = await (deps.inDashboard ? listWithTalksOf : listRequestsOf)(c.get('user').id);
+      const advances = deps.inDashboard ? await advancesOf(requests) : new Map<number, Advance>();
+      const list = requests.map((r) => ({ r, priority: activePriority(r) ?? null, number: r.number })).sort(byPriority);
       return c.json(
-        list.map(({ r }) => summaryView(r, appOf(apps, r))),
+        list.map(({ r }) => summaryView(r, appOf(apps, r), advances.get(r.number))),
         200,
       );
     })
@@ -196,7 +197,7 @@ export function requestRoutes(config: PortalConfig, deps: PortalDeps) {
               429,
             );
         }
-        return c.json(personView(await decideRequest(request.number, decision, text, launch, priority), appOf(c.get('apps'), request)), 200);
+        return c.json(await viewFor(await decideRequest(request.number, decision, text, launch, priority), request.userId, c.get('apps'), deps), 200);
       },
     )
 
@@ -244,7 +245,7 @@ export function requestRoutes(config: PortalConfig, deps: PortalDeps) {
 
     .post(`${N}/cancel`, async (c) => {
       const request = c.get('request');
-      return c.json(personView(await cancelRequest(request.number, deps.entries), appOf(c.get('apps'), request)), 200);
+      return c.json(await viewFor(await cancelRequest(request.number, deps.entries), request.userId, c.get('apps'), deps), 200);
     })
 
     .get(`${N}/images/:file{[\\w.-]+}`, async (c) => {
