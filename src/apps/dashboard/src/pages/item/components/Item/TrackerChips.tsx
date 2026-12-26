@@ -13,11 +13,14 @@ const LinkChip = ({ label, href, title }: { label: string; href: string; title?:
 
 const https = (url: string | undefined) => (url?.startsWith('https://') ? url : undefined);
 
-// Its Linear issue (#101), another tracker's work (#501), or only the
-// reference Linear left on GitHub.
+// Only for what its Issue tab doesn't link to: an issue or a pull request of
+// GitHub that is also in Linear (#101), or that only has the reference Linear
+// left on it. A tracker's own issue has its link and its state in its tab.
 export function TrackerChip({ item, d }: { item: SnapshotItem; d: ItemDetail | null | undefined }) {
+  if (!d || (item.kind === 'issue' && d.work && !d.issue)) return null;
+
   if (item.linear) return <LinearChip item={item} linear={item.linear} />;
-  if (d?.work)
+  if (d.work)
     return (
       <ChipMenu cls="plain" label={`${d.work.tracker} ${shortKey(d.work.key)}`} name={`Estado en ${d.work.tracker}`} href={https(d.work.url)}>
         <dl className="kv">
@@ -26,13 +29,13 @@ export function TrackerChip({ item, d }: { item: SnapshotItem; d: ItemDetail | n
         </dl>
       </ChipMenu>
     );
-  if (!d?.linear) return null;
+  if (!d.linear) return null;
 
   const url = https(d.linear.url);
   return url ? <LinkChip label={`Linear ${d.linear.id}`} href={url} /> : <span className="chip plain">Linear {d.linear.id}</span>;
 }
 
-// Its project and cycle have their own chips in the head (LinearChips).
+// Its project has its own chip in the head (ProjectChip).
 function LinearChip({ item, linear: l }: { item: SnapshotItem; linear: NonNullable<SnapshotItem['linear']> }) {
   return (
     <ChipMenu cls="plain" label={`Linear ${l.id}`} name="Estado en Linear" href={https(l.url)}>

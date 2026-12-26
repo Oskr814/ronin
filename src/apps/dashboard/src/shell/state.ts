@@ -42,7 +42,6 @@ export {
   safeRepo,
   md,
   linearRepos,
-  currentCycleOf,
   projectColor,
   inScope,
   detailOf,

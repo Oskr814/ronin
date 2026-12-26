@@ -144,7 +144,6 @@ export const md = (text: string, repo: string) => markdown(text, repo, { repos: 
 
 // ---------- Linear (#101)
 export const linearRepos = () => S.snap?.linear ?? [];
-export const currentCycleOf = (repo: string) => linearRepos().find((l) => l.repo === repo)?.cycle ?? null;
 // A project's color follows the project, never its rank: the projects known
 // to the page in name order, the first four with a color each, the rest gray.
 export function projectColor(id: string, snap = S.snap, qc = queryClient): string {
