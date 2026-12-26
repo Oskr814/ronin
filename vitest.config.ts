@@ -19,6 +19,6 @@ export default defineConfig({
     execArgv: ['--no-experimental-webstorage'],
     include: ['src/**/*.test.ts', 'src/**/*.test.tsx', 'test/**/*.test.ts'],
     globalSetup: ['./test/global-tmp.ts', './test/global-db.ts'],
-    setupFiles: ['./test/setup-env.ts'],
+    setupFiles: ['./test/setup-env.ts', './test/setup-mail.ts'],
   },
 });
