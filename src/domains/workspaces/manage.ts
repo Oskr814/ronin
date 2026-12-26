@@ -185,6 +185,18 @@ export async function removeRepoFrom(login: string, body: Record<string, unknown
   return workspacesView();
 }
 
+// The installation's own Claude account (CLAUDE_CONFIG_DIR), while no
+// workspace has it and it has no token: the first to connect Claude takes it.
+async function freeInstallationClaude(db: Querier): Promise<string | null> {
+  const account = accountName(config.claudeConfigDir ?? '');
+  const connection = await claudeConnectionOf(db, account);
+  if (!connection || connection.credential_sealed) return null;
+
+  const used = await db.selectFrom('workspace_agents').select('workspace_id').where('connection_id', '=', connection.id).executeTakeFirst();
+
+  return used ? null : account;
+}
+
 // A workspace's Claude (#713): its account is its token. Pasted, it goes to
 // the account that runs its tasks; without one, to a new account of the
 // workspace's, which then runs them. One with its token refuses another:
@@ -203,7 +215,7 @@ export async function connectWorkspaceClaude(login: string, slug: string, body: 
     throw new SettingsError(`${w.name} ya tiene su cuenta de Claude (${current.account}) con su token: quítala antes de conectar otra`, { status: 409 });
   let account = current?.account ?? null;
   if (!account) {
-    account = slug;
+    account = (await freeInstallationClaude(db)) ?? slug;
     const existing = await claudeConnectionOf(db, account);
     const id =
       existing?.id ??

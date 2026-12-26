@@ -43,6 +43,8 @@ vi.mock('@platform/integrations/github/rest.js', () => ({
     }),
 }));
 
+const { accountName } = await import('@platform/claude/claude-usage.js');
+const { prepareInstallation } = await import('@domains/model/installation.js');
 const { chooseGithubIssues, integrationsView, removeCodeCredential, removeIssues, roninIsPerson, setCodeToken } = await import('../integrations.js');
 const { addRepoTo, addWorkspace, connectWorkspaceClaude, removeRepoFrom, removeWorkspace, removeWorkspaceClaude, workspaceAgent, workspacesView } =
   await import('../manage.js');
@@ -342,6 +344,7 @@ describe.skipIf(!TEST_DATABASE_URL)('Ajustes → Workspaces', () => {
             name: `Claude · ${account}`,
             roles: ['agent'],
             credential_kind: 'subscription',
+            credential_sealed: 'sellada',
             config: JSON.stringify({ account }),
           })
           .returning('id')
@@ -359,6 +362,22 @@ describe.skipIf(!TEST_DATABASE_URL)('Ajustes → Workspaces', () => {
       ['Claude · uno', false],
     ]);
     expect(at.log.at(-1)).toMatchObject({ what: 'Workspaces · default · agente por defecto', to: 'Claude · dos' });
+  });
+
+  it("takes the installation's Claude account, never connected, when a workspace without one connects Claude", async () => {
+    // Arrange
+    const account = accountName(config.claudeConfigDir ?? '');
+    await db.deleteFrom('workspace_agents').execute();
+    await db.updateTable('workspaces').set({ default_agent_connection_id: null }).execute();
+    await db.deleteFrom('connections').where('integration', '=', 'claude').execute();
+    await prepareInstallation(db);
+
+    // Act
+    await connectWorkspaceClaude('ana-dev', 'default', { token: 'sk-ant-oat01-de-prueba' });
+
+    // Assert
+    const { workspaces } = (await workspacesView()) as { workspaces: Array<{ slug: string; agents: unknown[] }> };
+    expect(workspaces.find((w) => w.slug === 'default')!.agents).toMatchObject([{ account, default: true }]);
   });
 
   // #713: a workspace's Claude is its token, into the account that runs its tasks or a new one.
