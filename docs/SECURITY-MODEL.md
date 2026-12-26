@@ -69,7 +69,7 @@ Cruzan: GitHub con los webhooks, las personas del portal y cualquiera en Interne
 
 ### Tailnet → tablero y previews
 
-Cruzan: el equipo, los externos que prueban previews y el código de los PRs que corre como preview.
+Cruzan: el equipo, quien pide con el rol Pedidos, los externos que prueban previews y el código de los PRs que corre como preview.
 
 - Al tablero se entra con una cuenta de ronin (#617): correo y contraseña (scrypt), las mismas cuentas del portal. Nadie se registra: un admin da la cuenta y la persona crea su contraseña con un enlace de un solo uso por correo. Los intentos fallidos tienen tope por correo y por IP, y un correo sin cuenta responde igual que una contraseña mal.
 - La cookie del tablero va cifrada con AES-256-GCM, `HttpOnly`, `Secure` y `SameSite=Lax`, con el prefijo `__Host-`: solo la pone el host del tablero, para todo el sitio.
@@ -79,7 +79,7 @@ Cruzan: el equipo, los externos que prueban previews y el código de los PRs que
 - Quien tiene el rol Pedidos (#1467, experimental y apagado por defecto) entra al tablero sin ser del equipo: su sesión no lleva un usuario, y la atiende una API aparte, que solo tiene sus pedidos, Novedades y sus preferencias de correo. Las rutas del tablero no existen para esa sesión, y un test las recorre todas. Quitarle el rol, desactivar la cuenta o apagar el ajuste termina la sesión. El prototipo de sus pedidos es HTML que escribió un agente, servido en el origen del tablero: su CSP no deja correr ningún script de la página ni alcanzar nada de afuera, y solo lo abre quien lo pidió y el equipo que ve el repositorio. Lo escribe un agente sin terminal, en un checkout de un usuario propio.
 - Lo que no es GET necesita un `Origin` propio, y el tablero sirve una CSP estricta, `frame-ancestors 'none'` y `nosniff`.
 - Las previews se publican en un nodo de Tailscale propio, otro host que el del tablero, así que el navegador no les manda las cookies del tablero.
-- A los externos la política de la tailnet les abre solo el rango de puertos de las previews, y solo en el nodo de las previews. Al nodo del tablero llega solo el equipo.
+- A los externos la política de la tailnet les abre solo el rango de puertos de las previews, y solo en el nodo de las previews. Al nodo del tablero llega solo el equipo y, si se enciende el rol Pedidos, quien pide con él: para esas personas, lo que las separa del resto del tablero es su rol, no la red.
 - Una preview vive una hora, hay a lo sumo dos por repo y se baja al cerrar el PR.
 - Las variables que una persona le da a una preview (#1162) van selladas en la base con `RONIN_CONNECTIONS_KEY`, fuera de los respaldos, y se borran al bajarla. No pasan por el agente, ni por mensajes, comentarios o logs, y la API no las devuelve. Las lee el código del PR, que puede mostrarlas o mandarlas: no son para secretos que se usen en otro lado.
 

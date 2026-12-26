@@ -1427,6 +1427,8 @@ La página de un proyecto delega de una vez los issues marcados y los hace en el
 
 ### 16. Portal de pedidos (#114)
 
+Con el rol Pedidos (#1467, experimental) se pide también desde el tablero, sobre este mismo dominio: qué cambia está en §15.3, en _El rol Pedidos_, y su prototipo en §16.4. El portal se quita cuando deje de ser experimental.
+
 Una página pública, en `PORTAL_URL`, para que la gente que usa las aplicaciones pida ajustes chicos sin cuenta de GitHub. Entra con email y contraseña, elige la aplicación, le cuenta a ronin qué necesita (texto y capturas) y conversa con él. Si es un ajuste chico, ronin le muestra un prototipo; si lo aprueba, un dev decide si se hace (#353) y ronin hace el cambio en un PR que se mergea con la aprobación de un dev, y le avisa a la persona que sale en la próxima actualización. Si reporta un error, ronin lo reproduce en una copia de la app con un test que falla y, si el arreglo es pequeño, lo corrige él (16.12). Lo que es más que un ajuste, o lo que la persona no aprueba, pasa al equipo de desarrollo en un issue, y la persona se entera cuando se cierra.
 
 ```
@@ -1600,6 +1602,8 @@ En el listener público, solo con `PORTAL_URL` y `PORTAL_SESSION_SECRET` configu
 | `POST /api/portal/requests/<n>/understood`      | Sobre el resumen: `{ ok: true }` lo confirma; `{ ok: false, text, images? }` lo corrige |
 | `POST /api/portal/requests/<n>/cancel`          | Lo cancela, mientras nadie lo tomó (16.10)                                              |
 | `GET /api/portal/requests/<n>/images/<archivo>` | Una imagen de la conversación                                                           |
+
+Solo para quien pide desde el tablero (`apps/api/asker-live.ts`, no en el listener público): `GET /api/portal/requests/<n>/prototypes/<ronda>/live`, la página del prototipo con el chat encima, y sus `/state`, `/events` (SSE) y `POST /ask` (`{ text, pick? }`).
 
 La administración está en la API del tablero, solo para sus admins (la página es Ajustes → Usuarios, §19.4): `GET /api/portal-admin`, `POST /api/portal-admin/users`, `/users/<id>` y `/users/<id>/link` (15.9).
 

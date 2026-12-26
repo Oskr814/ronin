@@ -5,7 +5,7 @@ description: "Cómo la gente que usa las aplicaciones le pide ajustes a ronin si
 
 import { Aside, Steps } from '@astrojs/starlight/components';
 
-El portal, en la URL pública que se configura con `PORTAL_URL`, es para que la gente que usa las aplicaciones le pida a ronin ajustes chicos sin cuenta de GitHub. El equipo sigue cada pedido desde el tablero. Para activarlo y dar cuentas, ver [El portal de pedidos](/ronin/operar/portal/).
+El portal, en la URL pública que se configura con `PORTAL_URL`, es para que la gente que usa las aplicaciones le pida a ronin ajustes chicos sin cuenta de GitHub. El equipo sigue cada pedido desde el tablero. Para activarlo y dar cuentas, ver [El portal de pedidos](/ronin/operar/portal/). También se puede [pedir desde el tablero](#pedir-desde-el-tablero-experimental), que está en prueba.
 
 ## Cómo avanza un pedido
 
@@ -44,6 +44,25 @@ El portal, en la URL pública que se configura con `PORTAL_URL`, es para que la 
    Mientras nadie le abra un pull request, el equipo lo decide desde *Ahora*, en la ficha del pedido: por qué es grande, lo que pidió la persona y el resumen técnico, con **Pedir un spec** y **No hacerlo**. *Pedir un spec* abre [la conversación del spec](/ronin/guias/darle-trabajo/#la-conversación-del-spec) en ese mismo issue, con la aplicación del pedido y, si quieres, por dónde empezar, y abre el issue. Mientras se conversa, *Ahora* dice que ronin conversa el spec y en qué va, con el botón para abrir el issue. El pedido sigue cuando el spec se aprueba: ronin lo implementa en partes en el mismo issue, y la persona se entera cuando se cierra. No hacerlo cierra el pedido y su issue, como **Cerrar pedido**, y detiene el spec si hay uno.
 
 </Steps>
+
+### Pedir desde el tablero (experimental)
+
+Con el rol [Pedidos](/ronin/operar/portal/#pedidos-en-el-tablero-experimental), la persona entra al tablero y pide ahí. El recorrido es el de arriba; esto es lo que cambia para ella:
+
+- **Pedir algo** es escribirlo en el chat junto a la lista; en el teléfono, en la caja al pie. La aplicación sale de lo que escribe y, si no queda claro, se le pregunta. Si solo era una pregunta, se responde ahí mismo y queda en *Cerrados*.
+- **Las preguntas** van por pasos, con sus opciones, y cualquiera se puede dejar sin responder.
+- **La página de un pedido** dice en qué va, qué sigue, lo acordado y la actividad, con la conversación al lado.
+- **El prototipo** es una página que muestra cómo quedaría la pantalla, hecha en HTML y CSS sin levantar la aplicación. Sale al final de la conversación, en una tarjeta con **Editar en vivo**: se abre en otra pestaña con el chat encima, y ahí se piden ajustes, señalando la parte de la página si hace falta. Son hasta 20 por pedido, y quedan en la conversación. Un cambio más grande se pide en el chat del pedido, y sale otro prototipo.
+- **Decidir** es **Aprobar** o **Pasarlo al equipo**, que es el *No me sirve* del portal.
+- **Lo que va contra el `DESIGN.md` de la aplicación no se hace:** la respuesta explica por qué y ofrece lo que sí encaja, y el prototipo queda como estaba. Si la aplicación no tiene un `DESIGN.md`, se compara con sus componentes y su CSS, y solo se rechaza lo que claramente rompe con ellos.
+- **Correos,** el tema y **Salir** están al pie del menú.
+
+Y para el equipo, en la ficha del pedido:
+
+- **Ver el prototipo** abre la misma página que vio la persona. No hay capturas ni diff: el issue lleva la página, y el cambio se hace siguiéndola.
+- **Antes de aprobar** suma lo que la persona dejó sin responder y lo que pidió contra el diseño. Con algún punto ahí, el pedido espera a un dev aunque la autonomía permita seguir solo.
+
+Los errores reportados y los pedidos grandes siguen igual que en el portal.
 
 ### Pedidos prioritarios
 
@@ -139,7 +158,7 @@ docker compose exec runner rm /data/knowledge/<repo>/bitacora.json   # la del re
   | **Novedades de tus pedidos** | Una respuesta de ronin sin pregunta, el paso al equipo, el merge («sale en la próxima actualización»), el cierre y la cancelación. | Apagado |
   | **Cuando sale una actualización** | *Nueva actualización*, cuando termina bien el despliegue de una actualización que trae algo a una de sus aplicaciones, aunque no haya pedido nada: el resumen y el enlace a [Novedades](#novedades). | Prendido |
 
-  Con el primer grupo apagado, quien no entra al portal no se entera de que ronin le preguntó algo, y el pedido se cancela solo si nadie responde. Un correo apagado no sale: en la actividad del pedido figura como *Sin correo: lo tiene apagado*.
+  Con el primer grupo apagado, quien no entra al portal (o al tablero, si pide ahí) no se entera de que ronin le preguntó algo, y el pedido se cancela solo si nadie responde. Un correo apagado no sale: en la actividad del pedido figura como *Sin correo: lo tiene apagado*.
 - **Al equipo del repositorio:** el pedido que espera su decisión (marcado si es [prioritario](#pedidos-prioritarios)), el issue de un pedido que es suyo, el pull request que espera aprobación y las respuestas de la persona al equipo. Le llega a quien eligió esos avisos en [Ajustes → Notificaciones](/ronin/operar/ajustes/#tu-cuenta).
 
 ## Novedades
