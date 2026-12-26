@@ -5,6 +5,7 @@ import type { RunApp } from '@platform/actions/executors.js';
 import type { Findings } from './requests.js';
 import type { KnowledgeForRun } from '@domains/knowledge/types.js';
 import { precedentsLine } from './precedents.js';
+import { existingLine, type ExistingRequest } from './similar.js';
 import { currentTurn } from './turn-context.js';
 import type { Precedent } from './types.js';
 import type { PrototypeBrowser } from '@domains/runtime/types.js';
@@ -50,6 +51,10 @@ export type PortalTask =
       knowledge?: KnowledgeForRun;
       // What the team already decided about the app's other requests (#739).
       precedents?: Precedent[];
+      // The requests that exist already (#1467), and whether the person was
+      // shown some and went on.
+      existing?: ExistingRequest[];
+      similarAnswered?: boolean;
       // A dev chose to do it another way (#739): their approach, the last one.
       teamApproach?: { approach: string; by: string };
       checkoutDir: string;
@@ -236,6 +241,7 @@ async function buildPortalTask(task: PortalTask): Promise<PreparedTask> {
           interviewRounds(task.interviewRoundsLeft),
           knowledgeLine(task.appName, task.knowledge),
           precedentsLine(task.appName, task.precedents ?? []),
+          existingLine(task.existing ?? [], task.similarAnswered ?? false),
           task.teamApproach
             ? `El equipo revisó lo que propusiste y decidió hacerlo de otra forma (${task.teamApproach.by}), con este enfoque técnico, que manda sobre el tuyo: ${fence('TEAM_APPROACH', task.teamApproach.approach)} Rehaz la propuesta desde ese enfoque y lo que pidió la persona (ver «El equipo eligió otra forma» en la skill).`
             : '',

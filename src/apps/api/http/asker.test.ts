@@ -210,11 +210,10 @@ describe('what the role Pedidos reaches', () => {
     expect(await mails.json()).toMatchObject({ mails: { deployed: false } });
   });
 
-  it("not someone else's request, nor a change asked from another site", async () => {
+  it("not a change to someone else's request, nor one asked from another site", async () => {
     const { cookie } = await entered();
     const theirs = await createRequest({ userId: 'otra', repo: REPO, app: 'backoffice', text: 'Lo de otra persona', images: [] });
 
-    const read = await call('GET', `/api/portal/requests/${theirs.number}`, { cookie });
     const cancelled = await call('POST', `/api/portal/requests/${theirs.number}/cancel`, { cookie });
     const foreign = await call('POST', '/api/portal/requests', {
       cookie,
@@ -222,9 +221,68 @@ describe('what the role Pedidos reaches', () => {
       body: { repo: REPO, app: 'backoffice', text: 'x' },
     });
 
-    expect(read.status).toBe(404);
     expect(cancelled.status).toBe(404);
     expect(foreign.status).toBe(403);
+  });
+});
+
+describe("another person's request", () => {
+  const theirs = (userId: string, over = {}) => createRequest({ userId, repo: REPO, app: 'backoffice', text: 'Lo de otra persona', images: [], ...over });
+
+  it('is read whole and nothing more, and tells them when it is there', async () => {
+    const owner = await account('otra@example.com');
+    const { user, cookie } = await entered();
+    const { number: n } = await theirs(owner.id);
+    await updateRequest(n, (r) => void (r.status = 'asking'));
+
+    const read = (await (await call('GET', `/api/portal/requests/${n}`, { cookie })).json()) as Record<string, unknown>;
+    const refused = await Promise.all([
+      call('POST', `/api/portal/requests/${n}/messages`, { cookie, body: { text: 'x' } }),
+      call('POST', `/api/portal/requests/${n}/cancel`, { cookie }),
+      call('POST', `/api/portal/requests/${n}/similar`, { cookie, body: { same: true } }),
+    ]);
+    const followed = await call('POST', `/api/portal/requests/${n}/follow`, { cookie, body: { on: true } });
+
+    expect(read).toMatchObject({ asker: 'Laura', cancellable: false, takeBack: null, messages: [{ text: 'Lo de otra persona' }] });
+    expect(refused.map((r) => r.status)).toEqual([404, 404, 404]);
+    expect(await followed.json()).toMatchObject({ following: true });
+    expect((await getRequest(n))!.followers).toEqual([user.id]);
+  });
+
+  it('is not there when it is of an application they cannot ask in, or only a conversation', async () => {
+    const owner = await account('otra@example.com');
+    const { cookie } = await entered();
+    const [elsewhere, talk] = [await theirs(owner.id, { app: 'webapp' }), await theirs(owner.id, { inDashboard: true })];
+
+    const answers = await Promise.all([
+      call('GET', `/api/portal/requests/${elsewhere.number}`, { cookie }),
+      call('GET', `/api/portal/requests/${talk.number}`, { cookie }),
+      call('POST', `/api/portal/requests/${talk.number}/follow`, { cookie, body: { on: true } }),
+    ]);
+
+    expect(answers.map((r) => r.status)).toEqual([404, 404, 404]);
+  });
+
+  it('comes in the list of the ones that exist, as it is now, and theirs without a name', async () => {
+    const owner = await account('otra@example.com');
+    const { user, cookie } = await entered();
+    const [other, own] = [await theirs(owner.id), await theirs(user.id)];
+    const { number } = await theirs(user.id, { inDashboard: true });
+    const refs = [other, own].map(({ number: n, title }) => ({ number: n, title }));
+    await updateRequest(number, (r) => {
+      r.status = 'asking';
+      r.messages.push({ id: 2, from: 'ronin', text: 'Hay pedidos parecidos:', images: [], at: '', similar: refs });
+    });
+
+    const read = (await (await call('GET', `/api/portal/requests/${number}`, { cookie })).json()) as { messages: Array<{ similar?: unknown }> };
+    const said = await call('POST', `/api/portal/requests/${number}/similar`, { cookie, body: { same: true } });
+
+    expect(read).toMatchObject({ talk: true, asksIfSame: true });
+    expect(read.messages.at(-1)!.similar).toMatchObject([
+      { number: other.number, by: 'Laura', status: 'thinking' },
+      { number: own.number, by: null },
+    ]);
+    expect(await said.json()).toMatchObject({ status: 'answered', asksIfSame: false });
   });
 });
 

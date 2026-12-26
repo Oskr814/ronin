@@ -106,7 +106,8 @@ export async function keepRequest(rec: Recorder, workspaceId: string, projectId:
 export async function keepPortalRequest(db: Db, n: number): Promise<void> {
   await db.transaction().execute(async (trx) => {
     const row = await portalRows(trx).where('portal_requests.number', '=', n).executeTakeFirst();
-    if (!row) return;
+    // What's only a conversation isn't a request yet (#1467).
+    if (!row || (row.data as { talk?: unknown } | null)?.talk) return;
 
     const project = await trx.selectFrom('projects').select(['id', 'workspace_id']).where('repo', '=', row.repo).executeTakeFirst();
     if (!project) return;

@@ -35,7 +35,9 @@ import { resumable } from '@platform/agents/conversation/session.js';
 import { SESSION_KIND } from './sessions.js';
 import { conversationOf, stageImages } from './staged.js';
 import { superseded } from './turn-context.js';
+import { parseFindings, text } from './findings.js';
 import { precedentsOf } from './precedents.js';
+import { existingFor, onlyExisting, parseSimilar, saidNoneIsIt, similarRefs, type ExistingRequest } from './similar.js';
 import { parseTechnical, proposalFacts, scopeOf, type ScopeReading, type TechnicalProposal } from '@platform/agents/scope.js';
 import { readZones } from '@platform/agents/zones.js';
 import { knowledgeForRun, parseLearned, saveLearned } from '../knowledge/knowledge.js';
@@ -53,8 +55,8 @@ export const MAX_QUESTIONS = 3;
 const MAX_MESSAGE = 3000;
 const MAX_FIELD = 4000;
 
-export type PortalAction = 'preguntar' | 'responder' | 'menor' | 'error' | 'grande' | 'entrevistar';
-const ACTIONS: PortalAction[] = ['preguntar', 'responder', 'menor', 'error', 'grande', 'entrevistar'];
+export type PortalAction = 'preguntar' | 'responder' | 'menor' | 'error' | 'grande' | 'entrevistar' | 'existe';
+const ACTIONS: PortalAction[] = ['preguntar', 'responder', 'menor', 'error', 'grande', 'entrevistar', 'existe'];
 
 export interface PortalResult {
   accion: PortalAction;
@@ -76,6 +78,8 @@ export interface PortalResult {
   // grande, after an interview: what ronin understood, for the person to
   // confirm (#225).
   entendido?: Understood;
+  // existe, or responder about other requests: which ones (#1467).
+  parecidos?: number[];
   // Any action: what it learned about the app, for its bitácora (#412).
   bitacora?: Learned;
   // menor, error, grande: what it plans to touch, before any code (#739),
@@ -83,41 +87,6 @@ export interface PortalResult {
   // supervisor, never by the agent).
   technical?: TechnicalProposal;
   estimate?: ScopeReading;
-}
-
-const text = (value: unknown, max: number): string | undefined => {
-  if (typeof value !== 'string' || !value.trim()) return undefined;
-  const trimmed = value.trim();
-  return trimmed.length > max ? `${trimmed.slice(0, max - 1)}…` : trimmed;
-};
-
-const MAX_FINDINGS = 15;
-
-// Where the read found the change (#411): only what has a shape the
-// prototype can use; nothing when none of it does.
-export function parseFindings(value: unknown): Findings | undefined {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined;
-  const v = value as Record<string, unknown>;
-  const findings: Findings = {};
-  const screen = text(v.pantalla, 300);
-  if (screen) findings.screen = screen;
-  const endpoints = (Array.isArray(v.endpoints) ? v.endpoints : [])
-    .map((e) => text(e, 200))
-    .filter((e): e is string => Boolean(e))
-    .slice(0, MAX_FINDINGS);
-  if (endpoints.length) findings.endpoints = endpoints;
-  const files = [];
-  for (const item of Array.isArray(v.archivos) ? v.archivos : []) {
-    if (typeof item !== 'object' || item === null) continue;
-    const f = item as Record<string, unknown>;
-    const path = text(f.ruta, 300);
-    if (!path) continue;
-    const lines = typeof f.lineas === 'number' ? String(f.lineas) : text(f.lineas, 40);
-    const note = text(f.que, 300);
-    files.push({ path, ...(lines ? { lines } : {}), ...(note ? { note } : {}) });
-  }
-  if (files.length) findings.files = files.slice(0, MAX_FINDINGS);
-  return Object.keys(findings).length ? findings : undefined;
 }
 
 // What the agent wrote. A small change without what the prototype needs (its
@@ -152,6 +121,10 @@ export function parsePortalResult(raw: string, questionsAsked: number, proposals
   if (bitacora) result.bitacora = bitacora;
   const technical = ['menor', 'error', 'grande', 'entrevistar'].includes(result.accion) ? parseTechnical(r.technical) : null;
   if (technical) result.technical = technical;
+  if (result.accion === 'existe' || result.accion === 'responder') {
+    const parecidos = parseSimilar(r.parecidos);
+    if (parecidos.length) result.parecidos = parecidos;
+  }
   if (result.accion === 'menor' && (!result.propuesta || (!result.instruccion && result.prototipo !== false))) {
     return { ...result, accion: 'grande', motivo: result.motivo ?? 'No quedó claro qué cambiar.' };
   }
@@ -219,21 +192,27 @@ export function decideHint(round: number, request: { inDashboard?: true; page?: 
     : 'Este es el último ajuste que puedo hacer aquí: si te gusta, apruébalo; si no, elige «No me sirve» y se lo paso al equipo.';
 }
 
-// The reply the person sees, and where the request goes.
-export function applyResult(request: PortalRequest, result: PortalResult, now = new Date()): void {
-  if (result.titulo && request.messages.filter((m) => m.from === 'ronin').length === 0) request.title = result.titulo;
+// The reply the person sees, and where the request goes. `existing`: the
+// requests ronin was told about, the only ones it can name.
+export function applyResult(request: PortalRequest, result: PortalResult, now = new Date(), existing: ExistingRequest[] = []): void {
+  if (result.titulo && (request.talk || request.messages.filter((m) => m.from === 'ronin').length === 0)) request.title = result.titulo;
   delete request.worker;
   // The latest technical proposal and its estimate (#739): the scope only
   // picks the path; the diff decides later.
   if (result.technical && result.estimate) request.technical = { proposal: result.technical, estimate: result.estimate, at: now.toISOString() };
   // An answer about the proposal on screen leaves it there to decide on.
   const onScreen = proposalRounds(request) > 0 && request.verdict?.kind === 'minor';
-  if (result.accion === 'preguntar' || result.accion === 'responder') {
-    addRoninMessage(request, result.mensaje, now);
-    request.status = result.accion === 'preguntar' ? 'asking' : onScreen ? 'proposed' : 'answered';
+  if (result.accion === 'preguntar' || result.accion === 'responder' || result.accion === 'existe') {
+    const id = addRoninMessage(request, result.mensaje, now);
+    const similar = similarRefs(result.parecidos ?? [], existing);
+    if (similar.length) request.messages.find((m) => m.id === id)!.similar = similar;
+    request.status = result.accion === 'responder' ? (onScreen ? 'proposed' : 'answered') : 'asking';
+    // A question of the app or of the requests asks for nothing (#1467).
+    if (result.accion === 'preguntar') delete request.talk;
     if (result.accion === 'preguntar') request.questions += 1;
     return;
   }
+  delete request.talk;
   if (result.accion === 'entrevistar') {
     // Big already: if the person skips the questions, it goes to the team
     // with this.
@@ -332,9 +311,9 @@ async function notify(request: PortalRequest, user: PortalUser | undefined, prop
 
 // `session`: the agent's, after a full read (#841), for the next to resume:
 // it saw every message, its own answer included.
-async function settle(n: number, result: PortalResult, session?: string): Promise<void> {
+async function settle(n: number, result: PortalResult, session?: string, existing: ExistingRequest[] = []): Promise<void> {
   const updated = await updateUnlessClosed(n, (r) => {
-    applyResult(r, result);
+    applyResult(r, result, new Date(), existing);
     if (session) r.agent = { session, seen: r.messages.length };
   });
   if (!updated) {
@@ -423,6 +402,7 @@ export async function classifyRequest(n: number): Promise<void> {
     // The agent that read it before goes on (#841), told only what's new; without its session, a full read.
     const { kept, dir: sessionDir } = await resumable(SESSION_KIND, n, request.agent);
     let session: string | undefined;
+    const existing = await existingFor(request);
     await runAgentTask(
       portalTask({
         type: 'portal-request',
@@ -452,21 +432,27 @@ export async function classifyRequest(n: number): Promise<void> {
         reproductionsLeft: Math.max(0, MAX_REPRODUCTIONS - (request.bug?.reproductions.length ?? 0)),
         knowledge: await knowledgeForRun(request.app, outDir),
         precedents: precedentsOf(await listRequests(), { repo: request.repo, app: request.app, exclude: n }),
+        existing,
+        similarAnswered: saidNoneIsIt(request),
         ...(request.redirects?.length ? { teamApproach: { approach: request.redirects.at(-1)!.approach, by: request.redirects.at(-1)!.by } } : {}),
         checkoutDir: dir,
         outputPath,
       }),
     );
-    const result = parsePortalResult(
-      await host().fs.readFile(outputPath, 'utf8'),
-      request.questions,
-      roundsSinceRedirect(request),
-      request.bug?.reproductions.length ?? 0,
-      request.interview?.rounds ?? 0,
+    const result = onlyExisting(
+      parsePortalResult(
+        await host().fs.readFile(outputPath, 'utf8'),
+        request.questions,
+        roundsSinceRedirect(request),
+        request.bug?.reproductions.length ?? 0,
+        request.interview?.rounds ?? 0,
+      ),
+      request,
+      existing,
     );
     await saveLearned(request.app, result.bitacora);
     if (result.technical) result.estimate = scopeOf(proposalFacts(result.technical), await readZones(dir));
-    await settle(n, result, session);
+    await settle(n, result, session, existing);
   } catch (error) {
     if (superseded()) return;
     // Without quota it isn't a failure: it waits, and the person hears when (#508).

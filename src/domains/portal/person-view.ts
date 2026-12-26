@@ -2,9 +2,19 @@ import { MAX_CORRECTIONS, MAX_ROUNDS } from './interview.js';
 import { personHistory } from './person-history.js';
 import { activePriority, CANCELLABLE, changingLive, MAX_PROTOTYPES, pageOf, pointedAt, roundsSinceRedirect, takeBack, WORKING } from './requests-rules.js';
 import { canReplyToTeam } from './team-conversation.js';
+import { asksIfSame, followable } from './similar.js';
 import type { PortalApp, PortalRequest } from './types.js';
 
 // A request as whoever asked it sees it, in the portal and in the dashboard.
+
+export interface SimilarView {
+  number: number;
+  title: string;
+  // Whose, by their first name; null, theirs.
+  by: string | null;
+  status: PortalRequest['status'];
+  createdAt: string;
+}
 
 function expiredHow(r: PortalRequest): 'unanswered' | 'answered' | null {
   if (r.status !== 'cancelled') return null;
@@ -15,7 +25,8 @@ function expiredHow(r: PortalRequest): 'unanswered' | 'answered' | null {
 // What the person sees of a request: never the team's technical summary,
 // the prototype's instruction or its diff.
 // `doing`: what ronin is doing with it now, for the dashboard (doing.ts).
-export function personView(r: PortalRequest, app: PortalApp | undefined, doing: string[] = []) {
+// `similar`: the ones its messages name that they can open (similar-view.ts).
+export function personView(r: PortalRequest, app: PortalApp | undefined, doing: string[] = [], similar: SimilarView[] = []) {
   return {
     number: r.number,
     title: r.title,
@@ -23,6 +34,15 @@ export function personView(r: PortalRequest, app: PortalApp | undefined, doing: 
     app: r.app,
     appName: app ? `${app.org} · ${app.name}` : r.app,
     status: r.status,
+    // Only a conversation (#1467): nothing was asked.
+    talk: Boolean(r.talk),
+    // Another person's, who only reads it: whose it is, whether they'll be
+    // told when it reaches the application, and whether they can ask for it.
+    asker: null as string | null,
+    following: false,
+    followable: false,
+    // It waits for them to say whether it's one of the ones listed.
+    asksIfSame: asksIfSame(r),
     // What it turned out to be, once read: its steps change with it (#1467).
     kind: r.bug ? ('error' as const) : (r.verdict?.kind ?? null),
     // Whether it offers "Cancelar": for the team's, the server still checks
@@ -79,6 +99,7 @@ export function personView(r: PortalRequest, app: PortalApp | undefined, doing: 
       ...(m.confirmed ? { confirmed: true } : {}),
       ...(m.stopped ? { stopped: true } : {}),
       ...(m.correction ? { correction: true } : {}),
+      ...(m.similar ? { similar: m.similar.flatMap((s) => similar.filter((x) => x.number === s.number)) } : {}),
       ...(m.live ? { live: { ...(m.live.pick ? { on: pointedAt(m.live.pick) } : {}), ...(m.live.version ? { version: m.live.version } : {}) } } : {}),
     })),
   };
@@ -87,4 +108,25 @@ export function personView(r: PortalRequest, app: PortalApp | undefined, doing: 
 export function summaryView(r: PortalRequest, app: PortalApp | undefined) {
   const { messages, history: _history, ...rest } = personView(r, app);
   return { ...rest, messages: messages.length };
+}
+
+// Another person's request, to understand what was asked (#1467): the same,
+// without anything to do on it but hearing when it's there.
+export function otherView(r: PortalRequest, app: PortalApp | undefined, reader: { id: string; asker: string }, similar: SimilarView[] = []) {
+  return {
+    ...personView(r, app, [], similar),
+    asker: reader.asker,
+    following: Boolean(r.followers?.includes(reader.id)),
+    followable: followable(r),
+    asksIfSame: false,
+    cancellable: false,
+    replyToTeam: false,
+    priority: null,
+    adjustmentsLeft: 0,
+    prototype: null,
+    changing: false,
+    interruptible: false,
+    takeBack: null,
+    stopped: false,
+  };
 }

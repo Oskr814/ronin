@@ -68,14 +68,22 @@ export async function updateUnlessClosed(n: number, fn: (request: PortalRequest)
   });
 }
 
-// One taken back as it was opened (#1467) is in no list.
-const asked = (all: PortalRequest[]) => all.filter((r) => !r.withdrawn);
+// One taken back as it was opened (#1467) is in no list, and what's only a
+// conversation isn't a request.
+const kept = (all: PortalRequest[]) => all.filter((r) => !r.withdrawn);
+const asked = (all: PortalRequest[]) => kept(all).filter((r) => !r.talk);
 
 export const listRequests = async (): Promise<PortalRequest[]> => asked(await store.list());
+
+// With the conversations: what ronin may have to read.
+export const listWithTalks = async (): Promise<PortalRequest[]> => kept(await store.list());
 
 // Newest first.
 export async function listRequestsOf(userId: string): Promise<PortalRequest[]> {
   return asked(await store.listWhere('user_id', userId)).reverse();
+}
+export async function listWithTalksOf(userId: string): Promise<PortalRequest[]> {
+  return kept(await store.listWhere('user_id', userId)).reverse();
 }
 
 // Requests the person started today, by the team's clock (the same as
@@ -86,7 +94,7 @@ export async function startedToday(userId: string, now = new Date()): Promise<nu
 }
 
 // Theirs that ronin is at now: the ones waiting for them or for the team don't count.
-export const workingNow = async (userId: string): Promise<number> => (await listRequestsOf(userId)).filter((r) => WORKING.includes(r.status)).length;
+export const workingNow = async (userId: string): Promise<number> => (await listWithTalksOf(userId)).filter((r) => WORKING.includes(r.status)).length;
 
 // Requests the person marked prioritario today, even if the team took it
 // away: they count against portal.priorityDailyLimit.
@@ -149,7 +157,7 @@ async function newRequest(number: number, input: NewRequest, now: Date): Promise
     userId: input.userId,
     repo: input.repo,
     app: input.app,
-    ...(input.inDashboard ? { inDashboard: true } : {}),
+    ...(input.inDashboard ? { inDashboard: true, talk: true } : {}),
     title: firstLine(input.text) || 'Pedido con imágenes',
     status: 'thinking',
     messages: [{ id: 1, from: 'person', text: input.text.trim(), images, at }],

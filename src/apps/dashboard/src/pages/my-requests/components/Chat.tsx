@@ -19,6 +19,7 @@ import { pickedFor } from './Questions.js';
 
 // What the box says while it can be written to; null, it can't now.
 function boxFor(d: Detail): { placeholder: string; label: string } | null {
+  if (d.asker) return null;
   if (d.replyToTeam) return { placeholder: 'Responde al equipo', label: 'Responder al equipo' };
   if (d.status === 'interviewing') return { placeholder: 'O responde con tus palabras', label: 'Responder' };
   if (d.status === 'confirming') return d.interview.correctionsLeft > 0 ? { placeholder: 'Escribe qué corregir o qué falta', label: 'Corregir' } : null;
@@ -33,6 +34,7 @@ function boxFor(d: Detail): { placeholder: string; label: string } | null {
 
 // Why it can't: what it waits for, or that nothing is left to say.
 function quiet(d: Detail): string {
+  if (d.asker) return `Este pedido es de ${d.asker}. Se puede leer, y solo ${d.asker} escribe en él.`;
   if (d.status === 'proposed') return 'No quedan más cambios para este pedido: se puede aprobar o pasar al equipo.';
   if (d.status === 'confirming') return 'No quedan más correcciones: lo que falte se ve con el equipo.';
   if (['thinking', 'minor', 'reproducing'].includes(d.status)) return 'Se puede cerrar la página: cuando esté, llega un correo.';
@@ -101,8 +103,8 @@ export function Chat({ d, me, sent, others, onDecide }: { d: Detail; me: Me; sen
           </div>
         }
       >
-        <Messages d={d} name={me.name} sent={sent} />
-        {d.status === 'confirming' && (
+        <Messages d={d} name={me.name} sent={sent} open={others.open} />
+        {!d.asker && d.status === 'confirming' && (
           <Card
             title="¿Se entendió bien?"
             actions={
@@ -116,7 +118,7 @@ export function Chat({ d, me, sent, others, onDecide }: { d: Detail; me: Me; sen
         )}
         <Prototype d={d} />
         {/* On a phone the conversation covers the request's page: what's decided there goes here too. */}
-        {d.status === 'proposed' && (
+        {!d.asker && d.status === 'proposed' && (
           <div className="mr-decide">
             <DecisionButtons onDecide={onDecide} />
           </div>

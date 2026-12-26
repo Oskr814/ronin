@@ -49,7 +49,15 @@ export interface PortalMessage {
   correction?: true;
   // A change asked live over the prototype (#1467), or ronin's answer to it.
   live?: LiveChange;
+  // Requests that already exist like what they wrote (#1467), as ronin found
+  // them: a list to look at, or to say whether it's one of them.
+  similar?: SimilarRef[];
   at: string;
+}
+
+export interface SimilarRef {
+  number: number;
+  title: string;
 }
 
 // A question of the interview (#225), as the agent wrote it: one option,
@@ -200,6 +208,11 @@ export interface PortalRequest extends RequestRecord {
   // Asked in the dashboard, with the role Pedidos (#1467): it goes on there
   // to its end, with the fast prototype. Without it, in the portal.
   inDashboard?: true;
+  // Only a conversation so far (#1467): what's written in the dashboard's
+  // chat is one until something is asked. Not in the lists nor in the day's limit.
+  talk?: true;
+  // Who else wants to know when it reaches the application (#1467), by account.
+  followers?: string[];
   title: string;
   status: RequestStatus;
   messages: PortalMessage[];

@@ -18,6 +18,11 @@ const request = (number: number, status: string, over = {}) => ({
   appName: 'Northwind · Backoffice',
   status,
   kind: null,
+  talk: false,
+  asker: null as string | null,
+  following: false,
+  followable: false,
+  asksIfSame: false,
   worded: false,
   cancellable: true,
   prioritized: false,
@@ -74,7 +79,7 @@ beforeEach(() => {
         }
         if (path !== '/requests') return json(requests.find((r) => path.startsWith(`/requests/${r.number}/`)));
 
-        const made = request(4, 'answered', { messages: [message(1, 'person', 'x'), message(2, 'ronin', 'Eso ya existe.')] });
+        const made = request(4, 'answered', { talk: true, messages: [message(1, 'person', 'x'), message(2, 'ronin', 'Eso ya existe.')] });
         requests.push(made);
 
         return json(made);
@@ -343,5 +348,70 @@ describe('the requests of who has the role Pedidos', () => {
     expect(posts).toEqual([]);
     expect(box().value).toBe('Otro en la tienda en línea');
     fireEvent.change(box(), { target: { value: '' } });
+  });
+});
+
+describe('the requests that already exist', () => {
+  const found = [
+    { number: 22, title: 'Filtro de facturas vencidas', by: 'Diego', status: 'proposed', createdAt: at },
+    { number: 2, title: 'Pedido 2', by: null, status: 'proposed', createdAt: at },
+  ];
+  const talk = (over = {}) =>
+    request(7, 'asking', {
+      talk: true,
+      asksIfSame: true,
+      messages: [message(1, 'person', 'Un filtro'), message(2, 'ronin', 'Hay pedidos parecidos:', { similar: found })],
+      ...over,
+    });
+  const theirs = (over = {}) => request(22, 'proposed', { asker: 'Diego', cancellable: false, followable: true, ...over });
+
+  it('are listed with whose they are, and saying it is one of them is sent', async () => {
+    requests = [talk(), request(2, 'proposed')];
+    open('/pedidos/7');
+
+    const link = await screen.findByRole('link', { name: 'Filtro de facturas vencidas' });
+    expect(link.closest('li')!.textContent).toContain('P-22, de Diego · Por decidir');
+    expect(screen.getByRole('link', { name: 'Pedido 2' }).closest('li')!.textContent).toContain('P-2, tuyo · Te toca decidir');
+    expect(location.pathname).toBe('/pedidos');
+    fireEvent.click(screen.getByRole('button', { name: 'Ya está pedido' }));
+
+    await waitFor(() => expect(posts).toEqual([['/requests/7/similar', { same: true }]]));
+  });
+
+  it('open to read them, with nothing to do but hearing when it is there', async () => {
+    requests = [talk(), theirs()];
+    open('/pedidos/7');
+
+    fireEvent.click(await screen.findByRole('link', { name: 'Filtro de facturas vencidas' }));
+
+    expect(await screen.findByText('Este pedido es de Diego. Se puede leer, y solo Diego escribe en él.')).toBeTruthy();
+    expect(location.pathname).toBe('/pedidos/22');
+    expect(screen.queryByRole('button', { name: 'Aprobar' })).toBeNull();
+    expect(document.querySelector('.msg.team')!.textContent).toContain('Diego');
+    fireEvent.click(screen.getByRole('button', { name: 'Avisarme cuando esté' }));
+    await waitFor(() => expect(posts).toEqual([['/requests/22/follow', { on: true }]]));
+  });
+
+  it('are not asked about when they only asked for them', async () => {
+    requests = [talk({ status: 'answered', asksIfSame: false })];
+    open('/pedidos/7');
+
+    await screen.findByRole('link', { name: 'Pedido 2' });
+
+    expect(screen.queryByRole('button', { name: 'No es ninguno' })).toBeNull();
+    expect(screen.queryByText('¿Es alguno de estos?')).toBeNull();
+  });
+
+  it('leave what is only a conversation out of the list, and in the menu', async () => {
+    requests = [talk({ title: 'Una pregunta' }), request(2, 'proposed')];
+    const { container } = open('/');
+    await screen.findByText('Pedido 2', { selector: '.tt' });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Tus pedidos' }));
+
+    expect(container.querySelector('table')!.textContent).not.toContain('Una pregunta');
+    fireEvent.click(within(screen.getByRole('menu')).getByRole('menuitemradio', { name: /Una pregunta/ }));
+    expect(await screen.findByText('¿Es alguno de estos?')).toBeTruthy();
+    expect(location.pathname).toBe('/pedidos');
   });
 });

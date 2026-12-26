@@ -61,9 +61,11 @@ const place = (request: PortalRequest) => (inDashboard(request) ? 'tablero' : 'p
 // proposal): the reply itself, so they don't need to keep the page open.
 export function replyMail(request: PortalRequest, user: PortalUser, portalUrl: string): PersonMail {
   const first = user.name.split(/\s+/)[0] || user.name;
-  const reply = request.messages.filter((m) => m.from === 'ronin').at(-1)?.text ?? '';
+  const last = request.messages.filter((m) => m.from === 'ronin').at(-1);
+  const reply = [last?.text ?? '', ...(last?.similar ?? []).map((s) => `- ${s.title} (P-${s.number})`)].join('\n');
   const ask = request.status === 'asking';
-  const lines = [`Hola ${first},`, `ronin ${ask ? 'te hizo una pregunta' : 'te respondió'} sobre tu pedido P-${request.number} ("${request.title}"):`];
+  const about = request.talk ? `lo que escribiste ("${request.title}")` : `tu pedido P-${request.number} ("${request.title}")`;
+  const lines = [`Hola ${first},`, `ronin ${ask ? 'te hizo una pregunta' : 'te respondió'} sobre ${about}:`];
   const url = requestUrl(portalUrl, request);
   return {
     topic: ask ? 'answer' : 'updates',
@@ -196,6 +198,21 @@ export function doneMail(request: PortalRequest, user: PortalUser, portalUrl: st
     topic: 'updates',
     to: user.email,
     subject: `Listo, sale en la próxima actualización: ${request.title}`,
+    text: `${lines.join('\n\n')}\n\n${url}`,
+    html: html(lines.map(esc), { label: 'Ver el pedido', url }, homeUrl(portalUrl, request)),
+  };
+}
+
+// To someone who isn't the one who asked, and wanted to know when it
+// reached the application (#1467).
+export function followedMail(request: PortalRequest, follower: PortalUser, portalUrl: string): Mail {
+  const first = follower.name.split(/\s+/)[0] || follower.name;
+  const lines = [`Hola ${first},`, `El pedido P-${request.number} ("${request.title}"), del que pediste aviso, ya está en la aplicación.`];
+  const url = requestUrl(portalUrl, request);
+
+  return {
+    to: follower.email,
+    subject: `Ya está en la aplicación: ${request.title}`,
     text: `${lines.join('\n\n')}\n\n${url}`,
     html: html(lines.map(esc), { label: 'Ver el pedido', url }, homeUrl(portalUrl, request)),
   };

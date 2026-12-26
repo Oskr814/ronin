@@ -49,7 +49,9 @@ El portal, en la URL pública que se configura con `PORTAL_URL`, es para que la 
 
 Con el rol [Pedidos](/ronin/operar/portal/#pedidos-en-el-tablero-experimental), la persona entra al tablero y pide ahí. El recorrido es el de arriba; esto es lo que cambia para ella:
 
-- **Pedir algo** es escribirlo en el chat junto a la lista; en el teléfono, en la caja al pie. La aplicación sale de lo que escribe y, si no queda claro, se le pregunta. Si solo era una pregunta, se responde ahí mismo y queda en *Cerrados*.
+- **Pedir algo** es escribirlo en el chat junto a la lista; en el teléfono, en la caja al pie. La aplicación sale de lo que escribe y, si no queda claro, se le pregunta. Si solo era una pregunta, se responde ahí mismo y no se abre un pedido: queda en el reloj del chat, y no aparece en *Mis pedidos* ni en la lista del equipo, ni cuenta en el tope del día.
+- **Si ya se pidió algo parecido,** la respuesta es una lista con esos pedidos, propios y de otras personas, con su estado y un enlace a cada uno. **No es ninguno** sigue con el pedido; **Ya está pedido** termina ahí, sin abrir otro. También se puede preguntar («¿ya hay algún pedido de las facturas?»). Solo salen los de las aplicaciones en las que esa persona puede pedir.
+- **El pedido de otra persona** se abre completo, con su conversación y sus capturas, solo para leerlo. **Avisarme cuando esté** manda un correo cuando llegue a la aplicación.
 - **El chat** se abre a **Pantalla completa** con el botón de su cabecera (en el teléfono ya la ocupa), y `.` lo muestra o lo oculta. Lo que se deja escrito, con sus capturas, sigue en la caja al volver de otra página.
 - **Mientras se trabaja en el pedido** se ve qué se está haciendo, sin nombrar archivos ni código, y se puede:
   - **escribir** para agregar o corregir algo: se vuelve a leer el pedido con eso;
@@ -63,6 +65,8 @@ Con el rol [Pedidos](/ronin/operar/portal/#pedidos-en-el-tablero-experimental), 
 - **Decidir** es **Aprobar** o **Pasarlo al equipo**, que es el *No me sirve* del portal.
 - **Lo que va contra el `DESIGN.md` de la aplicación no se hace:** la respuesta explica por qué y ofrece lo que sí encaja, y el prototipo queda como estaba. Si la aplicación no tiene un `DESIGN.md`, se compara con sus componentes y su CSS, y solo se rechaza lo que claramente rompe con ellos.
 - **Correos,** el tema y **Salir** están al pie del menú.
+
+En el chat del tablero, el equipo también puede preguntar si ya existe un pedido de algo, o por uno (`P-12`).
 
 Y para el equipo, en la ficha del pedido:
 
