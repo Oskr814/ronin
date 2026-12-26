@@ -290,6 +290,23 @@ Para que la instalación siga en esa versión, fíjala en `.env` con `RONIN_IMAG
 
 El checkout puede quedar en el commit que dice el `manifest` del respaldo (`git checkout <commit>`), para que los scripts y el `compose.yml` sean los de esa versión.
 
+## Desinstalar
+
+Desde la carpeta de la instalación:
+
+```bash
+scripts/uninstall.sh           # los contenedores, las imágenes de ronin y el servicio de las actualizaciones
+scripts/uninstall.sh --data    # también los datos y el .env
+```
+
+Dice qué va a quitar y pide confirmarlo; `--yes` no pregunta. Espera a que terminen las corridas en curso.
+
+- **Sin `--data`,** los volúmenes y el `.env` quedan, y al terminar dice cómo volver a levantarlo.
+- **Con `--data`** se borran la base, los archivos, las copias de los repositorios, las sesiones de Claude y Codex, y el `.env` con sus credenciales. No se puede deshacer: antes, haz un [respaldo](/ronin/operar/respaldos/) y guarda su clave privada fuera de la máquina.
+- **Nunca borra** los respaldos ni la carpeta. Tampoco las imágenes de Postgres, Docker y Tailscale, que pueden ser de otra cosa.
+- **Solo desde su carpeta:** si la instalación que hay en la máquina es la de otra, dice cuál y no toca nada.
+- **Fuera de la máquina queda** revocar el token o la GitHub App, borrar los webhooks de los repositorios y quitar sus nodos en la consola de Tailscale.
+
 ## Previews y prototipos
 
 Corren en el Docker propio (`docker`), nunca en el del host. Lo que cambia y lo que no:

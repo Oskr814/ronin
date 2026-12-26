@@ -40,6 +40,43 @@ env_write() {
 # Each installation's own, as its file: .env's is updates, .env.personal's updates-personal.
 updates_folder() { local kind="${ENV_FILE#.env}"; echo "updates${kind/./-}"; }
 
+# Which installation of this folder a script works on (scripts/updates.sh,
+# scripts/uninstall.sh): the one of the flag, or the only one there is. Sets
+# MODE, ENV_FILE, SERVICE (the container that has to start) and compose. Fails
+# with 3 on another flag, and with 2, saying it, when there's more than one.
+# shellcheck disable=SC2034
+choose_installation() {
+  case "${1:-}" in
+    --server | --personal | --runner) MODE="${1#--}" ;;
+    '')
+      MODE="$([ ! -f .env ] || echo server; [ ! -f .env.personal ] || echo personal; [ ! -f .env.runner ] || echo runner)"
+      MODE="${MODE:-server}"
+      if [[ "$MODE" == *$'\n'* ]]; then
+        echo "ronin: en esta carpeta hay más de una instalación. Hace falta decir cuál: --server (.env), --personal (.env.personal) o --runner (.env.runner)." >&2
+        return 2
+      fi
+      ;;
+    *) return 3 ;;
+  esac
+
+  SERVICE=ronin
+  case "$MODE" in
+    runner)
+      ENV_FILE=.env.runner
+      SERVICE=runner
+      compose() { docker compose -p ronin-runner -f compose.runner.yml --env-file "$ENV_FILE" "$@"; }
+      ;;
+    personal)
+      ENV_FILE=.env.personal
+      compose() { docker compose -f compose.local.yml --env-file "$ENV_FILE" "$@"; }
+      ;;
+    *)
+      ENV_FILE=.env
+      compose() { docker compose "$@"; }
+      ;;
+  esac
+}
+
 # What compose will use: the environment wins over the file.
 image_version() { echo "${RONIN_VERSION:-$(env_value RONIN_VERSION)}"; }
 
