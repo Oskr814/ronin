@@ -38,6 +38,7 @@ const MODELS = [
 ];
 
 let agents: Array<Record<string, unknown>> = [CLAUDE];
+let programs: unknown[] = [];
 let state: Record<string, unknown> = {};
 let refuse: string | null = null;
 let list: { models: typeof MODELS; chosen: string[] | null; fresh: string[] } = { models: MODELS, chosen: null, fresh: [] };
@@ -54,6 +55,7 @@ beforeEach(() => {
   sessionStorage.clear();
   calls.length = 0;
   agents = [CLAUDE];
+  programs = [];
   refuse = null;
   list = { models: MODELS, chosen: null, fresh: [] };
   levels = {};
@@ -67,7 +69,7 @@ beforeEach(() => {
       const body = init?.body ? JSON.parse(String(init.body)) : undefined;
       if (init?.method === 'POST') calls.push({ path, body });
       const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { 'Content-Type': 'application/json' } });
-      if (path === '/api/programs') return json({ programs: [] });
+      if (path === '/api/programs') return json({ programs });
       const workspaces = (extra = {}) => ({
         db: true,
         workspaces: [{ slug: 'default', name: 'Northwind', repos: ['acme/tienda'], agents, issues: null, code: null, ready: true, missing: [] }],
@@ -77,6 +79,10 @@ beforeEach(() => {
         if (refuse) return json({ error: refuse }, 409);
         agents = [CLAUDE, body?.agent === 'codex' ? { ...GATEWAY, name: 'Codex · gateway del equipo', integration: 'codex' } : GATEWAY];
         return json(workspaces({ connected: '12' }));
+      }
+      if (path === '/api/settings/workspaces/default/claude/remove') {
+        agents = agents.filter((a) => a.id !== CLAUDE.id);
+        return json(workspaces());
       }
       if (path === '/api/settings/workspaces/default/gateways/12/models') {
         if (refuse) return json({ error: refuse }, 409);
@@ -118,6 +124,21 @@ const box = (model: string) => document.querySelector<HTMLInputElement>(`[data-g
 const row = (id: string) => document.querySelector(`[data-gwpick="${id}"], [data-gwcheck="${id}"]`)!.closest('.aj-row')!;
 
 describe('Ajustes → a workspace → Claude → a gateway (#1302)', () => {
+  it('takes out an account without its token while Claude Code is not installed', async () => {
+    // Arrange
+    programs = [{ kind: 'claude', name: 'Claude Code', version: '2.1.304', page: '', bytes: 1, step: 'missing', used: false, waiting: 0 }];
+    show({ integration: 'claude' });
+    await screen.findByText('Sin token: se conecta después de instalar Claude Code.');
+
+    // Act
+    fireEvent.click(screen.getByRole('button', { name: 'Quitar' }));
+
+    // Assert
+    await screen.findByText('Sin conexión');
+    expect(calls.map((c) => c.path)).toEqual(['/api/settings/workspaces/default/claude/remove']);
+    expect(screen.queryByLabelText('Token de Claude')).toBeNull();
+  });
+
   it('lists it next to the subscription, with what its key spent', async () => {
     // Arrange
     agents = [CLAUDE, GATEWAY];

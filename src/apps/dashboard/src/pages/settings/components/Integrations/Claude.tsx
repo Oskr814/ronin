@@ -101,7 +101,9 @@ export function Claude({ data, slug }: { d: Page; data: Data; slug: string }) {
         </TourTip>
       ) : null}
       <Sec title="Conexiones">
-        {locked ? (
+        {locked && mine ? (
+          <Row label={kind(mine.name, mine.default)} desc={`Sin token: se conecta después de instalar ${program.name}.`} ctl={removeButton} />
+        ) : locked ? (
           <Row label="Sin conexión" desc={`Se conecta después de instalar ${program.name}.`} ctl={null} />
         ) : mine && connected ? (
           <Row
