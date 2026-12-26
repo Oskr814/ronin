@@ -142,6 +142,26 @@ Una preview es la aplicación de un pull request levantada para probarla ([Proba
 - **En `preview.localhost`, no en `localhost`:** Chrome y Firefox llevan cualquier `*.localhost` a tu máquina, también por el túnel SSH. Es otro host que el del tablero, así que la aplicación del pull request no recibe tu sesión del tablero: las cookies no distinguen puertos. Si un servidor de desarrollo revisa el host de cada pedido, el manifiesto puede pasarle `{{publicHost}}` ([`ronin.app.json`](/ronin/referencia/app-json/)).
 - **http, no https:** el navegador trata `*.localhost` como un contexto seguro, así que la mayoría de las aplicaciones en desarrollo funcionan igual. Puede fallar una aplicación que exige cookies `Secure` fuera de `localhost`, o un login con OAuth cuyo callback está registrado con otro host.
 
+## Desinstalar
+
+```bash
+~/ronin/scripts/uninstall.sh
+```
+
+Dice qué va a quitar y pide confirmarlo. Quita los contenedores, las imágenes de ronin y el servicio de las actualizaciones, después de esperar a que terminen las corridas en curso. **Los datos se quedan:** `scripts/local.sh` lo vuelve a levantar como estaba.
+
+Para borrar también los datos:
+
+```bash
+~/ronin/scripts/uninstall.sh --data
+```
+
+Borra la base, las copias de los repositorios con lo que no se subió a GitHub, las sesiones de Claude y Codex, y `.env.personal` con sus credenciales. No se puede deshacer, así que pide escribir `borrar`. Nunca borra la carpeta de la instalación, que después se puede borrar a mano.
+
+En GitHub queda revocar el token o la GitHub App que usaba.
+
+Una versión de antes de este script no lo trae: primero, `scripts/local.sh update`.
+
 ## Qué no hace
 
 - **Prototipos y exploraciones:** necesitan un servidor.

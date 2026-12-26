@@ -136,8 +136,10 @@ Sin habilitarlo, el runner sigue trabajando en su versión mientras se entienda 
 *Detalles → Quitar*: su credencial deja de servir en el momento. En la máquina, para borrar lo que quedó:
 
 ```bash
-docker compose -p ronin-runner -f compose.runner.yml down --volumes
+scripts/uninstall.sh --data
 ```
+
+Borra los contenedores, la credencial de la máquina, las copias de los repositorios, sus entornos y el servicio de las actualizaciones. Dice qué va a borrar y pide confirmarlo. Sin `--data`, los datos quedan.
 
 ## Problemas
 

@@ -25,36 +25,9 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 usage() { echo "Uso: scripts/updates.sh enable | disable | status [--server | --personal | --runner]" >&2; exit 2; }
 
 action="${1:-}"
-case "${2:-}" in
-  --server) MODE=server ;;
-  --personal) MODE=personal ;;
-  --runner) MODE=runner ;;
-  '')
-    MODE="$([ ! -f .env ] || echo server; [ ! -f .env.personal ] || echo personal; [ ! -f .env.runner ] || echo runner)"
-    MODE="${MODE:-server}"
-    if [[ "$MODE" == *$'\n'* ]]; then
-      echo "ronin: en esta carpeta hay más de una instalación. Hace falta decir cuál: --server (.env), --personal (.env.personal) o --runner (.env.runner)." >&2
-      exit 2
-    fi
-    ;;
-  *) usage ;;
-esac
-
-# The container that has to start.
-SERVICE=ronin
-if [ "$MODE" = runner ]; then
-  ENV_FILE=.env.runner
-  SERVICE=runner
-  compose() { docker compose -p ronin-runner -f compose.runner.yml --env-file "$ENV_FILE" "$@"; }
-elif [ "$MODE" = personal ]; then
-  ENV_FILE=.env.personal
-  compose() { docker compose -f compose.local.yml --env-file "$ENV_FILE" "$@"; }
-else
-  ENV_FILE=.env
-  compose() { docker compose "$@"; }
-fi
 # shellcheck source=scripts/image.sh
 . scripts/image.sh
+choose_installation "${2:-}" || { [ $? -ne 3 ] || usage; exit 2; }
 
 HERE="$PWD"
 BOX="$HERE/$(updates_folder)"
