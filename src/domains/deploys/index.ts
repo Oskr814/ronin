@@ -11,3 +11,4 @@ export { canSeeRelease, changesFor, unreadUpdates } from './novedades/view.js';
 export { updatesToWrite, writeUpdate } from './novedades/write.js';
 export { deployRoutes } from './routes.js';
 export type { DeployRecord } from './types.js';
+export { followedDeploys, hasUnrecorded, type FollowedDeploy } from './watched.js';

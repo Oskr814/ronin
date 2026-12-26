@@ -213,6 +213,13 @@ export function releaseUrl(repo: SimRepo, release: SimRelease): string {
   return `${WEB}/${repo.fullName}/releases/tag/${encodeURIComponent(release.tagName)}`;
 }
 
+// The newest first.
+route('GET', `${REPO}/releases`, (ctx) => {
+  const repo = ctx.sim.repo(repoOf(ctx));
+
+  return paginated([...repo.releases].reverse(), ctx.query, (r) => releaseJson(repo, r, ctx.api));
+});
+
 route('GET', `${REPO}/releases/tags/(.+)`, (ctx) => {
   const repo = ctx.sim.repo(repoOf(ctx));
   const release = repo.releases.find((r) => r.tagName === ctx.params[2]);

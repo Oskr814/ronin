@@ -11,7 +11,7 @@ export const VIEWED_MS = 30_000;
 export const WORKING_EVERY_MS = 30 * 60_000;
 export const SLOW_MS = 5 * 60_000;
 // While checks run, never later than this: they end once.
-const CHECKS_MS = 60_000;
+export const CHECKS_MS = 60_000;
 
 // From a page open on it, a list that shows it, someone who was working with
 // it a while ago and has it closed now, or nobody.

@@ -153,4 +153,16 @@ describe.skipIf(!TEST_DATABASE_URL)('the job queue', () => {
     expect((await listJobs(db)).filter((j) => j.kind === 'tick')).toHaveLength(1);
     expect(await lastQueuedOrStarted(db, 'tick')).not.toBeNull();
   });
+
+  it('tells an event a webhook brought from one the periodic queries queued (#1476)', async () => {
+    const repo = 'acme/app';
+    await enqueue(db, 'event', { repo, payload: { repo, probed: true } });
+    const probed = await lastQueuedOrStarted(db, 'event', { repo, delivered: true });
+    await enqueue(db, 'event', { repo, payload: { repo } });
+
+    const brought = await lastQueuedOrStarted(db, 'event', { repo, delivered: true });
+
+    expect(probed).toBeNull();
+    expect(brought).not.toBeNull();
+  });
 });

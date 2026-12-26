@@ -38,6 +38,6 @@ Si no está aquí y parece un error de ronin, se puede [reportar desde el tabler
 ## Despliegues
 
 - **No aparece *Despliegues*:** la ven los administradores y quien tenga permiso de desplegar, y solo si algún repositorio se despliega desde ronin (Ajustes → Repositorios).
-- **Un release quedó *en curso* mucho tiempo:** ronin espera hasta 2 horas a que aparezca un run del workflow con ese tag; si no aparece, lo marca *sin workflow*. Sin el webhook `workflow_run`, el estado se actualiza recién con el tick.
+- **Un release quedó *en curso* mucho tiempo:** ronin espera hasta 2 horas a que aparezca un run del workflow con ese tag; si no aparece, lo marca *sin workflow*. Sin el webhook `workflow_run`, el estado se actualiza en 1 minuto como mucho desde que el workflow termina.
 - **Dice *falló*, pero lo volviste a correr y terminó bien:** se actualiza con el webhook del re-run, o con el tick. Pasados 30 días del fallo, ronin deja de mirarlo.
 - **«Se subió el tag, pero no se pudo crear el release»:** el tag ya está en GitHub, y un workflow que corre con tags puede estar desplegando. Crea el release a mano sobre ese tag, o borra el tag si no querías desplegar.

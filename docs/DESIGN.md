@@ -285,6 +285,7 @@ Cada persona del equipo elige, repo por repo, qué le llega (Ajustes → Notific
 
 - **Una pasada cada 5 segundos** toma del modelo lo que todavía puede cambiar y pregunta solo por lo que toca. No hay un trabajo por cosa.
 - **GitHub** (`watch/github.ts`, `platform/integrations/github/probe.ts`): cada petición lleva el `ETag` de la anterior, y si nada cambió la respuesta es un 304, que no gasta cuota. Se pregunta por la lista de cada repo (sus issues y PRs, o solo sus PRs si los issues están en otro tracker) y por cada PR abierto del modelo: el PR y los checks de su último commit.
+- **Los releases y los despliegues** (`watch/deploys.ts`, #1476), solo en los repos con `deploy` y si ronin toma todo lo que se le da, como el paso `deploys` del tick: los releases de cada repo, cada 5 minutos o cada 30 s con su tablero abierto, y los runs del tag de cada despliegue en curso, de 15 s a 1 minuto. Uno que falló se consulta cada 10 minutos, mientras GitHub deje volver a correrlo. Un release que ronin no tiene o un workflow que terminó encola solo el flujo `deploys` (un trabajo `event`, el mismo que encolaría `workflow_run`), no un tick del repo. Ese trabajo lleva `probed`, así no cuenta como una entrega de un webhook.
 - **Linear y JIRA** (`watch/trackers.ts`): una consulta por workspace con `changedSince` y un cursor propio (`sync_cursors`, alcance `watch`), que empieza donde quedó el del tick. Como un comentario ahí no siempre mueve la fecha del issue, también se pregunta por el último comentario: el de un trabajo bloqueado que espera una respuesta, y cada 15 s el de un issue cuya página alguien tiene abierta (`viewing`, con la clave `work:` de `openWorkKey`). Si cambió, la página lo vuelve a leer. Lo visto de una página cerrada se guarda 30 minutos: al abrirla otra vez, se ve lo que se comentó mientras tanto.
 - **El ritmo** (`watch/cadence.ts`): 15 s después de un cambio, y el doble cada vez que nada cambia, hasta 5 minutos. Con checks corriendo, 1 minuto como mucho, y 15 s cerca de cuando suelen terminar en ese repo (`check_times`, que aprende de los que ve terminar). Lo que alguien tiene abierto: 15 s la página, 30 s lo que lista el tablero, y en el momento al abrirlo (`viewing`, que escribe la API y lee el runner). Lo que se mergeó o cerró deja de consultarse; los checks que terminaron, también, salvo una comprobación de vez en cuando por si alguien los vuelve a correr.
 - **Lo que cambió** se avisa por el bus (`github` con los números, `tracker` con los issues) y el tablero lo lee completo. Pide un tick de ese repo solo si es algo que el planificador espera: que termine un check de varios no lo es.
@@ -1943,6 +1944,7 @@ La tabla `deploys` de Postgres (#235: los cambios y los pedidos van en el mismo 
 - **Quién lo sigue:**
   - **el tick,** con el paso `deploys`, solo en los repos con `deploy`;
   - **el webhook `workflow_run` (`completed`),** de un `push` o un `release`. El CI de un PR no cuenta. `scripts/init-webhooks.sh` suscribe el evento;
+  - **las consultas periódicas** (`watch/deploys.ts`, #1476), con webhooks o sin ellos: ven terminar el workflow en 1 minuto como mucho, y un release hecho fuera de ronin en 5;
   - **la página _Despliegues_,** al leerla si hay uno en curso: en segundo plano y como mucho cada 20 s por repo (`followInBackground`, #504). La página no lo espera; la lectura siguiente, a los 10 s mientras hay uno en curso, ve lo que encontró.
 - **Cómo se decide el estado:** sigue los runs del tag que tienen el sha del release.
   - todos terminaron bien (`success`, `skipped` o `neutral`): _desplegado_;
@@ -1986,7 +1988,7 @@ Para los admins, y para quien tenga _Desplegar_ en ese repo (Ajustes → Usuario
 #### 18.8 Activarlo
 
 1. `deploy` en el bloque de cada repo en la configuración del repo (18.1).
-2. `scripts/init-webhooks.sh <url-pública>/api/webhooks/github`, para que llegue `workflow_run`. Sin el evento, el tick lo sigue igual, cada 30 minutos.
+2. `scripts/init-webhooks.sh <url-pública>/api/webhooks/github`, para que llegue `workflow_run`. Sin el evento, las consultas periódicas lo ven terminar igual, en 1 minuto como mucho (18.6).
 
 #### 18.9 Los pedidos se despliegan solos (`auto.ts`, #353)
 
