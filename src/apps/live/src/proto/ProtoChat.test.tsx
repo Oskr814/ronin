@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ProtoChatView } from '@apps/api/dashboard/spec-live.js';
+import type { ProtoChatView } from '@apps/api/live-page.js';
 import { ProtoChat } from './ProtoChat.js';
 
 // «Ajustar en vivo» a prototype (#931): the issue's conversation over it, and
@@ -173,5 +173,21 @@ describe("the chat over a spec's prototype", () => {
     expect(reader).toBeTruthy();
     expect(screen.getByText('Este spec ya terminó: el prototipo queda como está.')).toBeTruthy();
     expect(screen.queryByRole('textbox')).toBeNull();
+  });
+});
+
+describe("the chat over a request's prototype (#1467)", () => {
+  const OF_REQUEST = '/api/portal/requests/12/prototypes/1/live';
+
+  it('speaks of the request, never of a spec', () => {
+    sessionStorage.setItem(`ronin-live-layout:${OF_REQUEST}`, JSON.stringify({ open: true, left: false }));
+    const { container } = render(<ProtoChat api={OF_REQUEST} shownVersion={2} />);
+
+    arrives(protoView({ closed: true, edits: false, proto: { n: 1, request: 12, version: 2 } }));
+
+    expect(container.textContent).toContain('pedido P-12');
+    expect(screen.getByRole('button', { name: 'Volver al pedido' })).toBeTruthy();
+    expect(container.textContent).toContain('Este prototipo ya no se cambia');
+    expect(container.textContent).not.toContain('spec');
   });
 });

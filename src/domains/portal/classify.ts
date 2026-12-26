@@ -205,8 +205,14 @@ export const NEXT_STEP: Record<'menor' | 'otra' | 'error' | 'grande' | 'entrevis
 
 // After a proposal (a prototype, or in words only, #409): what the person
 // can do with it, by how many they already saw (this one included).
-export function decideHint(round: number): string {
+export function decideHint(round: number, request: { inDashboard?: true; page?: boolean } = {}): string {
   const left = MAX_PROTOTYPES - round;
+  if (request.inDashboard) {
+    const change = left > 0 ? `escríbelo aquí (${left === 1 ? 'queda 1 ajuste' : `quedan ${left} ajustes`})` : '';
+    const how = [request.page ? 'ábrelo con «Editar en vivo»' : '', change].filter(Boolean).join(' o ');
+
+    return `Si te gusta, apruébalo. ${how ? `Si quieres cambiar algo, ${how}. ` : ''}Si no es lo que buscabas, elige «Pasarlo al equipo».`;
+  }
   return left > 0
     ? `Si te gusta, apruébalo. Si quieres cambiar algo, escríbeme qué (${left === 1 ? 'queda 1 ajuste' : `quedan ${left} ajustes`}). Si no es lo que buscabas, elige «No me sirve» y se lo paso al equipo.`
     : 'Este es el último ajuste que puedo hacer aquí: si te gusta, apruébalo; si no, elige «No me sirve» y se lo paso al equipo.';
@@ -284,7 +290,7 @@ export function applyResult(request: PortalRequest, result: PortalResult, now = 
     // In words only (#409): the person decides on it now, as on a prototype.
     request.proposals = (request.proposals ?? 0) + 1;
     request.status = 'proposed';
-    addRoninMessage(request, `${result.mensaje}${proposal}\n\n${decideHint(shown + 1)}`, now);
+    addRoninMessage(request, `${result.mensaje}${proposal}\n\n${decideHint(shown + 1, { inDashboard: request.inDashboard })}`, now);
     return;
   }
   request.status = kind;

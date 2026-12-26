@@ -13,7 +13,7 @@ export { interruptAnswer, start, stop, stopToClose, sweepSpecs, wake } from './l
 export { freeSpecDir, localSpecDir, specRepoOf } from './local.js';
 export { announce, conversationUrl, workTargetOf } from './milestones.js';
 export { addAsk, isAskMark, listAsks } from './prototype-asks.js';
-export type { AskPick, PrototypeAsk } from './prototype-asks.js';
+export type { PrototypeAsk } from './prototype-asks.js';
 export { getPrototype, listPrototypes, viewOf } from './prototypes.js';
 export { answerSpecCandidate, answerWorkSpecs } from './spec-flow.js';
 export { addMessage } from './store-messages.js';

@@ -4,6 +4,7 @@ import { ago, useNow } from '@ui/time.js';
 import { pairsOf } from '@ui/components/Compare.js';
 import { imagePath, type Detail } from '@apps/dashboard/src/pages/requests/model.js';
 import { Pairs } from '../Pairs.js';
+import { PrototypeLink } from './PrototypeLink.js';
 import { Asks } from './DevDecide/Asks.js';
 import { Choices } from './DevDecide/Choices.js';
 import { Confirm } from './DevDecide/Confirm.js';
@@ -39,6 +40,7 @@ export function DevDecide({ d, opens, item }: { d: Detail; opens?: ReactNode; it
   const { who, big, issue, repro, shown, since, asks } = f;
   const { open, talking, error } = dec;
   const pairs = shown ? pairsOf(shown, (file) => imagePath(d.number, file)) : null;
+  const page = d.bug || d.worded ? undefined : d.prototypes.filter((p) => p.html).at(-1);
   const canAct = session.can(d.repo, 'acciones');
   const canDeploy = canAct && session.can(d.repo, 'desplegar');
 
@@ -65,6 +67,7 @@ export function DevDecide({ d, opens, item }: { d: Detail; opens?: ReactNode; it
         <Row label={d.bug ? 'Qué falla' : 'Qué cambia'}>
           {d.bug ? <p>{d.bug.steps || repro?.summary}</p> : d.verdict?.proposal ? <p>{d.verdict.proposal}</p> : null}
           {pairs && <Pairs pairs={pairs} />}
+          {page && <PrototypeLink n={d.number} round={page.round} />}
         </Row>
       )}
 

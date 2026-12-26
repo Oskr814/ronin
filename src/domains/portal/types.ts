@@ -45,6 +45,8 @@ export interface PortalMessage {
   confirmed?: true;
   // The person's correction to that summary.
   correction?: true;
+  // A change asked live over the prototype (#1467), or ronin's answer to it.
+  live?: LiveChange;
   at: string;
 }
 
@@ -82,8 +84,23 @@ export interface Understood {
   team: string[];
 }
 
+// `status`: only in the person's, what became of it. `version`: only in
+// ronin's answer, the one it left; without it, nothing changed.
+export interface LiveChange {
+  round: number;
+  pick?: { label: string; selector?: string };
+  status?: 'queued' | 'working' | 'done' | 'failed';
+  version?: number;
+}
+
 export interface Prototype {
   round: number;
+  // The fast one (#1467): a page in HTML and CSS under proto/, its version,
+  // and what ronin proposed and planned with it, to go back to when the
+  // next round isn't made.
+  html?: string;
+  version?: number;
+  proposed?: { verdict: Verdict; technical?: PortalRequest['technical'] };
   // For the team: what the draft changes, technically.
   summary: string;
   // The same in parts, for the dev who decides (#406): none in older ones.
@@ -178,6 +195,9 @@ export interface PortalRequest extends RequestRecord {
   userId: string;
   repo: string;
   app: string;
+  // Asked in the dashboard, with the role Pedidos (#1467): it goes on there
+  // to its end, with the fast prototype. Without it, in the portal.
+  inDashboard?: true;
   title: string;
   status: RequestStatus;
   messages: PortalMessage[];
@@ -289,6 +309,8 @@ export interface PortalConfig {
 }
 
 export interface PortalDeps {
+  // Whose requests are asked in the dashboard (#1467).
+  inDashboard?: true;
   entries: () => Promise<RepoEntry[]>;
   send?: Send;
   // Starts the worker that reads a request (domains/portal/launch.ts).

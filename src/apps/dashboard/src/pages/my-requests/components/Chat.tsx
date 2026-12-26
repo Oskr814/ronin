@@ -11,6 +11,7 @@ import { Box } from './Box.js';
 import { Column } from './Column.js';
 import { DecisionButtons, type Deciding } from './Decide.js';
 import { Messages } from './Messages.js';
+import { Prototype } from './Prototype.js';
 import { pickedFor } from './Questions.js';
 
 // What the box says while it can be written to; null, it can't now.
@@ -91,6 +92,7 @@ export function Chat({ d, name, onDecide }: { d: Detail; name: string; onDecide:
             {d.interview.correctionsLeft > 0 && <p>Si algo no es así, se puede corregir escribiéndolo abajo.</p>}
           </Card>
         )}
+        <Prototype d={d} />
         {/* On a phone the conversation covers the request's page: what's decided there goes here too. */}
         {d.status === 'proposed' && (
           <div className="mr-decide">

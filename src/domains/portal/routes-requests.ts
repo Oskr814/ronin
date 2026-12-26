@@ -22,6 +22,9 @@ import {
   activePriority,
   addPersonMessage,
   byPriority,
+  changingLive,
+  pageOf,
+  pointedAt,
   CANCELLABLE,
   prioritizedToday,
   createRequest,
@@ -98,6 +101,9 @@ function personView(r: PortalRequest, app: PortalApp | undefined) {
     interview: { round: r.interview?.rounds ?? 0, rounds: MAX_ROUNDS, correctionsLeft: Math.max(0, MAX_CORRECTIONS - (r.interview?.corrections ?? 0)) },
     createdAt: r.createdAt,
     updatedAt: r.updatedAt,
+    // The page of the prototype on screen (#1467), and whether it's changing.
+    prototype: pageOf(r),
+    changing: changingLive(r),
     history: personHistory(r),
     messages: r.messages.map((m) => ({
       id: m.id,
@@ -114,6 +120,7 @@ function personView(r: PortalRequest, app: PortalApp | undefined) {
       ...(m.skipped ? { skipped: true } : {}),
       ...(m.confirmed ? { confirmed: true } : {}),
       ...(m.correction ? { correction: true } : {}),
+      ...(m.live ? { live: { ...(m.live.pick ? { on: pointedAt(m.live.pick) } : {}), ...(m.live.version ? { version: m.live.version } : {}) } } : {}),
     })),
   };
 }
@@ -195,7 +202,13 @@ export function requestRoutes(config: PortalConfig, deps: PortalDeps) {
         const limit = user.dailyLimit ?? config.dailyLimit;
         if ((await startedToday(user.id)) >= limit)
           return c.json({ error: `Llegaste al tope de ${limit} ${limit === 1 ? 'pedido' : 'pedidos'} por hoy. Mañana puedes enviar más.` }, 429);
-        const request = await createRequest({ userId: user.id, repo: app.repo, app: app.app, ...message(given) });
+        const request = await createRequest({
+          userId: user.id,
+          repo: app.repo,
+          app: app.app,
+          ...message(given),
+          ...(deps.inDashboard ? { inDashboard: true } : {}),
+        });
         log.info(`portal: ${user.email} abrió el pedido P-${request.number} en ${app.repo} · ${app.app}`);
         await launch(request.number);
         return c.json(await fresh(c.get('apps'), request), 200);

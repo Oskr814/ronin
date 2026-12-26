@@ -37,7 +37,7 @@ import { SpecPrototyper } from './prototyper.js';
 import { pendingPrototypes } from './prototypes.js';
 import { addMessage, RONIN } from './store.js';
 import { chatTalk, wholeTalk } from './talk.js';
-import { manifestIn, parseAppManifest } from '@domains/runtime/manifest.js';
+import { appPathOf } from '@domains/runtime/design-guide.js';
 import { CHAT_COMMANDS, chatActionNews, startChatActions, type ChatActions } from '@domains/chat/actions/session.js';
 
 const request = workerRequest<SpecDaemonRequest>();
@@ -250,15 +250,4 @@ async function changeWord(db: Db, repo: string): Promise<{ one: string }> {
   const words = await repoVocabularies(db, [repo]).catch(() => null);
 
   return { one: words?.[repo]?.change?.one ?? 'pull request' };
-}
-
-// The app's folder in the repo, from its manifest: where its DESIGN.md and its CSS are.
-async function appPathOf(dir: string, appName: string | null): Promise<string | null> {
-  if (!appName) return null;
-  try {
-    const manifest = await manifestIn(dir, activeRepo());
-    return manifest ? (parseAppManifest(manifest.raw).apps[appName]?.path ?? null) : null;
-  } catch {
-    return null;
-  }
 }

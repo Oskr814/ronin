@@ -12,7 +12,8 @@ import { host } from '@platform/host/host.js';
 import { portalTask } from './prompts.js';
 import { knowledgeForRun, parseLearned, saveLearned } from '../knowledge/knowledge.js';
 import { getUser } from '@domains/access/accounts.js';
-import { prototypeMail } from './mail.js';
+import { prototypeMail, replyMail } from './mail.js';
+import { drawPage } from './fast-prototype/rounds.js';
 import { launchPortalWorker } from './launch.js';
 import { decideHint } from './classify.js';
 import { awaitingDevMail, handOverMail, sendPortalMails } from './notify.js';
@@ -22,7 +23,9 @@ import {
   errorLine,
   noteEvent,
   addRoninMessage,
+  changingLive,
   getRequest,
+  LIVE_BUSY,
   prototypePatchPath,
   roundsSinceRedirect,
   requestImagePath,
@@ -158,14 +161,16 @@ export async function prototypeRequest(n: number): Promise<void> {
 
   for (let attempt = 1; attempt <= ATTEMPTS; attempt++) {
     try {
-      const shown = await draw(request, round);
+      const shown = request.inDashboard ? await drawPage(request, round) : await draw(request, round);
       if (!shown) {
         log.info(`portal: el pedido P-${n} se cerró mientras se armaba su prototipo`);
         return;
       }
-      log.info(`portal: prototipo ${round} del pedido P-${n} listo`);
+      // Asked for something against the app's design (#1467): the one before stays, and why.
+      const made = shown.prototypes?.at(-1)?.round === round;
+      log.info(made ? `portal: prototipo ${round} del pedido P-${n} listo` : `portal: el ajuste del pedido P-${n} no se hizo: va contra el diseño`);
       const user = await getUser(shown.userId);
-      if (user) await sendPortalMails(shown, [prototypeMail(shown, user, config.portal.url)]);
+      if (user) await sendPortalMails(shown, [(made ? prototypeMail : replyMail)(shown, user, config.portal.url)]);
       return;
     } catch (error) {
       // Without quota it isn't a failure, nor the team's: it waits (#508).
@@ -214,6 +219,7 @@ export async function decideRequest(
 ): Promise<PortalRequest> {
   const decided = await updateRequest(n, (r) => {
     if (r.status !== 'proposed') throw new RequestError('Este pedido no espera tu decisión ahora.');
+    if (changingLive(r)) throw new RequestError(LIVE_BUSY);
     const at = new Date();
     r.decision = { kind: decision === 'aprobar' ? 'approved' : 'rejected', at: at.toISOString() };
     addEvent(r, { kind: 'decided', decision: r.decision.kind }, at);

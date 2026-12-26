@@ -163,6 +163,28 @@ describe.skipIf(!TEST_DATABASE_URL)("a spec's prototypes in HTML", () => {
     });
   });
 
+  it('makes no version of a change that left the page as it was, and says why', async () => {
+    // Arrange
+    const { agent } = agentWriting([]);
+    const { session, made, notices } = await prototyper(agent, { design: true });
+    const turns = agentWriting([
+      { write: { [`${session.specDir}/assets/prototipo-1.html`]: '<main>uno</main>' }, reply: 'El rojo es de los errores. ¿Lo hago igual?' },
+    ]);
+    Object.assign(agent, turns.agent);
+    const p = await createPrototype(db, session, { instruction: 'La lista', requestedBy: 'ana-dev' });
+    await savePrototypeVersion(db, session, p.n, { html: '<main>uno</main>', message: null });
+    await addAsk(db, session, { n: p.n, author: 'ana-dev', text: 'El total en rojo', pick: null });
+
+    // Act
+    made.takeAsks();
+    await made.idle();
+
+    // Assert
+    expect(await getPrototype(db, session.id, p.n)).toMatchObject({ status: 'done', version: 1, html: '<main>uno</main>', error: null });
+    expect((await listAsks(db, session.id)).map((a) => [a.status, a.version, a.reply])).toEqual([['done', null, 'El rojo es de los errores. ¿Lo hago igual?']]);
+    expect(notices).toEqual([]);
+  });
+
   it('makes the changes asked live in order, each a version, knowing what was said before, and the spec agent hears of them', async () => {
     // Arrange
     const { agent } = agentWriting([]);

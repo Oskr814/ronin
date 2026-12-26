@@ -1,6 +1,7 @@
 import { when } from '@apps/dashboard/src/lib/format.js';
 import { firstName, type Detail } from '@apps/dashboard/src/pages/requests/model.js';
 import { Interview } from './Interview.js';
+import { PrototypeLink } from './PrototypeLink.js';
 import { Patch } from './Patch.js';
 
 const Block = ({ title, text }: { title: string; text?: string | null }) =>
@@ -48,7 +49,9 @@ export function Team({ d }: { d: Detail }) {
           Prototipo {p.round} · {when(p.at)}
         </h4>,
         <p key={`p${p.round}`}>{p.summary}</p>,
-        p.patch ? (
+        p.html ? (
+          <PrototypeLink key={`d${p.round}`} n={d.number} round={p.round} />
+        ) : p.patch ? (
           <Patch key={`d${p.round}`} n={d.number} of="prototype" round={p.round} />
         ) : (
           <p key={`d${p.round}`} className="m">

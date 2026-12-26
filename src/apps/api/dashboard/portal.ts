@@ -5,8 +5,9 @@ import { adminsOnly, anyObject, jsonBody, onError, onlyJson } from '@platform/ht
 import type { DashboardEnv, Access } from '@domains/access/types.js';
 import { sees } from '@domains/access/access.js';
 import { HISTORY_DAYS } from '@platform/agents/runs.js';
-import { decisionScope, requestDetail, requestImage, requestPatch, requestRow, withTeamPr } from '@domains/portal/board.js';
+import { decisionScope, requestDetail, requestImage, requestPage, requestPatch, requestRow, withTeamPr } from '@domains/portal/board.js';
 import { repoGithub } from '@apps/api/dashboard/items/github.js';
+import { plainPage } from '../live-page.js';
 import type { RepoEntry } from '@platform/agents/repo-context.js';
 import { createAccount, editAccount, portalAdminView, sendAccountLink } from '@domains/portal/admin.js';
 import type { PortalAdminContext } from '@domains/portal/types.js';
@@ -35,6 +36,7 @@ const MAX_MESSAGE_BODY = MAX_IMAGES * Math.ceil((MAX_IMAGE_BYTES * 4) / 3) + 64 
 // GET /api/requests/<n>                     one, with its activity and runs
 // GET /api/requests/<n>/img/<file>          an image of its conversation
 // GET /api/requests/<n>/prototype/<round>     a prototype's diff
+// GET /api/requests/<n>/prototypes/<round>/page  a fast prototype's page, only to look at (#1467)
 // GET /api/requests/<n>/reproduction/<round>  a reproduction's diff
 // POST /api/requests/<n>/decision           { decision: deploy|review|decline|redirect, reason?, approach? }: a dev decides it (#353, #739), or a big one in its issue
 // POST /api/requests/<n>/messages           { text, images? }: the team writes to the person (#353)
@@ -130,6 +132,12 @@ export function requestsRoutes() {
         const patch = await requestPatch(request, Number(c.req.param('round')), prototype ? 'prototype' : 'reproduction');
         if (patch === null) return c.json({ error: prototype ? 'ese prototipo no dejó diff' : 'esa reproducción no dejó diff' }, 404);
         return c.json({ patch }, 200);
+      })
+      .get('/:n/prototypes/:round/page', async (c) => {
+        const request = await visibleRequest(c.env.access, c.req.param('n'));
+        const page = request && (await requestPage(request, Number(c.req.param('round'))));
+
+        return page ? plainPage(c, page.html) : c.json({ error: 'no existe ese prototipo' }, 404);
       })
       .post('/:n/messages', onlyJson, jsonBody(MAX_MESSAGE_BODY, 'El mensaje no llegó bien (¿imágenes muy pesadas?).'), anyObject(), async (c) => {
         const request = await visibleRequest(c.env.access, c.req.param('n'));

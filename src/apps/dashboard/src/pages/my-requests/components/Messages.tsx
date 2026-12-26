@@ -14,7 +14,7 @@ import { Zoom } from './Zoom.js';
 const TEAM = 'Equipo de desarrollo';
 const PHRASES: Record<string, string[]> = {
   thinking: ['Leyendo tu pedido', 'Revisando la aplicación'],
-  minor: ['Armando el prototipo', 'Preparando las capturas'],
+  minor: ['Armando el prototipo', 'Siguiendo el diseño de la aplicación'],
   reproducing: ['Reproduciendo el error', 'Siguiendo tus pasos'],
 };
 
@@ -46,7 +46,7 @@ export function Messages({ d, name }: { d: Detail; name: string }) {
             m={shown}
             parts={{
               when: hhmm,
-              note: () => (m.to === 'team' ? 'al equipo' : null),
+              note: () => noteOf(m),
               text: () => <Said m={m} />,
               below: () => (
                 <>
@@ -67,6 +67,15 @@ export function Messages({ d, name }: { d: Detail; name: string }) {
       )}
     </>
   );
+}
+
+// To whom it goes, or, of a change asked live (#1467), where it was asked and what it left.
+function noteOf(m: AskMessage): string | null {
+  if (m.to === 'team') return 'al equipo';
+  if (!m.live) return null;
+  if (m.from === 'person') return `en el prototipo${m.live.on ? ` · ${m.live.on}` : ''}`;
+
+  return m.live.version ? `prototipo v${m.live.version}` : null;
 }
 
 function Said({ m }: { m: AskMessage }) {
