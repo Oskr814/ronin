@@ -129,6 +129,9 @@ describe("the data of the item's preview", () => {
     expect(item).toContain('se pierde si la preview se levanta de cero');
     expect(item).toContain('En Preguntar es lo único que escribes');
     expect(item).toContain('Si `ronin-act` no lista `app.exec`, la preview no está arriba: di que primero se levanta');
+    expect(item).toContain('reiníciala tú con `ronin-act preview.restart`');
+    expect(item).toContain('Nunca le digas a la persona que reinicie la preview');
+    expect(workspace).not.toContain('preview.restart');
     expect(workspace).not.toContain('app.exec');
     expect(alone).not.toContain('app.exec');
   });

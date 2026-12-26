@@ -41,6 +41,7 @@ describe('what the chat offers', () => {
     expect(everyNameIsThePages).toBe(true);
     expect(without).toEqual([
       'preview.logs',
+      'preview.restart',
       'page.actions',
       'read.item',
       'read.diff',

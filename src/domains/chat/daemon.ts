@@ -28,7 +28,7 @@ import { aboutOf } from './about.js';
 import { partsTalk, placeOfTurn } from './parts-talk.js';
 import { specTalk } from './spec.js';
 import { changeOps } from './change-ops.js';
-import { execOnItem, logsOnItem, type PreviewExec, type PreviewLogs } from './actions/preview.js';
+import { execOnItem, logsOnItem, restartOnItem, type PreviewExec, type PreviewLogs, type PreviewRestart } from './actions/preview.js';
 import { CHAT_COMMANDS, chatActionNews, startChatActions, type ChatBy } from './actions/session.js';
 import { waitPlace } from './capacity.js';
 import { baseBranch, readyCheckout, type ChatCheckout } from './checkout.js';
@@ -209,7 +209,11 @@ async function converse(
     by,
     // The data of the item's preview, in both modes: the workspace's chat has no item.
     ...(conversation.kind === 'item'
-      ? { execInPreview: (asked: PreviewExec) => execOnItem(entry, asked), logsOfPreview: (asked: PreviewLogs) => logsOnItem(entry, asked) }
+      ? {
+          execInPreview: (asked: PreviewExec) => execOnItem(entry, asked),
+          logsOfPreview: (asked: PreviewLogs) => logsOnItem(entry, asked),
+          restartPreview: (asked: PreviewRestart) => restartOnItem(entry, asked),
+        }
       : {}),
     ...(services ? { services } : {}),
   });

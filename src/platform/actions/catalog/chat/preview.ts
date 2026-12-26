@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 // The page's preview as the chat reads it (#1082): its link and how it is.
+// And started again, by the session.
 // Offered where preview.up is, to who may ask for it: it only reads
 // (apps/api/dashboard/chat/actions/preview-read.ts).
 
@@ -26,9 +27,16 @@ export const PREVIEW_READ_ACTIONS = {
       })
       .strict(),
   },
+  // Run by the session too (#1447): it takes the changes not sent yet.
+  'preview.restart': {
+    summary:
+      'Reinicia la aplicación de la preview, en la misma URL y con los mismos datos, y vuelve a correr los pasos que tocan los archivos cambiados, también los que no se enviaron. Para que tome un cambio de código que no recarga sola. Puede tardar minutos: con `status` "running" sigue, y llamarla otra vez espera ese mismo reinicio. Termina en `up` (responde) o `failed`, con `error` y `log`.',
+    input: z.object({}).strict(),
+  },
 } as const;
 
 export const PREVIEW_READ_ACTION_OF = {
   'read.preview': { action: 'preview', card: false },
   'preview.logs': null,
+  'preview.restart': null,
 } as const;

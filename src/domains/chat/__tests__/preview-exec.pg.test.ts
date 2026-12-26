@@ -22,13 +22,15 @@ const ENTRY = { productRepo: REPO } as RepoEntry;
 const h = vi.hoisted(() => ({
   exec: vi.fn(async (..._: unknown[]) => ({ exitCode: 0, output: 'UPDATE 1' })),
   logs: vi.fn(async (..._: unknown[]) => ({ log: 'api | listo' })),
+  restart: vi.fn(async (..._: unknown[]) => ({ status: 'up' })),
 }));
 
 vi.mock('@platform/agents/repo-context.js', () => ({ withActiveRepo: (_: unknown, fn: () => unknown) => fn() }));
 vi.mock('@domains/previews/preview/exec.js', () => ({ execInPreview: h.exec }));
 vi.mock('@domains/previews/preview/logs.js', () => ({ logsOfPreview: h.logs }));
+vi.mock('@domains/previews/preview/restart.js', () => ({ restartForChat: h.restart }));
 
-const { execOnItem, logsOnItem } = await import('../actions/preview.js');
+const { execOnItem, logsOnItem, restartOnItem } = await import('../actions/preview.js');
 
 const SQL = "update feature_flags set enabled = true where name = 'cupones';";
 const COMMAND = ['app.exec', '--service', 'db', '--command', 'psql -v ON_ERROR_STOP=1', '--stdin', SQL];
@@ -38,6 +40,7 @@ describe.skipIf(!TEST_DATABASE_URL)("app.exec on the item's preview", () => {
   let drop: () => Promise<void>;
   let acting: ChatActions | null = null;
   let n = 100;
+  let steps: string[] = [];
 
   beforeAll(async () => {
     ({ db, drop } = await testDb());
@@ -45,6 +48,7 @@ describe.skipIf(!TEST_DATABASE_URL)("app.exec on the item's preview", () => {
 
   beforeEach(async () => {
     vi.clearAllMocks();
+    steps = [];
     await db.deleteFrom('chat_gaps').execute();
   });
 
@@ -67,10 +71,21 @@ describe.skipIf(!TEST_DATABASE_URL)("app.exec on the item's preview", () => {
       label: 'chat',
       db,
       fromRun: () => true,
-      ...(inItem ? { execInPreview: (asked) => execOnItem(ENTRY, asked), logsOfPreview: (asked) => logsOnItem(ENTRY, asked) } : {}),
+      onDone: (step) => steps.push(step),
+      ...(inItem
+        ? {
+            execInPreview: (asked) => execOnItem(ENTRY, asked),
+            logsOfPreview: (asked) => logsOnItem(ENTRY, asked),
+            restartPreview: (asked) => restartOnItem(ENTRY, asked),
+          }
+        : {}),
     });
     acting.server.bind(process.pid);
-    acting.asking({ messageN: message.n, by: 'persona', offered: offered ? ['app.exec', 'preview.logs'].map((action) => ({ action, item: offered })) : [] });
+    acting.asking({
+      messageN: message.n,
+      by: 'persona',
+      offered: offered ? ['app.exec', 'preview.logs', 'preview.restart'].map((action) => ({ action, item: offered })) : [],
+    });
   }
 
   async function act(args: string[]): Promise<{ ok: boolean; out: string }> {
@@ -109,6 +124,40 @@ describe.skipIf(!TEST_DATABASE_URL)("app.exec on the item's preview", () => {
     expect(read.out).toContain('api | listo');
     expect(h.logs.mock.calls).toEqual([[51, 'persona', { service: 'api' }]]);
     expect(await db.selectFrom('chat_actions').select('id').execute()).toEqual([]);
+  });
+
+  it('starts that preview again, for who wrote, and says so only once it is up (#1447)', async () => {
+    // Arrange
+    await turn(PR);
+    h.restart.mockResolvedValueOnce({ status: 'running' });
+
+    // Act
+    const first = await act(['preview.restart']);
+    const before = [...steps];
+    const second = await act(['preview.restart']);
+
+    // Assert
+    expect(first.out).toContain('"status":"running"');
+    expect(second.out).toContain('"status":"up"');
+    expect(h.restart.mock.calls).toEqual([
+      [51, 'persona', expect.any(Number)],
+      [51, 'persona', expect.any(Number)],
+    ]);
+    expect(before).toEqual([]);
+    expect(steps).toEqual(['Reinició la preview']);
+  });
+
+  it('has no preview to start again without it up, and that is not kept as something ronin cannot do (#1447)', async () => {
+    // Arrange
+    await turn(null);
+
+    // Act
+    const refused = await act(['preview.restart']);
+
+    // Assert
+    expect(refused.ok).toBe(false);
+    expect(h.restart).not.toHaveBeenCalled();
+    expect(await gaps()).toEqual([]);
   });
 
   it('has no logs to read without the preview up, and that is not kept as something ronin cannot do', async () => {

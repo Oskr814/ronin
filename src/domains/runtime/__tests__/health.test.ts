@@ -1,12 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const exec = vi.fn();
-vi.mock('@platform/host/host.js', () => ({ host: () => ({ exec: (...args: unknown[]) => exec(...args) }) }));
+let composed: object = {};
+vi.mock('@platform/host/host.js', () => ({
+  host: () => ({ exec: (...args: unknown[]) => exec(...args), fs: { readFile: async () => JSON.stringify(composed) } }),
+}));
 vi.mock('@platform/agents/repo-context.js', () => ({ activeRepo: () => ({ productRepo: 'northwind/shoppingcart' }) }));
 const state = { current: { project: 'ronin-app-web-pr-7', composeFile: '/s/compose.json' } as object | null };
 vi.mock('../app/state.js', async (importOriginal) => ({ ...(await importOriginal<object>()), readState: async () => state.current }));
 
-const { crashedServices, parseComposePs, serviceLogs } = await import('../app/health.js');
+const { crashedServices, parseComposePs, restartCode, serviceLogs } = await import('../app/health.js');
 
 const service = (Service: string, State: string, ExitCode = 0) => ({ ID: `id-${Service}`, Service, State, ExitCode });
 const lines = (...all: object[]) => all.map((s) => JSON.stringify(s)).join('\n');
@@ -60,5 +63,45 @@ describe('serviceLogs', () => {
     const logs = await serviceLogs('/w', ['api'], { API_KEY: 'valor-de-prueba' });
 
     expect(logs).toBe('api-1 | clave: [API_KEY oculto]');
+  });
+});
+
+describe('restartCode (#1447)', () => {
+  const bind = (source: string) => ({ type: 'bind', source, target: '/x' });
+  const restartedBy = () => exec.mock.calls.map(([, args]) => args as string[]).find((args) => args.includes('restart'));
+
+  beforeEach(() => {
+    composed = {
+      services: {
+        db: { volumes: [{ type: 'volume', source: 'datos' }, bind('/w/db/init.sql')] },
+        api: { volumes: [bind('/w/api')] },
+        jobs: { volumes: [bind('/w/jobs')] },
+        migrate: { volumes: [bind('/w/api')] },
+        cache: {},
+      },
+    };
+    exec.mockResolvedValue({ stdout: lines(service('db', 'running'), service('api', 'running'), service('jobs', 'running'), service('cache', 'running')) });
+  });
+
+  it('restarts only the running services that mount what changed', async () => {
+    const names = await restartCode('/w', ['api/models/order.py', 'README.md']);
+
+    expect(names).toEqual(['api']);
+    expect(restartedBy()?.slice(-2)).toEqual(['restart', 'api']);
+  });
+
+  it('restarts all that mount the checkout when no change is in one of them', async () => {
+    const names = await restartCode('/w', []);
+
+    expect(names).toEqual(['db', 'api', 'jobs']);
+  });
+
+  it('does nothing without a compose', async () => {
+    state.current = { project: 'x' };
+
+    const names = await restartCode('/w', ['api/a.py']);
+
+    expect(names).toEqual([]);
+    expect(exec).not.toHaveBeenCalled();
   });
 });

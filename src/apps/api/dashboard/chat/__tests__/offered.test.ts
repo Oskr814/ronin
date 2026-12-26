@@ -58,7 +58,7 @@ describe("the data of the item's preview", () => {
     const both = await Promise.all([12, 51].map((n) => offeredFor(who, conversation([`${REPO}#${n}`]))));
 
     // Assert
-    for (const offered of both) expect(offered).toContainEqual({ action: 'app.exec', item: `${REPO}#51` });
+    for (const offered of both) for (const action of ['app.exec', 'preview.restart']) expect(offered).toContainEqual({ action, item: `${REPO}#51` });
   });
 
   it('is not offered without a preview, with a paused one, nor to who has no acciones', async () => {
@@ -76,6 +76,7 @@ describe("the data of the item's preview", () => {
     for (const offered of [none, paused, reader]) {
       expect(offered).toContain('read.item');
       expect(offered).not.toContain('app.exec');
+      expect(offered).not.toContain('preview.restart');
     }
   });
 });

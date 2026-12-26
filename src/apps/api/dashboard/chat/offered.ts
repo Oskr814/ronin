@@ -1,4 +1,4 @@
-import { CHAT_ACTION_OF, CHAT_ACTION_NAMES, PREVIEW_EXEC, PREVIEW_LOGS } from '@platform/actions/catalog/chat.js';
+import { CHAT_ACTION_OF, CHAT_ACTION_NAMES, PREVIEW_EXEC, PREVIEW_LOGS, PREVIEW_RESTART } from '@platform/actions/catalog/chat.js';
 import { log } from '@platform/logger.js';
 import { getDb } from '@platform/db/db.js';
 import { can } from '@domains/access/team.js';
@@ -71,11 +71,11 @@ export async function itemOffered(who: Viewer, items: string[]): Promise<ChatOff
     // The variables its preview lacks (#1162).
     offered.set(PREVIEW_VARS, idOf(open));
   }
-  // The data of the preview the page shows, while it's up, to who may act
+  // The data of the preview the page shows, and its restart, while it's up, to who may act
   // there: the session runs it (domains/chat/actions/preview.ts).
   for (const { entry, detail } of ctxs)
     if (detail.preview && !detail.preview.paused && !offered.has(PREVIEW_EXEC) && can(who.access, entry.productRepo, 'acciones'))
-      for (const name of [PREVIEW_EXEC, PREVIEW_LOGS]) offered.set(name, `${entry.productRepo}#${detail.preview.prNumber}`);
+      for (const name of [PREVIEW_EXEC, PREVIEW_LOGS, PREVIEW_RESTART]) offered.set(name, `${entry.productRepo}#${detail.preview.prNumber}`);
 
   return [...offered].map(([action, item]) => ({ action, item }));
 }

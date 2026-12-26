@@ -81,6 +81,12 @@ Si puede ser por cómo se levanta, su agente recibe lo que se encontró, mira la
 
 La comprobación es solo al levantarla de cero, no al reanudarla ni con cada commit. Lo que encontró sigue en el panel cuando la preview pasa a otro commit, con el commit en que se comprobó.
 
+## Reiniciar la aplicación tras un cambio
+
+Muchas aplicaciones recargan solas el código que cambia. Las que no, siguen corriendo el anterior hasta que se reinician. Cuando un cambio pedido en el chat lo necesita, ronin reinicia la aplicación al terminar y avisa que ya se puede probar. También se le puede pedir: «reinicia la preview».
+
+La URL y los datos son los mismos, y toma los cambios sin enviar. Vuelve a correr los pasos del manifiesto que dependen de los archivos cambiados, como una migración, así que puede tardar minutos. Si no arranca, la respuesta dice qué falló.
+
 ## Cambiar los datos de la preview
 
 Con la preview arriba, pídele a ronin en el chat de la ficha, o en el de la preview, lo que hace falta en sus datos: «prende el flag de cupones», «deja vencido el último pedido», «¿qué rol tiene este usuario?». Lo hace en el momento, sin levantarla otra vez y sin una tarjeta que confirmar, en **Preguntar** y en **Cambiar**. La respuesta dice qué cambió, y entre sus pasos queda *Corrió un comando en la preview*.
