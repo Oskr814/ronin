@@ -4,6 +4,7 @@
 import type { Db } from '@platform/db/db.js';
 import { getDb } from '@platform/db/db.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
+import { withWorkAgent } from '@platform/agents/work-run.js';
 import { log } from '@platform/logger.js';
 import { notifyBlocker } from '@platform/notify/notifier.js';
 import { isCancelled } from '@platform/agents/errors.js';
@@ -26,11 +27,12 @@ import { specText } from '@platform/integrations/contract/spec-text.js';
 export async function startApprovedSpecs(): Promise<TrackingIssue[]> {
   const db = getDb();
   const waiting = await approvedWaiting(db, activeRepo().productRepo);
-  // Without quota they wait as they are, approved, and start once the plan can run.
-  if (!waiting.length || (await quotaWait())) return [];
 
   const started: TrackingIssue[] = [];
   for (const session of waiting) {
+    // Without its agent's quota it waits as it is, approved, and starts once the plan can run.
+    if (await withWorkAgent(session.workId ? { workId: session.workId } : {}, () => quotaWait())) continue;
+
     try {
       const files = await approvedFiles(session);
       if (!files.length) throw new Error('el spec aprobado no tiene archivos en el repositorio de specs');

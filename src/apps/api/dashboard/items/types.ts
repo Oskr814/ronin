@@ -440,6 +440,8 @@ export interface IssueView {
   tracker?: ExternalRef;
   // Its id in the model: what its runs record (#501, B6b).
   workId?: string;
+  // The agent connection chosen for it (#1137); without one, the workspace's.
+  agent?: string;
   // In the model and nobody delegated it yet: the team's, like a portal
   // request's big one. Its page offers to delegate it.
   undelegated?: true;

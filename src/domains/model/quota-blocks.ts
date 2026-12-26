@@ -10,9 +10,8 @@ import { BLOCK_QUOTA } from './keys.js';
 // model: `quota_exhausted`, with the account in `detail` and its reset in
 // `unblock.resolveAt`. Today it only records what the tick does, which
 // waits as always and never blocks on GitHub: the block resolves itself
-// when the quota comes back (settleQuotaBlocks). When works are assigned
-// to an agent from ronin (S4), it's what its responsible decides on:
-// wait, or hand the work to another agent.
+// when the quota comes back (settleQuotaBlocks), or when a person hands the
+// work to another agent (switch-agent.ts).
 
 export interface QuotaWait {
   // The account's name and its key in the quota registry (claude:<name>).

@@ -2,7 +2,7 @@ import { getDb, type Db } from '../db/db.js';
 import { isLevel, type Level } from '../config/levels.js';
 import { log } from '../logger.js';
 import { entryWithAgent } from './agent-entry.js';
-import { currentRepo, type RepoEntry } from './repo-context.js';
+import { currentRepo, withActiveRepo, type RepoEntry } from './repo-context.js';
 import type { AgentTask } from './agent-task-types.js';
 
 // The agent and model a work runs with when someone chose them as they
@@ -78,4 +78,12 @@ export async function workRunEntry(task: Of): Promise<RepoEntry | null> {
   if (!work || (!work.connectionId && !run)) return null;
 
   return entryWithAgent(db, entry, work.workspaceId, work.connectionId, run);
+}
+
+// Runs `fn` with the agent the work runs with: what asks for its quota gets
+// that account's, not the repo's.
+export async function withWorkAgent<T>(work: Of, fn: () => Promise<T>): Promise<T> {
+  const chosen = await workRunEntry(work);
+
+  return chosen ? withActiveRepo(chosen, fn) : fn();
 }

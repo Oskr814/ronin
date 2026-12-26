@@ -12,6 +12,7 @@ import { modelWrites } from '@domains/model/writes.js';
 import { dispatchOutbox } from '@domains/model/outbox/outbox.js';
 import { applyTracked, closedOutsideIssues, finishClosedOutside, ingestTracker, issuesConnectionsOf, workingWorks } from '@domains/model/ingest.js';
 import { activeRepo } from '@platform/agents/repo-context.js';
+import { withWorkAgent } from '@platform/agents/work-run.js';
 import { log } from '@platform/logger.js';
 import { targetOf, branchOf, nameOf, claim, getSlices, keyOf, trackingIssueOf } from '../work.js';
 import { syncMergedSlices } from './slice-pr.js';
@@ -32,7 +33,9 @@ export function issueJobs(inProgress: TrackingIssue[], allPrs: PullRequestStatus
     run: async () => {
       if (!(await claim(targetOf(issue)))) return; // another runner already owns this one
       // The planner decides and acts (#501): the only path, with the model.
-      await runIssueStep(issue, () => planIssue(issue, allPrs));
+      // With the agent the work runs with: its quota is the one that counts.
+      const work = { workKey: keyOf(issue), ...(issue.workId ? { workId: issue.workId } : {}) };
+      await withWorkAgent(work, () => runIssueStep(issue, () => planIssue(issue, allPrs)));
     },
   }));
 }

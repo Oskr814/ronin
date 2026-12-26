@@ -8,6 +8,7 @@ import type { Wake } from '../types.js';
 import { itemContext } from '../service.js';
 import { commentFor, itemActionFor } from '../service/acts.js';
 import { itemRef } from '../service/context.js';
+import { switchAgentFor } from '../service/switch-agent.js';
 import { checkIssue } from '../service/delegable.js';
 import { MAX_BODY, NO_ITEM } from './shared.js';
 
@@ -47,6 +48,19 @@ export function actionsRoutes({ wake }: { wake?: Wake } = {}) {
           const person = { session: c.env.session, access: c.env.access };
 
           return c.json(await itemActionFor(person, c.req.param('id'), c.req.valid('json'), wake), 200);
+        },
+      )
+
+      // { agent }: the connection its work goes on with, its own being out of quota.
+      .post(
+        '/:id/agent',
+        onlyJson,
+        jsonBody(MAX_BODY, 'falta el agente'),
+        body(z.object({ agent: z.string({ error: 'falta el agente' }).max(40) })),
+        async (c) => {
+          const person = { session: c.env.session, access: c.env.access };
+
+          return c.json(await switchAgentFor(person, c.req.param('id'), c.req.valid('json').agent, wake), 200);
         },
       )
 

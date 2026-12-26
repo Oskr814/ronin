@@ -27,7 +27,7 @@ const h = vi.hoisted(() => ({
 }));
 
 vi.mock('@platform/db/db.js', () => ({ getDb: () => ({}) }));
-vi.mock('@platform/agents/repo-context.js', () => ({ activeRepo: () => ({ productRepo: 'northwind/shoppingcart' }) }));
+vi.mock('@platform/agents/repo-context.js', () => ({ activeRepo: () => ({ productRepo: 'northwind/shoppingcart' }), currentRepo: () => null }));
 vi.mock('@platform/logger.js', () => ({ log: { error: vi.fn(), info: vi.fn() } }));
 vi.mock('@platform/notify/notifier.js', () => ({ notifyBlocker: async (b: unknown) => void h.blockers.push(b) }));
 vi.mock('@platform/quotas/gate.js', () => ({ quotaWait: async () => h.quota, isQuotaWait: () => false, logQuotaWait: vi.fn() }));
