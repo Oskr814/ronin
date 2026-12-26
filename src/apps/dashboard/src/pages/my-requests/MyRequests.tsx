@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useState, type CSSProperties } from 'react';
 import { ChatOpen } from '@apps/dashboard/src/shell/context/ChatOpen.js';
 import { S } from '@apps/dashboard/src/shell/state/store.js';
-import { chatClass, chatOverlays, chatShown, hideChat, showChat } from '@apps/dashboard/src/shell/state/chat.js';
+import { chatClass, chatOverlays, chatShown, hideChat, showChat, uncoverPage } from '@apps/dashboard/src/shell/state/chat.js';
 import { useMe, useRequest, useRequests } from './api.js';
 import { MINE } from './model.js';
 import { usePlace } from './path.js';
+import { useKeys } from './useKeys.js';
+import { useSent } from './useSent.js';
 import { Chat } from './components/Chat.js';
 import { Decide, type Deciding } from './components/Decide.js';
 import { List } from './components/List.js';
@@ -28,16 +30,22 @@ export function MyRequests() {
   const list = useRequests();
   const n = place.page === 'request' ? place.n : null;
   const { data: d, error } = useRequest(n);
+  const sent = useSent();
+  useKeys(place.page !== 'updates', sent);
   const go = useCallback(
     (path: string) => {
       setM('detail');
       setDeciding(null);
-      if (chatOverlays(false)) hideChat(false);
+      // What was picked is seen: over the page, the chat goes.
+      if (S.chat.view === 'full') uncoverPage();
+      else if (chatOverlays(false)) hideChat(false);
       navigate(path);
     },
     [navigate],
   );
   const open = useCallback((to: number) => go(`/pedidos/${to}`), [go]);
+  // What was asked in the chat goes on in it, as wide as it was.
+  const follow = useCallback((to: number) => (S.chat.view === 'full' ? navigate(`/pedidos/${to}`) : open(to)), [navigate, open]);
 
   // Where the chat covers the page, a request that waits for an answer opens on it.
   const answering = d && d.status !== 'proposed' && MINE.includes(d.status) ? d.number : null;
@@ -72,8 +80,8 @@ export function MyRequests() {
             <div className="today pd">{error ? <p className="bad">{error.message}</p> : <div className="empty">Cargando…</div>}</div>
           )}
         </main>
-        {place.page === 'list' && <ListChat me={me} open={open} />}
-        {d && place.page === 'request' && <Chat key={d.number} d={d} name={me.name} onDecide={setDeciding} />}
+        {place.page === 'list' && <ListChat me={me} sent={sent} open={follow} />}
+        {d && place.page === 'request' && <Chat key={d.number} d={d} me={me} sent={sent} onDecide={setDeciding} />}
         {place.page === 'list' && !shown && (
           <button type="button" className="mr-ask" onClick={() => showChat(false)}>
             Cuenta qué necesitas

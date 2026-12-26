@@ -61,22 +61,24 @@ export function pageTurns(p: {
   design: string | null;
   conversation: () => Promise<Array<{ from: string; text: string; images: string[] }>>;
   read: () => Promise<string | null>;
+  onStep?: (line: string) => void;
+  signal?: AbortSignal;
 }): PageMaker['make'] {
   return async (asked) => {
     const before = await p.read();
-    const result = await p.agent.ask(
-      pageText({
-        file: FILE,
-        changes: before !== null,
-        appName: (await p.request()).app,
-        appPath: p.appPath,
-        design: p.design,
-        // A process that starts knows nothing of what was said.
-        ...(p.agent.starting === false ? {} : { conversation: await p.conversation() }),
-        ...asked,
-      }),
-      () => {},
-    );
+    const text = pageText({
+      file: FILE,
+      changes: before !== null,
+      appName: (await p.request()).app,
+      appPath: p.appPath,
+      design: p.design,
+      // A process that starts knows nothing of what was said.
+      ...(p.agent.starting === false ? {} : { conversation: await p.conversation() }),
+      ...asked,
+    });
+    // Stopped while it got ready: there's no turn to end yet.
+    p.signal?.throwIfAborted();
+    const result = await p.agent.ask(text, p.onStep ?? (() => {}));
     if (!result.ok) {
       // Out of quota, it waits for it: it isn't a failure (#508).
       const waiting = await quotaWait();
@@ -96,8 +98,11 @@ export function pageTurns(p: {
 }
 
 // `from`: the page it starts from, when there's one. `idleMs`: how long its
-// process stays up between changes (live.ts).
-export async function openMaker(request: PortalRequest, opts: { from?: string; idleMs?: number; now: () => Promise<PortalRequest> }): Promise<PageMaker> {
+// process stays up between changes (live.ts). `signal`: aborted, its turn ends.
+export async function openMaker(
+  request: PortalRequest,
+  opts: { from?: string; idleMs?: number; signal?: AbortSignal; onStep?: (line: string) => void; now: () => Promise<PortalRequest> },
+): Promise<PageMaker> {
   // A round and the changes asked live never share theirs: one may be closing while the other opens.
   const kind = opts.idleMs ? 'portal-live-P' : 'portal-proto-P';
   const dir = join(activeRepo().worktreeBasePath, `${kind}-${request.number}`);
@@ -141,6 +146,7 @@ export async function openMaker(request: PortalRequest, opts: { from?: string; i
       undefined,
       opts.idleMs ? { idleMs: opts.idleMs } : {},
     );
+    opts.signal?.addEventListener('abort', () => void agent.stop());
     const appPath = await appPathOf(dir, request.app);
 
     return {
@@ -157,6 +163,8 @@ export async function openMaker(request: PortalRequest, opts: { from?: string; i
             .map((m) => ({ ...m, images: [] })),
         ],
         read: () => read(dir, user),
+        ...(opts.onStep ? { onStep: opts.onStep } : {}),
+        ...(opts.signal ? { signal: opts.signal } : {}),
       }),
       close: async () => {
         await agent.stop().catch(() => {});

@@ -3,11 +3,12 @@ import { chatKey, useChat } from '@apps/dashboard/src/lib/chat/api.js';
 import { useSpec } from '@apps/dashboard/src/lib/spec.js';
 import type { SpecShown } from '@apps/dashboard/src/pages/item/SpecThread.js';
 import { itemById, queryClient, S } from '../state.js';
-import { chatShown, hideChat, newChat, showChat, toggleChatFull } from '../state/chat.js';
+import { chatShown, hideChat, newChat, showChat } from '../state/chat.js';
 import { ChatOpen } from './ChatOpen.js';
 import { ChatThread } from './ChatThread.js';
 import { SpecPins } from '@apps/dashboard/src/pages/item/components/SpecThread/Pins.js';
 import { ChatTitle } from './ChatTitle.js';
+import { FullButton } from './FullButton.js';
 import { Grip } from './Grip.js';
 import { closeReport, openReport } from '../report/flow.js';
 import { lazyNamed } from '../lazy.js';
@@ -73,16 +74,7 @@ export function Context({ wide }: { wide: boolean }) {
               </svg>
             </button>
           )}
-          <button
-            type="button"
-            title={full ? 'Volver al costado' : 'Pantalla completa'}
-            aria-label={full ? 'Volver al costado' : 'Pantalla completa'}
-            onClick={toggleChatFull}
-          >
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d={full ? 'M4 14h6v6M20 10h-6V4M14 10l7-7M10 14l-7 7' : 'M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7'} />
-            </svg>
-          </button>
+          <FullButton />
           <button type="button" title="Ocultar el chat (.)" aria-label="Ocultar el chat" onClick={() => hideChat(wide)}>
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <rect x="3" y="4" width="18" height="16" rx="2" />

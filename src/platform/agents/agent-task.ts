@@ -359,7 +359,10 @@ async function runPrepared(task: AgentTask, preparedTask: PreparedTask, as: Agen
         // ronin's skills, in every run: each task's behavior is its skill
         // (#257), with actions or without.
         pluginDir: PLUGIN_DIR,
-        onStep: (step) => record.step(step),
+        onStep: (step) => {
+          record.step(step);
+          task.onStep?.(step);
+        },
         onStats: (stats) => {
           if (stats.sessionId) sessionId = stats.sessionId;
           record.result(stats);

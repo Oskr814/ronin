@@ -82,6 +82,7 @@ export function Requests() {
       {head}
       <Search
         q={q}
+        placeholder={`Buscar un pedido (número, título, persona, issue o ${common.change.one})`}
         change={(next) => {
           setQ(next);
           setPage(1);

@@ -8,7 +8,8 @@ import { documentStore } from '@platform/store/document-store.js';
 import { getDb } from '@platform/db/db.js';
 import { keepPortalRequest } from '@domains/model/requests/keep.js';
 import { DomainError } from '@platform/errors.js';
-import { changingLive, LIVE_BUSY, MAX_EVENTS, MAX_PROTOTYPES, OPEN_FOR_PERSON, roundsSinceRedirect } from './requests-rules.js';
+import { changingLive, LIVE_BUSY, MAX_EVENTS, MAX_PROTOTYPES, roundsSinceRedirect, writable } from './requests-rules.js';
+import { stillCounts } from './turn-context.js';
 
 // The portal's requests (#114): what a person asked, the conversation with
 // ronin, and where it stands. One folder per request under
@@ -57,20 +58,24 @@ export async function updateRequest<R>(n: number, fn: (request: PortalRequest) =
 
 // What a worker writes when it finishes, unless the request closed
 // meanwhile — the person cancelled it, it expired, or the team closed it
-// (#404): then it's left as it is, and this returns undefined.
+// (#404), or the person stopped that turn or wrote again (turn.ts): then
+// it's left as it is, and this returns undefined.
 export async function updateUnlessClosed(n: number, fn: (request: PortalRequest) => void): Promise<PortalRequest | undefined> {
   return updateRequest(n, (r) => {
-    if (r.status === 'cancelled' || r.status === 'declined') return undefined;
+    if (r.status === 'cancelled' || r.status === 'declined' || !stillCounts(r)) return undefined;
     fn(r);
     return r;
   });
 }
 
-export const listRequests = store.list;
+// One taken back as it was opened (#1467) is in no list.
+const asked = (all: PortalRequest[]) => all.filter((r) => !r.withdrawn);
+
+export const listRequests = async (): Promise<PortalRequest[]> => asked(await store.list());
 
 // Newest first.
 export async function listRequestsOf(userId: string): Promise<PortalRequest[]> {
-  return (await store.listWhere('user_id', userId)).reverse();
+  return asked(await store.listWhere('user_id', userId)).reverse();
 }
 
 // Requests the person started today, by the team's clock (the same as
@@ -146,29 +151,37 @@ async function newRequest(number: number, input: NewRequest, now: Date): Promise
     status: 'thinking',
     messages: [{ id: 1, from: 'person', text: input.text.trim(), images, at }],
     questions: 0,
+    ...(input.inDashboard ? { held: { message: 1, at, before: null } } : {}),
     createdAt: at,
     updatedAt: at,
   };
   return request;
 }
 
-// The person's answer: only while the request waits on them.
+// The person's answer: only while the request waits on them; in the
+// dashboard, also while ronin is at it, which reads it again with that (#1467).
 export async function addPersonMessage(n: number, text: string, images: ImageUpload[], now = new Date()): Promise<PortalRequest> {
   return updateRequest(n, async (request) => {
-    if (!OPEN_FOR_PERSON.includes(request.status)) throw new RequestError('Este pedido no espera una respuesta ahora.');
+    if (!writable(request)) throw new RequestError('Este pedido no espera una respuesta ahora.');
     if (changingLive(request)) throw new RequestError(LIVE_BUSY);
     if (request.status === 'proposed' && roundsSinceRedirect(request) >= MAX_PROTOTYPES) {
       throw new RequestError('Ya no quedan ajustes para este pedido: apruébalo o pásalo al equipo.');
     }
-    const id = Math.max(0, ...request.messages.map((m) => m.id)) + 1;
-    request.messages.push({ id, from: 'person', text: text.trim(), images: await saveImages(n, id, images), at: now.toISOString() });
+    const id = nextMessageId(request);
+    const at = now.toISOString();
+    request.messages.push({ id, from: 'person', text: text.trim(), images: await saveImages(n, id, images), at });
+    if (request.inDashboard) {
+      request.held = { message: id, at, before: request.status };
+      request.turn = (request.turn ?? 0) + 1;
+    }
     request.status = 'thinking';
     delete request.worker;
     return request;
   });
 }
 
-export const nextMessageId = (request: PortalRequest) => Math.max(0, ...request.messages.map((m) => m.id)) + 1;
+// Never one a message taken back had: its images have that name.
+export const nextMessageId = (request: PortalRequest) => Math.max(0, request.held?.message ?? 0, ...request.messages.map((m) => m.id)) + 1;
 
 export function addRoninMessage(request: PortalRequest, text: string, now = new Date(), shots?: { images: string[]; captions: string[] }): number {
   const id = nextMessageId(request);
@@ -178,7 +191,7 @@ export function addRoninMessage(request: PortalRequest, text: string, now = new 
 
 // The person's note when turning a prototype down, if they left one.
 export function addPersonNote(request: PortalRequest, text: string, now = new Date()): void {
-  const id = Math.max(0, ...request.messages.map((m) => m.id)) + 1;
+  const id = nextMessageId(request);
   request.messages.push({ id, from: 'person', text, images: [], at: now.toISOString() });
 }
 

@@ -14,9 +14,15 @@ vi.mock('@platform/logger.js', () => ({ log: { info: vi.fn(), error: vi.fn() } }
 const base = join(tmpdir(), `ronin-classify-session-${process.pid}`);
 const reads: Array<{ conversation: Array<{ text: string }>; resumed?: boolean; session?: { resume: string | null; dir: string } }> = [];
 let next = 0;
+// What the person does while it reads.
+let meanwhile: (() => Promise<unknown>) | null = null;
 vi.mock('@platform/agents/agent-task.js', () => ({
   runAgentTask: vi.fn(async (task: Record<string, any>) => {
     reads.push({ conversation: task.conversation, resumed: task.resumed, session: { resume: task.session.resume, dir: task.session.dir } });
+    if (meanwhile) {
+      await meanwhile();
+      throw new Error('cortada');
+    }
     await task.session.onSession(`s-${++next}`);
     await writeFile(task.outputPath as string, JSON.stringify({ accion: 'preguntar', mensaje: '¿En qué pantalla?' }));
   }),
@@ -58,6 +64,9 @@ vi.mock('../notify.js', () => ({ handOverMail: vi.fn(async () => {}), sendPortal
 vi.mock('@platform/config/repos.js', () => ({ loadRepos: async () => [{ productRepo: 'acme/tienda' }] }));
 
 const { classifyRequest } = await import('../classify.js');
+const { stopRequest } = await import('../asker-chat.js');
+const { inTurn } = await import('../turn.js');
+const { setTimeout: sleep } = await import('node:timers/promises');
 const { sweepPortalSessions } = await import('../sessions.js');
 
 // The person writes again, and the request goes back to ronin.
@@ -77,6 +86,7 @@ beforeEach(async () => {
   await rm(base, { recursive: true, force: true });
   reads.length = 0;
   next = 0;
+  meanwhile = null;
 });
 
 describe("a request's reads, in one session of the agent (#841)", () => {
@@ -113,6 +123,18 @@ describe("a request's reads, in one session of the agent (#841)", () => {
 
     expect(reads[1]).toMatchObject({ resumed: false, session: { resume: null } });
     expect(reads[1]!.conversation).toHaveLength(3);
+  });
+
+  it('says nothing of a read the person stopped (#1467)', async () => {
+    const { number: n } = await createRequest({ userId: 'u1', repo: 'acme/tienda', app: 'web', text: 'Un filtro', images: [], inDashboard: true });
+    meanwhile = () => stopRequest(n).then(() => sleep(100));
+
+    await inTurn(n, () => classifyRequest(n), 10);
+
+    const r = (await getRequest(n))!;
+    expect(r.status).toBe('asking');
+    expect(r.messages.map((m) => m.from)).toEqual(['person', 'person']);
+    expect(r.events ?? []).toEqual([]);
   });
 
   it("keeps an open request's session, and the tick takes an ended one's", async () => {

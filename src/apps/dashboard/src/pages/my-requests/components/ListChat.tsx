@@ -1,11 +1,12 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { ok } from '@ui/api-client.js';
 import { Conversation } from '@ui/components/conversation/Conversation.js';
 import { MessageView } from '@ui/components/conversation/Thread.js';
 import { useViewState } from '@apps/dashboard/src/lib/view-state.js';
-import { client, useRequest, type AskApp, type Me } from '../api.js';
+import { client, params, useRequest, type AskApp, type Me } from '../api.js';
 import { appFor, appKey, hhmm } from '../model.js';
 import { useAct } from '../useAct.js';
+import type { Sent } from '../useSent.js';
 import { Box } from './Box.js';
 import { Column } from './Column.js';
 import { Messages } from './Messages.js';
@@ -20,13 +21,16 @@ interface Waiting {
 // Which application it's for comes from the text, or is asked. While it's
 // read, the answer comes here, and stays here when it was only a question;
 // a request opens on its page.
-export function ListChat({ me, open }: { me: Me; open: (n: number) => void }) {
+export function ListChat({ me, sent, open }: { me: Me; sent: Sent; open: (n: number) => void }) {
   const [talk, setTalk] = useViewState<number | null>('my-requests.talk', null);
   // Written, and missing its application.
-  const [waiting, setWaiting] = useState<Waiting | null>(null);
+  const [waiting, setWaiting] = useViewState<Waiting | null>('my-requests.waiting', null);
   const { act, sending, error, setError } = useAct();
-  const { data: d } = useRequest(talk);
+  const { data: asked } = useRequest(talk);
+  // Taken back as it was sent, there's no conversation.
+  const d = asked?.status === 'cancelled' ? undefined : asked;
   const scroller = useRef<HTMLDivElement>(null);
+  const draftKey = `${me.email}:list`;
   const isRequest = d && d.status !== 'thinking' && d.status !== 'answered' ? d.number : null;
   useEffect(() => {
     if (isRequest === null) return;
@@ -41,11 +45,17 @@ export function ListChat({ me, open }: { me: Me; open: (n: number) => void }) {
 
     setWaiting(null);
     setTalk(made.number);
+    sent.hold(made, draftKey, { text, images });
 
     return true;
   };
   const send = async (text: string, images: string[]) => {
-    if (d) return (await act(() => ok(client.requests[':n'].messages.$post({ param: { n: String(d.number) }, json: { text, images } })))) !== null;
+    if (d) {
+      const next = await act(() => ok(client.requests[':n'].messages.$post({ ...params(d.number), json: { text, images } })));
+      if (next) sent.hold(next, draftKey, { text, images });
+
+      return next !== null;
+    }
 
     const app = appFor(text, me.apps);
     if (app) return ask(app, text, images);
@@ -60,19 +70,23 @@ export function ListChat({ me, open }: { me: Me; open: (n: number) => void }) {
     : over && !d
       ? `Llegaste al tope de ${me.today.limit} ${me.today.limit === 1 ? 'pedido' : 'pedidos'} por hoy. Mañana se puede pedir más.`
       : null;
-  const busy = sending || d?.status === 'thinking' || waiting !== null;
+  const busy = sending || waiting !== null;
+  const stop = () => act(() => ok(client.requests[':n'].stop.$post(params(d!.number))));
   const composer = (
     <div className="ctx-foot">
       {why ? (
         <p className="ctx-ro">{why}</p>
       ) : (
         <Box
-          placeholder={d ? 'Escribe un mensaje' : 'Cuenta qué necesitas y en qué pantalla'}
+          draftKey={draftKey}
+          placeholder={d?.interruptible ? 'Agrega o corrige algo' : d ? 'Escribe un mensaje' : 'Cuenta qué necesitas y en qué pantalla'}
           label="Enviar"
           sending={busy}
-          error={error}
+          error={error ?? sent.error}
           setError={setError}
           onSend={send}
+          onStop={d?.interruptible ? () => void stop() : undefined}
+          onEdit={d && sent.held?.n === d.number ? () => void sent.edit() : undefined}
         />
       )}
     </div>
@@ -91,7 +105,7 @@ export function ListChat({ me, open }: { me: Me; open: (n: number) => void }) {
     <Column title="Chat" tools={tools} scroller={scroller}>
       <Conversation label="Chat" composer={composer} {...(started ? {} : { start: { title: '¿Qué necesitas cambiar?' } })}>
         {d ? (
-          <Messages d={d} name={me.name} />
+          <Messages d={d} name={me.name} sent={sent} />
         ) : (
           waiting && <WhichApp waiting={waiting} name={me.name} apps={me.apps} sending={sending} pick={(app) => void ask(app, waiting.text, waiting.images)} />
         )}

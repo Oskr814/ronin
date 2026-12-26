@@ -16,6 +16,7 @@ import { prototypeMail, replyMail } from './mail.js';
 import { drawPage } from './fast-prototype/rounds.js';
 import { launchPortalWorker } from './launch.js';
 import { decideHint } from './classify.js';
+import { superseded } from './turn-context.js';
 import { awaitingDevMail, handOverMail, sendPortalMails } from './notify.js';
 import {
   addEvent,
@@ -173,6 +174,7 @@ export async function prototypeRequest(n: number): Promise<void> {
       if (user) await sendPortalMails(shown, [(made ? prototypeMail : replyMail)(shown, user, config.portal.url)]);
       return;
     } catch (error) {
+      if (superseded()) return;
       // Without quota it isn't a failure, nor the team's: it waits (#508).
       if (isQuotaWait(error)) {
         await waitForQuota(n, error).catch((e) => log.error(`portal: no se pudo dejar el pedido P-${n} esperando la cuota`, e));

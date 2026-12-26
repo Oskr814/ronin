@@ -60,6 +60,8 @@ export function Thread({ d, me, onZoom, onImage }: { d: Detail; me: Me; onZoom: 
                     <p className="ack">Lo envié sin responder las preguntas.</p>
                   ) : m.confirmed ? (
                     <p className="ack">✓ Está bien, envíalo al equipo.</p>
+                  ) : m.stopped ? (
+                    <p className="ack">Lo detuve.</p>
                   ) : m.text ? (
                     <Paragraphs text={m.text} />
                   ) : null}

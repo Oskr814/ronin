@@ -1,8 +1,9 @@
 import { ago, useNow } from '@ui/time.js';
 import { useViewState } from '@apps/dashboard/src/lib/view-state.js';
 import { MiniSteps } from '@apps/dashboard/src/pages/requests/components/Steps.js';
+import { Search } from '@apps/dashboard/src/pages/requests/components/Requests/Search.js';
 import type { Row } from '../api.js';
-import { FILTERS, inFilter, stageOf, statusOf, type Filter } from '../model.js';
+import { FILTERS, inFilter, matches, stageOf, statusOf, type Filter } from '../model.js';
 
 const EMPTY: Record<Filter, string> = {
   pend: 'No hay pedidos pendientes.',
@@ -12,7 +13,7 @@ const EMPTY: Record<Filter, string> = {
 };
 
 function State({ r }: { r: Row }) {
-  const [cls, label] = r.replyToTeam ? ['warn', 'El equipo te escribió'] : statusOf(r.status);
+  const [cls, label] = r.replyToTeam ? ['warn', 'El equipo te escribió'] : statusOf(r.status, r.stopped);
 
   return <span className={`chip ${cls}`}>{label}</span>;
 }
@@ -21,17 +22,20 @@ function State({ r }: { r: Row }) {
 // and what's still going first, by the filters.
 export function List({ rows, open }: { rows: Row[]; open: (n: number) => void }) {
   const [filter, setFilter] = useViewState<Filter>('my-requests.filter', 'pend');
+  const [q, setQ] = useViewState('my-requests.q', '');
   const now = useNow();
-  const shown = rows.filter((r) => inFilter(filter, r));
+  const found = q.trim() ? rows.filter((r) => matches(q, r)) : rows;
+  const shown = found.filter((r) => inFilter(filter, r));
 
   return (
     <div className="today pd">
       <h1>Mis pedidos</h1>
+      {rows.length > 0 && <Search q={q} change={setQ} placeholder="Buscar un pedido (número, título o aplicación)" />}
       <div className="pd-filters">
         {FILTERS.map(([id, label]) => (
           <button key={id} aria-pressed={filter === id} onClick={() => setFilter(id)}>
             {label}
-            <span className="c">{rows.filter((r) => inFilter(id, r)).length}</span>
+            <span className="c">{found.filter((r) => inFilter(id, r)).length}</span>
           </button>
         ))}
       </div>
@@ -76,8 +80,30 @@ export function List({ rows, open }: { rows: Row[]; open: (n: number) => void })
           </tbody>
         </table>
       ) : (
-        <p className="m">{EMPTY[filter]}</p>
+        <Nothing q={q.trim()} elsewhere={filter === 'todos' ? 0 : found.length} filter={filter} clear={() => setQ('')} all={() => setFilter('todos')} />
       )}
     </div>
+  );
+}
+
+// Why there's none, with the way out when it's the search.
+function Nothing({ q, elsewhere, filter, clear, all }: { q: string; elsewhere: number; filter: Filter; clear: () => void; all: () => void }) {
+  if (!q) return <p className="m">{EMPTY[filter]}</p>;
+
+  return elsewhere ? (
+    <p className="m">
+      Ninguno coincide aquí. Hay {elsewhere} en{' '}
+      <button className="link" onClick={all}>
+        Todos
+      </button>
+      .
+    </p>
+  ) : (
+    <p className="m">
+      Ningún pedido coincide con «{q}».{' '}
+      <button className="link" onClick={clear}>
+        Borrar la búsqueda
+      </button>
+    </p>
   );
 }

@@ -50,6 +50,12 @@ El portal, en la URL pública que se configura con `PORTAL_URL`, es para que la 
 Con el rol [Pedidos](/ronin/operar/portal/#pedidos-en-el-tablero-experimental), la persona entra al tablero y pide ahí. El recorrido es el de arriba; esto es lo que cambia para ella:
 
 - **Pedir algo** es escribirlo en el chat junto a la lista; en el teléfono, en la caja al pie. La aplicación sale de lo que escribe y, si no queda claro, se le pregunta. Si solo era una pregunta, se responde ahí mismo y queda en *Cerrados*.
+- **El chat** se abre a **Pantalla completa** con el botón de su cabecera (en el teléfono ya la ocupa), y `.` lo muestra o lo oculta. Lo que se deja escrito, con sus capturas, sigue en la caja al volver de otra página.
+- **Mientras se trabaja en el pedido** se ve qué se está haciendo, sin nombrar archivos ni código, y se puede:
+  - **escribir** para agregar o corregir algo: se vuelve a leer el pedido con eso;
+  - **Detener** la respuesta, con el botón redondo de la caja vacía. El pedido queda *Detenido* hasta que se escriba cómo seguir; si había un prototipo por decidir, vuelve a estar por decidir;
+  - **Editar** lo recién enviado, durante unos segundos (o con `Esc`): vuelve a la caja sin que nadie lo lea. Si con ese mensaje se abría el pedido, no se abre ni cuenta en el tope del día.
+- **Buscar un pedido** se hace arriba de *Mis pedidos*, por número, título o aplicación.
 - **Las preguntas** van por pasos, con sus opciones, y cualquiera se puede dejar sin responder.
 - **La página de un pedido** dice en qué va, qué sigue, lo acordado y la actividad, con la conversación al lado.
 - **El prototipo** es una página que muestra cómo quedaría la pantalla, hecha en HTML y CSS sin levantar la aplicación. Sale al final de la conversación, en una tarjeta con **Editar en vivo**: se abre en otra pestaña con el chat encima, y ahí se piden ajustes, señalando la parte de la página si hace falta. Son hasta 20 por pedido, y quedan en la conversación. Un cambio más grande se pide en el chat del pedido, y sale otro prototipo.

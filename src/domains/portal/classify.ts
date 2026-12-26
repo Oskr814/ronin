@@ -34,6 +34,7 @@ import { host } from '@platform/host/host.js';
 import { resumable } from '@platform/agents/conversation/session.js';
 import { SESSION_KIND } from './sessions.js';
 import { conversationOf, stageImages } from './staged.js';
+import { superseded } from './turn-context.js';
 import { precedentsOf } from './precedents.js';
 import { parseTechnical, proposalFacts, scopeOf, type ScopeReading, type TechnicalProposal } from '@platform/agents/scope.js';
 import { readZones } from '@platform/agents/zones.js';
@@ -396,6 +397,7 @@ export async function followUpRequest(n: number): Promise<boolean> {
     await settle(n, result!);
     return true;
   } catch (error) {
+    if (superseded()) return true;
     // The full read waits for the quota too, and says so.
     if (!isQuotaWait(error)) log.error(`portal: no se pudieron leer rápido las respuestas del pedido P-${n}; sigue la lectura completa`, error);
     return false;
@@ -466,6 +468,7 @@ export async function classifyRequest(n: number): Promise<void> {
     if (result.technical) result.estimate = scopeOf(proposalFacts(result.technical), await readZones(dir));
     await settle(n, result, session);
   } catch (error) {
+    if (superseded()) return;
     // Without quota it isn't a failure: it waits, and the person hears when (#508).
     if (isQuotaWait(error)) {
       await waitForQuota(n, error).catch((e) => log.error(`portal: no se pudo dejar el pedido P-${n} esperando la cuota`, e));

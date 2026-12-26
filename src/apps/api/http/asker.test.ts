@@ -288,3 +288,46 @@ describe('the prototype of a request, live', () => {
     expect((await getRequest(number))!.inDashboard).toBe(true);
   });
 });
+
+describe('the chat of a request', () => {
+  const ask = async (userId: string, over = {}) =>
+    createRequest({ userId, repo: REPO, app: 'backoffice', text: 'Un filtro', images: [], inDashboard: true, ...over });
+
+  it('stops what is being done, and says the request waits for them', async () => {
+    const { user, cookie } = await entered();
+    const { number: n } = await ask(user.id);
+
+    const before = (await (await call('GET', `/api/portal/requests/${n}`, { cookie })).json()) as Record<string, unknown>;
+    const stopped = await call('POST', `/api/portal/requests/${n}/stop`, { cookie });
+    const again = await call('POST', `/api/portal/requests/${n}/stop`, { cookie });
+
+    expect(before).toMatchObject({ interruptible: true, takeBack: { message: 1 }, doing: [] });
+    expect(await stopped.json()).toMatchObject({ status: 'asking', stopped: true, interruptible: false });
+    expect(again.status).toBe(400);
+  });
+
+  it('takes a message written meanwhile, and gives it back', async () => {
+    const { user, cookie } = await entered();
+    const { number: n } = await ask(user.id);
+
+    const sent = (await (await call('POST', `/api/portal/requests/${n}/messages`, { cookie, body: { text: 'Y por fecha' } })).json()) as {
+      takeBack: { message: number };
+    };
+    const back = await call('POST', `/api/portal/requests/${n}/withdraw`, { cookie, body: { message: sent.takeBack.message } });
+
+    expect(launch).toHaveBeenCalledWith(n);
+    expect(((await back.json()) as { messages: unknown[] }).messages).toHaveLength(1);
+  });
+
+  it("does not exist for another person's", async () => {
+    const other = await account('otra@example.com');
+    const { cookie } = await entered();
+    const { number: n } = await ask(other.id);
+
+    const stop = await call('POST', `/api/portal/requests/${n}/stop`, { cookie });
+    const withdraw = await call('POST', `/api/portal/requests/${n}/withdraw`, { cookie, body: { message: 1 } });
+
+    expect([stop.status, withdraw.status]).toEqual([404, 404]);
+    expect((await getRequest(n))!.status).toBe('thinking');
+  });
+});

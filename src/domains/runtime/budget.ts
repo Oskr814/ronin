@@ -29,6 +29,8 @@ interface TurnOptions {
   timeoutMs?: number;
   // Runs once, when there's no room and it starts waiting.
   onWait?: () => void | Promise<void>;
+  // Aborted, it stops waiting: null, as without room.
+  signal?: AbortSignal;
 }
 
 // The previews up, from their table (domains/previews), and the turns held.
@@ -82,13 +84,13 @@ export async function takeAppTurn(label: string, opts: TurnOptions = {}): Promis
       if (waited) log.info(`${label}: le tocó su turno para levantar la aplicación`);
       return turn;
     }
-    if (Date.now() >= deadline) return null;
+    if (Date.now() >= deadline || opts.signal?.aborted) return null;
 
     if (!waited) {
       log.info(`${label}: espera su turno, ya hay ${config.appsMaxUp} aplicaciones arriba`);
       await opts.onWait?.();
     }
-    await sleep(intervalMs);
+    await sleep(intervalMs, undefined, opts.signal ? { signal: opts.signal } : {}).catch(() => {});
   }
 }
 

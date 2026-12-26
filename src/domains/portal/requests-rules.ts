@@ -40,6 +40,25 @@ export function byPriority<T extends { number: number; priority?: { deadline?: s
 // When the person can write: an answer, or an adjustment to the prototype.
 export const OPEN_FOR_PERSON: RequestStatus[] = ['asking', 'answered', 'proposed'];
 
+// ronin is at it: reading it, or making its prototype or its reproduction.
+export const WORKING: RequestStatus[] = ['thinking', 'minor', 'reproducing'];
+
+// How long the message just sent from the dashboard waits before it's read
+// (#1467), so it can be taken back: the same as the team's chat.
+export const HOLD_MS = 3000;
+
+// Whether they can write now. In the dashboard, also while ronin is at it.
+export const writable = (r: Pick<PortalRequest, 'status' | 'inDashboard'>): boolean =>
+  OPEN_FOR_PERSON.includes(r.status) || (Boolean(r.inDashboard) && WORKING.includes(r.status));
+
+// What's left to take back the last message: which one, and how long. Null, none.
+export function takeBack(r: Pick<PortalRequest, 'held' | 'messages' | 'status'>, now = Date.now()): { message: number; ms: number } | null {
+  if (!r.held || r.status !== 'thinking' || r.messages.at(-1)?.id !== r.held.message) return null;
+  const ms = Date.parse(r.held.at) + HOLD_MS - now;
+
+  return ms > 0 ? { message: r.held.message, ms } : null;
+}
+
 // While the team has it (#353), until it closes: someone of the team can
 // write to the person, and the person can answer them, without it going
 // back to ronin (team-conversation.ts).
@@ -89,6 +108,19 @@ export const roundsSinceRedirect = (r: PortalRequest): number => proposalRounds(
 // The prototype the person decides on, unless the last proposal was in
 // words only (#409).
 export const shownPrototype = (r: PortalRequest) => (r.verdict?.prototype === false ? undefined : r.prototypes?.at(-1));
+
+// What the fast prototype on screen proposed is again what they decide on
+// (#1467): the change asked after it wasn't made. False: there's none.
+export function restoreProposed(r: PortalRequest): boolean {
+  const proposed = r.prototypes?.at(-1)?.proposed;
+  if (!proposed) return false;
+
+  r.verdict = proposed.verdict;
+  if (proposed.technical) r.technical = proposed.technical;
+  else delete r.technical;
+
+  return true;
+}
 
 // Tries to reproduce a reported error: the first and one more with what
 // the person answered.

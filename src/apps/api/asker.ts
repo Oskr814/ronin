@@ -6,11 +6,13 @@ import { body, onError, onlyJson } from '@platform/http/middleware.js';
 import { setMailPrefs } from '@domains/access/accounts.js';
 import type { PortalUser } from '@domains/access/types.js';
 import { missingPortalConfig } from '@domains/portal/http.js';
+import { doingOf } from '@domains/portal/doing.js';
 import { mailsSchema, personOverview } from '@domains/portal/routes.js';
 import { requestRoutes } from '@domains/portal/routes-requests.js';
 import { updateRoutes } from '@domains/portal/routes-updates.js';
 import type { PersonEnv, PortalDeps } from '@domains/portal/types.js';
 import { answer } from './http/hono.js';
+import { askerChatRoutes } from './asker-chat.js';
 import { askerLiveRoutes } from './asker-live.js';
 
 // The API of whoever has the role Pedidos in the dashboard (#1467): an app
@@ -20,9 +22,10 @@ import { askerLiveRoutes } from './asker-live.js';
 //   GET /api/portal/me          who they are, the apps they can ask in and today's limit
 //   POST /api/portal/mails      the emails about their requests they want (#461)
 //   /api/portal/requests…       their requests, as the portal's (domains/portal/routes-requests.ts)
+//                               stopping it and taking a message back (asker-chat.ts),
 //                               and their prototypes' page, to change it live (asker-live.ts)
 //   /api/portal/updates…        Novedades (domains/portal/routes-updates.ts)
-const deps: PortalDeps = { entries: loadRepos, inDashboard: true };
+const deps: PortalDeps = { entries: loadRepos, inDashboard: true, doing: doingOf };
 
 export const askerApp = new Hono<PersonEnv>()
   .onError(onError)
@@ -40,6 +43,7 @@ export const askerApp = new Hono<PersonEnv>()
   )
   .post('/api/portal/mails', body(mailsSchema), async (c) => c.json({ mails: await setMailPrefs(c.env.person!.id, c.req.valid('json')) }, 200))
   .route('/api/portal/requests', requestRoutes(config.portal, deps))
+  .route('/api/portal/requests', askerChatRoutes(deps))
   .route('/api/portal/requests', askerLiveRoutes())
   .route('/api/portal/updates', updateRoutes(config.portal, deps));
 

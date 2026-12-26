@@ -45,7 +45,7 @@ export function Side({ me, rows, place, go }: { me: Me; rows: Row[]; place: Plac
           </div>
         )}
         {open.map((r) => {
-          const [cls, label] = statusOf(r.status);
+          const [cls, label] = statusOf(r.status, r.stopped);
 
           return (
             <button key={r.number} className="item" aria-current={place.page === 'request' && place.n === r.number} onClick={() => go(`/pedidos/${r.number}`)}>

@@ -4,9 +4,10 @@ import { Card } from '@ui/components/conversation/Card.js';
 import { Conversation } from '@ui/components/conversation/Conversation.js';
 import { followEnd } from '@ui/components/conversation/follow.js';
 import { payload } from '../answers.js';
-import { client, params, type Detail } from '../api.js';
+import { client, params, type Detail, type Me } from '../api.js';
 import { openQuestions } from '../model.js';
 import { useAct } from '../useAct.js';
+import type { Sent } from '../useSent.js';
 import { Box } from './Box.js';
 import { Column } from './Column.js';
 import { DecisionButtons, type Deciding } from './Decide.js';
@@ -20,8 +21,10 @@ function boxFor(d: Detail): { placeholder: string; label: string } | null {
   if (d.status === 'interviewing') return { placeholder: 'O responde con tus palabras', label: 'Responder' };
   if (d.status === 'confirming') return d.interview.correctionsLeft > 0 ? { placeholder: 'Escribe qué corregir o qué falta', label: 'Corregir' } : null;
   if (d.status === 'proposed') return d.adjustmentsLeft > 0 ? { placeholder: 'Escribe qué cambiarías', label: 'Pedir un cambio' } : null;
+  if (d.stopped) return { placeholder: 'Escribe cómo seguir', label: 'Escribir' };
   if (d.status === 'asking') return { placeholder: 'Escribe tu respuesta', label: 'Responder' };
   if (d.status === 'answered') return { placeholder: 'Escribe un mensaje', label: 'Escribir' };
+  if (d.interruptible) return { placeholder: 'Agrega o corrige algo', label: 'Escribir' };
 
   return null;
 }
@@ -37,7 +40,7 @@ function quiet(d: Detail): string {
 }
 
 // A request's conversation, in the right column (#1467).
-export function Chat({ d, name, onDecide }: { d: Detail; name: string; onDecide: (how: Deciding) => void }) {
+export function Chat({ d, me, sent, onDecide }: { d: Detail; me: Me; sent: Sent; onDecide: (how: Deciding) => void }) {
   const scroller = useRef<HTMLDivElement>(null);
   const thread = useRef<HTMLDivElement>(null);
   const { act, sending, error, setError } = useAct();
@@ -47,6 +50,7 @@ export function Chat({ d, name, onDecide }: { d: Detail; name: string; onDecide:
   }, [d.number]);
   useEffect(() => followEnd(scroller.current, thread.current), [d.number]);
 
+  const draftKey = `${me.email}:${d.number}`;
   const send = async (text: string, images: string[]) => {
     const at = params(d.number);
     const questions = openQuestions(d);
@@ -59,8 +63,13 @@ export function Chat({ d, name, onDecide }: { d: Detail; name: string; onDecide:
           : ok(client.requests[':n'].messages.$post({ ...at, json: { text, images } })),
     );
 
-    return next !== null;
+    if (!next) return false;
+
+    sent.hold(next, draftKey, { text, images });
+
+    return true;
   };
+  const stop = () => act(() => ok(client.requests[':n'].stop.$post(params(d.number))));
   const confirm = () => act(() => ok(client.requests[':n'].understood.$post({ ...params(d.number), json: { ok: true } })));
   const box = boxFor(d);
 
@@ -72,14 +81,23 @@ export function Chat({ d, name, onDecide }: { d: Detail; name: string; onDecide:
         composer={
           <div className="ctx-foot">
             {box ? (
-              <Box {...box} sending={sending} error={error} setError={setError} onSend={send} />
+              <Box
+                {...box}
+                draftKey={draftKey}
+                sending={sending}
+                error={error ?? sent.error}
+                setError={setError}
+                onSend={send}
+                onStop={d.interruptible ? () => void stop() : undefined}
+                onEdit={sent.held?.n === d.number ? () => void sent.edit() : undefined}
+              />
             ) : (
               <p className={error ? 'ctx-err' : 'ctx-ro'}>{error ?? quiet(d)}</p>
             )}
           </div>
         }
       >
-        <Messages d={d} name={name} />
+        <Messages d={d} name={me.name} sent={sent} />
         {d.status === 'confirming' && (
           <Card
             title="¿Se entendió bien?"

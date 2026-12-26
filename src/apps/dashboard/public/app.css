@@ -16926,6 +16926,15 @@ table.fdiff tr.inctx.flash td {
 .shell.mr.chat-over .ctx {
   bottom: 0;
 }
+/* Right under the title: there's no line of its own between them. */
+.shell.mr .pd-search {
+  margin-top: var(--s-3);
+}
+/* Over the page, what's decided on it goes in the conversation too. */
+.shell.mr.chat-full .mr-decide {
+  display: flex;
+  gap: var(--s-2);
+}
 .shell.mr > .chat-open {
   bottom: var(--s-4);
 }
@@ -17101,6 +17110,14 @@ table.fdiff tr.inctx.flash td {
   .shell.mr .side,
   .shell.mr .center {
     min-height: 100vh;
+  }
+  /* It takes the whole screen already. */
+  .shell.mr .ctx-full {
+    display: none;
+  }
+  .shell.mr .pd-search {
+    max-width: none;
+    min-height: 40px;
   }
   .mr-me .link,
   .msg.ai .ask .qskip .link {
