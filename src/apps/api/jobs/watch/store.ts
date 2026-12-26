@@ -8,6 +8,11 @@ import { log } from '@platform/logger.js';
 // An open page asks for itself every 30 s: past this, it was closed.
 const VIEWING_MS = 75_000;
 const SAID_EVERY_MS = 10_000;
+// An item opened in this long is one someone works with: what changes in it
+// is asked for in the background too, with nobody looking.
+export const WORKING_MS = 12 * 60 * 60_000;
+// The latest ones, so a day of opening many doesn't grow the queries.
+const MOST_WORKING = 40;
 
 const said = new Map<string, number>();
 
@@ -56,6 +61,23 @@ export async function viewingNow(db: Db, now = Date.now()): Promise<Set<string>>
     .selectFrom('viewing')
     .select('key')
     .where('seen_at', '>', new Date(now - VIEWING_MS))
+    .execute();
+
+  return new Set(rows.map((r) => r.key));
+}
+
+// The items someone was working with and has closed, or left without using:
+// the latest ones opened, by the same keys. Without the repositories, which
+// every open dashboard says.
+export async function workingNow(db: Db, now = Date.now()): Promise<Set<string>> {
+  const rows = await db
+    .selectFrom('viewing')
+    .select('key')
+    .where('seen_at', '>', new Date(now - WORKING_MS))
+    .where('seen_at', '<=', new Date(now - VIEWING_MS))
+    .where((eb) => eb.or([eb('key', 'like', '%#%'), eb('key', 'like', `${OPEN_WORK}%`)]))
+    .orderBy('seen_at', 'desc')
+    .limit(MOST_WORKING)
     .execute();
 
   return new Set(rows.map((r) => r.key));

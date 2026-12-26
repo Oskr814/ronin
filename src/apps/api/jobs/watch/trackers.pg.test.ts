@@ -6,8 +6,8 @@ import { FakeIssues } from '@platform/integrations/fakes/issues.js';
 import { IntegrationError } from '@platform/integrations/contract/errors.js';
 import { callsOf, countCall, flushCalls } from '@platform/integrations/calls.js';
 import { openChanges } from '@domains/model/watched.js';
-import { SLOW_MS, SOON_MS, VIEWED_MS } from './cadence.js';
-import { learnChecks, openWorkKey, openWorkOf, touchViewing, typicalChecks, viewingNow } from './store.js';
+import { SLOW_MS, SOON_MS, VIEWED_MS, WORKING_EVERY_MS } from './cadence.js';
+import { learnChecks, openWorkKey, openWorkOf, touchViewing, typicalChecks, viewingNow, workingNow, WORKING_MS } from './store.js';
 import { TrackerWatch } from './trackers.js';
 
 vi.mock('@platform/logger.js', () => ({ log: { error: vi.fn(), info: vi.fn() } }));
@@ -27,6 +27,7 @@ describe.skipIf(!TEST_DATABASE_URL)('the watch of the trackers', () => {
   let told: LiveEvent[];
   let ticked: string[];
   let viewing: Set<string>;
+  let working: Set<string>;
   let watch: TrackerWatch;
 
   beforeAll(async () => ({ db, drop } = await testDb()));
@@ -56,11 +57,12 @@ describe.skipIf(!TEST_DATABASE_URL)('the watch of the trackers', () => {
     project = (await db.insertInto('projects').values({ workspace_id: workspace, repo: REPO, config: '{}' }).returning('id').executeTakeFirstOrThrow()).id;
 
     issues = new FakeIssues({ connectionId: linear });
-    [told, ticked, viewing] = [[], [], new Set()];
+    [told, ticked, viewing, working] = [[], [], new Set(), new Set()];
     watch = new TrackerWatch({
       db,
       resolve: async () => issues,
       viewing: async () => viewing,
+      working: async () => working,
       tell: (event) => void told.push(event),
       tick: async (repo) => void ticked.push(repo),
     });
@@ -201,6 +203,29 @@ describe.skipIf(!TEST_DATABASE_URL)('the watch of the trackers', () => {
     expect(told).toEqual([{ type: 'tracker', repo: REPO, items: [item] }]);
   });
 
+  it('goes on asking for the comments of a work someone was working with, and at once when its page opens again', async () => {
+    // Arrange
+    const { ref, key } = await delegated();
+    const item = `northwind/${key}`;
+    const open = openWorkKey({ connectionId: linear, externalId: ref.id, repo: REPO, item });
+    working.add(open);
+    await watch.pass(T0);
+    await issues.comment(ref, '¿Y el envío?', 'c1');
+
+    // Act
+    await watch.pass(T0 + SLOW_MS);
+    const early = told.length;
+    await watch.pass(T0 + WORKING_EVERY_MS);
+    const background = told.length;
+    await issues.comment(ref, '¿Y el cupón?', 'c2');
+    [viewing, working] = [new Set([open]), new Set()];
+    await watch.pass(T0 + WORKING_EVERY_MS + 5_000);
+
+    // Assert
+    expect([early, background, told.length]).toEqual([0, 1, 2]);
+    expect(told.at(-1)).toEqual({ type: 'tracker', repo: REPO, items: [item] });
+  });
+
   it('does not tell of an open page whose comments did not move', async () => {
     // Arrange
     const { ref, key } = await delegated();
@@ -263,6 +288,22 @@ describe.skipIf(!TEST_DATABASE_URL)('what the periodic queries keep', () => {
     // Assert
     expect([...(await viewingNow(db, T0 + 30_000))].sort()).toEqual([REPO, `${REPO}#7`]);
     expect((await viewingNow(db, T0 + 2 * 60_000)).size).toBe(0);
+  });
+
+  it('knows what someone was working with once they left, without the repositories, for a few hours', async () => {
+    // Arrange
+    await db.deleteFrom('viewing').execute();
+    const at = T0 + 60 * 60_000;
+    const work = openWorkKey({ connectionId: '5', externalId: 'a695cef4', repo: REPO, item: 'northwind/ENG-12' });
+
+    // Act
+    touchViewing(db, [REPO, `${REPO}#8`, work], at);
+    await vi.waitFor(async () => expect((await viewingNow(db, at)).size).toBe(3));
+
+    // Assert
+    expect((await workingNow(db, at + 30_000)).size).toBe(0);
+    expect([...(await workingNow(db, at + 10 * 60_000))].sort()).toEqual([`${REPO}#8`, work].sort());
+    expect((await workingNow(db, at + WORKING_MS + 1)).size).toBe(0);
   });
 
   it("reads back the key of a work's open page, and nothing else", () => {

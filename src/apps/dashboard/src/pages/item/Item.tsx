@@ -8,6 +8,7 @@ import { useFiles } from './files/model.js';
 import type { FichaKeys } from './Fichas.js';
 import type { FichaAsked } from './findingCards.js';
 import { Head } from './Head.js';
+import { Looking } from './components/Head/Looking.js';
 import { KEY_SEQ_MS, markUnit, moveUnit } from './Keys.js';
 import { useItem, type Action, type ItemPage } from './model.js';
 import { Questions } from './Questions.js';
@@ -351,6 +352,7 @@ export function Item({ id }: { id: string }) {
   const stuck = v.detail?.data?.stuckWrites ?? [];
   return (
     <>
+      <Looking v={v} />
       <Head v={v} actions={headEl} decide={decide} review={review} run={<RunChip v={v} />} preview={v.preview ? <PreviewChip v={v} pick={pick} /> : null} />
       {can && stuck.length > 0 && (
         <div className="blockbar" role="status">

@@ -15,7 +15,7 @@ import { checkRun, type AskedRun } from '../actions/run-choice.js';
 import { isApproved, type DecideId } from '../actions/decide.js';
 import { runLinkAction } from '../actions/link.js';
 import { runDecision } from '../decision.js';
-import { addDetailComment, expireDetails, refIssue, refNumbers } from '../detail.js';
+import { addDetailComment, expireDetails, expireWorkDetails, refIssue, refNumbers } from '../detail.js';
 import { expirePersonFiles, knownPending } from '../files.js';
 import { runFilesAction } from '../files-actions.js';
 import { expireItem } from '../freshness.js';
@@ -45,6 +45,12 @@ export function mayAct(person: Person, repo: string): void {
 }
 
 const viewerOf = (person: Person) => ({ login: person.session.login, access: person.access });
+
+// After a write, its page: its issue's and its PR's on GitHub, and its own if it's of another tracker.
+function expirePage(repo: string, ref: ItemRef, extra: number[] = [], opts: { files?: boolean } = {}): void {
+  expireItem(repo, [...refNumbers(ref), ...extra], opts);
+  if (ref.kind === 'work') expireWorkDetails(ref.id);
+}
 
 // The pages a card of the chat may be on: the item's, its issue's and its PR's.
 function pagesOf(repo: string, id: string, ref: ItemRef, pr?: number): string[] {
@@ -109,7 +115,7 @@ export async function decideFor(person: Person, id: string, given: Record<string
       runDecision(ctx.entry, target, person.session, given, config.githubLogin, wake),
     );
     // Its review, its comments, its state: all of it on the page and in the sidebar.
-    expireItem(repo, [...refNumbers(ctx.ref), files.prNumber]);
+    expirePage(repo, ctx.ref, [files.prNumber]);
     // Without a pending review the decision left the person's own as it was: read again without making them wait.
     expirePersonFiles(person.session.login, repo, files.prNumber, { wait: pending !== null });
     if (given.decision === 'merge') mergedOnGithub(repo, [files.prNumber]);
@@ -253,6 +259,7 @@ async function askPending(person: Person, ctx: Ctx, asked: AskedAction, wake: Wa
     await (wake ?? (async () => {}))(repo, [issueResource(branchIdOf(done.key))], action.id === 'assign' ? ['assign', 'issues'] : ['issue-commands']).catch(
       (error) => log.error(`tablero: no se pudo arrancar ${done.key} enseguida; lo toma el próximo tick`, error),
     );
+  expireWorkDetails(ref.id);
   expireGithub(repo);
   return done;
 }
@@ -272,7 +279,7 @@ export async function itemActionFor(person: Person, id: string, asked: AskedActi
   // A pull request linked to the issue, replaced or unlinked (#945, #956): it moves to ronin's works, or its PR leaves the page.
   if (ctx.ref.kind === 'work' && (action === 'link-pr' || action === 'replace-pr' || action === 'unlink-pr')) {
     const done = await runLinkAction(ctx.entry, ctx.ref, ctx.gh, actions, person.session, action, { pr, old });
-    expireItem(own, refNumbers(ctx.ref), { files: false });
+    expirePage(own, ctx.ref, [], { files: false });
     expireDetails(own);
     expireGithub(own);
     return done;
@@ -299,7 +306,7 @@ export async function itemActionFor(person: Person, id: string, asked: AskedActi
       runAction(ctx.entry, ctx.ref, actions, person.session, { id: action, text, app, base, run, fresh }, { wake }),
     );
     // The next read shows the comment and whatever the action changed.
-    expireItem(own, refNumbers(ctx.ref), { files: false });
+    expirePage(own, ctx.ref, [], { files: false });
     // Taken, it moves to ronin's issues; closed, it leaves the list; its checks, running again.
     if (CHANGES_LIST.has(action)) expireGithub(own);
     await settled(own, pagesOf(own, id, ctx.ref), action, person.session.login);

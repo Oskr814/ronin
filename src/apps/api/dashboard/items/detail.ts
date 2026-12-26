@@ -5,6 +5,8 @@ import type { RepoEntry } from '@platform/agents/repo-context.js';
 import { ReadCache } from '@platform/cache/read-cache.js';
 import { resolveIntegration } from '@platform/integrations/registry/registry.js';
 import { getDb } from '@platform/db/db.js';
+import { WORKING_EVERY_MS } from '@apps/api/jobs/watch/cadence.js';
+import { WORKING_MS } from '@apps/api/jobs/watch/store.js';
 import { sameLogin } from '@platform/integrations/contract/login.js';
 import { publishQuietly } from '@platform/events/bus.js';
 import { loadItemDoc, saveItemDoc } from './doc-store.js';
@@ -212,7 +214,9 @@ async function fetchDetail(entry: RepoEntry, ref: ItemRef): Promise<ItemDetail> 
   };
 }
 
-// Items nobody opened in a while are dropped, so the cache doesn't grow with every item ever opened.
+// Items nobody opened in a while are dropped, so the cache doesn't grow with
+// every item ever opened. One someone was working with stays, and what changes
+// in it is read again now and then though nobody has it open.
 const cache = new ReadCache<ItemDetail>({
   // Kept in the base (#1293): one opened before opens at once.
   store: {
@@ -224,20 +228,35 @@ const cache = new ReadCache<ItemDetail>({
   label: (key) => key,
   ttlMs: reconcileMs,
   reconciled: (key, before, after) => sayMissed(key, before.error || key.includes('#work:') ? [] : detailDiff(before, after)),
-  forgetMs: 30 * 60_000,
+  forgetMs: WORKING_MS,
+  // An integration that's slow doesn't keep a page from showing what there is.
+  behindMs: 2_000,
+  background: { forMs: WORKING_MS, everyMs: WORKING_EVERY_MS },
   failed: (previous, error) => ({ ...(previous ?? { fetchedAt: '' }), error }),
 });
 
-// Tagged with the repo and each number it shows: an issue's page carries its PR too.
-export function itemDetail(entry: RepoEntry, ref: ItemRef, changedSince = 0, now = Date.now()): Promise<ItemDetail> {
+// Its key, and its tags: the repo and each number it shows, since an issue's page carries its PR too.
+function cached(entry: RepoEntry, ref: ItemRef): { key: string; tags: string[] } {
   const repo = entry.productRepo;
   const key = ref.kind === 'work' ? `${repo}#work:${ref.id}:${ref.pr ?? ''}` : `${repo}#${ref.kind}${ref.number}:${ref.issue ?? ''}:${ref.pr ?? ''}`;
   const numbers = (ref.kind === 'work' ? [ref.pr] : [ref.number, ref.issue, ref.pr]).filter((n): n is number => n !== undefined);
-  const tags = [repo, ...numbers.map((n) => `${repo}#${n}`), ...(ref.kind === 'work' ? [ref.id] : [])];
+
+  return { key, tags: [repo, ...numbers.map((n) => `${repo}#${n}`), ...(ref.kind === 'work' ? [ref.id] : [])] };
+}
+
+export function itemDetail(entry: RepoEntry, ref: ItemRef, changedSince = 0, now = Date.now()): Promise<ItemDetail> {
+  const { key, tags } = cached(entry, ref);
   // A comment in Linear or JIRA doesn't always move its issue's date: while
   // the page is open, the periodic queries ask for its last comment (watch/trackers.ts).
 
   return cache.get(key, () => fetchDetail(entry, ref), { tags, changedSince, now });
+}
+
+// Someone looks at it: read again if its last read is older than `maxAgeMs` (ReadCache.fresh).
+export function freshDetail(entry: RepoEntry, ref: ItemRef, maxAgeMs: number, changedSince = 0): Promise<boolean> {
+  const { key, tags } = cached(entry, ref);
+
+  return cache.fresh(key, () => fetchDetail(entry, ref), { tags, changedSince, maxAgeMs });
 }
 
 // After a write to `number` (or, without it, to any of the repo's items):

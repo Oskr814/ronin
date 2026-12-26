@@ -2,7 +2,8 @@ import { isMobile } from '@apps/dashboard/src/lib/format.js';
 import { type Item, type MetricsTab, METRICS_PATH, type Page, S, changed } from './store.js';
 import { itemById, knowItem } from './items.js';
 import { xplRow0, xplPath, xplOfItem, itemPath, itemUrl, loadExplorations } from './explorations.js';
-import { loadDetail, loadRuns, refresh } from './reading.js';
+import { look } from './look.js';
+import { loadRuns, refresh } from './reading.js';
 
 // ---------- going places
 // The page opens on a phone, at the top.
@@ -337,6 +338,6 @@ export async function select(id: string, kind: 'issue' | 'pr' = 'issue') {
   if (location.pathname !== path) history.pushState(null, '', itemUrl(id));
   changed();
   shown();
-  void loadDetail(id);
+  void look(id);
   await loadRuns(id);
 }

@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { LiveEvent } from '@platform/events/bus.js';
 import { IntegrationError } from '@platform/integrations/contract/errors.js';
 import type { ChangeProbe, CheckState } from '@platform/integrations/github/probe.js';
+import { SLOW_MS, WORKING_EVERY_MS } from './cadence.js';
 import { GithubWatch, LIST_IDLE_MS, LIST_WAITING_MS, type GithubWatchDeps } from './github.js';
 
 vi.mock('@platform/logger.js', () => ({ log: { error: vi.fn(), info: vi.fn() } }));
@@ -170,5 +171,24 @@ describe('what changes on GitHub outside ronin (#1293)', () => {
 
     expect(tries).toBe(2);
     expect(asked).toContain(REPO);
+  });
+
+  it("asks every half hour for someone else's pull request that was being worked with, and keeps the pace of the model's", async () => {
+    // Arrange
+    const other = 'northwind/shoppingcart#8';
+    const shown = async () => [8, 9].map((number) => ({ repo: 'northwind/shoppingcart', number, headSha: 'b1', checking: false }));
+    const { watch, asked, clear } = world({ shown, working: async () => new Set([other, `${REPO}#7`]) });
+    await watch.pass(T0);
+    const first = clear().filter((key) => key.includes('#'));
+
+    // Act
+    await watch.pass(T0 + SLOW_MS);
+    const early = clear().filter((key) => key.includes('#'));
+    await watch.pass(T0 + WORKING_EVERY_MS);
+
+    // Assert
+    expect(first.sort()).toEqual([`${REPO}#7`, other]);
+    expect(early).toEqual([`${REPO}#7`]);
+    expect(asked).toContain(other);
   });
 });

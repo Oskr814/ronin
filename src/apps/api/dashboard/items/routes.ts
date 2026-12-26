@@ -19,7 +19,7 @@ import { trackerQueues } from './tracker.js';
 import { searchTrackers } from './search.js';
 import { anyObject, body, jsonBody, onError, onlyJson, repoParam } from '@platform/http/middleware.js';
 import type { DashboardEnv } from '@domains/access/types.js';
-import { detail, snapshot, todayWithCycles, warmFiles, workRef } from './service.js';
+import { detail, lookAt, snapshot, todayWithCycles, warmFiles, workRef } from './service.js';
 import { actionsRoutes } from './routes/actions.js';
 import { branchesRoutes } from './routes/branches.js';
 import { decisionRoutes } from './routes/decision.js';
@@ -44,6 +44,7 @@ import { MAX_BODY, NO_ITEM } from './routes/shared.js';
 //   GET  /api/repos/<owner>/<repo>/files/content?sha=&path= one of them, whole
 //   GET  /api/items/<id>                     one item's runs (14 days)
 //   GET  /api/items/<id>/detail              its issue and PR from GitHub, with its comments and what can be asked of it (#85)
+//   POST /api/items/<id>/look                someone opened it, or came back to it: read again from its source if that's due
 //   GET  /api/items/<id>/files               its PR's changed files and review threads, as "Files changed" (#111)
 //   GET  /api/items/<id>/files/content?path= one of those files at the PR's head, for the lines around its hunks
 //   GET  /api/items/<id>/run-files?seen=     what its run going on has changed so far, not in its PR yet (#1345)
@@ -173,6 +174,11 @@ export function itemsRoutes({ wake }: { wake?: Wake } = {}) {
         const found = await detail(c.env.access, c.req.param('id'), c.env.session.login);
         if (found) warmFiles(c.env.access, c.req.param('id'), c.env.session);
         return found ? c.json(found, 200) : c.json(NO_ITEM, 404);
+      })
+      // { why }: answers once what was due is read, for the page to ask for it.
+      .post('/:id/look', onlyJson, jsonBody(1024, 'falta el motivo'), body(z.object({ why: z.enum(['open', 'focus']) })), async (c) => {
+        const looked = await lookAt(c.env.access, c.req.param('id'), c.req.valid('json').why);
+        return looked ? c.json(looked, 200) : c.json(NO_ITEM, 404);
       })
       .route('/', filesRoutes({ wake }))
       .route('/', presentationRoutes())

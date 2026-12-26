@@ -310,4 +310,107 @@ describe("the dashboard's read cache (#368)", () => {
       expect(await cache.get('k', async () => ({ v: 7 }))).toEqual({ v: 7 });
     });
   });
+
+  describe('looked at by someone', () => {
+    it('reads again what is older than asked, and waits for it', async () => {
+      // Arrange
+      const cache = newCache();
+      const { read, answer } = reads();
+      const first = cache.get('k', read);
+      await answer(1);
+      await first;
+
+      // Act
+      const recent = await cache.fresh('k', read, { maxAgeMs: 5_000 });
+      const looking = cache.fresh('k', read, { maxAgeMs: 5_000, now: Date.now() + 6_000 });
+      await answer(2);
+
+      // Assert
+      expect([recent, await looking]).toEqual([false, true]);
+      expect(await cache.get('k', read)).toEqual({ v: 2 });
+      expect(read).toHaveBeenCalledTimes(2);
+    });
+
+    it('is not something the periodic queries missed', async () => {
+      // Arrange
+      const reconciled = vi.fn();
+      const cache = new ReadCache<{ v: number }>({ label: (k) => k, ttlMs: () => TTL, reconciled, failed: () => ({ v: -1 }) });
+      let v = 0;
+      const read = async () => ({ v: ++v });
+      await cache.get('k', read);
+
+      // Act
+      await cache.fresh('k', read, { maxAgeMs: 5_000, now: Date.now() + 2 * TTL });
+      const looked = reconciled.mock.calls.length;
+      await cache.get('k', read, { now: Date.now() + 2 * TTL });
+      await new Promise((r) => setTimeout(r, 0));
+
+      // Assert
+      expect(looked).toBe(0);
+      expect(reconciled).toHaveBeenCalledOnce();
+    });
+  });
+
+  it('reads what changed with nobody looking once per turn, and on asking for it serves what there is', async () => {
+    // Arrange
+    vi.useFakeTimers();
+    try {
+      const minute = 60_000;
+      const cache = new ReadCache<{ v: number }>({
+        label: (k) => k,
+        ttlMs: () => TTL,
+        background: { forMs: 120 * minute, everyMs: 30 * minute },
+        failed: () => ({ v: -1 }),
+      });
+      let v = 0;
+      const read = vi.fn(async () => ({ v: ++v }));
+      await cache.get('k', read, { tags: ['acme/tienda#1'] });
+      const change = () => cache.expire('acme/tienda#1', { wait: true });
+
+      // Act: two changes in its first half hour, and one in the next.
+      await vi.advanceTimersByTimeAsync(5 * minute);
+      change();
+      await vi.advanceTimersByTimeAsync(5 * minute);
+      change();
+      const early = read.mock.calls.length;
+      await vi.advanceTimersByTimeAsync(20 * minute);
+      const turn = read.mock.calls.length;
+      await vi.advanceTimersByTimeAsync(5 * minute);
+      change();
+      const served = await cache.get('k', read, { tags: ['acme/tienda#1'] });
+      await vi.advanceTimersByTimeAsync(60 * minute);
+      const settled = read.mock.calls.length;
+      await vi.advanceTimersByTimeAsync(120 * minute);
+      change();
+      await vi.advanceTimersByTimeAsync(60 * minute);
+
+      // Assert
+      expect([early, turn, served.v, settled, read.mock.calls.length]).toEqual([1, 2, 2, 3, 3]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('waits for the read behind a write only for a while, and says when it lands', async () => {
+    // Arrange
+    const caughtUp = vi.fn();
+    const store = { load: async () => null, save: async () => undefined, caughtUp };
+    const cache = new ReadCache<{ v: number }>({ store, label: (k) => k, ttlMs: () => TTL, behindMs: 5, failed: () => ({ v: -1 }) });
+    const { read, answer } = reads();
+    const first = cache.get('k', read, { tags: ['acme/tienda#1'] });
+    await new Promise((r) => setTimeout(r, 0));
+    await answer(1);
+    await first;
+
+    // Act
+    cache.expire('acme/tienda#1', { wait: true });
+    const slow = await cache.get('k', read, { tags: ['acme/tienda#1'] });
+    const before = caughtUp.mock.calls.length;
+    await answer(2);
+    const landed = await cache.get('k', read, { tags: ['acme/tienda#1'] });
+
+    // Assert
+    expect([slow.v, before, landed.v]).toEqual([1, 0, 2]);
+    expect(caughtUp.mock.calls).toEqual([['k']]);
+  });
 });

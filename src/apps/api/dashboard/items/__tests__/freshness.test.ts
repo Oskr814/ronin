@@ -58,10 +58,10 @@ describe('what a webhook changes on the dashboard', () => {
     expect(expired.filter((e) => /^(merged|repo)/.test(e))).toEqual(['merged acme/tienda#12', 'repo acme/tienda', 'merged acme/tienda#13', 'repo acme/tienda']);
   });
 
-  it('a check suite: the sidebar, for each of its PRs', () => {
+  it('a check suite: the sidebar and its page, for each of its PRs', () => {
     expect(
       githubChangeOf('check_suite', { repository, check_suite: { pull_requests: [{ number: 12 }, { number: 13 }, { number: 12 }] } }, TRACKED),
-    ).toMatchObject({ numbers: [12, 13], sidebar: true, page: false });
+    ).toMatchObject({ numbers: [12, 13], sidebar: true, page: true, files: false });
   });
 
   it('nothing for another repo, or an event the dashboard does not show', () => {

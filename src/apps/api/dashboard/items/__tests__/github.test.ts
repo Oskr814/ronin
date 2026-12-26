@@ -19,7 +19,7 @@ vi.mock('../works.js', () => ({ modelWorks: (...args: unknown[]) => modelWorks(.
 const listPreviewStates = vi.fn();
 vi.mock('@domains/previews/preview.js', () => ({ listPreviewStates: () => listPreviewStates() }));
 
-const { linkPrs, repoGithub, resetGithubCache } = await import('../github.js');
+const { linkPrs, noteChange, repoGithub, resetGithubCache } = await import('../github.js');
 const { setBranchNames, clearBranchNames } = await import('@platform/git/branch-names.js');
 
 const ENTRY = { productRepo: 'acme/product', productRepoPath: '/tmp/x' };
@@ -295,5 +295,29 @@ describe('linkPrs', () => {
     // Assert
     expect(links).toEqual({});
     clearBranchNames();
+  });
+});
+
+describe("a pull request read for its page, in the repo's list", () => {
+  it('takes its checks and its state without reading the repo again', async () => {
+    // Arrange
+    const ref = await openPr(fake, 'acme/product', 881, 'ronin/879/slice-1');
+    const before = await repoGithub(ENTRY);
+    const change = await fake.getChange(ref);
+
+    // Act
+    await noteChange(ENTRY, { ...change, checks: [{ name: 'ci', state: 'success' }], mergeable: false });
+    const checked = await repoGithub(ENTRY);
+    await noteChange(ENTRY, { ...change, state: 'merged' });
+    const merged = await repoGithub(ENTRY);
+    // A read from before the merge that lands after it.
+    await noteChange(ENTRY, change);
+    const late = await repoGithub(ENTRY);
+
+    // Assert
+    expect(before?.prs[0]?.checks).toEqual([]);
+    expect(checked?.prs[0]).toMatchObject({ number: 881, checks: [{ name: 'ci', outcome: 'passed' }], mergeable: 'CONFLICTING' });
+    expect([merged?.prs, merged?.closed?.[881], late?.prs]).toEqual([[], 'merged', []]);
+    expect(listOpenIssues).toHaveBeenCalledOnce();
   });
 });

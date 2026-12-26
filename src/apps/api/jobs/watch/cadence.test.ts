@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SLOW_MS, SOON_MS, VIEWED_MS, nextLook, type Waiting } from './cadence.js';
+import { SLOW_MS, SOON_MS, VIEWED_MS, WORKING_EVERY_MS, nextLook, type Waiting } from './cadence.js';
 
 const NOW = Date.parse('2026-12-22T12:00:00Z');
 const MINUTE = 60_000;
@@ -28,5 +28,11 @@ describe('when to ask again (#1293)', () => {
 
   it('never lets checks wait long when nobody knows how long they take', () => {
     expect(nextLook(waiting({ quiet: 50, checks: 'pending' }), NOW)).toBe(60_000);
+  });
+
+  it('asks seldom for what someone was working with, whatever its checks do', () => {
+    const waits = (['success', 'pending'] as const).map((checks) => nextLook(waiting({ checks, viewed: 'working' }), NOW));
+
+    expect(waits).toEqual([WORKING_EVERY_MS, WORKING_EVERY_MS]);
   });
 });

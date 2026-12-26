@@ -5,7 +5,7 @@ import type { IssuesIntegration } from '@platform/integrations/contract/issues.j
 import { staleProjects } from '@domains/model/projects/store.js';
 import { workItemId } from '@domains/model/keys.js';
 import { reposOfIssues, trackerSources, worksAwaitingAnswer, type TrackerSource, type WaitingWork } from '@domains/model/watched.js';
-import { SLOW_MS, SOON_MS, VIEWED_MS, backoff } from './cadence.js';
+import { SLOW_MS, SOON_MS, VIEWED_MS, WORKING_EVERY_MS, backoff } from './cadence.js';
 import { retryIn } from './github.js';
 import { openWorkOf, type OpenWork } from './store.js';
 
@@ -17,7 +17,8 @@ import { openWorkOf, type OpenWork } from './store.js';
 //
 // A comment doesn't always move the issue's date, so the last comment is
 // also asked for: of a work that waits for an answer, soon after ronin asks
-// and each time later; of a work whose page is open, every 15 s while it is.
+// and each time later; of a work whose page is open, every 15 s while it is, and
+// every 30 minutes for some hours after (store.ts, workingNow).
 
 const SCOPE = 'watch';
 // Without a cursor yet, the tick's first read of the tracker brings one.
@@ -31,6 +32,8 @@ export interface TrackerWatchDeps {
   db: Db;
   resolve: (connectionId: string) => Promise<IssuesIntegration>;
   viewing: () => Promise<Set<string>>;
+  // The works someone was working with, not open any more.
+  working?: () => Promise<Set<string>>;
   tell: (event: LiveEvent) => void;
   tick: (repo: string) => Promise<void>;
 }
@@ -50,7 +53,13 @@ interface Opened {
   last: string | null;
   nextAt: number;
   seenAt: number;
+  // Its page is open, not only worked with a while ago.
+  viewed: boolean;
 }
+
+// The works of the source among what's open, by its keys.
+const worksIn = ({ connectionId, repos }: TrackerSource, keys: Set<string>): OpenWork[] =>
+  [...keys].map(openWorkOf).filter((w): w is OpenWork => w !== null && w.connectionId === connectionId && repos.includes(w.repo));
 
 export class TrackerWatch {
   private readonly sources = new Map<string, Asked>();
@@ -60,14 +69,15 @@ export class TrackerWatch {
   constructor(private readonly deps: TrackerWatchDeps) {}
 
   async pass(now = Date.now()): Promise<void> {
-    const [sources, viewing] = await Promise.all([trackerSources(this.deps.db), this.deps.viewing()]);
+    const [sources, viewing, worked] = await Promise.all([trackerSources(this.deps.db), this.deps.viewing(), this.deps.working?.() ?? new Set<string>()]);
     for (const source of sources) {
       const key = `${source.connectionId} ${source.workspace}`;
       const known = this.sources.get(key) ?? { nextAt: 0, viewed: false };
       const viewed = source.repos.some((repo) => viewing.has(repo));
+      const [open, working] = [worksIn(source, viewing), worksIn(source, worked)];
       try {
         await this.lookForAnswers(source, viewed, now);
-        await this.lookAtOpenWorks(source, viewing, now);
+        await this.lookAtOpenWorks(source, open, working, now);
         if (now < known.nextAt && !(viewed && !known.viewed)) continue;
 
         const wait = await this.lookAt(source);
@@ -146,23 +156,24 @@ export class TrackerWatch {
     await this.deps.tick(work.repo);
   }
 
-  private async lookAtOpenWorks({ connectionId, repos }: TrackerSource, viewing: Set<string>, now: number): Promise<void> {
-    const open = [...viewing].map(openWorkOf).filter((w): w is OpenWork => w !== null && w.connectionId === connectionId && repos.includes(w.repo));
+  private async lookAtOpenWorks({ connectionId }: TrackerSource, open: OpenWork[], working: OpenWork[], now: number): Promise<void> {
     for (const [key, seen] of this.opened) if (key.startsWith(`${connectionId} `) && now - seen.seenAt > OPEN_KEPT_MS) this.opened.delete(key);
-    for (const work of open) await this.lookAtOpenWork(work, now);
+    for (const work of open) await this.lookAtOpenWork(work, true, now);
+    for (const work of working) await this.lookAtOpenWork(work, false, now);
   }
 
-  private async lookAtOpenWork(work: OpenWork, now: number): Promise<void> {
+  private async lookAtOpenWork(work: OpenWork, viewed: boolean, now: number): Promise<void> {
     const key = `${work.connectionId} ${work.externalId}`;
     const known = this.opened.get(key);
-    if (known && now < known.nextAt) {
+    const opened = viewed && !known?.viewed;
+    if (known && !opened && now < known.nextAt) {
       known.seenAt = now;
       return;
     }
 
     const issues = await this.deps.resolve(work.connectionId);
     const last = (await issues.comments({ connectionId: work.connectionId, kind: 'work', id: work.externalId }, { last: 1 }))[0]?.ref.id ?? null;
-    this.opened.set(key, { last, nextAt: now + SOON_MS, seenAt: now });
+    this.opened.set(key, { last, nextAt: now + (viewed ? SOON_MS : WORKING_EVERY_MS), seenAt: now, viewed });
     if (!known || last === known.last) return;
 
     this.deps.tell({ type: 'tracker', repo: work.repo, items: [work.item] });

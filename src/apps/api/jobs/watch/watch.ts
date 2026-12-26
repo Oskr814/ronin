@@ -15,7 +15,7 @@ import { staleProjects } from '@domains/model/projects/store.js';
 import { openChanges, shownChanges } from '@domains/model/watched.js';
 import { enqueue, lastQueuedOrStarted } from '../store.js';
 import { GithubWatch } from './github.js';
-import { learnChecks, typicalChecks, viewingNow } from './store.js';
+import { learnChecks, typicalChecks, viewingNow, workingNow } from './store.js';
 import { TrackerWatch } from './trackers.js';
 
 // The periodic queries (#1293): one pass every few seconds takes from the
@@ -42,6 +42,7 @@ function githubWatch(db: Db): GithubWatch {
     shown: () => shownChanges(db),
     stale: (repo) => staleProjects(db, { repo }),
     viewing: () => viewingNow(db),
+    working: () => workingNow(db),
     waiting: async (repo) => (await workingIssues(db, repo)).size > 0,
     kind: async (repo) => ((await trackerNumbered(repo)) ? 'issues' : 'pulls'),
     list: (repo, last, kind) => probeList(clientOf(repo), repo, last, kind),
@@ -59,6 +60,7 @@ function trackerWatch(db: Db): TrackerWatch {
     db,
     resolve: (connectionId) => connectionRegistry().resolve(connectionId, 'issues'),
     viewing: () => viewingNow(db),
+    working: () => workingNow(db),
     tell: (event) => publishQuietly(db, event),
     tick: queueTick(db),
   });
