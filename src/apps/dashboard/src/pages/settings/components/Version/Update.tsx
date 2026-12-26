@@ -90,7 +90,7 @@ export function OneClick({ data }: { data: VersionData }) {
   return (
     <Row
       label="Actualizar con un clic"
-      desc={`Agrega un servicio ${data.server ? 'al servidor' : 'a esta máquina'}, que solo pasa a versiones publicadas.`}
+      desc={`Agrega un servicio ${data.server ? 'al servidor' : 'a esta máquina'}, que solo pasa a versiones publicadas. Hace falta una versión reciente de gh, con la sesión iniciada.`}
       ctl={<span className="m">○ Sin habilitar</span>}
       wide={
         <div className="up-cmd">

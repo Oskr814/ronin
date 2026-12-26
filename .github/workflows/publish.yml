@@ -6,6 +6,9 @@ name: Publish
 # published only once it passes scripts/check-image.sh there: what's pushed
 # is the image that was tested. A version is published once and never
 # changes, and there's no `latest`: an installation says which one it runs.
+# What didn't change since the version before is taken from it, so that an
+# update only downloads what did: the cache of each architecture is in GHCR
+# too (:cache-amd64), because GitHub's isn't shared between tags.
 # In a pull request, or by hand, it builds and tests both without publishing.
 on:
   push:
@@ -72,29 +75,44 @@ jobs:
       packages: write
     env:
       IMAGE: ${{ needs.version.outputs.image }}
+      ARCH: ${{ matrix.arch }}
     steps:
       - uses: actions/checkout@v4
       - name: The runner is of its architecture
         run: test "$(uname -m)" = ${{ matrix.machine }}
-      - name: Build
+      - name: What it's built with
         run: |
-          docker build -t ronin:check \
+          docker buildx create --use --driver docker-container
+          # The same for both builds, though the week ends in between.
+          echo "SYSTEM_WEEK=$(date -u +%G-W%V)" >> "$GITHUB_ENV"
+          cat > "$RUNNER_TEMP/build.sh" <<'EOF'
+          exec docker buildx build --provenance=false \
+            --build-arg "SYSTEM_WEEK=$SYSTEM_WEEK" \
+            --cache-from "type=registry,ref=$IMAGE:cache-$ARCH" \
             --label "org.opencontainers.image.title=ronin" \
             --label "org.opencontainers.image.version=$GITHUB_REF_NAME" \
             --label "org.opencontainers.image.revision=$GITHUB_SHA" \
             --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
             --label "org.opencontainers.image.licenses=GPL-3.0-only" \
-            .
+            "$@" .
+          EOF
+      - name: Build
+        run: bash "$RUNNER_TEMP/build.sh" --load -t ronin:check
       - name: Its tools, its Chromium and its licenses
         run: bash scripts/check-image.sh ronin:check
+      # From the builder, which has it whole, and not with `docker push`: that
+      # one compresses again, and a layer that didn't change could change name.
       - name: Push it
         if: env.PUBLISHES == 'true'
         env:
           TOKEN: ${{ github.token }}
         run: |
           docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin <<< "$TOKEN"
-          docker tag ronin:check "$IMAGE:$GITHUB_REF_NAME-${{ matrix.arch }}"
-          docker push "$IMAGE:$GITHUB_REF_NAME-${{ matrix.arch }}"
+          bash "$RUNNER_TEMP/build.sh" --push -t "$IMAGE:$GITHUB_REF_NAME-$ARCH" \
+            --cache-to "type=registry,ref=$IMAGE:cache-$ARCH,mode=max"
+          checked="$(docker image inspect ronin:check --format '{{json .RootFS.Layers}}' | jq -ce 'select(length > 0)')"
+          pushed="$(docker buildx imagetools inspect "$IMAGE:$GITHUB_REF_NAME-$ARCH" --format '{{json .Image}}' | jq -ce .rootfs.diff_ids)"
+          [ "$checked" = "$pushed" ] || { echo "::error::la imagen publicada no es la que se probó"; exit 1; }
 
   publish:
     # Not PUBLISHES: a job's `if` doesn't see `env`.

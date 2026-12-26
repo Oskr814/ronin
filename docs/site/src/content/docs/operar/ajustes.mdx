@@ -65,7 +65,7 @@ Nada se actualiza sin que una persona lo pida. Una imagen construida desde el re
 
 ### Actualizar con un clic
 
-Está apagado hasta que alguien lo habilita en la máquina de la instalación, desde su carpeta:
+Está apagado hasta que alguien lo habilita en la máquina de la instalación. Hace falta una versión reciente de [`gh`](https://cli.github.com), que tenga `gh attestation`, con la sesión iniciada (`gh auth login`): con él se comprueba la firma de cada versión. El de los repositorios de Ubuntu y Debian suele ser viejo. Desde la carpeta de la instalación:
 
 ```bash
 scripts/updates.sh enable
@@ -75,8 +75,8 @@ Agrega un servicio del sistema (systemd en Linux, launchd en macOS) que corre co
 
 *Actualizar* hace los pasos de siempre, y el tablero muestra por cuál va:
 
-1. **Descargar** la versión. Hasta aquí se puede cancelar.
-2. **Comprobar el origen:** con `gh` en la máquina, en una versión reciente y con la sesión iniciada, la firma de la imagen. Sin él, sigue y lo dice.
+1. **Descargar** la versión: solo lo que cambió desde la que corre. Son unos pocos MB si es el código de ronin, y más de 200 en la primera versión de cada semana, que renueva el sistema y el navegador. Hasta aquí se puede cancelar.
+2. **Comprobar el origen:** la firma de la imagen, con `gh`. Si dejó de funcionar después de habilitarlo (por ejemplo, venció su sesión), sigue y lo dice.
 3. **Respaldar la base:** una copia para poder volver atrás, que se borra al terminar. En un servidor con [respaldos](/ronin/operar/respaldos/) configurados, hace además el del día.
 4. **Reiniciar el tablero,** que se corta unos segundos, y **terminar las corridas en curso** antes de cambiar el runner. En modo personal es un solo proceso: primero terminan las corridas y después se reinicia.
 

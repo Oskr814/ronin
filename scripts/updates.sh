@@ -2,7 +2,8 @@
 # Updating ronin with one click from the dashboard (#1357): off until someone
 # turns it on here, on the installation's machine.
 #   scripts/updates.sh enable     adds a service of this machine's (systemd or
-#                                 launchd) that updates when it's asked to
+#                                 launchd) that updates when it's asked to.
+#                                 Needs gh, to check each version's signature
 #   scripts/updates.sh disable    takes it out
 #   scripts/updates.sh status     whether it's on
 #   scripts/updates.sh run        what the service runs: the update asked for
@@ -36,6 +37,8 @@ NAME="ronin-updates-$(printf '%s' "$HERE:$MODE" | cksum | cut -d' ' -f1)"
 # The copy of the database to go back to: next to it, in Postgres's own
 # volume, and only while the update lasts.
 COPY=/var/lib/postgresql/data/ronin-before-update.dump
+# How the service says, when it's turned on, that it can't use gh.
+NO_GH=3
 
 # --- The service ---
 
@@ -82,10 +85,16 @@ PathExists=$BOX/inbox/request
 WantedBy=$([ "$(id -u)" = 0 ] && echo multi-user.target || echo default.target)
 EOF
   ctl daemon-reload
-  # Without a request, it only checks that it can use Docker.
+  # Without a request, it only checks that it can use Docker and gh.
   if ! ctl start "$NAME.service"; then
+    local code
+    code="$(ctl show "$NAME.service" -p ExecMainStatus --value 2>/dev/null || true)"
     remove_systemd
-    echo "ronin: el servicio no puede usar Docker. Si te acaban de dar permiso para usarlo, hace falta reiniciar la máquina." >&2
+    if [ "$code" = "$NO_GH" ]; then
+      echo "ronin: el servicio no puede usar la sesión de gh: puede estar solo en esta terminal (GH_TOKEN). Hace falta iniciarla con: gh auth login" >&2
+    else
+      echo "ronin: el servicio no puede usar Docker. Si te acaban de dar permiso para usarlo, hace falta reiniciar la máquina." >&2
+    fi
     return 1
   fi
   ctl enable --now "$NAME.path" 2>/dev/null
@@ -129,6 +138,21 @@ remove_launchd() {
   rm -f "$AGENT"
 }
 
+# Whoever updates with one click doesn't see what a script says: the
+# signature of what's downloaded has to be checkable from the start.
+needs_gh() {
+  if ! command -v gh >/dev/null 2>&1; then
+    echo "ronin: hace falta gh en esta máquina, para comprobar la firma de cada versión. Se instala desde https://cli.github.com, y después: gh auth login" >&2
+  elif ! gh attestation --help >/dev/null 2>&1; then
+    echo "ronin: el gh de esta máquina es de una versión vieja, que no comprueba firmas. La reciente está en https://cli.github.com" >&2
+  elif ! gh auth status --hostname github.com >/dev/null 2>&1; then
+    echo "ronin: gh no tiene la sesión iniciada, y hace falta para comprobar la firma de cada versión. Se inicia con: gh auth login" >&2
+  else
+    return 0
+  fi
+  return 1
+}
+
 enable() {
   local which
   [ -f "$ENV_FILE" ] || { echo "ronin: aquí no hay una instalación: falta $ENV_FILE." >&2; exit 1; }
@@ -138,6 +162,7 @@ enable() {
   fi
   which="$(manager)"
   [ -n "$which" ] || { echo "ronin: esta máquina no tiene systemd ni launchd. Para actualizar: $(by_hand)" >&2; exit 1; }
+  needs_gh || exit 1
   # They go inside the service's file, where these mean something else.
   case "$HERE$PATH${DOCKER_HOST:-}" in
     *[\"\\\&\<\>%$]* | *$'\n'*) echo "ronin: la ruta de la instalación o PATH tienen caracteres que el servicio no admite (\" \\ & < > % \$)." >&2; exit 1 ;;
@@ -157,7 +182,6 @@ enable() {
   else
     echo "ronin: listo. Ya se puede actualizar con un clic, en Ajustes → Instalación."
   fi
-  can_check_origin || echo "ronin: con gh en esta máquina, en una versión reciente y con la sesión iniciada, también se comprueba la firma de cada versión."
 }
 
 disable() {
@@ -406,8 +430,9 @@ run() {
   if [ ! -e "$request" ]; then
     rm -f "$BOX"/inbox/* 2>/dev/null || true
     # Nothing asked for: whether it could be done.
-    docker info >/dev/null 2>&1
-    return
+    docker info >/dev/null 2>&1 || return 1
+    can_check_origin || return "$NO_GH"
+    return 0
   fi
   WANTED="" BY=""
   # A plain file of this folder's, with a version and an account; one from

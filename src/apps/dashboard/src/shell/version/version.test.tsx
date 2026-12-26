@@ -212,7 +212,7 @@ describe('updating with one click', () => {
     expect(screen.queryByRole('button', { name: 'Cancelar' })).toBeNull();
     expect(steps()).toEqual([
       'done Descargar',
-      'skipped Origen sin comprobar: hace falta gh en el servidor, con la sesión iniciada',
+      'skipped Origen sin comprobar: hace falta una versión reciente de gh en el servidor, con la sesión iniciada',
       'done Respaldar la base',
       'now Terminando lo que está en curso',
       'todo Reiniciar el tablero',
