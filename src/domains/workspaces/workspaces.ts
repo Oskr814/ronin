@@ -102,8 +102,10 @@ const need = async (db: Querier, slug: string) => {
 //
 // The first one of an installation (#662) takes the installation's GitHub
 // instead, the one with ronin's token (the dev's in personal mode), and
-// every Claude account as its agents, `defaultAgent`'s the default: what
-// the import's workspace had before workspaces were made by hand.
+// the Claude accounts already connected as its agents, `defaultAgent`'s the
+// default. One without its token isn't connected, though the installation
+// has its row from the start: it would be the default over the agent that
+// someone does connect.
 export async function createWorkspace(db: Querier, input: { name: unknown; slug: unknown }, by: string, opts: { defaultAgent?: string } = {}): Promise<void> {
   const name = cleanName(input.name);
   const slug = typeof input.slug === 'string' ? input.slug.trim() : '';
@@ -143,11 +145,12 @@ export async function createWorkspace(db: Querier, input: { name: unknown; slug:
           .selectFrom('connections')
           .select(['id', sql<string>`config->>'account'`.as('account')])
           .where('integration', '=', 'claude')
+          .where('credential_sealed', 'is not', null)
           .where('disabled_at', 'is', null)
           .orderBy('id')
           .execute()
       : [];
-    const defaultAgent = agents.find((a) => a.account === (opts.defaultAgent ?? 'default'))?.id ?? null;
+    const defaultAgent = agents.find((a) => a.account === (opts.defaultAgent ?? 'default'))?.id ?? agents[0]?.id ?? null;
     const { id } = await trx
       .insertInto('workspaces')
       .values({ slug, name, code_connection_id: code.id, default_agent_connection_id: defaultAgent, issues_scope: '{}' })
@@ -268,11 +271,22 @@ async function addAgent(trx: Querier, workspaceId: string, connectionId: string,
   if (!added) return false;
 
   await seedClaudeLevels(trx, connectionId, by);
+  // The default when there's none, or when it's a Claude account that was
+  // never connected (the first workspace used to get one on its own).
   await trx
     .updateTable('workspaces')
     .set({ default_agent_connection_id: connectionId })
     .where('id', '=', workspaceId)
-    .where('default_agent_connection_id', 'is', null)
+    .where((eb) =>
+      eb.or([
+        eb('default_agent_connection_id', 'is', null),
+        eb(
+          'default_agent_connection_id',
+          'in',
+          eb.selectFrom('connections').select('connections.id').where('integration', '=', 'claude').where('credential_sealed', 'is', null),
+        ),
+      ]),
+    )
     .execute();
   await recordEvent(trx, { source: SOURCE, connectionId }, { entity: { type: 'workspace', id: workspaceId }, kind: 'workspace.agent_added', payload: { by } });
   return true;

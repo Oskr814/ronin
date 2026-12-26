@@ -91,8 +91,10 @@ export function IntegrationCards({ x, data, slug }: { x: IntegrationsData; data:
   // installation: another workspace's isn't connected here.
   const own = data.workspaces?.workspaces.find((w) => w.slug === slug)?.agents ?? [];
   const mine = new Set(own.filter((a) => a.integration === 'claude').map((a) => a.account));
-  // Its Codex account (#1019), and whether it still has its session.
-  const codex = own.find((a) => a.integration === 'codex');
+  // Its Codex connections: its account (#1019), and whether it still has its session, and its gateways.
+  const codexOwn = own.filter((a) => a.integration === 'codex');
+  const codex = codexOwn.find((a) => a.kind !== 'gateway');
+  const codexGateway = codexOwn.some((a) => a.kind === 'gateway');
   const codexAccount = codex ? data.codex?.accounts?.find((a) => a.account === codex.account) : undefined;
   // A gateway (#1302) counts too: its key is checked when it's connected.
   const gateways = own.filter((a) => a.integration === 'claude' && a.kind === 'gateway').length;
@@ -124,9 +126,9 @@ export function IntegrationCards({ x, data, slug }: { x: IntegrationsData; data:
     }
     if (r === 'agent' && id === 'codex') {
       if (codexProgram && codexProgram.step !== 'installed') return PROGRAM[codexProgram.step];
-      if (!codex) return [null, codexProgram ? 'Instalado, falta conectar' : 'Disponible'];
-      if (codexAccount && (codexAccount.lostAt || !codexAccount.signedIn)) return [false, '○ Sin sesión'];
-      return [true, codex.default ? '● En uso' : '● Conectada'];
+      if (!codexOwn.length) return [null, codexProgram ? 'Instalado, falta conectar' : 'Disponible'];
+      if (!codexGateway && codexAccount && (codexAccount.lostAt || !codexAccount.signedIn)) return [false, '○ Sin sesión'];
+      return [true, codexOwn.some((a) => a.default) ? '● En uso' : '● Conectada'];
     }
     if (r === 'issues' && id === 'linear') {
       const scope = x.linear?.scope;

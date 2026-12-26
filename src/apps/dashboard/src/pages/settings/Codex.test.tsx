@@ -142,6 +142,19 @@ describe('Ajustes → a workspace → Codex (#1019)', () => {
     await waitFor(() => expect(document.querySelector('[data-intcard="agent:codex"]')!.textContent).toContain('○ Sin sesión'));
   });
 
+  it('says it is connected through its gateway, also when its account lost its session', async () => {
+    // Arrange
+    const gateway = { id: '12', name: 'Codex · gateway', integration: 'codex', account: 'gateway-12', default: true, kind: 'gateway' };
+    agents = [CODEX, gateway];
+    accounts = [account({ lostAt: '2026-12-14T10:00:00Z' })];
+
+    // Act
+    show({});
+
+    // Assert
+    await waitFor(() => expect(document.querySelector('[data-intcard="agent:codex"]')!.textContent).toContain('● En uso'));
+  });
+
   it('is installed before an account or a gateway is connected (#1381)', async () => {
     programs = [program({ step: 'missing' })];
 
